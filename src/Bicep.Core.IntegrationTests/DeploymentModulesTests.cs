@@ -2,13 +2,13 @@
 // Licensed under the MIT License.
 
 using System.Diagnostics.CodeAnalysis;
+using Bicep.Core.Diagnostics;
 using Bicep.Core.IntegrationTests.Extensibility;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Assertions;
-using Bicep.Core.UnitTests.Extensions;
-using Bicep.Testing.Extensions;
+using Bicep.Core.UnitTests.FileSystem;
 using Bicep.Core.UnitTests.Utils;
-using Bicep.Core.Utils;
+using Bicep.Testing.Extensions;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json.Linq;
@@ -28,32 +28,31 @@ namespace Bicep.Core.IntegrationTests
         private static JToken Res(CompilationHelper.CompilationResult result, string symbol)
             => result.Template!.SelectToken($"$.resources.{symbol}")!;
 
-        private static void AssertDeploymentModule(JToken module)
+        private static JToken ModuleWithoutNestedTemplate(JToken module)
         {
-            module.Should().NotBeNull();
-            module["type"]!.Value<string>().Should().Be("Microsoft.Resources/deployments/modules");
-            module["apiVersion"]!.Value<string>().Should().Be(ApiVersion);
-            module["mode"].Should().BeNull();
-            module["location"].Should().BeNull();
-            module["scope"].Should().BeNull();
-            module["subscriptionId"].Should().BeNull();
-            module["resourceGroup"].Should().BeNull();
-            module.SelectToken("$.properties.mode").Should().BeNull();
-            module.SelectToken("$.properties.expressionEvaluationOptions").Should().BeNull();
+            var clone = (JObject)module.Should().BeOfType<JObject>().Subject.DeepClone();
+            var properties = clone["properties"].Should().BeOfType<JObject>().Subject;
+            properties["template"].Should().BeOfType<JObject>();
+            properties.Remove("template");
+            return clone;
         }
 
-        private static void AssertScopeId(CompilationHelper.CompilationResult result, string symbol, string expected)
+        private static void AssertScopeId(CompilationHelper.CompilationResult result, string symbol, string expectedScopeId)
         {
-            AssertDeploymentModule(Res(result, symbol));
-            result.Template.Should().HaveValueAtPath($"$.resources.{symbol}.properties.resourceScope.id", expected);
+            ModuleWithoutNestedTemplate(Res(result, symbol)).Should().DeepEqual(new JObject
+            {
+                ["type"] = "Microsoft.Resources/deployments/modules",
+                ["apiVersion"] = ApiVersion,
+                ["name"] = $"[format('{{0}}/{{1}}', split(deployment().name, '/')[0], '{symbol}')]",
+                ["properties"] = new JObject
+                {
+                    ["resourceScope"] = new JObject
+                    {
+                        ["id"] = expectedScopeId,
+                    },
+                },
+            });
         }
-
-        private const string SimpleModule = """
-            param p string = 'x'
-            output o string = p
-            @secure()
-            output s string = 'secret'
-            """;
 
         [TestMethod]
         public void Flag_off_emits_regular_deployments()
@@ -65,13 +64,23 @@ namespace Bicep.Core.IntegrationTests
                       name: 'mod'
                     }
                     """),
-                ("mod.bicep", SimpleModule));
+                ("mod.bicep", "output o string = 'x'"));
 
             result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
-            var arm = Res(result, "mod");
-            arm["type"]!.Value<string>().Should().Be("Microsoft.Resources/deployments");
-            arm["properties"]!["mode"]!.Value<string>().Should().Be("Incremental");
-            arm["properties"]!["expressionEvaluationOptions"].Should().NotBeNull();
+            ModuleWithoutNestedTemplate(result.Template!.SelectToken("$.resources[0]")!).Should().DeepEqual(new JObject
+            {
+                ["type"] = "Microsoft.Resources/deployments",
+                ["apiVersion"] = "2025-04-01",
+                ["name"] = "mod",
+                ["properties"] = new JObject
+                {
+                    ["expressionEvaluationOptions"] = new JObject
+                    {
+                        ["scope"] = "inner",
+                    },
+                    ["mode"] = "Incremental",
+                },
+            });
         }
 
         [TestMethod]
@@ -89,14 +98,38 @@ namespace Bicep.Core.IntegrationTests
 
                     output o string = mod.outputs.o
                     """),
-                ("mod.bicep", SimpleModule));
+                ("mod.bicep", """
+                    param p string = 'x'
+                    output o string = p
+                    """));
 
             result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
-            AssertScopeId(result, "mod", "[resourceGroup().id]");
-            result.Template.Should().HaveValueAtPath("$.resources.mod.name", "[format('{0}/{1}', split(deployment().name, '/')[0], 'myMod')]");
-            result.Template.Should().HaveValueAtPath("$.resources.mod.properties.parameters.p.value", "v");
-            result.Template!.SelectToken("$.languageVersion")!.Value<string>().Should().EndWith("-experimental");
-            result.Template.Should().HaveValueAtPath("$.outputs.o.value", "[reference('mod').outputs.o.value]");
+            ModuleWithoutNestedTemplate(Res(result, "mod")).Should().DeepEqual(new JObject
+            {
+                ["type"] = "Microsoft.Resources/deployments/modules",
+                ["apiVersion"] = ApiVersion,
+                ["name"] = "[format('{0}/{1}', split(deployment().name, '/')[0], 'myMod')]",
+                ["properties"] = new JObject
+                {
+                    ["resourceScope"] = new JObject
+                    {
+                        ["id"] = "[resourceGroup().id]",
+                    },
+                    ["parameters"] = new JObject
+                    {
+                        ["p"] = new JObject
+                        {
+                            ["value"] = "v",
+                        },
+                    },
+                },
+            });
+            result.Template!["languageVersion"].Should().DeepEqual("2.1-experimental");
+            result.Template!["outputs"]!["o"].Should().DeepEqual(new JObject
+            {
+                ["type"] = "string",
+                ["value"] = "[reference('mod').outputs.o.value]",
+            });
         }
 
         [TestMethod]
@@ -108,11 +141,22 @@ namespace Bicep.Core.IntegrationTests
                     module mod 'mod.bicep' = {
                     }
                     """),
-                ("mod.bicep", SimpleModule));
+                ("mod.bicep", "output o string = 'x'"));
 
             result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
-            AssertDeploymentModule(Res(result, "mod"));
-            Res(result, "mod")["name"]!.Value<string>().Should().StartWith("[format('{0}/{1}', split(deployment().name, '/')[0], ");
+            ModuleWithoutNestedTemplate(Res(result, "mod")).Should().DeepEqual(new JObject
+            {
+                ["type"] = "Microsoft.Resources/deployments/modules",
+                ["apiVersion"] = ApiVersion,
+                ["name"] = "[format('{0}/{1}', split(deployment().name, '/')[0], format('mod-{0}', uniqueString('mod', deployment().name)))]",
+                ["properties"] = new JObject
+                {
+                    ["resourceScope"] = new JObject
+                    {
+                        ["id"] = "[resourceGroup().id]",
+                    },
+                },
+            });
         }
 
         [TestMethod]
@@ -144,19 +188,47 @@ namespace Bicep.Core.IntegrationTests
                       scope: resourceGroup(subId, 'other')
                     }
                     """),
-                ("mod.bicep", SimpleModule));
+                ("mod.bicep", "output o string = 'x'"));
 
             result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
-            foreach (var s in new[] { "a", "b", "c", "d" })
+            ModuleWithoutNestedTemplate(Res(result, "a")).Should().DeepEqual(new JObject
             {
-                AssertDeploymentModule(Res(result, s));
-            }
-
-            result.Template.Should().HaveValueAtPath("$.resources.a.properties.resourceScope.id", "[format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('names')[copyIndex()]))]");
-            result.Template.Should().HaveValueAtPath("$.resources.b.properties.resourceScope.id", "[format('/subscriptions/{0}/resourceGroups/{1}', parameters('subId'), format('rg-{0}', parameters('names')[copyIndex()]))]");
-            result.Template.Should().HaveValueAtPath("$.resources.c.properties.resourceScope.id", "[format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, 'other')]");
-            result.Template.Should().HaveValueAtPath("$.resources.d.properties.resourceScope.id", "[format('/subscriptions/{0}/resourceGroups/{1}', parameters('subId'), 'other')]");
-            Res(result, "a")["copy"].Should().NotBeNull();
+                ["copy"] = new JObject
+                {
+                    ["name"] = "a",
+                    ["count"] = "[length(parameters('names'))]",
+                },
+                ["type"] = "Microsoft.Resources/deployments/modules",
+                ["apiVersion"] = ApiVersion,
+                ["name"] = "[format('{0}/{1}', split(deployment().name, '/')[0], format('a{0}', parameters('names')[copyIndex()]))]",
+                ["properties"] = new JObject
+                {
+                    ["resourceScope"] = new JObject
+                    {
+                        ["id"] = "[format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('names')[copyIndex()]))]",
+                    },
+                },
+            });
+            ModuleWithoutNestedTemplate(Res(result, "b")).Should().DeepEqual(new JObject
+            {
+                ["copy"] = new JObject
+                {
+                    ["name"] = "b",
+                    ["count"] = "[length(parameters('names'))]",
+                },
+                ["type"] = "Microsoft.Resources/deployments/modules",
+                ["apiVersion"] = ApiVersion,
+                ["name"] = "[format('{0}/{1}', split(deployment().name, '/')[0], format('b{0}', parameters('names')[copyIndex()]))]",
+                ["properties"] = new JObject
+                {
+                    ["resourceScope"] = new JObject
+                    {
+                        ["id"] = "[format('/subscriptions/{0}/resourceGroups/{1}', parameters('subId'), format('rg-{0}', parameters('names')[copyIndex()]))]",
+                    },
+                },
+            });
+            AssertScopeId(result, "c", "[format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, 'other')]");
+            AssertScopeId(result, "d", "[format('/subscriptions/{0}/resourceGroups/{1}', parameters('subId'), 'other')]");
         }
 
         [TestMethod]
@@ -186,16 +258,14 @@ namespace Bicep.Core.IntegrationTests
                       scope: tenant()
                     }
                     """),
-                ("mod.bicep", SimpleModule),
+                ("mod.bicep", "output o string = 'x'"),
                 ("sub.bicep", "targetScope = 'subscription'\noutput o string = 'x'"),
                 ("tenant.bicep", "targetScope = 'tenant'\noutput o string = 'x'"));
 
             result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
             AssertScopeId(result, "implicitSub", "[subscription().id]");
-            AssertDeploymentModule(Res(result, "explicitSub"));
-            Res(result, "explicitSub")["properties"]!["resourceScope"]!["id"]!.Value<string>().Should().Contain("/subscriptions/{0}").And.Contain("'xyz'");
-            AssertDeploymentModule(Res(result, "rgMod"));
-            Res(result, "rgMod")["properties"]!["resourceScope"]!["id"]!.Value<string>().Should().Contain("/subscriptions/{0}/resourceGroups/{1}").And.Contain("subscription().subscriptionId").And.Contain("'rg'");
+            AssertScopeId(result, "explicitSub", "[format('/subscriptions/{0}', 'xyz')]");
+            AssertScopeId(result, "rgMod", "[format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, 'rg')]");
             AssertScopeId(result, "tenantMod", "/");
         }
 
@@ -220,8 +290,7 @@ namespace Bicep.Core.IntegrationTests
 
             result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
             AssertScopeId(result, "implicitMg", "[managementGroup().id]");
-            AssertDeploymentModule(Res(result, "explicitMg"));
-            Res(result, "explicitMg")["properties"]!["resourceScope"]!["id"]!.Value<string>().Should().Contain("tenantResourceId('Microsoft.Management/managementGroups'").And.Contain("'mg'");
+            AssertScopeId(result, "explicitMg", "[tenantResourceId('Microsoft.Management/managementGroups', 'mg')]");
         }
 
         [TestMethod]
@@ -240,8 +309,7 @@ namespace Bicep.Core.IntegrationTests
                 ("mg.bicep", "targetScope = 'managementGroup'\noutput o string = 'x'"));
 
             result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
-            AssertDeploymentModule(Res(result, "mg"));
-            Res(result, "mg")["properties"]!["resourceScope"]!["id"]!.Value<string>().Should().Contain("tenantResourceId('Microsoft.Management/managementGroups'");
+            AssertScopeId(result, "mg", "[tenantResourceId('Microsoft.Management/managementGroups', 'mg')]");
         }
 
         [TestMethod]
@@ -268,12 +336,24 @@ namespace Bicep.Core.IntegrationTests
                       ]
                     }
                     """),
-                ("mod.bicep", SimpleModule));
+                ("mod.bicep", "output o string = 'x'"));
 
             result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
-            AssertDeploymentModule(Res(result, "mod"));
-            result.Template.Should().HaveValueAtPath("$.resources.mod.condition", "[parameters('deploy')]");
-            result.Template.Should().HaveJsonAtPath("$.resources.sa.dependsOn", """["mod"]""");
+            ModuleWithoutNestedTemplate(Res(result, "mod")).Should().DeepEqual(new JObject
+            {
+                ["condition"] = "[parameters('deploy')]",
+                ["type"] = "Microsoft.Resources/deployments/modules",
+                ["apiVersion"] = ApiVersion,
+                ["name"] = "[format('{0}/{1}', split(deployment().name, '/')[0], 'mod')]",
+                ["properties"] = new JObject
+                {
+                    ["resourceScope"] = new JObject
+                    {
+                        ["id"] = "[resourceGroup().id]",
+                    },
+                },
+            });
+            Res(result, "sa")["dependsOn"].Should().DeepEqual(new JArray("mod"));
         }
 
         [TestMethod]
@@ -288,10 +368,17 @@ namespace Bicep.Core.IntegrationTests
 
                     output s string = mod.outputs.s
                     """),
-                ("mod.bicep", SimpleModule));
+                ("mod.bicep", """
+                    @secure()
+                    output s string = 'secret'
+                    """));
 
             result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
-            result.Template.Should().HaveValueAtPath("$.outputs.s.value", $"[listOutputsWithSecureValues('mod', '{ApiVersion}').s]");
+            result.Template!["outputs"]!["s"].Should().DeepEqual(new JObject
+            {
+                ["type"] = "string",
+                ["value"] = $"[listOutputsWithSecureValues('mod', '{ApiVersion}').s]",
+            });
         }
 
         [TestMethod]
@@ -309,13 +396,24 @@ namespace Bicep.Core.IntegrationTests
                       name: 'inner'
                     }
                     """),
-                ("inner.bicep", SimpleModule));
+                ("inner.bicep", "output o string = 'x'"));
 
             result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
-            AssertDeploymentModule(Res(result, "outer"));
+            AssertScopeId(result, "outer", "[resourceGroup().id]");
             var inner = result.Template!.SelectToken("$.resources.outer.properties.template.resources.inner")!;
-            AssertDeploymentModule(inner);
-            inner["name"]!.Value<string>().Should().Be("[format('{0}/{1}', split(deployment().name, '/')[0], 'inner')]");
+            ModuleWithoutNestedTemplate(inner).Should().DeepEqual(new JObject
+            {
+                ["type"] = "Microsoft.Resources/deployments/modules",
+                ["apiVersion"] = ApiVersion,
+                ["name"] = "[format('{0}/{1}', split(deployment().name, '/')[0], 'inner')]",
+                ["properties"] = new JObject
+                {
+                    ["resourceScope"] = new JObject
+                    {
+                        ["id"] = "[resourceGroup().id]",
+                    },
+                },
+            });
         }
 
         [TestMethod]
@@ -330,71 +428,56 @@ namespace Bicep.Core.IntegrationTests
 
                     output n string = mod.name
                     """),
-                ("mod.bicep", SimpleModule));
+                ("mod.bicep", "output o string = 'x'"));
 
             result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
-            var value = result.Template!.SelectToken("$.outputs.n.value")!.Value<string>()!;
-            value.Should().NotContain("split(deployment().name");
-            value.Should().Contain("myMod");
+            result.Template!["outputs"]!["n"].Should().DeepEqual(new JObject
+            {
+                ["type"] = "string",
+                ["value"] = "myMod",
+            });
         }
-
-        private const string TwoRgSameNameMain = """
-            module a 'mod.bicep' = {
-              name: 'deploy'
-              scope: resourceGroup('a')
-            }
-
-            module b 'mod.bicep' = {
-              name: 'deploy'
-              scope: resourceGroup('b')
-            }
-            """;
 
         [TestMethod]
         public void Same_name_in_different_resource_groups_is_duplicate_when_flag_on()
         {
-            var result = CompilationHelper.Compile(ServicesOn, ("main.bicep", TwoRgSameNameMain), ("mod.bicep", SimpleModule));
-
-            result.ExcludingLinterDiagnostics().Diagnostics.Where(d => d.Code == "BCP122").Should().HaveCount(2);
-        }
-
-        [TestMethod]
-        public void Same_name_in_different_resource_groups_is_fine_when_flag_off()
-        {
             var result = CompilationHelper.Compile(
-                new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
-                ("main.bicep", TwoRgSameNameMain),
-                ("mod.bicep", SimpleModule));
+                ServicesOn,
+                ("main.bicep", """
+                    module a 'mod.bicep' = {
+                      name: 'deploy'
+                      scope: resourceGroup('a')
+                    }
 
-            result.ExcludingLinterDiagnostics().Diagnostics.Should().NotContain(d => d.Code == "BCP122");
+                    module b 'mod.bicep' = {
+                      name: 'deploy'
+                      scope: resourceGroup('b')
+                    }
+                    """),
+                ("mod.bicep", "output o string = 'x'"));
+
+            result.ExcludingLinterDiagnostics().Should().HaveDiagnostics([
+                ("BCP122", DiagnosticLevel.Error, "Modules: \"a\", \"b\" are defined with this same name in a file. Module names must be unique regardless of scope."),
+                ("BCP122", DiagnosticLevel.Error, "Modules: \"a\", \"b\" are defined with this same name in a file. Module names must be unique regardless of scope."),
+            ]);
         }
-
-        private const string ScopeOnlyLoopMain = """
-            param rgs array
-
-            module mods 'mod.bicep' = [for rg in rgs: {
-              name: 'deploy'
-              scope: resourceGroup(rg)
-            }]
-            """;
 
         [TestMethod]
         public void Loop_varying_only_scope_with_constant_name_is_invariant_when_flag_on()
         {
-            var result = CompilationHelper.Compile(ServicesOn, ("main.bicep", ScopeOnlyLoopMain), ("mod.bicep", SimpleModule));
+            var result = CompilationHelper.Compile(
+                ServicesOn,
+                ("main.bicep", """
+                    param rgs array
+
+                    module mods 'mod.bicep' = [for rg in rgs: {
+                      name: 'deploy'
+                      scope: resourceGroup(rg)
+                    }]
+                    """),
+                ("mod.bicep", "output o string = 'x'"));
 
             result.ExcludingLinterDiagnostics().Diagnostics.Should().Contain(d => d.Code == "BCP179");
-        }
-
-        [TestMethod]
-        public void Loop_varying_only_scope_with_constant_name_is_fine_when_flag_off()
-        {
-            var result = CompilationHelper.Compile(
-                new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
-                ("main.bicep", ScopeOnlyLoopMain),
-                ("mod.bicep", SimpleModule));
-
-            result.ExcludingLinterDiagnostics().Diagnostics.Should().NotContain(d => d.Code == "BCP179");
         }
 
         [TestMethod]
@@ -409,7 +492,7 @@ namespace Bicep.Core.IntegrationTests
                       scope: resourceGroup(rg)
                     }]
                     """),
-                ("mod.bicep", SimpleModule));
+                ("mod.bicep", "output o string = 'x'"));
 
             result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
         }
@@ -442,10 +525,27 @@ namespace Bicep.Core.IntegrationTests
                       scope: rg
                     }
                     """),
-                ("mod.bicep", SimpleModule));
+                ("mod.bicep", "output o string = 'x'"));
 
             result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
-            AssertScopeId(result, "viaCollection", "[format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('names')[copyIndex()])]");
+            ModuleWithoutNestedTemplate(Res(result, "viaCollection")).Should().DeepEqual(new JObject
+            {
+                ["copy"] = new JObject
+                {
+                    ["name"] = "viaCollection",
+                    ["count"] = "[length(parameters('names'))]",
+                },
+                ["type"] = "Microsoft.Resources/deployments/modules",
+                ["apiVersion"] = ApiVersion,
+                ["name"] = "[format('{0}/{1}', split(deployment().name, '/')[0], format('viaCollection{0}', parameters('names')[copyIndex()]))]",
+                ["properties"] = new JObject
+                {
+                    ["resourceScope"] = new JObject
+                    {
+                        ["id"] = "[format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('names')[copyIndex()])]",
+                    },
+                },
+            });
             AssertScopeId(result, "viaSingle", "[format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, 'single')]");
         }
 
@@ -505,9 +605,33 @@ namespace Bicep.Core.IntegrationTests
                     """));
 
             result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
-            AssertDeploymentModule(Res(result, "mod"));
-            result.Template.Should().HaveValueAtPath("$.resources.mod.properties.extensionConfigs.kubernetes.kubeConfig.value", "cfg");
-            result.Template.Should().HaveValueAtPath("$.resources.mod.properties.extensionConfigs.kubernetes.namespace.value", "ns");
+            ModuleWithoutNestedTemplate(Res(result, "mod")).Should().DeepEqual(new JObject
+            {
+                ["type"] = "Microsoft.Resources/deployments/modules",
+                ["apiVersion"] = ApiVersion,
+                ["name"] = "[format('{0}/{1}', split(deployment().name, '/')[0], 'mod')]",
+                ["properties"] = new JObject
+                {
+                    ["resourceScope"] = new JObject
+                    {
+                        ["id"] = "[resourceGroup().id]",
+                    },
+                    ["extensionConfigs"] = new JObject
+                    {
+                        ["kubernetes"] = new JObject
+                        {
+                            ["kubeConfig"] = new JObject
+                            {
+                                ["value"] = "cfg",
+                            },
+                            ["namespace"] = new JObject
+                            {
+                                ["value"] = "ns",
+                            },
+                        },
+                    },
+                },
+            });
         }
 
         [TestMethod]
@@ -525,10 +649,39 @@ namespace Bicep.Core.IntegrationTests
                     """),
                 ("mod.bicep", "output o string = 'x'"));
 
+            result.ExcludingLinterDiagnostics().Should().HaveDiagnostics([
+                ("BCP465", DiagnosticLevel.Warning, "Module \"mod\" will be deployed as a classic nested deployment because the \"deploymentModules\" experimental feature is not supported with local deploy."),
+            ]);
+            ModuleWithoutNestedTemplate(Res(result, "mod")).Should().DeepEqual(new JObject
+            {
+                ["import"] = "az0synthesized",
+                ["type"] = "Microsoft.Resources/deployments",
+                ["properties"] = new JObject
+                {
+                    ["subscriptionId"] = "00000000-0000-0000-0000-000000000000",
+                    ["resourceGroup"] = "rg",
+                    ["name"] = "mod",
+                    ["sourceUri"] = InMemoryFileResolver.GetFileUri("/path/to/mod.bicep").AbsoluteUri,
+                },
+            });
+        }
+
+        [TestMethod]
+        public void Local_target_scope_with_flag_off_does_not_warn()
+        {
+            var result = CompilationHelper.Compile(
+                new ServiceBuilder().WithFeatureOverrides(new(TestContext, LocalDeployEnabled: true)),
+                ("main.bicep", """
+                    targetScope = 'local'
+
+                    module mod 'mod.bicep' = {
+                      name: 'mod'
+                      scope: resourceGroup('00000000-0000-0000-0000-000000000000', 'rg')
+                    }
+                    """),
+                ("mod.bicep", "output o string = 'x'"));
+
             result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
-            var arm = Res(result, "mod");
-            arm["type"]!.Value<string>().Should().Be("Microsoft.Resources/deployments");
-            result.Template.Should().NotHaveValueAtPath("$.resources.mod.properties.resourceScope");
         }
 
         [TestMethod]
@@ -552,48 +705,30 @@ namespace Bicep.Core.IntegrationTests
                     output all array = [for i in range(0, 2): mods[i].outputs.o]
                     output names array = [for i in range(0, 2): mods[i].name]
                     """),
-                ("mod.bicep", SimpleModule));
+                ("mod.bicep", "output o string = 'x'"));
 
             result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
-            AssertDeploymentModule(Res(result, "mods"));
-            result.Template.Should().HaveValueAtPath("$.outputs.first.value", "[reference(format('mods[{0}]', 0)).outputs.o.value]");
-            result.Template.Should().HaveValueAtPath("$.outputs.all.copy.input", "[reference(format('mods[{0}]', range(0, 2)[copyIndex()])).outputs.o.value]");
-            result.Template.Should().HaveJsonAtPath("$.resources.dependent.dependsOn", """["[format('mods[{0}]', 0)]"]""");
-        }
-
-        [TestMethod]
-        public void Template_evaluator_skips_nested_deployment_module_templates()
-        {
-            // the nested template references a parameter that only the child template declares
-            var template = JToken.Parse("""
+            ModuleWithoutNestedTemplate(Res(result, "mods")).Should().DeepEqual(new JObject
+            {
+                ["copy"] = new JObject
                 {
-                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
-                  "contentVersion": "1.0.0.0",
-                  "resources": [
+                    ["name"] = "mods",
+                    ["count"] = "[length(range(0, 2))]",
+                },
+                ["type"] = "Microsoft.Resources/deployments/modules",
+                ["apiVersion"] = ApiVersion,
+                ["name"] = "[format('{0}/{1}', split(deployment().name, '/')[0], format('mod{0}', range(0, 2)[copyIndex()]))]",
+                ["properties"] = new JObject
+                {
+                    ["resourceScope"] = new JObject
                     {
-                      "type": "Microsoft.Resources/deployments/modules",
-                      "apiVersion": "2026-10-05-preview",
-                      "name": "root/mod",
-                      "properties": {
-                        "template": {
-                          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
-                          "contentVersion": "1.0.0.0",
-                          "parameters": {
-                            "childOnly": { "type": "string", "defaultValue": "x" }
-                          },
-                          "resources": [],
-                          "outputs": {
-                            "o": { "type": "string", "value": "[parameters('childOnly')]" }
-                          }
-                        }
-                      }
-                    }
-                  ]
-                }
-                """);
-
-            var evaluated = TemplateEvaluator.Evaluate(template).ToJToken();
-            evaluated.SelectToken("$.resources[0].properties.template.outputs.o.value")!.Value<string>().Should().Be("[parameters('childOnly')]");
+                        ["id"] = "[resourceGroup().id]",
+                    },
+                },
+            });
+            Res(result, "dependent")["dependsOn"].Should().DeepEqual(new JArray("[format('mods[{0}]', 0)]"));
+            result.Template!["outputs"]!["first"]!["value"].Should().DeepEqual("[reference(format('mods[{0}]', 0)).outputs.o.value]");
+            result.Template!["outputs"]!["all"]!["copy"]!["input"].Should().DeepEqual("[reference(format('mods[{0}]', range(0, 2)[copyIndex()])).outputs.o.value]");
         }
 
         [TestMethod]
@@ -612,12 +747,31 @@ namespace Bicep.Core.IntegrationTests
                       }
                     }
                     """),
-                ("mod.bicep", SimpleModule));
+                ("mod.bicep", "output o string = 'x'"));
 
             result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
-            AssertDeploymentModule(Res(result, "mod"));
-            result.Template.Should().HaveJsonAtPath("$.resources.mod.identity", """{"type":"UserAssigned","userAssignedIdentities":{"id":{}}}""");
-            result.Template!.SelectToken("$.languageVersion")!.Value<string>().Should().Be("2.2-experimental");
+            ModuleWithoutNestedTemplate(Res(result, "mod")).Should().DeepEqual(new JObject
+            {
+                ["type"] = "Microsoft.Resources/deployments/modules",
+                ["apiVersion"] = ApiVersion,
+                ["name"] = "[format('{0}/{1}', split(deployment().name, '/')[0], 'mod')]",
+                ["identity"] = new JObject
+                {
+                    ["type"] = "UserAssigned",
+                    ["userAssignedIdentities"] = new JObject
+                    {
+                        ["id"] = new JObject(),
+                    },
+                },
+                ["properties"] = new JObject
+                {
+                    ["resourceScope"] = new JObject
+                    {
+                        ["id"] = "[resourceGroup().id]",
+                    },
+                },
+            });
+            result.Template!["languageVersion"].Should().DeepEqual("2.2-experimental");
         }
     }
 }

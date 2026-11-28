@@ -56,6 +56,7 @@ namespace Bicep.Core.Emit
             BlockResourceDerivedTypesThatDoNotDereferenceProperties(model, diagnostics);
             BlockSpreadInUnsupportedLocations(model, diagnostics);
             BlockSecureOutputsWithLocalDeploy(model, diagnostics);
+            WarnDeploymentModulesWithLocalDeploy(model, diagnostics);
             BlockSecureOutputAccessOnIndirectReference(model, diagnostics);
             BlockExplicitDependenciesInOrOnInlinedExistingResources(model, resourceTypeResolver, diagnostics);
             ValidateUsingWithClauseMatchesExperimentalFeatureEnablement(model, diagnostics);
@@ -89,13 +90,14 @@ namespace Bicep.Core.Emit
                 .GroupBy(x => x, new ModuleIdComparer(semanticModel, moduleScopeData))
                 .Where(group => group.Count() > 1);
 
+            var scopeIgnoredForModuleIdentity = ModuleIdComparer.IsScopeIgnoredForModuleIdentity(semanticModel);
             foreach (var duplicatedModuleGroup in duplicateModules)
             {
                 foreach (var duplicatedModule in duplicatedModuleGroup)
                 {
                     diagnosticWriter.Write(
                         duplicatedModule.TryGetBodyPropertyValue(LanguageConstants.ModuleNamePropertyName) ?? duplicatedModule.DeclaringModule.Name,
-                        x => x.ModuleMultipleDeclarations(duplicatedModuleGroup.Select(m => m.Name)));
+                        x => x.ModuleMultipleDeclarations(duplicatedModuleGroup.Select(m => m.Name), scopeIgnoredForModuleIdentity));
                 }
             }
         }
@@ -210,7 +212,9 @@ namespace Bicep.Core.Emit
                 this.moduleScopeData = moduleScopeData;
             }
 
-            private bool ScopeIgnoredForIdentity
+            private bool ScopeIgnoredForIdentity => IsScopeIgnoredForModuleIdentity(model);
+
+            public static bool IsScopeIgnoredForModuleIdentity(SemanticModel model)
                 => model.Features.DeploymentModulesEnabled && model.TargetScope != ResourceScope.Local;
 
             public bool Equals(ModuleSymbol? x, ModuleSymbol? y)
@@ -937,6 +941,21 @@ namespace Bicep.Core.Emit
                 {
                     diagnostics.Write(DiagnosticBuilder.ForPosition(module.NameSource).SecureOutputsNotSupportedWithLocalDeploy(module.Name));
                 }
+            }
+        }
+
+        private static void WarnDeploymentModulesWithLocalDeploy(SemanticModel model, IDiagnosticWriter diagnostics)
+        {
+            if (!model.Features.DeploymentModulesEnabled || model.TargetScope != ResourceScope.Local)
+            {
+                return;
+            }
+
+            // Local deploy runs modules through its own nested deployment extension, which only supports
+            // Microsoft.Resources/deployments, so the feature has no effect here.
+            foreach (var module in model.Root.ModuleDeclarations)
+            {
+                diagnostics.Write(DiagnosticBuilder.ForPosition(module.NameSource).DeploymentModulesNotSupportedWithLocalDeploy(module.Name));
             }
         }
 

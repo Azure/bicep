@@ -711,9 +711,11 @@ namespace Bicep.Core.Diagnostics
                 "BCP121",
                 $"Resources: {ToQuotedString(resourceNames)} are defined with this same name in a file. Rename them or split into different modules.");
 
-            public Diagnostic ModuleMultipleDeclarations(IEnumerable<string> moduleNames) => CoreError(
+            public Diagnostic ModuleMultipleDeclarations(IEnumerable<string> moduleNames, bool deploymentModulesEnabled = false) => CoreError(
                 "BCP122",
-                $"Modules: {ToQuotedString(moduleNames)} are defined with this same name and this same scope in a file. Rename them or split into different modules.");
+                deploymentModulesEnabled
+                    ? $"Modules: {ToQuotedString(moduleNames)} are defined with this same name in a file. Module names must be unique regardless of scope."
+                    : $"Modules: {ToQuotedString(moduleNames)} are defined with this same name and this same scope in a file. Rename them or split into different modules.");
 
             public Diagnostic ExpectedNamespaceOrDecoratorName() => CoreError(
                 "BCP123",
@@ -2101,6 +2103,10 @@ namespace Bicep.Core.Diagnostics
             public Diagnostic LocalModuleFileExtensionNotSupported(string reference) => CoreError(
                 "BCP461",
                 $"The reference \"{reference}\" is not valid. A file referenced with the \"{ArtifactSchemes.File}\" scheme must be a Bicep file (\"{LanguageConstants.LanguageFileExtension}\" or \"{LanguageConstants.ParamsFileExtension}\") or an ARM template (\"{LanguageConstants.JsonFileExtension}\", \"{LanguageConstants.JsoncFileExtension}\" or \"{LanguageConstants.ArmTemplateFileExtension}\").");
+
+            public Diagnostic DeploymentModulesNotSupportedWithLocalDeploy(string moduleName) => CoreWarning(
+                "BCP465",
+                $"Module \"{moduleName}\" will be deployed as a classic nested deployment because the \"deploymentModules\" experimental feature is not supported with local deploy.");
         }
 
         public static DiagnosticBuilderInternal ForPosition(TextSpan span)
