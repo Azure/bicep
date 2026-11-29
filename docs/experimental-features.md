@@ -41,13 +41,7 @@ extension az with {
 
 ### `conditionalFlowAnalysis`
 
-Enables flow-sensitive type analysis in conditional resource and module bodies, ternary branches, and logical expressions. Null checks and built-in `!empty()` guards narrow nullable references and property paths, and matching deployment conditions allow safe resource and module access without nullability warnings. Matching Boolean and literal-comparison guards support property paths as well as parameters, variables, and locals. Hover displays the narrowed type at guarded references while declaration types remain unchanged. Disabled by default.
-
-A successful `!empty(config.?value)` guard also proves its parent path is non-null. An `empty()` result does not prove that the value is null: empty strings, arrays, and objects are non-null too.
-
-Exact `==` and `!=` checks refine literal unions and tagged-union members in both branches, including discriminator property paths. For example, `item.kind == 'text' ? item.value : ''` uses the type of the `'text'` member's `value` property. Hover shows refined types, and property completions expose a selected tagged-union member's properties. Multiple remaining members retain conservative discriminator-only completions.
-
-Ordinary null branches narrow to `null`, so dereferencing a value there is an error. Safe-access null branches remain conservative because a null result does not identify which parent or property was null. Aliases, case-insensitive value refinement, collection lengths, numeric ranges, and joining facts across alternative paths are not supported yet.
+Enables flow-sensitive type analysis. Bicep uses the conditions that guard an expression to refine the types of values inside it. This removes nullability warnings and type errors that previously required `!` non-null assertions or `any()` casts. Disabled by default.
 
 ```json
 {
@@ -56,6 +50,182 @@ Ordinary null branches narrow to `null`, so dereferencing a value there is an er
   }
 }
 ```
+
+The declared types of parameters, variables, and outputs never change; only references inside a guarded location are refined. Emitted templates are unaffected.
+
+#### Where conditions apply
+
+A condition is applied to the following locations:
+
+| Location | Assumes |
+| --- | --- |
+| The body of a conditional resource or module: `resource r '...' = if (condition) { ... }` | `condition` is true |
+| The true branch of a ternary: `condition ? whenTrue : whenFalse` | `condition` is true |
+| The false branch of a ternary | `condition` is false |
+| The right operand of `&&`: `condition && right` | `condition` is true |
+| The right operand of `\|\|`: `condition \|\| right` | `condition` is false |
+
+Conditions compose across nested locations. A true `a && b` proves both `a` and `b`. A false `a || b` proves both `a` and `b` are false. Parentheses and `!` are supported.
+
+Facts apply to parameters, variables, lambda and loop locals, and property paths rooted at one of them (for example, `config.network.subnetId`). Dot access and literal string indexes are equivalent, so `config.value` and `config['value']` refer to the same path.
+
+#### Null checks
+
+`x != null` and `x == null` narrow `x` in the appropriate branch:
+
+```bicep
+param vnet { name: string, resourceGroupName: string }?
+
+resource vnetResource 'Microsoft.Network/virtualNetworks@2024-01-01' existing = if (vnet != null) {
+  name: vnet.name
+  scope: resourceGroup(vnet.resourceGroupName)
+}
+
+param tags object?
+output tagCount int = tags == null ? 0 : length(tags)
+
+param config { value: { name: string }? }
+output name string = config.value != null ? config.value.name : ''
+```
+
+A successful safe-access check also proves the parent path exists. In the following example, both `config` and `config.value` are non-null in the true branch:
+
+```bicep
+param config { value: { name: string }? }?
+output name string = config.?value != null ? config.value.name : ''
+```
+
+In an ordinary null branch (`x == null ? x : ...`), `x` has type `null`, so dereferencing it is an error. A safe-access null branch stays conservative, because a null result doesn't identify which part of the path was null.
+
+#### `empty()` guards
+
+A successful built-in `!empty(x)` check proves `x` is non-null. This is common for optional resource IDs:
+
+```bicep
+param storageAccountName string
+param location string = resourceGroup().location
+
+@description('Optional Log Analytics workspace to send diagnostics to.')
+param logAnalyticsWorkspaceResourceId string?
+
+resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: storageAccountName
+  location: location
+  kind: 'StorageV2'
+  sku: { name: 'Standard_LRS' }
+}
+
+resource diagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (!empty(logAnalyticsWorkspaceResourceId)) {
+  name: 'to-${last(split(logAnalyticsWorkspaceResourceId, '/'))}'
+  scope: storage
+  properties: {
+    workspaceId: logAnalyticsWorkspaceResourceId
+    metrics: [{ category: 'Transaction', enabled: true }]
+  }
+}
+```
+
+An `empty(x)` result does **not** prove `x` is null, because empty strings, arrays, and objects are also non-null. Only the built-in `sys.empty()` function is recognized; user-defined functions named `empty` are ignored.
+
+#### Conditional resources and modules
+
+Accessing a conditional resource or module normally raises [BCP318](https://aka.ms/bicep/core-diagnostics#BCP318), because it might not be deployed. If the surrounding guard proves the deployment condition, the warning is not raised:
+
+```bicep
+param location string = resourceGroup().location
+
+param network {
+  vnetName: string
+  enableBastion: bool
+}
+
+resource bastionPip 'Microsoft.Network/publicIPAddresses@2024-01-01' = if (network.enableBastion) {
+  name: '${network.vnetName}-bastion-pip'
+  location: location
+  sku: { name: 'Standard' }
+  properties: { publicIPAllocationMethod: 'Static' }
+}
+
+// No warning: the guard proves bastionPip is deployed.
+output bastionPublicIp string = network.enableBastion ? bastionPip.properties.ipAddress : ''
+```
+
+A guard proves a deployment condition when it:
+
+- uses the same Boolean reference or property path, optionally negated (`enabled`, `!enabled`, `settings.enabled`);
+- uses an equivalent literal comparison (`mode == 'prod'`, `'prod' == mode`, `!(mode != 'prod')`, or `enabled == true` for a non-nullable Boolean);
+- uses an equivalent null or `empty()` check;
+- implies a compound condition (`a && b` proves `a`; `(a && b)` proves `a && b`);
+- excludes every other value of a literal union (see [Literal unions](#literal-unions)).
+
+Nested resources require their parents' conditions as well. A guard does not prove that an `@nullIfNotFound()` resource exists, or that an indexed element of a conditional resource or module collection exists.
+
+Comparisons with nullable Booleans keep three-valued logic: for `enabled bool?`, `enabled != false` does not prove `enabled == true`.
+
+#### Literal unions
+
+Literal `==` and `!=` comparisons refine literal union types in both branches:
+
+```bicep
+type productionSku = 'Premium_LRS' | 'Premium_ZRS'
+
+param environment 'dev' | 'test' | 'prod'
+param sku 'Standard_LRS' | 'Premium_LRS' | 'Premium_ZRS'
+
+func premiumReplication(sku productionSku) string => sku == 'Premium_ZRS' ? 'zone-redundant' : 'locally-redundant'
+
+// sku has type 'Premium_LRS' | 'Premium_ZRS' in the true branch.
+output replication string = sku != 'Standard_LRS' ? premiumReplication(sku) : 'standard'
+
+resource monitoring 'Microsoft.Insights/actionGroups@2023-01-01' existing = if (environment == 'prod') {
+  name: 'prod-oncall'
+}
+
+// Excluding 'dev' and 'test' proves environment == 'prod', so monitoring is deployed.
+output alertGroup string = environment != 'dev' && environment != 'test' ? monitoring.properties.groupShortName : ''
+```
+
+Comparing a non-literal `string`, `int`, or `bool` with `==` refines it to the matching literal type in the true branch.
+
+#### Tagged unions
+
+A comparison on the discriminator of a [tagged union](https://learn.microsoft.com/azure/azure-resource-manager/bicep/data-types#tagged-union-data-type) selects the matching members, so member-specific properties can be used without warnings:
+
+```bicep
+@discriminator('kind')
+type ingressConfig = {
+  kind: 'public'
+  customDomain: string
+  certificateId: string
+} | {
+  kind: 'internal'
+  allowedSubnetId: string
+}
+
+param ingress ingressConfig
+
+output endpoint string = ingress.kind == 'public'
+  ? 'https://${ingress.customDomain}'
+  : 'internal:${ingress.allowedSubnetId}'
+```
+
+This also applies to conditional resource and module bodies, and to tagged unions reached through property paths (for example, `settings.ingress.kind == 'public'`).
+
+#### Editor support
+
+- Hover shows the refined type at a guarded reference, such as `param input: int` instead of `int | null`, or `mode: 'prod'` instead of `'dev' | 'prod'`.
+- Property and index completions use the refined type. After a discriminator check, completions include the selected tagged-union member's properties. If multiple members remain possible, only the discriminator is offered.
+
+#### Limitations
+
+The following are not analyzed yet. Existing diagnostics are retained in these cases:
+
+- Aliases: facts about `x` do not apply to `var alias = x`, and `var hasValue = x != null` does not act as a guard.
+- Case-insensitive comparisons (`=~`, `!~`) prove matching deployment conditions but do not refine value types.
+- Dynamic or numeric indexes (`items[0]`, `config[key]`) and paths rooted at function calls.
+- Numeric ranges, collection lengths, and functions other than `empty()`, such as `contains()` or `length()`.
+- Facts common to every alternative of an `||` condition, such as `(x != null && a) || (x != null && b)`.
+- Contradictory conditions are not treated as unreachable.
 
 ### `deployCommands`
 
