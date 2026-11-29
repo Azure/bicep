@@ -98,7 +98,7 @@ namespace Bicep.LanguageServer.Features.Language.Hover
         private SymbolResolutionResult? TryResolveFlowPropertySymbol(HoverParams request)
         {
             var context = compilationManager.GetCompilation(request.TextDocument.Uri);
-            if (context is null || !context.Compilation.GetEntrypointSemanticModel().Features.ConditionalFlowAnalysisEnabled)
+            if (context is null || context.Compilation.GetEntrypointSemanticModel().FlowAnalyzer is null)
             {
                 return null;
             }
@@ -346,7 +346,7 @@ namespace Bicep.LanguageServer.Features.Language.Hover
         private static TypeSymbol GetTypeAtOrigin(SymbolResolutionResult result, TypeSymbol declaredType)
         {
             var model = result.Context.Compilation.GetEntrypointSemanticModel();
-            if (!model.Features.ConditionalFlowAnalysisEnabled)
+            if (model.FlowAnalyzer is not { } flowAnalyzer)
             {
                 return declaredType;
             }
@@ -359,7 +359,7 @@ namespace Bicep.LanguageServer.Features.Language.Hover
 
             if (result.Origin is AccessExpressionSyntax access)
             {
-                var narrowedType = new FlowAnalyzer(model.Binder, model.TypeManager).NarrowType(access, declaredType);
+                var narrowedType = flowAnalyzer.NarrowType(access, declaredType);
                 if (TypeHelper.TryRemoveNullability(narrowedType) is { } nonNullable &&
                     model.GetTypeInfo(access) is not (AnyType or ErrorType) and var assignedType &&
                     !TypeHelper.IsNullable(assignedType) &&

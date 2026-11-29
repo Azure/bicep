@@ -1363,9 +1363,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
         }
 
         private static TypeSymbol? NarrowTypeByFlow(SemanticModel model, SyntaxBase syntax, TypeSymbol? type)
-            => model.Features.ConditionalFlowAnalysisEnabled && type is not null
-                ? new FlowAnalyzer(model.Binder, model.TypeManager).NarrowType(syntax, type)
-                : type;
+            => type is not null ? model.FlowAnalyzer?.NarrowType(syntax, type) ?? type : null;
 
         private static IEnumerable<NamedTypeProperty> GetProperties(TypeSymbol? type)
         {

@@ -13,13 +13,33 @@ namespace Bicep.Core.UnitTests.TypeSystem;
 [TestClass]
 public class FlowAnalyzerTests
 {
+    private static ServiceBuilder Services => new ServiceBuilder()
+        .WithFeatureOverrides(BicepTestConstants.FeatureOverrides with { ConditionalFlowAnalysisEnabled = true });
+
+    [TestMethod]
+    public void Disabled_feature_has_no_analyzer_and_does_not_narrow()
+    {
+        var compilation = new ServiceBuilder()
+            .WithFeatureOverrides(BicepTestConstants.FeatureOverrides with { ConditionalFlowAnalysisEnabled = false })
+            .BuildCompilation("""
+                param flag bool
+                param input string?
+                var result = flag && input != null ? input : ''
+                """);
+        var model = compilation.GetEntrypointSemanticModel();
+        var ternary = SyntaxAggregator.AggregateByType<TernaryOperationSyntax>(model.SourceFile.ProgramSyntax).Single();
+
+        model.FlowAnalyzer.Should().BeNull();
+        model.GetTypeInfo(ternary.TrueExpression).Name.Should().Be("null | string");
+    }
+
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public void Facts_are_location_based_and_do_not_leak_between_branches(bool reverse)
     {
         var uri = new Uri("file:///main.bicep");
-        var compilation = new ServiceBuilder().BuildCompilation(new Dictionary<Uri, string>
+        var compilation = Services.BuildCompilation(new Dictionary<Uri, string>
         {
             [uri] = """
                 param flag bool
@@ -28,7 +48,7 @@ public class FlowAnalyzerTests
                 """,
         }, uri);
         var model = compilation.GetEntrypointSemanticModel();
-        var analyzer = new FlowAnalyzer(model.Binder, model.TypeManager);
+        var analyzer = model.FlowAnalyzer!;
         var root = compilation.SourceFileGrouping.EntryPoint.ProgramSyntax;
         var references = SyntaxAggregator.AggregateByType<VariableAccessSyntax>(root)
             .Where(x => x.Name.IdentifierName == "input").ToArray();
@@ -50,7 +70,7 @@ public class FlowAnalyzerTests
     public void Facts_use_bound_symbols_not_identifier_names_or_aliases(string guard)
     {
         var uri = new Uri("file:///main.bicep");
-        var compilation = new ServiceBuilder().BuildCompilation(new Dictionary<Uri, string>
+        var compilation = Services.BuildCompilation(new Dictionary<Uri, string>
         {
             [uri] = $$"""
                 param input string?
@@ -63,7 +83,7 @@ public class FlowAnalyzerTests
                 """,
         }, uri);
         var model = compilation.GetEntrypointSemanticModel();
-        var analyzer = new FlowAnalyzer(model.Binder, model.TypeManager);
+        var analyzer = model.FlowAnalyzer!;
         var properties = SyntaxAggregator.AggregateByType<ObjectPropertySyntax>(
             compilation.SourceFileGrouping.EntryPoint.ProgramSyntax).ToArray();
 
@@ -79,7 +99,7 @@ public class FlowAnalyzerTests
     public void Property_paths_match_bound_roots_and_exact_segments_without_leaking_facts(bool reverse)
     {
         var uri = new Uri("file:///main.bicep");
-        var compilation = new ServiceBuilder().BuildCompilation(new Dictionary<Uri, string>
+        var compilation = Services.BuildCompilation(new Dictionary<Uri, string>
         {
             [uri] = """
                 param config { value: object?, Value: object?, nested: { value: object? }, 'nested.value': object? }
@@ -97,7 +117,7 @@ public class FlowAnalyzerTests
                 """,
         }, uri);
         var model = compilation.GetEntrypointSemanticModel();
-        var analyzer = new FlowAnalyzer(model.Binder, model.TypeManager);
+        var analyzer = model.FlowAnalyzer!;
         var properties = SyntaxAggregator.AggregateByType<ObjectPropertySyntax>(
             compilation.SourceFileGrouping.EntryPoint.ProgramSyntax).ToArray();
 
@@ -126,12 +146,12 @@ public class FlowAnalyzerTests
     [DataRow("enabled == false", "enabled != true")]
     public void Nullable_boolean_comparisons_preserve_unknown_values(string condition, string guard)
     {
-        var compilation = new ServiceBuilder().BuildCompilation($$"""
+        var compilation = Services.BuildCompilation($$"""
             param enabled bool?
             var result = {{guard}} ? ({{condition}} ? 'yes' : 'no') : 'other'
             """);
         var model = compilation.GetEntrypointSemanticModel();
-        var analyzer = new FlowAnalyzer(model.Binder, model.TypeManager);
+        var analyzer = model.FlowAnalyzer!;
         var ternaries = SyntaxAggregator.AggregateByType<TernaryOperationSyntax>(
             compilation.SourceFileGrouping.EntryPoint.ProgramSyntax).ToArray();
 
@@ -143,7 +163,7 @@ public class FlowAnalyzerTests
     [DataRow(true)]
     public void Empty_facts_match_bound_paths_without_leaking_or_assuming_the_converse(bool reverse)
     {
-        var compilation = new ServiceBuilder().BuildCompilation("""
+        var compilation = Services.BuildCompilation("""
             param config { value: object? }?
             var alias = config
             var result = !empty(config.?value) ? {
@@ -155,7 +175,7 @@ public class FlowAnalyzerTests
             } : config
             """);
         var model = compilation.GetEntrypointSemanticModel();
-        var analyzer = new FlowAnalyzer(model.Binder, model.TypeManager);
+        var analyzer = model.FlowAnalyzer!;
         var ternaries = SyntaxAggregator.AggregateByType<TernaryOperationSyntax>(model.SourceFile.ProgramSyntax).ToArray();
         var properties = SyntaxAggregator.AggregateByType<ObjectPropertySyntax>(model.SourceFile.ProgramSyntax).ToArray();
 
@@ -177,25 +197,25 @@ public class FlowAnalyzerTests
     [TestMethod]
     public void Ternary_branch_queries_distinguish_branches_from_conditions()
     {
+        // These syntax-only queries are used regardless of whether flow analysis is enabled.
         var compilation = new ServiceBuilder().BuildCompilation("""
             param flag bool
             var result = flag ? (flag ? 'first' : 'second') : 'third'
             """);
         var model = compilation.GetEntrypointSemanticModel();
-        var analyzer = new FlowAnalyzer(model.Binder, model.TypeManager);
         var ternaries = SyntaxAggregator.AggregateByType<TernaryOperationSyntax>(
             compilation.SourceFileGrouping.EntryPoint.ProgramSyntax).ToArray();
 
-        analyzer.IsWithinTernaryBranch(ternaries[0].ConditionExpression).Should().BeFalse();
-        analyzer.IsWithinTernaryBranch(ternaries[0].TrueExpression).Should().BeTrue();
-        analyzer.GetEnclosingTernaryBranches(ternaries[0].ConditionExpression).Should().BeEmpty();
-        analyzer.GetEnclosingTernaryBranches(ternaries[0].TrueExpression).Should()
+        FlowAnalyzer.IsWithinTernaryBranch(model.Binder, ternaries[0].ConditionExpression).Should().BeFalse();
+        FlowAnalyzer.IsWithinTernaryBranch(model.Binder, ternaries[0].TrueExpression).Should().BeTrue();
+        FlowAnalyzer.GetEnclosingTernaryBranches(model.Binder, ternaries[0].ConditionExpression).Should().BeEmpty();
+        FlowAnalyzer.GetEnclosingTernaryBranches(model.Binder, ternaries[0].TrueExpression).Should()
             .Equal((ternaries[0], ternaries[0].TrueExpression));
-        analyzer.GetEnclosingTernaryBranches(ternaries[0].FalseExpression).Should()
+        FlowAnalyzer.GetEnclosingTernaryBranches(model.Binder, ternaries[0].FalseExpression).Should()
             .Equal((ternaries[0], ternaries[0].FalseExpression));
-        analyzer.GetEnclosingTernaryBranches(ternaries[1].ConditionExpression).Should()
+        FlowAnalyzer.GetEnclosingTernaryBranches(model.Binder, ternaries[1].ConditionExpression).Should()
             .Equal((ternaries[0], ternaries[0].TrueExpression));
-        analyzer.GetEnclosingTernaryBranches(ternaries[1].FalseExpression).Should()
+        FlowAnalyzer.GetEnclosingTernaryBranches(model.Binder, ternaries[1].FalseExpression).Should()
             .Equal((ternaries[1], ternaries[1].FalseExpression), (ternaries[0], ternaries[0].TrueExpression));
     }
 }

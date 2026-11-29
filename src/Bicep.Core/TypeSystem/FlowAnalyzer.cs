@@ -11,6 +11,10 @@ using Bicep.Core.TypeSystem.Types;
 
 namespace Bicep.Core.TypeSystem;
 
+/// <summary>
+/// Derives facts from the conditions guarding each syntax location. Only created by the semantic model when
+/// conditional flow analysis is enabled.
+/// </summary>
 public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
 {
     private readonly record struct FlowComparison(
@@ -30,7 +34,7 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
 
     public TypeSymbol NarrowType(SyntaxBase syntax, TypeSymbol type)
     {
-        if (TryGetReference(syntax) is not { } reference || type is AnyType or ErrorType)
+        if (type is AnyType or ErrorType || TryGetReference(syntax) is not { } reference)
         {
             return type;
         }
@@ -41,10 +45,11 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
 
     public FlowState GetFlowState(SyntaxBase syntax) => states.GetOrAdd(syntax, ComputeFlowState);
 
-    public bool IsWithinTernaryBranch(SyntaxBase syntax)
-        => GetEnclosingTernaryBranches(syntax).Any();
+    // Syntax-only queries, independent of whether flow analysis is enabled.
+    public static bool IsWithinTernaryBranch(IBinder binder, SyntaxBase syntax)
+        => GetEnclosingTernaryBranches(binder, syntax).Any();
 
-    public IEnumerable<(TernaryOperationSyntax ternary, SyntaxBase branch)> GetEnclosingTernaryBranches(SyntaxBase syntax)
+    public static IEnumerable<(TernaryOperationSyntax ternary, SyntaxBase branch)> GetEnclosingTernaryBranches(IBinder binder, SyntaxBase syntax)
     {
         var current = syntax;
         while (binder.GetParent(current) is { } parent)

@@ -25,7 +25,6 @@ namespace Bicep.Core.TypeSystem
         private readonly IFeatureProvider features;
         private readonly ITypeManager typeManager;
         private readonly IBinder binder;
-        private readonly FlowAnalyzer flowAnalyzer;
         private readonly SemanticModel model;
         private readonly IDiagnosticLookup parsingErrorLookup;
         private readonly ResourceDerivedTypeResolver resourceDerivedTypeResolver;
@@ -40,7 +39,6 @@ namespace Bicep.Core.TypeSystem
             this.model = model;
             this.features = model.Features;
             this.binder = model.Binder;
-            this.flowAnalyzer = new(binder, typeManager);
             this.parsingErrorLookup = model.ParsingErrorLookup;
             resourceDerivedTypeResolver = new(binder);
             resourceDerivedTypeDiagnosticReporter = new(features, binder);
@@ -230,7 +228,7 @@ namespace Bicep.Core.TypeSystem
 
         private bool ShouldWarnForDeadBranchPropertyAccess(SyntaxBase syntax, TypeSymbol baseType)
             => baseType is not ResourceType and not ModuleType and not NamespaceType &&
-                flowAnalyzer.GetEnclosingTernaryBranches(syntax).Any(pair =>
+                FlowAnalyzer.GetEnclosingTernaryBranches(binder, syntax).Any(pair =>
                     typeManager.GetTypeInfo(pair.ternary.ConditionExpression) is BooleanLiteralType condition &&
                     ReferenceEquals(pair.branch, condition.Value ? pair.ternary.FalseExpression : pair.ternary.TrueExpression));
 
@@ -1689,7 +1687,7 @@ namespace Bicep.Core.TypeSystem
                 var nonNullableOperand1 = TypeHelper.TryRemoveNullability(operandType1);
                 var nonNullableOperand2 = TypeHelper.TryRemoveNullability(operandType2);
                 if ((nonNullableOperand1 is not null || nonNullableOperand2 is not null) &&
-                    flowAnalyzer.IsWithinTernaryBranch(syntax) &&
+                    FlowAnalyzer.IsWithinTernaryBranch(binder, syntax) &&
                     OperationReturnTypeEvaluator.TryFoldBinaryExpression(syntax, nonNullableOperand1 ?? operandType1, nonNullableOperand2 ?? operandType2, diagnostics) is { } nullableResult)
                 {
                     if (nonNullableOperand1 is not null)
@@ -1746,7 +1744,7 @@ namespace Bicep.Core.TypeSystem
                 // ternary branch (a rough proxy for "the user has some form of null-guard"); outside a ternary we still
                 // hard-fail with BCP044 rather than silently succeed against a possibly-null runtime value.
                 if (TypeHelper.TryRemoveNullability(operandType) is { } nonNullableOperand &&
-                    flowAnalyzer.IsWithinTernaryBranch(syntax) &&
+                    FlowAnalyzer.IsWithinTernaryBranch(binder, syntax) &&
                     OperationReturnTypeEvaluator.TryFoldUnaryExpression(syntax.Operator, nonNullableOperand, diagnostics) is { } nullableResult)
                 {
                     diagnostics.Write(DiagnosticBuilder.ForPosition(syntax)
@@ -2066,9 +2064,7 @@ namespace Bicep.Core.TypeSystem
         }
 
         private TypeSymbol NarrowTypeByFlow(SyntaxBase syntax, TypeSymbol type)
-            => features.ConditionalFlowAnalysisEnabled
-                ? flowAnalyzer.NarrowType(syntax, type)
-                : type;
+            => model.FlowAnalyzer?.NarrowType(syntax, type) ?? type;
 
         private TypeSymbol GetNamedPropertyType(PropertyAccessSyntax syntax, TypeSymbol baseType, Symbol? baseSymbol, IDiagnosticWriter diagnostics)
             => UnwrapType(baseType) switch
@@ -2138,7 +2134,7 @@ namespace Bicep.Core.TypeSystem
             {
                 BooleanLiteralType { Value: true } => false,
                 BooleanLiteralType { Value: false } => true,
-                _ => !features.ConditionalFlowAnalysisEnabled || isCollection || flowAnalyzer.TryGetKnownValue(condition, context) is not true,
+                _ => isCollection || model.FlowAnalyzer?.TryGetKnownValue(condition, context) is not true,
             };
 
         private bool? IsResourceEnabled(ResourceSymbol resource, SyntaxBase context)
