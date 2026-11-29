@@ -12,8 +12,10 @@ public record FlowState
 {
     internal ImmutableDictionary<FlowPredicate, bool> PredicateValues { get; init; } = [];
 
-    internal ImmutableHashSet<FlowReference> NonNullReferences { get; init; } = [];
-
+    /// <summary>
+    /// Literal values each reference is known to equal (true) or not equal (false). A non-null reference is
+    /// recorded as not equal to <see cref="NullFlowLiteral"/>.
+    /// </summary>
     internal ImmutableDictionary<FlowReference, ImmutableDictionary<FlowLiteral, bool>> ValueConstraints { get; init; } = [];
 
     public static FlowState Empty { get; } = new();

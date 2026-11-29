@@ -346,32 +346,16 @@ namespace Bicep.LanguageServer.Features.Language.Hover
         private static TypeSymbol GetTypeAtOrigin(SymbolResolutionResult result, TypeSymbol declaredType)
         {
             var model = result.Context.Compilation.GetEntrypointSemanticModel();
-            if (model.FlowAnalyzer is not { } flowAnalyzer)
+            if (model.FlowAnalyzer is null)
             {
                 return declaredType;
             }
 
-            if (result.Origin is VariableAccessSyntax reference &&
-                model.GetTypeInfo(reference) is not ErrorType and var referenceType)
-            {
-                return referenceType;
-            }
-
-            if (result.Origin is AccessExpressionSyntax access)
-            {
-                var narrowedType = flowAnalyzer.NarrowType(access, declaredType);
-                if (TypeHelper.TryRemoveNullability(narrowedType) is { } nonNullable &&
-                    model.GetTypeInfo(access) is not (AnyType or ErrorType) and var assignedType &&
-                    !TypeHelper.IsNullable(assignedType) &&
-                    TypeValidator.AreTypesAssignable(assignedType, nonNullable))
-                {
-                    return nonNullable;
-                }
-
-                return narrowedType;
-            }
-
-            return declaredType;
+            // The assigned type at a reference already includes flow narrowing.
+            return result.Origin is VariableAccessSyntax or AccessExpressionSyntax &&
+                model.GetTypeInfo(result.Origin) is not (AnyType or ErrorType) and var assignedType
+                    ? assignedType
+                    : declaredType;
         }
 
         private static TypeSymbol UnwrapType(TypeSymbol type) => type switch
