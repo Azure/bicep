@@ -300,7 +300,8 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
     };
 
     private static bool? And(bool? left, bool? right)
-        => (left, right) switch {
+        => (left, right) switch
+        {
             (false, _) => false,
             (_, false) => false,
             (true, true) => true,
@@ -308,7 +309,8 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
         };
 
     private static bool? Or(bool? left, bool? right)
-        => (left, right) switch {
+        => (left, right) switch
+        {
             (true, _) => true,
             (_, true) => true,
             (false, false) => false,
