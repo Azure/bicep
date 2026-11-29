@@ -43,14 +43,6 @@ extension az with {
 
 Enables flow-sensitive type analysis. Bicep uses the conditions that guard an expression to refine the types of values inside it. This removes nullability warnings and type errors that previously required `!` non-null assertions or `any()` casts. Disabled by default.
 
-```json
-{
-  "experimentalFeaturesEnabled": {
-    "conditionalFlowAnalysis": true
-  }
-}
-```
-
 The declared types of parameters, variables, and outputs never change; only references inside a guarded location are refined. Emitted templates are unaffected.
 
 #### Where conditions apply
