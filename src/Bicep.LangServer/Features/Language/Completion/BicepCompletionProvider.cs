@@ -1193,6 +1193,8 @@ namespace Bicep.LanguageServer.Features.Language.Completion
                 return GetAccessibleDecoratorFunctions(namespaceType, decoratorTargetType, enclosingDecorableSymbol).Select(symbol => CreateSymbolCompletion(symbol, context.ReplacementRange, model));
             }
 
+            declaredType = NarrowTypeByFlow(model, context.PropertyAccess.BaseExpression, declaredType);
+
             if (declaredType is not null && TypeHelper.TryRemoveNullability(declaredType) is TypeSymbol nonNullable)
             {
                 declaredType = nonNullable;
@@ -1325,7 +1327,9 @@ namespace Bicep.LanguageServer.Features.Language.Completion
                 return [];
             }
 
-            var declaredType = compilation.GetEntrypointSemanticModel().GetDeclaredType(context.ArrayAccess.BaseExpression);
+            var model = compilation.GetEntrypointSemanticModel();
+            var declaredType = model.GetDeclaredType(context.ArrayAccess.BaseExpression);
+            declaredType = NarrowTypeByFlow(model, context.ArrayAccess.BaseExpression, declaredType);
 
             return GetProperties(declaredType)
                 .Where(p => !p.Flags.HasFlag(TypePropertyFlags.WriteOnly))
@@ -1357,6 +1361,11 @@ namespace Bicep.LanguageServer.Features.Language.Completion
                             && specifiedPropertyNames.ContainsKey(p.Name) == false)
                 .Select(p => CreatePropertyNameCompletion(p, includeColon, context.ReplacementRange));
         }
+
+        private static TypeSymbol? NarrowTypeByFlow(SemanticModel model, SyntaxBase syntax, TypeSymbol? type)
+            => model.Features.ConditionalFlowAnalysisEnabled && type is not null
+                ? new FlowAnalyzer(model.Binder, model.TypeManager).NarrowType(syntax, type)
+                : type;
 
         private static IEnumerable<NamedTypeProperty> GetProperties(TypeSymbol? type)
         {

@@ -41,7 +41,13 @@ extension az with {
 
 ### `conditionalFlowAnalysis`
 
-Enables flow-sensitive type analysis in conditional resource and module bodies, ternary branches, and logical expressions. Null checks narrow nullable references and property paths, and matching deployment conditions allow safe resource and module access without nullability warnings. Hover displays the narrowed type at guarded references while declaration types remain unchanged. Disabled by default.
+Enables flow-sensitive type analysis in conditional resource and module bodies, ternary branches, and logical expressions. Null checks and built-in `!empty()` guards narrow nullable references and property paths, and matching deployment conditions allow safe resource and module access without nullability warnings. Matching Boolean and literal-comparison guards support property paths as well as parameters, variables, and locals. Hover displays the narrowed type at guarded references while declaration types remain unchanged. Disabled by default.
+
+A successful `!empty(config.?value)` guard also proves its parent path is non-null. An `empty()` result does not prove that the value is null: empty strings, arrays, and objects are non-null too.
+
+Exact `==` and `!=` checks refine literal unions and tagged-union members in both branches, including discriminator property paths. For example, `item.kind == 'text' ? item.value : ''` uses the type of the `'text'` member's `value` property. Hover shows refined types, and property completions expose a selected tagged-union member's properties. Multiple remaining members retain conservative discriminator-only completions.
+
+Ordinary null branches narrow to `null`, so dereferencing a value there is an error. Safe-access null branches remain conservative because a null result does not identify which parent or property was null. Aliases, case-insensitive value refinement, collection lengths, numeric ranges, and joining facts across alternative paths are not supported yet.
 
 ```json
 {

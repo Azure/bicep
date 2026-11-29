@@ -45,15 +45,17 @@ public class FlowAnalyzerTests
     }
 
     [TestMethod]
-    public void Facts_use_bound_symbols_not_identifier_names_or_aliases()
+    [DataRow("input != null")]
+    [DataRow("!empty(input)")]
+    public void Facts_use_bound_symbols_not_identifier_names_or_aliases(string guard)
     {
         var uri = new Uri("file:///main.bicep");
         var compilation = new ServiceBuilder().BuildCompilation(new Dictionary<Uri, string>
         {
-            [uri] = """
+            [uri] = $$"""
                 param input string?
                 var alias = input
-                var result = input != null ? {
+                var result = {{guard}} ? {
                   direct: input
                   alias: alias
                   shadowed: map(['x'], input => input)
@@ -134,6 +136,42 @@ public class FlowAnalyzerTests
             compilation.SourceFileGrouping.EntryPoint.ProgramSyntax).ToArray();
 
         analyzer.TryGetKnownValue(ternaries[1].ConditionExpression, ternaries[1]).Should().BeNull();
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Empty_facts_match_bound_paths_without_leaking_or_assuming_the_converse(bool reverse)
+    {
+        var compilation = new ServiceBuilder().BuildCompilation("""
+            param config { value: object? }?
+            var alias = config
+            var result = !empty(config.?value) ? {
+              parent: config
+              direct: config['value']
+              alias: alias
+              stillNonNull: empty(config.value) ? config.value : config.value
+              knownCheck: config.value != null
+            } : config
+            """);
+        var model = compilation.GetEntrypointSemanticModel();
+        var analyzer = new FlowAnalyzer(model.Binder, model.TypeManager);
+        var ternaries = SyntaxAggregator.AggregateByType<TernaryOperationSyntax>(model.SourceFile.ProgramSyntax).ToArray();
+        var properties = SyntaxAggregator.AggregateByType<ObjectPropertySyntax>(model.SourceFile.ProgramSyntax).ToArray();
+
+        foreach (var property in reverse ? properties.Reverse() : properties)
+        {
+            analyzer.GetFlowState(property.Value);
+        }
+
+        analyzer.IsKnownNonNull(properties[0].Value).Should().BeTrue();
+        analyzer.IsKnownNonNull(properties[1].Value).Should().BeTrue();
+        analyzer.IsKnownNonNull(properties[2].Value).Should().BeFalse();
+        analyzer.IsKnownNonNull(ternaries[1].TrueExpression).Should().BeTrue();
+        analyzer.IsKnownNonNull(ternaries[1].FalseExpression).Should().BeTrue();
+        analyzer.TryGetKnownValue(properties[4].Value, properties[4].Value).Should().BeTrue();
+        analyzer.TryGetKnownValue(ternaries[1].ConditionExpression, ternaries[1]).Should().BeFalse();
+        analyzer.IsKnownNonNull(ternaries[0].FalseExpression).Should().BeFalse();
     }
 
     [TestMethod]

@@ -2066,8 +2066,8 @@ namespace Bicep.Core.TypeSystem
         }
 
         private TypeSymbol NarrowTypeByFlow(SyntaxBase syntax, TypeSymbol type)
-            => features.ConditionalFlowAnalysisEnabled && flowAnalyzer.IsKnownNonNull(syntax)
-                ? TypeHelper.TryRemoveNullability(type) ?? type
+            => features.ConditionalFlowAnalysisEnabled
+                ? flowAnalyzer.NarrowType(syntax, type)
                 : type;
 
         private TypeSymbol GetNamedPropertyType(PropertyAccessSyntax syntax, TypeSymbol baseType, Symbol? baseSymbol, IDiagnosticWriter diagnostics)

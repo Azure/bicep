@@ -48,7 +48,8 @@ namespace Bicep.LanguageServer.Features.Language.Hover
         {
             // ResolveSymbol returns null over a resource type string; fall back to show the resource hover there.
             var result = this.symbolResolver.ResolveSymbol(request.TextDocument.Uri, request.Position)
-                ?? TryResolveResourceTypeSymbol(request);
+                ?? TryResolveResourceTypeSymbol(request)
+                ?? TryResolveFlowPropertySymbol(request);
             if (result == null)
             {
                 return null;
@@ -92,6 +93,35 @@ namespace Bicep.LanguageServer.Features.Language.Hover
 
             // Report the type string as the origin so the hover highlights it (rather than the name).
             return new SymbolResolutionResult(typeString, resource, context);
+        }
+
+        private SymbolResolutionResult? TryResolveFlowPropertySymbol(HoverParams request)
+        {
+            var context = compilationManager.GetCompilation(request.TextDocument.Uri);
+            if (context is null || !context.Compilation.GetEntrypointSemanticModel().Features.ConditionalFlowAnalysisEnabled)
+            {
+                return null;
+            }
+
+            var offset = PositionHelper.GetOffset(context.LineStarts, request.Position);
+            if (context.ProgramSyntax.TryFindMostSpecificNodeInclusive(offset, node => node is not IdentifierSyntax and not Token)
+                is not PropertyAccessSyntax { PropertyName.IsValid: true } access)
+            {
+                return null;
+            }
+
+            var model = context.Compilation.GetEntrypointSemanticModel();
+            if (model.GetTypeInfo(access) is AnyType or ErrorType)
+            {
+                return null;
+            }
+
+            var description = model.GetTypeInfo(access.BaseExpression) is ObjectType objectType &&
+                objectType.Properties.TryGetValue(access.PropertyName.IdentifierName, out var property)
+                    ? property.Description
+                    : null;
+            return new SymbolResolutionResult(access,
+                new PropertySymbol(access.PropertyName.IdentifierName, description, model.GetTypeInfo(access)), context);
         }
 
         private static string? TryGetDescription(SymbolResolutionResult result, DeclaredSymbol symbol)
@@ -327,16 +357,18 @@ namespace Bicep.LanguageServer.Features.Language.Hover
                 return referenceType;
             }
 
-            if (result.Origin is AccessExpressionSyntax access &&
-                TypeHelper.TryRemoveNullability(declaredType) is { } nonNullable)
+            if (result.Origin is AccessExpressionSyntax access)
             {
-                var assignedType = model.GetTypeInfo(access);
-                if (assignedType is not (AnyType or ErrorType) &&
+                var narrowedType = new FlowAnalyzer(model.Binder, model.TypeManager).NarrowType(access, declaredType);
+                if (TypeHelper.TryRemoveNullability(narrowedType) is { } nonNullable &&
+                    model.GetTypeInfo(access) is not (AnyType or ErrorType) and var assignedType &&
                     !TypeHelper.IsNullable(assignedType) &&
                     TypeValidator.AreTypesAssignable(assignedType, nonNullable))
                 {
                     return nonNullable;
                 }
+
+                return narrowedType;
             }
 
             return declaredType;

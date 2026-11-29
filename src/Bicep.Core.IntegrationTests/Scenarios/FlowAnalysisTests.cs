@@ -4,6 +4,8 @@
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Syntax;
 using Bicep.Core.Syntax.Visitors;
+using Bicep.Core.TypeSystem;
+using Bicep.Core.TypeSystem.Types;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.UnitTests.Utils;
@@ -131,15 +133,26 @@ public class FlowAnalysisTests
     [DataRow("config.value != null", "config.?value != null", 0)]
     [DataRow("config != null", "config.?value != null", 0)]
     [DataRow("config.value == null", "config.value != null", 1)]
-    public void Resource_conditions_match_only_supported_symbol_predicates(string resourceCondition, string guard, int warnings)
+    [DataRow("config.enabled", "config['enabled']", 0)]
+    [DataRow("config.enabled == true", "config.enabled != false", 0)]
+    [DataRow("config.enabled == false", "!config['enabled']", 0)]
+    [DataRow("config.enabled", "config.enabled && other", 0)]
+    [DataRow("config.mode == 'prod'", "'prod' == config['mode']", 0)]
+    [DataRow("config.mode =~ 'prod'", "!(config['mode'] !~ 'prod')", 0)]
+    [DataRow("config.count == -1", "-1 == config['count']", 0)]
+    [DataRow("config.enabled", "configAlias.enabled", 1)]
+    [DataRow("config.enabled", "!config.enabled", 1)]
+    [DataRow("config.mode == 'prod'", "config.mode == 'dev'", 1)]
+    public void Resource_conditions_match_only_supported_reference_predicates(string resourceCondition, string guard, int warnings)
     {
         var result = CompilationHelper.Compile(Services, $$"""
             param enabled bool
             param other bool
             param mode string
             param count int
-            param config { value: string? }
+            param config { value: string?, enabled: bool, mode: string, count: int }
             var alias = enabled
+            var configAlias = config
             resource storage 'Microsoft.Storage/storageAccounts@2021-04-01' = if ({{resourceCondition}}) {
               name: 'storage'
               location: 'eastus'
@@ -165,10 +178,16 @@ public class FlowAnalysisTests
     [DataRow("enabled == false", "!(enabled != false)", 0)]
     [DataRow("enabled == true", "enabled == null", 1)]
     [DataRow("enabled == false", "enabled == null", 1)]
+    [DataRow("config.enabled == true", "config.enabled != false", 1)]
+    [DataRow("config.enabled == false", "config.enabled != true", 1)]
+    [DataRow("config.enabled == true", "!(config.enabled == false)", 1)]
+    [DataRow("config.enabled == true", "config['enabled'] == true", 0)]
+    [DataRow("config.?enabled == true", "config.?enabled != false", 1)]
     public void Nullable_boolean_comparisons_do_not_assume_two_valued_logic(string resourceCondition, string guard, int warnings)
     {
         var result = CompilationHelper.Compile(Services, $$"""
             param enabled bool?
+            param config { enabled: bool? }
             resource storage 'Microsoft.Storage/storageAccounts@2021-04-01' = if ({{resourceCondition}}) {
               name: 'storage'
               location: 'eastus'
@@ -180,6 +199,23 @@ public class FlowAnalysisTests
 
         AssertNullableAccessWarnings(result, warnings);
         result.Template.Should().NotBeNull();
+    }
+
+    [TestMethod]
+    [DataRow("config.?enabled == true", "config.?enabled != false", 1)]
+    [DataRow("config.?enabled == false", "config.?enabled != true", 1)]
+    [DataRow("config.?enabled == true", "config[?'enabled'] == true", 0)]
+    public void Safe_boolean_access_preserves_nullable_parent_semantics(string condition, string guard, int warnings)
+    {
+        var result = CompilationHelper.Compile(Services, $$"""
+            param config { enabled: bool }?
+            resource storage 'Microsoft.Storage/storageAccounts@2021-04-01' existing = if ({{condition}}) {
+              name: 'storage'
+            }
+            output location string = {{guard}} ? storage.location : ''
+            """);
+
+        AssertNullableAccessWarnings(result, warnings);
     }
 
     [TestMethod]
@@ -448,6 +484,122 @@ public class FlowAnalysisTests
     }
 
     [TestMethod]
+    [DataRow("!empty(input)", "input", "''")]
+    [DataRow("empty(input)", "''", "input")]
+    [DataRow("!sys.empty(((input)))", "input", "''")]
+    [DataRow("!(!empty(input))", "''", "input")]
+    public void Empty_guards_narrow_references_without_changing_emission(string condition, string trueBranch, string falseBranch)
+    {
+        string Source(string trueValue, string falseValue) => $$"""
+            param input string?
+            output result string = {{condition}} ? {{trueValue}} : {{falseValue}}
+            """;
+        var result = CompilationHelper.Compile(Services, Source(trueBranch, falseBranch));
+        var control = CompilationHelper.Compile(Services, Source(
+            trueBranch == "input" ? "input!" : trueBranch,
+            falseBranch == "input" ? "input!" : falseBranch));
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        result.Template.Should().NotBeNull();
+        result.Template.Should().DeepEqual(control.Template!);
+    }
+
+    [TestMethod]
+    public void Empty_guards_flow_through_safe_paths_short_circuit_operands_and_conditional_bodies()
+    {
+        var result = CompilationHelper.Compile(Services,
+            ("main.bicep", """
+                param config { name: string? }?
+                param input object?
+                var alias = input
+                output name string = !empty(config.?name) ? config['name'] : ''
+                output andResult bool = !empty(input) && length(input) > 0
+                output orResult bool = empty(input) || length(input) > 0
+                output variable int = !empty(alias) ? length(alias) : 0
+                output locals array = map([input], value => !empty(value) ? length(value) : 0)
+                resource storage 'Microsoft.Storage/storageAccounts@2021-04-01' existing = if (!empty(config.?name)) {
+                  name: config.name
+                }
+                module child './child.bicep' = if (!empty(config.?name)) {
+                  name: 'child'
+                  params: { name: config.name }
+                }
+                output location string = !sys.empty(config[?'name']) ? storage.location : ''
+                output childName string = !empty(config.?name) ? child.outputs.value : ''
+                """),
+            ("child.bicep", """
+                param name string
+                output value string = name
+                """));
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        result.Template.Should().NotBeNull();
+    }
+
+    [TestMethod]
+    public void Empty_results_do_not_imply_null_or_nonempty_collections()
+    {
+        var result = CompilationHelper.Compile(Services, """
+            param input { value: int }?
+            param items int[]
+            output stillNullable int = empty(input) ? input.value : 0
+            output alreadyNonNull int = input != null ? (empty(input) ? input.value : 0) : 0
+            output stillPossiblyEmpty int = !empty(items) ? first(items) : 0
+            """);
+
+        result.ExcludingLinterDiagnostics().Should().HaveDiagnostics([
+            ("BCP318", DiagnosticLevel.Warning, "The value of type \"null | { value: int }\" may be null at the start of the deployment, which would cause this access expression (and the overall deployment with it) to fail."),
+            ("BCP321", DiagnosticLevel.Warning, "Expected a value of type \"int\" but the provided value is of type \"int | null\"."),
+        ]);
+        result.Template.Should().NotBeNull();
+    }
+
+    [TestMethod]
+    [DataRow("empty(input)")]
+    [DataRow("custom.empty(input)")]
+    public void User_defined_empty_functions_do_not_narrow_arguments(string call)
+    {
+        var result = CompilationHelper.Compile(Services,
+            ("main.bicep", $$"""
+                import * as custom from './functions.bicep'
+                func empty(value object?) bool => false
+                param input object?
+                output unsafe object = !{{call}} ? input.value : {}
+                output builtin object = !sys.empty(input) ? input.value : {}
+                """),
+            ("functions.bicep", """
+                @export()
+                func empty(value object?) bool => false
+                """));
+
+        AssertNullableAccessWarnings(result, 1);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Property_predicates_and_empty_guards_require_explicit_opt_in(bool enabled)
+    {
+        var result = CompilationHelper.Compile(
+            new ServiceBuilder().WithFeatureOverrides(BicepTestConstants.FeatureOverrides with { ConditionalFlowAnalysisEnabled = enabled }),
+            ("main.bicep", """
+                param config { enabled: bool, value: { count: int }? }
+                resource storage 'Microsoft.Storage/storageAccounts@2021-04-01' existing = if (config.enabled) {
+                  name: 'storage'
+                }
+                module child './child.bicep' = if (config.enabled == true) {
+                  name: 'child'
+                }
+                output location string = config['enabled'] ? storage.location : ''
+                output moduleValue string = config.enabled != false ? child.outputs.value : ''
+                output count int = !empty(config.value) ? config.value.count : 0
+                """),
+            ("child.bicep", "output value string = 'value'"));
+
+        AssertNullableAccessWarnings(result, enabled ? 0 : 3);
+    }
+
+    [TestMethod]
     [DataRow("int", "int", "0", "input + 1")]
     [DataRow("int", "int", "0", "-input")]
     [DataRow("int", "bool", "false", "input > 60")]
@@ -468,14 +620,16 @@ public class FlowAnalysisTests
     }
 
     [TestMethod]
-    public void Null_checks_do_not_narrow_aliases_or_unrelated_parameters()
+    [DataRow("input != null")]
+    [DataRow("!empty(input)")]
+    public void Non_null_guards_do_not_narrow_aliases_or_unrelated_parameters(string guard)
     {
-        var result = CompilationHelper.Compile(Services, """
+        var result = CompilationHelper.Compile(Services, $$"""
             param input object?
             param other object?
             var alias = input
-            output aliases object = input != null ? alias.value : {}
-            output unrelated object = input != null ? other.value : {}
+            output aliases object = {{guard}} ? alias.value : {}
+            output unrelated object = {{guard}} ? other.value : {}
             """);
 
         AssertNullableAccessWarnings(result, 2);
@@ -602,12 +756,12 @@ public class FlowAnalysisTests
             output aliases int = config.value != null ? alias.value.count : 0
             output otherRoot int = config.value != null ? other.value.count : 0
             output otherPath int = config.value != null ? config.other.count : 0
-            output falseBranch int = config.value != null ? 0 : config.value.count
+            output falseBranch object? = config.value != null ? {} : config.value
             output unguarded int = config.value.count
             output uncertain int = config.value != null || other.value != null ? config.value.count : 0
             """);
 
-        AssertNullableAccessWarnings(result, 6);
+        AssertNullableAccessWarnings(result, 5);
     }
 
     [TestMethod]
@@ -703,8 +857,13 @@ public class FlowAnalysisTests
     public void Property_path_types_are_independent_of_query_order(bool reverse)
     {
         const string source = """
-            param config { value: { count: int }? }
+            param config { value: { count: int }?, enabled: bool, name: string? }
             var result = config.value != null ? config.value.count : 0
+            resource storage 'Microsoft.Storage/storageAccounts@2021-04-01' existing = if (config.enabled == true) {
+              name: 'storage'
+            }
+            output location string = config['enabled'] != false ? storage.location : ''
+            output name string = !sys.empty(config.name) ? config['name'] : ''
             """;
         var uri = new Uri("file:///main.bicep");
         var compilation = Services
@@ -738,6 +897,162 @@ public class FlowAnalysisTests
 
         result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
         result.Template.Should().NotBeNull();
+    }
+
+    [TestMethod]
+    [DataRow("'prod' | 'dev'", "input == 'prod'", "'prod'", "'dev'")]
+    [DataRow("'prod' | 'dev'", "'dev' != input", "'prod'", "'dev'")]
+    [DataRow("'prod' | 'dev' | 'test'", "!(input != 'prod')", "'prod'", "'dev' | 'test'")]
+    [DataRow("-1 | 0 | 1", "input != -1", "0 | 1", "-1")]
+    [DataRow("bool?", "input == true", "true", "false | null")]
+    [DataRow("string?", "input == null", "null", "string")]
+    [DataRow("'prod' | 'dev' | null", "input == 'prod'", "'prod'", "'dev' | null")]
+    [DataRow("'Prod' | 'prod' | 'dev'", "input =~ 'prod'", "'Prod' | 'dev' | 'prod'", "'Prod' | 'dev' | 'prod'")]
+    public void Equality_guards_refine_literal_values_in_both_branches(string inputType, string guard, string trueType, string falseType)
+    {
+        var result = CompilationHelper.Compile(Services, $$"""
+            param input {{inputType}}
+            output result {{inputType}} = {{guard}} ? input : input
+            """);
+        var model = result.Compilation.GetEntrypointSemanticModel();
+        var ternary = (TernaryOperationSyntax)model.Root.OutputDeclarations.Single().DeclaringOutput.Value;
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        model.GetTypeInfo(ternary.TrueExpression).Name.Should().Be(trueType);
+        model.GetTypeInfo(ternary.FalseExpression).Name.Should().Be(falseType);
+        result.Template.Should().NotBeNull();
+    }
+
+    [TestMethod]
+    public void Literal_constraints_compose_across_scopes_and_prove_deployment_conditions()
+    {
+        var result = CompilationHelper.Compile(Services, """
+            param config { mode: 'prod' | 'dev' | 'test', count: -1 | 0 | 1 }
+            resource storage 'Microsoft.Storage/storageAccounts@2021-04-01' existing = if (config.mode == 'prod') {
+              name: 'storage'
+            }
+            output mode 'prod' = config.mode != 'dev' && config['mode'] != 'test' ? config.mode : 'prod'
+            output count 0 = config.count == -1 || config.count == 1 ? 0 : config['count']
+            output location string = config.mode != 'dev' && config.mode != 'test' ? storage.location : ''
+            func select(input 'a' | 'b') 'a' => input != 'b' ? input : 'a'
+            output locals array = map(['a', 'b'], value => value == 'a' ? select(value) : 'a')
+            """);
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        result.Template.Should().NotBeNull();
+    }
+
+    [TestMethod]
+    public void Tagged_union_constraints_flow_into_conditional_module_bodies_and_preserve_emission()
+    {
+        const string source = """
+            @discriminator('kind')
+            type Item = { kind: 'text', value: string } | { kind: 'number', value: int }
+            param item Item
+            module child './child.bicep' = if (item.kind == 'text') {
+              name: 'child'
+              params: { item: item }
+            }
+            output value string = item.kind == 'text' ? item.value : ''
+            """;
+        const string child = "param item { kind: 'text', value: string }";
+        var result = CompilationHelper.Compile(Services, ("main.bicep", source), ("child.bicep", child));
+        var control = CompilationHelper.Compile(
+            new ServiceBuilder().WithFeatureOverrides(BicepTestConstants.FeatureOverrides with { ConditionalFlowAnalysisEnabled = false }),
+            ("main.bicep", source.Replace("item: item", "item: any(item)", StringComparison.Ordinal)
+                .Replace("item.value", "any(item).value", StringComparison.Ordinal)),
+            ("child.bicep", child));
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        control.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        result.Template.Should().NotBeNull();
+        result.Template.Should().DeepEqual(control.Template!);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Tagged_union_guards_select_members_and_preserve_query_order(bool reverse)
+    {
+        const string source = """
+            @discriminator('kind')
+            type Item = {
+              kind: 'text'
+              value: string
+              textOnly: string
+            } | {
+              kind: 'number'
+              value: int
+              numberOnly: int
+            } | {
+              kind: 'flag'
+              value: bool
+            }
+            param config { item: Item? }?
+            param item Item
+            output text string = item.kind == 'text' ? item.textOnly : ''
+            output number int = item['kind'] == 'number' ? item.value : 0
+            output flag bool = item.kind != 'text' && item.kind != 'number' ? item.value : false
+            output nested string = config.?item.?kind == 'text' ? config.item.textOnly : ''
+            output falseBranch string = item.kind == 'number' || item.kind == 'flag' ? '' : item.value
+            var remaining = item.kind != 'flag' ? item.value : ''
+            """;
+        var compilation = Services.BuildCompilation(source);
+        var model = compilation.GetEntrypointSemanticModel();
+        var accesses = SyntaxAggregator.AggregateByType<AccessExpressionSyntax>(model.SourceFile.ProgramSyntax).ToArray();
+        foreach (var access in reverse ? accesses.Reverse() : accesses)
+        {
+            model.GetTypeInfo(access);
+        }
+
+        var result = CompilationHelper.GetCompilationResult(compilation);
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        result.Template.Should().NotBeNull();
+        result.Template.Should().DeepEqual(CompilationHelper.Compile(Services, source).Template!);
+        model.Root.ParameterDeclarations.Single(p => p.Name == "item").Type.Should().BeOfType<DiscriminatedObjectType>();
+        var remaining = (TernaryOperationSyntax)model.Root.VariableDeclarations.Single().DeclaringVariable.Value;
+        model.GetTypeInfo(remaining.TrueExpression).Name.Should().Be("int | string");
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Value_constraints_require_opt_in_and_do_not_leak_to_aliases(bool enabled)
+    {
+        var result = CompilationHelper.Compile(
+            new ServiceBuilder().WithFeatureOverrides(BicepTestConstants.FeatureOverrides with { ConditionalFlowAnalysisEnabled = enabled }),
+            """
+            @discriminator('kind')
+            type Item = { kind: 'text', value: string } | { kind: 'number', value: int }
+            param item Item
+            param mode 'prod' | 'dev'
+            var alias = item
+            output value string = item.kind == 'text' ? item.value : ''
+            output exact 'prod' = mode == 'prod' ? mode : 'prod'
+            output aliasValue string = item.kind == 'text' ? alias.value : ''
+            """);
+
+        result.ExcludingLinterDiagnostics().Diagnostics.Should().HaveCount(enabled ? 1 : 3);
+        result.ExcludingLinterDiagnostics().Diagnostics.Should().OnlyContain(d => d.Code == "BCP033" && d.Level == DiagnosticLevel.Error);
+        result.Template.Should().BeNull();
+    }
+
+    [TestMethod]
+    public void Value_constraints_preserve_security_and_do_not_hide_contradictory_access_errors()
+    {
+        var result = CompilationHelper.Compile(Services, """
+            @secure()
+            param secret string
+            param input { value: int }?
+            var narrowed = secret == 'a' ? secret : 'a'
+            output invalid int = input != null ? (input == null ? input.value : 0) : 0
+            """);
+        var model = result.Compilation.GetEntrypointSemanticModel();
+        var ternary = (TernaryOperationSyntax)model.Root.VariableDeclarations.Single().DeclaringVariable.Value;
+        model.GetTypeInfo(ternary.TrueExpression).Name.Should().Be("'a'");
+        model.GetTypeInfo(ternary.TrueExpression).ValidationFlags.Should().HaveFlag(TypeSymbolValidationFlags.IsSecure);
+        result.Diagnostics.Should().Contain(d => d.Code == "BCP055" && d.Level == DiagnosticLevel.Error);
+        result.Template.Should().BeNull();
     }
 
     [TestMethod]

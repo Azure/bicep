@@ -14,6 +14,8 @@ public record FlowState
 
     internal ImmutableHashSet<FlowReference> NonNullReferences { get; init; } = [];
 
+    internal ImmutableDictionary<FlowReference, ImmutableDictionary<FlowLiteral, bool>> ValueConstraints { get; init; } = [];
+
     public static FlowState Empty { get; } = new();
 }
 
@@ -28,14 +30,16 @@ public sealed record PropertyFlowReference(FlowReference Parent, string Property
 
 internal abstract record FlowPredicate;
 
-internal sealed record BooleanSymbolPredicate(Symbol Symbol) : FlowPredicate;
+internal sealed record BooleanReferencePredicate(FlowReference Reference) : FlowPredicate;
 
 internal sealed record BooleanLiteralPredicate(bool Value) : FlowPredicate;
 
 internal sealed record LiteralComparisonPredicate(
-    Symbol Symbol,
+    FlowReference Reference,
     BinaryOperator Operator,
     FlowLiteral Literal) : FlowPredicate;
+
+internal sealed record EmptyPredicate(FlowReference Reference) : FlowPredicate;
 
 internal abstract record FlowLiteral;
 
