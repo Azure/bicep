@@ -20,7 +20,7 @@ namespace Bicep.Core.TypeSystem;
 /// </remarks>
 public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
 {
-    private readonly FlowConditionParser parser = new(binder, typeManager);
+    private readonly FlowConditionResolver resolver = new(binder, typeManager);
 
     private readonly ConcurrentDictionary<SyntaxBase, FlowState> states = new();
 
@@ -31,12 +31,12 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
         => TryGetKnownValue(condition, GetFlowState(context));
 
     public bool IsKnownNonNull(SyntaxBase syntax)
-        => parser.TryGetReference(syntax) is { } reference &&
+        => resolver.TryGetReference(syntax) is { } reference &&
             GetFlowState(syntax).ValueConstraints.GetValueOrDefault(reference)?.GetValueOrDefault(NullFlowLiteral.Instance) is false;
 
     public TypeSymbol NarrowType(SyntaxBase syntax, TypeSymbol type)
     {
-        if (type is AnyType or ErrorType || parser.TryGetReference(syntax) is not { } reference)
+        if (type is AnyType or ErrorType || resolver.TryGetReference(syntax) is not { } reference)
         {
             return type;
         }
@@ -74,20 +74,20 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
 
     private FlowState AddCondition(FlowState state, SyntaxBase condition, bool value)
     {
-        var (expression, negated) = FlowConditionParser.UnwrapCondition(condition);
+        var (expression, negated) = FlowConditionResolver.UnwrapCondition(condition);
         var isTrue = value != negated;
 
-        if (parser.TryGetValueTest(expression) is { } test)
+        if (resolver.TryGetValueTest(expression) is { } test)
         {
             var isEqual = isTrue != test.Negated;
             state = AddValueFact(state, test, isEqual);
         }
-        else if (parser.TryGetPredicate(expression) is { } predicate)
+        else if (resolver.TryGetPredicate(expression) is { } predicate)
         {
-            var (operand, predicateNegated) = FlowConditionParser.UnwrapPredicate(predicate);
+            var (operand, predicateNegated) = FlowConditionResolver.UnwrapPredicate(predicate);
             state = state with { PredicateValues = state.PredicateValues.SetItem(operand, isTrue != predicateNegated) };
 
-            if (!isTrue && parser.TryGetEmptyCheck(expression) is { } emptyCheck)
+            if (!isTrue && resolver.TryGetEmptyCheck(expression) is { } emptyCheck)
             {
                 state = AddNonNullFact(state, emptyCheck.Operand, emptyCheck.Reference);
             }
@@ -108,10 +108,10 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
         return state;
     }
 
-    private static FlowState AddValueFact(FlowState state, FlowComparison test, bool isEqual)
+    private static FlowState AddValueFact(FlowState state, FlowValueTest test, bool isEqual)
     {
         var isNullTest = test.Literal is NullFlowLiteral;
-        if (isNullTest && isEqual && FlowConditionParser.ContainsSafeAccess(test.Operand))
+        if (isNullTest && isEqual && FlowConditionResolver.ContainsSafeAccess(test.Operand))
         {
             // A null safe-access result doesn't say which part of the path is null, so only the exact reference is forgotten.
             return SetConstraints(state, test.Reference, constraints => constraints.Remove(NullFlowLiteral.Instance));
@@ -128,7 +128,7 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
         state = SetNonNull(state, reference);
 
         // A non-null safe-access result proves every reference along the path is non-null.
-        if (FlowConditionParser.ContainsSafeAccess(operand))
+        if (FlowConditionResolver.ContainsSafeAccess(operand))
         {
             while (reference is PropertyFlowReference { Parent: var parent })
             {
@@ -154,12 +154,12 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
 
     private bool? TryGetKnownValue(SyntaxBase condition, FlowState state)
     {
-        var (expression, negated) = FlowConditionParser.UnwrapCondition(condition);
+        var (expression, negated) = FlowConditionResolver.UnwrapCondition(condition);
 
         bool? result = expression switch
         {
             BooleanLiteralSyntax literal => literal.Value,
-            _ when parser.TryGetValueTest(expression) is { } test => TryGetKnownValueTest(test, state),
+            _ when resolver.TryGetValueTest(expression) is { } test => TryGetKnownValueTest(test, state),
             _ when TryGetKnownPredicate(expression, state) is { } known => known,
             BinaryOperationSyntax { Operator: BinaryOperator.LogicalAnd } and
                 => And(TryGetKnownValue(and.LeftExpression, state), TryGetKnownValue(and.RightExpression, state)),
@@ -171,18 +171,24 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
         return negated ? Invert(result) : result;
     }
 
+    /// <summary>
+    /// Returns whether a condition recorded by identity is known to be true or false, or null if it is unknown.
+    /// </summary>
     private bool? TryGetKnownPredicate(SyntaxBase expression, FlowState state)
     {
-        if (parser.TryGetPredicate(expression) is not { } predicate)
+        if (resolver.TryGetPredicate(expression) is not { } predicate)
         {
             return null;
         }
 
-        var (operand, negated) = FlowConditionParser.UnwrapPredicate(predicate);
+        var (operand, negated) = FlowConditionResolver.UnwrapPredicate(predicate);
         return state.PredicateValues.TryGetValue(operand, out var value) ? value != negated : null;
     }
 
-    private bool? TryGetKnownValueTest(FlowComparison test, FlowState state)
+    /// <summary>
+    /// Returns whether a value test is known to be true or false, or null if it is unknown.
+    /// </summary>
+    private bool? TryGetKnownValueTest(FlowValueTest test, FlowState state)
     {
         if (state.ValueConstraints.GetValueOrDefault(test.Reference)?.TryGetValue(test.Literal, out var isEqual) is true)
         {

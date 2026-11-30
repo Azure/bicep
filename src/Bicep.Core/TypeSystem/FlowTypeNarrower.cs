@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using System.Numerics;
 using Bicep.Core.TypeSystem.Types;
 
 namespace Bicep.Core.TypeSystem;
@@ -15,6 +16,8 @@ internal static class FlowTypeNarrower
     /// </summary>
     public static TypeSymbol? TryNarrow(TypeSymbol type, FlowReference reference, FlowState state)
     {
+        // Fast path for locations without value facts. Narrowing can depend on constraints for other references
+        // (such as a tagged union's discriminator property), so this can't check only the given reference.
         if (state.ValueConstraints.Count == 0)
         {
             return type;
@@ -105,11 +108,14 @@ internal static class FlowTypeNarrower
     private static TypeSymbol RefineToLiteral(TypeSymbol type, FlowLiteral literal) => (type, literal) switch
     {
         (StringType, StringFlowLiteral value) => TypeFactory.CreateStringLiteralType(value.Value, type.ValidationFlags),
-        (IntegerType, IntegerFlowLiteral value) when value.Value >= long.MinValue && value.Value <= long.MaxValue
-            => TypeFactory.CreateIntegerLiteralType((long)value.Value, type.ValidationFlags),
+        (IntegerType, IntegerFlowLiteral value) when TryGetInt64(value.Value) is { } integer
+            => TypeFactory.CreateIntegerLiteralType(integer, type.ValidationFlags),
         (BooleanType, BooleanFlowLiteral value) => TypeFactory.CreateBooleanLiteralType(value.Value, type.ValidationFlags),
         _ => type,
     };
+
+    private static long? TryGetInt64(BigInteger value)
+        => value >= long.MinValue && value <= long.MaxValue ? (long)value : null;
 
     // Only bool has a finite set of values, so excluding one leaves the other.
     private static TypeSymbol ExcludeLiteral(TypeSymbol type, FlowLiteral literal) => (type, literal) switch

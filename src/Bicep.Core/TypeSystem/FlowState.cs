@@ -13,8 +13,8 @@ public record FlowState
     internal ImmutableDictionary<FlowPredicate, bool> PredicateValues { get; init; } = [];
 
     /// <summary>
-    /// Literal values each reference is known to equal (true) or not equal (false). A non-null reference is
-    /// recorded as not equal to <see cref="NullFlowLiteral"/>.
+    /// For each reference, the literal values it is known to equal or not to equal. Each entry maps a literal to
+    /// whether the reference is equal to it. A non-null reference is recorded as not equal to <see cref="NullFlowLiteral"/>.
     /// </summary>
     internal ImmutableDictionary<FlowReference, ImmutableDictionary<FlowLiteral, bool>> ValueConstraints { get; init; } = [];
 
