@@ -492,12 +492,11 @@ jobs:
           path: ./src/Bicep.Cli.Nuget/*.nupkg
           if-no-files-found: error
 
-      - name: Download CLI Package
+      # Use the local package to avoid an immediate artifact lookup after upload.
+      - name: Copy CLI Package
         if: matrix.runTests
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: bicep-nupkg-${{ matrix.rid }}
-          path: ./src/Bicep.MSBuild.E2eTests/examples/local-packages
+        shell: bash
+        run: cp ./src/Bicep.Cli.Nuget/*.nupkg ./src/Bicep.MSBuild.E2eTests/examples/local-packages/
 
       - name: Run E2E tests
         if: matrix.runTests
