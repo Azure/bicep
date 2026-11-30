@@ -10,10 +10,10 @@ using Bicep.Core.TypeSystem.Types;
 namespace Bicep.Core.TypeSystem;
 
 /// <summary>
-/// A test of whether a reference equals a literal value: a literal comparison, or a bare Boolean reference treated
-/// as <c>== true</c>. <c>!=</c> is represented as a negated <c>==</c>.
+/// A check of whether a reference equals a literal value: an exact or case-insensitive comparison, or a bare
+/// Boolean reference treated as <c>== true</c>. Inequality operators are represented as negated equality.
 /// </summary>
-internal readonly record struct FlowValueTest(
+internal readonly record struct FlowEqualityCheck(
     SyntaxBase Operand,
     FlowReference Reference,
     BinaryOperator Operator,
@@ -22,19 +22,19 @@ internal readonly record struct FlowValueTest(
 
 /// <summary>
 /// Resolves the parts of a condition's syntax that flow analysis understands into flow terms: tracked references,
-/// literal value tests, <c>empty()</c> calls, and predicates used to match conditions structurally.
+/// equality checks, <c>empty()</c> calls, and predicates used to match conditions structurally.
 /// </summary>
 internal sealed class FlowConditionResolver(IBinder binder, ITypeManager typeManager)
 {
     /// <summary>
-    /// Returns the condition as an exact test of a reference's value, if it is one. A bare reference is treated as
-    /// a test for equality with <c>true</c>.
+    /// Returns the condition as an exact equality check of a reference, if it is one. A bare reference is treated as
+    /// checking equality with <c>true</c>.
     /// </summary>
-    public FlowValueTest? TryGetValueTest(SyntaxBase syntax)
+    public FlowEqualityCheck? TryGetEqualityCheck(SyntaxBase syntax)
     {
-        if (TryGetComparison(syntax) is { Operator: BinaryOperator.Equals } test)
+        if (TryGetLiteralComparison(syntax) is { Operator: BinaryOperator.Equals } check)
         {
-            return test;
+            return check;
         }
 
         syntax = UnwrapParentheses(syntax);
@@ -87,9 +87,9 @@ internal sealed class FlowConditionResolver(IBinder binder, ITypeManager typeMan
 
     /// <summary>
     /// Returns a comparison between a reference and a literal, using either exact (<c>==</c>, <c>!=</c>) or
-    /// case-insensitive (<c>=~</c>, <c>!~</c>) operators. Only exact comparisons are value tests.
+    /// case-insensitive (<c>=~</c>, <c>!~</c>) operators. Only exact comparisons are recorded as value facts.
     /// </summary>
-    public FlowValueTest? TryGetComparison(SyntaxBase syntax)
+    public FlowEqualityCheck? TryGetLiteralComparison(SyntaxBase syntax)
     {
         if (UnwrapParentheses(syntax) is not BinaryOperationSyntax comparison)
         {
@@ -192,7 +192,7 @@ internal sealed class FlowConditionResolver(IBinder binder, ITypeManager typeMan
 
     private FlowPredicate? TryGetComparisonPredicate(BinaryOperationSyntax syntax)
     {
-        if (TryGetComparison(syntax) is not { } comparison)
+        if (TryGetLiteralComparison(syntax) is not { } comparison)
         {
             return null;
         }

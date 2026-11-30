@@ -77,10 +77,10 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
         var (expression, negated) = FlowConditionResolver.UnwrapCondition(condition);
         var isTrue = value != negated;
 
-        if (resolver.TryGetValueTest(expression) is { } test)
+        if (resolver.TryGetEqualityCheck(expression) is { } check)
         {
-            var isEqual = isTrue != test.Negated;
-            state = AddValueFact(state, test, isEqual);
+            var isEqual = isTrue != check.Negated;
+            state = AddValueFact(state, check, isEqual);
         }
         else if (resolver.TryGetPredicate(expression) is { } predicate)
         {
@@ -108,19 +108,19 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
         return state;
     }
 
-    private static FlowState AddValueFact(FlowState state, FlowValueTest test, bool isEqual)
+    private static FlowState AddValueFact(FlowState state, FlowEqualityCheck check, bool isEqual)
     {
-        var isNullTest = test.Literal is NullFlowLiteral;
-        if (isNullTest && isEqual && FlowConditionResolver.ContainsSafeAccess(test.Operand))
+        var isNullCheck = check.Literal is NullFlowLiteral;
+        if (isNullCheck && isEqual && FlowConditionResolver.ContainsSafeAccess(check.Operand))
         {
             // A null safe-access result doesn't say which part of the path is null, so only the exact reference is forgotten.
-            return SetConstraints(state, test.Reference, constraints => constraints.Remove(NullFlowLiteral.Instance));
+            return SetConstraints(state, check.Reference, constraints => constraints.Remove(NullFlowLiteral.Instance));
         }
 
-        state = SetConstraints(state, test.Reference, constraints => constraints.SetItem(test.Literal, isEqual));
+        state = SetConstraints(state, check.Reference, constraints => constraints.SetItem(check.Literal, isEqual));
 
-        var provesNonNull = isNullTest ? !isEqual : isEqual;
-        return provesNonNull ? AddNonNullFact(state, test.Operand, test.Reference) : state;
+        var provesNonNull = isNullCheck ? !isEqual : isEqual;
+        return provesNonNull ? AddNonNullFact(state, check.Operand, check.Reference) : state;
     }
 
     private static FlowState AddNonNullFact(FlowState state, SyntaxBase operand, FlowReference reference)
@@ -159,7 +159,7 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
         bool? result = expression switch
         {
             BooleanLiteralSyntax literal => literal.Value,
-            _ when resolver.TryGetValueTest(expression) is { } test => TryGetKnownValueTest(test, state),
+            _ when resolver.TryGetEqualityCheck(expression) is { } check => TryGetKnownEqualityCheck(check, state),
             _ when TryGetKnownPredicate(expression, state) is { } known => known,
             BinaryOperationSyntax { Operator: BinaryOperator.LogicalAnd } and
                 => And(TryGetKnownValue(and.LeftExpression, state), TryGetKnownValue(and.RightExpression, state)),
@@ -186,26 +186,26 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
     }
 
     /// <summary>
-    /// Returns whether a value test is known to be true or false, or null if it is unknown.
+    /// Returns whether an equality check is known to be true or false, or null if it is unknown.
     /// </summary>
-    private bool? TryGetKnownValueTest(FlowValueTest test, FlowState state)
+    private bool? TryGetKnownEqualityCheck(FlowEqualityCheck check, FlowState state)
     {
-        if (state.ValueConstraints.GetValueOrDefault(test.Reference)?.TryGetValue(test.Literal, out var isEqual) is true)
+        if (state.ValueConstraints.GetValueOrDefault(check.Reference)?.TryGetValue(check.Literal, out var isEqual) is true)
         {
-            return isEqual != test.Negated;
+            return isEqual != check.Negated;
         }
 
-        // Otherwise, the test is known if every remaining value of the reference gives the same result.
-        if (typeManager.GetDeclaredType(test.Operand) is not { } declaredType ||
-            FlowTypeNarrower.TryNarrow(declaredType, test.Reference, state) is not { } narrowedType)
+        // Otherwise, the check is known if every remaining value of the reference gives the same result.
+        if (typeManager.GetDeclaredType(check.Operand) is not { } declaredType ||
+            FlowTypeNarrower.TryNarrow(declaredType, check.Reference, state) is not { } narrowedType)
         {
             return null;
         }
 
         var matches = narrowedType is UnionType union
-            ? union.Members.Select(member => FlowTypeNarrower.MatchesLiteral(member.Type, test.Literal)).Distinct().ToArray()
-            : [FlowTypeNarrower.MatchesLiteral(narrowedType, test.Literal)];
-        return matches is [bool matched] ? matched != test.Negated : null;
+            ? union.Members.Select(member => FlowTypeNarrower.MatchesLiteral(member.Type, check.Literal)).Distinct().ToArray()
+            : [FlowTypeNarrower.MatchesLiteral(narrowedType, check.Literal)];
+        return matches is [bool matched] ? matched != check.Negated : null;
     }
 
     private static bool? And(bool? left, bool? right) => (left, right) switch
