@@ -816,7 +816,8 @@ jobs:
     needs:
       - build-cli
       - can-run-live-tests
-    if: needs.can-run-live-tests.outputs.access_verified == 'true'
+    # Temporarily disabled until the Azure CI identity is re-enabled (AADSTS7000112).
+    if: ${{ false && needs.can-run-live-tests.outputs.access_verified == 'true' }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -879,7 +880,8 @@ jobs:
     needs:
       - build-cli
       - can-run-live-tests
-    if: needs.can-run-live-tests.outputs.access_verified == 'true'
+    # Temporarily disabled until the Azure CI identity is re-enabled (AADSTS7000112).
+    if: ${{ false && needs.can-run-live-tests.outputs.access_verified == 'true' }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
