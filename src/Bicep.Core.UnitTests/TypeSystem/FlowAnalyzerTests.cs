@@ -193,29 +193,4 @@ public class FlowAnalyzerTests
         analyzer.TryGetKnownValue(ternaries[1].ConditionExpression, ternaries[1]).Should().BeFalse();
         analyzer.IsKnownNonNull(ternaries[0].FalseExpression).Should().BeFalse();
     }
-
-    [TestMethod]
-    public void Ternary_branch_queries_distinguish_branches_from_conditions()
-    {
-        // These syntax-only queries are used regardless of whether flow analysis is enabled.
-        var compilation = new ServiceBuilder().BuildCompilation("""
-            param flag bool
-            var result = flag ? (flag ? 'first' : 'second') : 'third'
-            """);
-        var model = compilation.GetEntrypointSemanticModel();
-        var ternaries = SyntaxAggregator.AggregateByType<TernaryOperationSyntax>(
-            compilation.SourceFileGrouping.EntryPoint.ProgramSyntax).ToArray();
-
-        FlowAnalyzer.IsWithinTernaryBranch(model.Binder, ternaries[0].ConditionExpression).Should().BeFalse();
-        FlowAnalyzer.IsWithinTernaryBranch(model.Binder, ternaries[0].TrueExpression).Should().BeTrue();
-        FlowAnalyzer.GetEnclosingTernaryBranches(model.Binder, ternaries[0].ConditionExpression).Should().BeEmpty();
-        FlowAnalyzer.GetEnclosingTernaryBranches(model.Binder, ternaries[0].TrueExpression).Should()
-            .Equal((ternaries[0], ternaries[0].TrueExpression));
-        FlowAnalyzer.GetEnclosingTernaryBranches(model.Binder, ternaries[0].FalseExpression).Should()
-            .Equal((ternaries[0], ternaries[0].FalseExpression));
-        FlowAnalyzer.GetEnclosingTernaryBranches(model.Binder, ternaries[1].ConditionExpression).Should()
-            .Equal((ternaries[0], ternaries[0].TrueExpression));
-        FlowAnalyzer.GetEnclosingTernaryBranches(model.Binder, ternaries[1].FalseExpression).Should()
-            .Equal((ternaries[1], ternaries[1].FalseExpression), (ternaries[0], ternaries[0].TrueExpression));
-    }
 }

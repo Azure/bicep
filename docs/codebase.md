@@ -31,8 +31,10 @@ Conditional flow analysis is an experimental feature, enabled with `experimental
 
 [FlowAnalyzer.cs](../src/Bicep.Core/TypeSystem/FlowAnalyzer.cs) derives facts for a syntax node from the conditions that guard it: conditional resource/module bodies, ternary branches, and the right operands of `&&` and `||`. Facts are computed lazily by walking up to the node's parents, cached per node, and keyed on bound symbols and literal property paths, so they don't depend on type-query order or leak between sibling branches or shadowed identifiers. [FlowState.cs](../src/Bicep.Core/TypeSystem/FlowState.cs) holds two kinds of fact:
 
-- **Value constraints:** the literal values each reference is known to equal or not equal. Exact `==`/`!=` comparisons, null checks, and `!empty()` guards record these; a non-null reference is recorded as "not equal to `null`".
-- **Predicate values:** other conditions identified structurally, such as Boolean references, `empty()` calls, case-insensitive comparisons, and compound `&&`/`||` conditions.
+- **Value constraints:** the literal values each reference is known to equal or not equal. Exact `==`/`!=` comparisons, bare Boolean references (as `== true`), null checks, and `!empty()` guards record these; a non-null reference is recorded as "not equal to `null`".
+- **Predicate values:** other conditions, recorded by identity so an identical condition can be recognized: `empty()` calls, case-insensitive comparisons, and compound `&&`/`||` conditions.
+
+The analyzer collects these facts and evaluates conditions against them. [FlowConditionParser.cs](../src/Bicep.Core/TypeSystem/FlowConditionParser.cs) recognizes references, comparisons, and predicates in condition syntax, and [FlowTypeNarrower.cs](../src/Bicep.Core/TypeSystem/FlowTypeNarrower.cs) narrows a type to the values its constraints still allow.
 
 `SemanticModel.FlowAnalyzer` is null when the feature is disabled, so consumers handle the disabled case with a null check. The type checker ([TypeAssignmentVisitor.cs](../src/Bicep.Core/TypeSystem/TypeAssignmentVisitor.cs)) uses the analyzer in two places: narrowing the types of references and property accesses, and deciding whether a conditional resource or module is known to be deployed at an access. Hover and completions use the same narrowed types. Declared types are never changed, so emitted templates are unaffected.
 

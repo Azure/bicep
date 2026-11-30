@@ -905,6 +905,8 @@ public class FlowAnalysisTests
     [DataRow("'prod' | 'dev' | 'test'", "!(input != 'prod')", "'prod'", "'dev' | 'test'")]
     [DataRow("-1 | 0 | 1", "input != -1", "0 | 1", "-1")]
     [DataRow("bool?", "input == true", "true", "false | null")]
+    [DataRow("bool", "input", "true", "false")]
+    [DataRow("bool", "!input", "false", "true")]
     [DataRow("string?", "input == null", "null", "string")]
     [DataRow("'prod' | 'dev' | null", "input == 'prod'", "'prod'", "'dev' | null")]
     [DataRow("'Prod' | 'prod' | 'dev'", "input =~ 'prod'", "'Prod' | 'dev' | 'prod'", "'Prod' | 'dev' | 'prod'")]

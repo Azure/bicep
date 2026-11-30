@@ -3,9 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
-using System.Numerics;
 using Bicep.Core.Semantics;
-using Bicep.Core.Semantics.Namespaces;
 using Bicep.Core.Syntax;
 using Bicep.Core.TypeSystem.Types;
 
@@ -15,56 +13,39 @@ namespace Bicep.Core.TypeSystem;
 /// Derives facts from the conditions guarding each syntax location. Only created by the semantic model when
 /// conditional flow analysis is enabled.
 /// </summary>
+/// <remarks>
+/// Facts about a reference's value (exact comparisons, bare Boolean references, null checks and <c>!empty()</c>)
+/// are recorded as value constraints. Other conditions, such as <c>empty()</c> calls, case-insensitive comparisons
+/// and compound conditions, are recorded by identity so that an identical condition can be recognized later.
+/// </remarks>
 public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
 {
-    private readonly record struct FlowComparison(
-        SyntaxBase Operand,
-        FlowReference Reference,
-        BinaryOperator Operator,
-        FlowLiteral Literal,
-        bool Negated);
+    private readonly FlowConditionParser parser = new(binder, typeManager);
 
     private readonly ConcurrentDictionary<SyntaxBase, FlowState> states = new();
 
+    /// <summary>
+    /// Returns whether the condition is known to be true or false at the given location, or null if it is unknown.
+    /// </summary>
     public bool? TryGetKnownValue(SyntaxBase condition, SyntaxBase context)
         => TryGetKnownValue(condition, GetFlowState(context));
 
     public bool IsKnownNonNull(SyntaxBase syntax)
-        => TryGetReference(syntax) is { } reference && IsKnownNonNull(GetFlowState(syntax), reference);
-
-    private static bool IsKnownNonNull(FlowState state, FlowReference reference)
-        => state.ValueConstraints.GetValueOrDefault(reference)?.GetValueOrDefault(NullFlowLiteral.Instance) is false;
+        => parser.TryGetReference(syntax) is { } reference &&
+            GetFlowState(syntax).ValueConstraints.GetValueOrDefault(reference)?.GetValueOrDefault(NullFlowLiteral.Instance) is false;
 
     public TypeSymbol NarrowType(SyntaxBase syntax, TypeSymbol type)
     {
-        if (type is AnyType or ErrorType || TryGetReference(syntax) is not { } reference)
+        if (type is AnyType or ErrorType || parser.TryGetReference(syntax) is not { } reference)
         {
             return type;
         }
 
         // Contradictory paths are not treated as unreachable yet; retain diagnostics rather than returning never.
-        return NarrowType(type, reference, GetFlowState(syntax)) ?? type;
+        return FlowTypeNarrower.TryNarrow(type, reference, GetFlowState(syntax)) ?? type;
     }
 
     public FlowState GetFlowState(SyntaxBase syntax) => states.GetOrAdd(syntax, ComputeFlowState);
-
-    // Syntax-only queries, independent of whether flow analysis is enabled.
-    public static bool IsWithinTernaryBranch(IBinder binder, SyntaxBase syntax)
-        => GetEnclosingTernaryBranches(binder, syntax).Any();
-
-    public static IEnumerable<(TernaryOperationSyntax ternary, SyntaxBase branch)> GetEnclosingTernaryBranches(IBinder binder, SyntaxBase syntax)
-    {
-        var current = syntax;
-        while (binder.GetParent(current) is { } parent)
-        {
-            if (parent is TernaryOperationSyntax ternary &&
-                (ReferenceEquals(current, ternary.TrueExpression) || ReferenceEquals(current, ternary.FalseExpression)))
-            {
-                yield return (ternary, current);
-            }
-            current = parent;
-        }
-    }
 
     private FlowState ComputeFlowState(SyntaxBase syntax)
     {
@@ -93,32 +74,32 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
 
     private FlowState AddCondition(FlowState state, SyntaxBase condition, bool value)
     {
-        var (expression, negated) = UnwrapCondition(condition);
-        var conditionValue = value != negated;
+        var (expression, negated) = FlowConditionParser.UnwrapCondition(condition);
+        var isTrue = value != negated;
 
-        if (TryGetComparison(expression) is { Operator: BinaryOperator.Equals } comparison)
+        if (parser.TryGetValueTest(expression) is { } test)
         {
-            state = AddValueFact(state, comparison, conditionValue != comparison.Negated);
+            var isEqual = isTrue != test.Negated;
+            state = AddValueFact(state, test, isEqual);
         }
-        else if (!conditionValue && TryGetEmptyCheck(expression) is { } emptyCheck)
+        else if (parser.TryGetPredicate(expression) is { } predicate)
         {
-            state = AddNonNullFact(state, emptyCheck.Operand, emptyCheck.Reference);
+            var (operand, predicateNegated) = FlowConditionParser.UnwrapPredicate(predicate);
+            state = state with { PredicateValues = state.PredicateValues.SetItem(operand, isTrue != predicateNegated) };
+
+            if (!isTrue && parser.TryGetEmptyCheck(expression) is { } emptyCheck)
+            {
+                state = AddNonNullFact(state, emptyCheck.Operand, emptyCheck.Reference);
+            }
         }
 
-        // Exact comparisons are tracked as value constraints; other predicates are recorded by identity.
-        if (TryGetPredicate(expression) is { } predicate &&
-            UnwrapPredicate(predicate) is var (operand, predicateNegated) &&
-            operand is not LiteralComparisonPredicate { Operator: BinaryOperator.Equals })
-        {
-            state = state with { PredicateValues = state.PredicateValues.SetItem(operand, conditionValue != predicateNegated) };
-        }
-
-        if (expression is BinaryOperationSyntax { Operator: BinaryOperator.LogicalAnd } and && conditionValue)
+        // A true `a && b` proves both operands are true; a false `a || b` proves both are false.
+        if (expression is BinaryOperationSyntax { Operator: BinaryOperator.LogicalAnd } and && isTrue)
         {
             state = AddCondition(state, and.LeftExpression, true);
             state = AddCondition(state, and.RightExpression, true);
         }
-        else if (expression is BinaryOperationSyntax { Operator: BinaryOperator.LogicalOr } or && !conditionValue)
+        else if (expression is BinaryOperationSyntax { Operator: BinaryOperator.LogicalOr } or && !isTrue)
         {
             state = AddCondition(state, or.LeftExpression, false);
             state = AddCondition(state, or.RightExpression, false);
@@ -127,125 +108,40 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
         return state;
     }
 
-    private TypeSymbol? NarrowType(TypeSymbol type, FlowReference reference, FlowState state)
+    private static FlowState AddValueFact(FlowState state, FlowComparison test, bool isEqual)
     {
-        if (state.ValueConstraints.Count == 0)
-        {
-            return type;
-        }
-
-        if (type is UnionType union)
-        {
-            var members = union.Members.Select(member => NarrowType(member.Type, reference, state)).OfType<TypeSymbol>().ToArray();
-            return members.Length == 0 ? null
-                : members.SequenceEqual(union.Members.Select(member => member.Type)) ? type
-                : TypeHelper.CreateTypeUnion(members);
-        }
-
-        if (type is DiscriminatedObjectType discriminated &&
-            new PropertyFlowReference(reference, discriminated.DiscriminatorKey) is var discriminatorReference &&
-            state.ValueConstraints.ContainsKey(discriminatorReference))
-        {
-            var members = discriminated.UnionMembersByKey.Values
-                .Where(member => NarrowType(member.Properties[discriminated.DiscriminatorKey].TypeReference.Type, discriminatorReference, state) is not null)
-                .ToArray();
-            if (members.Length == 0)
-            {
-                return null;
-            }
-
-            type = members.Length switch
-            {
-                1 => members[0].With(validationFlags: members[0].ValidationFlags | discriminated.ValidationFlags),
-                _ when members.Length == discriminated.UnionMembersByKey.Count => type,
-                _ => new DiscriminatedObjectType(TypeHelper.CreateTypeUnion(members).Name, discriminated.ValidationFlags, discriminated.DiscriminatorKey, members),
-            };
-        }
-
-        if (state.ValueConstraints.TryGetValue(reference, out var constraints))
-        {
-            foreach (var (constraint, equality) in constraints)
-            {
-                if (equality)
-                {
-                    type = (type, constraint) switch
-                    {
-                        (StringType, StringFlowLiteral literal) => TypeFactory.CreateStringLiteralType(literal.Value, type.ValidationFlags),
-                        (IntegerType, IntegerFlowLiteral literal) when literal.Value >= long.MinValue && literal.Value <= long.MaxValue
-                            => TypeFactory.CreateIntegerLiteralType((long)literal.Value, type.ValidationFlags),
-                        (BooleanType, BooleanFlowLiteral literal) => TypeFactory.CreateBooleanLiteralType(literal.Value, type.ValidationFlags),
-                        _ => type,
-                    };
-                }
-                else if (type is BooleanType && constraint is BooleanFlowLiteral boolean)
-                {
-                    type = TypeFactory.CreateBooleanLiteralType(!boolean.Value, type.ValidationFlags);
-                }
-            }
-
-            foreach (var (constraint, equality) in constraints)
-            {
-                if (TryMatchLiteral(type, constraint) is { } matches && matches != equality)
-                {
-                    return null;
-                }
-            }
-        }
-
-        return type;
-    }
-
-    private static bool? TryMatchLiteral(TypeSymbol type, FlowLiteral constraint)
-    {
-        FlowLiteral? literal = type switch
-        {
-            StringLiteralType value => new StringFlowLiteral(value.RawStringValue),
-            IntegerLiteralType value => new IntegerFlowLiteral(value.Value),
-            BooleanLiteralType value => new BooleanFlowLiteral(value.Value),
-            NullType => NullFlowLiteral.Instance,
-            _ => null,
-        };
-        if (literal is not null)
-        {
-            return literal == constraint;
-        }
-
-        return (type, constraint) switch
-        {
-            (AnyType or ErrorType, _) => null,
-            (_, NullFlowLiteral) => false,
-            (not StringType, StringFlowLiteral) or (not IntegerType, IntegerFlowLiteral) or (not BooleanType, BooleanFlowLiteral) => false,
-            _ => null,
-        };
-    }
-
-    private static FlowState AddValueFact(FlowState state, FlowComparison comparison, bool equal)
-    {
-        if (comparison.Literal is NullFlowLiteral && equal && ContainsSafeAccess(comparison.Operand))
+        var isNullTest = test.Literal is NullFlowLiteral;
+        if (isNullTest && isEqual && FlowConditionParser.ContainsSafeAccess(test.Operand))
         {
             // A null safe-access result doesn't say which part of the path is null, so only the exact reference is forgotten.
-            return SetConstraints(state, comparison.Reference, constraints => constraints.Remove(NullFlowLiteral.Instance));
+            return SetConstraints(state, test.Reference, constraints => constraints.Remove(NullFlowLiteral.Instance));
         }
 
-        state = SetConstraints(state, comparison.Reference, constraints => constraints.SetItem(comparison.Literal, equal));
+        state = SetConstraints(state, test.Reference, constraints => constraints.SetItem(test.Literal, isEqual));
 
-        // Equality with a non-null literal, or inequality with null, proves the reference is non-null.
-        return equal != (comparison.Literal is NullFlowLiteral)
-            ? AddNonNullFact(state, comparison.Operand, comparison.Reference)
-            : state;
+        var provesNonNull = isNullTest ? !isEqual : isEqual;
+        return provesNonNull ? AddNonNullFact(state, test.Operand, test.Reference) : state;
     }
 
     private static FlowState AddNonNullFact(FlowState state, SyntaxBase operand, FlowReference reference)
     {
+        state = SetNonNull(state, reference);
+
         // A non-null safe-access result proves every reference along the path is non-null.
-        var includeParents = ContainsSafeAccess(operand);
-        for (FlowReference? current = reference; current is not null; current = includeParents ? (current as PropertyFlowReference)?.Parent : null)
+        if (FlowConditionParser.ContainsSafeAccess(operand))
         {
-            state = SetConstraints(state, current, constraints => constraints.SetItem(NullFlowLiteral.Instance, false));
+            while (reference is PropertyFlowReference { Parent: var parent })
+            {
+                state = SetNonNull(state, parent);
+                reference = parent;
+            }
         }
 
         return state;
     }
+
+    private static FlowState SetNonNull(FlowState state, FlowReference reference)
+        => SetConstraints(state, reference, constraints => constraints.SetItem(NullFlowLiteral.Instance, false));
 
     private static FlowState SetConstraints(
         FlowState state,
@@ -258,271 +154,67 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
 
     private bool? TryGetKnownValue(SyntaxBase condition, FlowState state)
     {
-        var (expression, negated) = UnwrapCondition(condition);
-
-        if (TryGetPredicate(expression) is { } predicate)
-        {
-            var (operand, predicateNegated) = UnwrapPredicate(predicate);
-            if (state.PredicateValues.TryGetValue(operand, out var knownValue))
-            {
-                return knownValue != (negated != predicateNegated);
-            }
-        }
+        var (expression, negated) = FlowConditionParser.UnwrapCondition(condition);
 
         bool? result = expression switch
         {
             BooleanLiteralSyntax literal => literal.Value,
+            _ when parser.TryGetValueTest(expression) is { } test => TryGetKnownValueTest(test, state),
+            _ when TryGetKnownPredicate(expression, state) is { } known => known,
             BinaryOperationSyntax { Operator: BinaryOperator.LogicalAnd } and
                 => And(TryGetKnownValue(and.LeftExpression, state), TryGetKnownValue(and.RightExpression, state)),
             BinaryOperationSyntax { Operator: BinaryOperator.LogicalOr } or
                 => Or(TryGetKnownValue(or.LeftExpression, state), TryGetKnownValue(or.RightExpression, state)),
-            _ when TryGetComparison(expression) is { } comparison => TryGetKnownComparison(comparison, state),
             _ => null,
         };
 
         return negated ? Invert(result) : result;
     }
 
-    private bool? TryGetKnownComparison(FlowComparison comparison, FlowState state)
+    private bool? TryGetKnownPredicate(SyntaxBase expression, FlowState state)
     {
-        if (comparison.Operator != BinaryOperator.Equals)
+        if (parser.TryGetPredicate(expression) is not { } predicate)
         {
             return null;
         }
 
-        if (state.ValueConstraints.GetValueOrDefault(comparison.Reference)?.TryGetValue(comparison.Literal, out var equal) is true)
+        var (operand, negated) = FlowConditionParser.UnwrapPredicate(predicate);
+        return state.PredicateValues.TryGetValue(operand, out var value) ? value != negated : null;
+    }
+
+    private bool? TryGetKnownValueTest(FlowComparison test, FlowState state)
+    {
+        if (state.ValueConstraints.GetValueOrDefault(test.Reference)?.TryGetValue(test.Literal, out var isEqual) is true)
         {
-            return equal != comparison.Negated;
+            return isEqual != test.Negated;
         }
 
-        // Otherwise, the comparison is known if every remaining value of the reference agrees on it.
-        if (typeManager.GetDeclaredType(comparison.Operand) is not { } declaredType ||
-            NarrowType(declaredType, comparison.Reference, state) is not { } narrowedType)
+        // Otherwise, the test is known if every remaining value of the reference gives the same result.
+        if (typeManager.GetDeclaredType(test.Operand) is not { } declaredType ||
+            FlowTypeNarrower.TryNarrow(declaredType, test.Reference, state) is not { } narrowedType)
         {
             return null;
         }
 
         var matches = narrowedType is UnionType union
-            ? union.Members.Select(member => TryMatchLiteral(member.Type, comparison.Literal)).Distinct().ToArray()
-            : [TryMatchLiteral(narrowedType, comparison.Literal)];
-        return matches is [bool value] ? value != comparison.Negated : null;
+            ? union.Members.Select(member => FlowTypeNarrower.MatchesLiteral(member.Type, test.Literal)).Distinct().ToArray()
+            : [FlowTypeNarrower.MatchesLiteral(narrowedType, test.Literal)];
+        return matches is [bool matched] ? matched != test.Negated : null;
     }
 
-    private FlowPredicate? TryGetPredicate(SyntaxBase syntax)
+    private static bool? And(bool? left, bool? right) => (left, right) switch
     {
-        syntax = UnwrapParentheses(syntax);
-        switch (syntax)
-        {
-            case UnaryOperationSyntax { Operator: UnaryOperator.Not } unary:
-                return TryGetPredicate(unary.Expression) is { } operand ? new NegatedPredicate(operand) : null;
-            case VariableAccessSyntax or AccessExpressionSyntax when TryGetReference(syntax) is { } reference:
-                return new BooleanReferencePredicate(reference);
-            case FunctionCallSyntaxBase when TryGetEmptyCheck(syntax) is { } emptyCheck:
-                return new EmptyPredicate(emptyCheck.Reference);
-            case BooleanLiteralSyntax literal:
-                return new BooleanLiteralPredicate(literal.Value);
-            case BinaryOperationSyntax { Operator: BinaryOperator.LogicalAnd or BinaryOperator.LogicalOr } logical:
-                var left = TryGetPredicate(logical.LeftExpression);
-                var right = TryGetPredicate(logical.RightExpression);
-                return left is not null && right is not null
-                    ? new LogicalPredicate(logical.Operator, left, right)
-                    : null;
-            case BinaryOperationSyntax comparison:
-                return TryGetComparisonPredicate(comparison);
-            default:
-                return null;
-        }
-    }
-
-    private FlowPredicate? TryGetComparisonPredicate(BinaryOperationSyntax syntax)
-    {
-        if (TryGetComparison(syntax) is not { } comparison)
-        {
-            return null;
-        }
-
-        FlowPredicate predicate = new LiteralComparisonPredicate(
-            comparison.Reference, comparison.Operator, comparison.Literal);
-        var negated = comparison.Negated;
-
-        if (comparison.Operator == BinaryOperator.Equals &&
-            comparison.Literal is BooleanFlowLiteral { Value: var value } &&
-            IsNonNullableBoolean(comparison.Operand))
-        {
-            predicate = new BooleanReferencePredicate(comparison.Reference);
-            negated = value ? negated : !negated;
-        }
-
-        return negated ? new NegatedPredicate(predicate) : predicate;
-    }
-
-    private (SyntaxBase Operand, FlowReference Reference)? TryGetEmptyCheck(SyntaxBase syntax)
-    {
-        if (SemanticModelHelper.TryGetNamedFunction(binder, typeManager.GetDeclaredType, SystemNamespaceType.BuiltInName, "empty", syntax)
-            is not { Arguments.Length: 1 } functionCall)
-        {
-            return null;
-        }
-
-        var operand = functionCall.Arguments[0].Expression;
-        return TryGetReference(operand) is { } reference ? (operand, reference) : null;
-    }
-
-    private bool IsNonNullableBoolean(SyntaxBase syntax)
-        // Use the declared type to avoid narrowing the operand or making predicate identity location-dependent.
-        => typeManager.GetDeclaredType(syntax) is { } type &&
-            type is not AnyType &&
-            TypeValidator.AreTypesAssignable(type, LanguageConstants.Bool);
-
-    private static (FlowPredicate Operand, bool Negated) UnwrapPredicate(FlowPredicate predicate)
-    {
-        var negated = false;
-        while (predicate is NegatedPredicate negatedPredicate)
-        {
-            predicate = negatedPredicate.Operand;
-            negated = !negated;
-        }
-
-        return (predicate, negated);
-    }
-
-    private FlowComparison? TryGetComparison(SyntaxBase syntax)
-    {
-        if (UnwrapParentheses(syntax) is not BinaryOperationSyntax comparison)
-        {
-            return null;
-        }
-
-        var (operation, negated) = comparison.Operator switch
-        {
-            BinaryOperator.Equals => (BinaryOperator.Equals, false),
-            BinaryOperator.NotEquals => (BinaryOperator.Equals, true),
-            BinaryOperator.EqualsInsensitive => (BinaryOperator.EqualsInsensitive, false),
-            BinaryOperator.NotEqualsInsensitive => (BinaryOperator.EqualsInsensitive, true),
-            _ => ((BinaryOperator?)null, false),
-        };
-        if (operation is not { } normalizedOperation)
-        {
-            return null;
-        }
-
-        var left = UnwrapParentheses(comparison.LeftExpression);
-        var right = UnwrapParentheses(comparison.RightExpression);
-        if (TryGetReference(left) is { } leftReference && TryGetLiteral(right) is { } rightLiteral)
-        {
-            return new(left, leftReference, normalizedOperation, rightLiteral, negated);
-        }
-
-        if (TryGetReference(right) is { } rightReference && TryGetLiteral(left) is { } leftLiteral)
-        {
-            return new(right, rightReference, normalizedOperation, leftLiteral, negated);
-        }
-
-        return null;
-    }
-
-    private FlowReference? TryGetReference(SyntaxBase syntax)
-    {
-        syntax = UnwrapParentheses(syntax);
-        if (TryGetTrackedSymbol(syntax) is { } symbol)
-        {
-            return new SymbolFlowReference(symbol);
-        }
-
-        if (syntax is not AccessExpressionSyntax access ||
-            access is not (PropertyAccessSyntax { PropertyName.IsValid: true } or ArrayAccessSyntax { FromEndMarker: null }))
-        {
-            return null;
-        }
-
-        var propertyName = access is ArrayAccessSyntax arrayAccess
-            ? (UnwrapParentheses(arrayAccess.IndexExpression) as StringSyntax)?.TryGetLiteralValue()
-            : access.TryGetPropertyName();
-
-        return propertyName is not null && TryGetReference(access.BaseExpression) is { } parent
-            ? new PropertyFlowReference(parent, propertyName)
-            : null;
-    }
-
-    private static bool ContainsSafeAccess(SyntaxBase syntax)
-    {
-        while (UnwrapParentheses(syntax) is AccessExpressionSyntax access)
-        {
-            if (access.IsSafeAccess)
-            {
-                return true;
-            }
-
-            syntax = access.BaseExpression;
-        }
-
-        return false;
-    }
-
-    private static FlowLiteral? TryGetLiteral(SyntaxBase syntax) => syntax switch
-    {
-        StringSyntax value when value.TryGetLiteralValue() is { } literal => new StringFlowLiteral(literal),
-        IntegerLiteralSyntax value => new IntegerFlowLiteral(value.Value),
-        UnaryOperationSyntax { Operator: UnaryOperator.Minus, Expression: IntegerLiteralSyntax value }
-            => new IntegerFlowLiteral(-new BigInteger(value.Value)),
-        BooleanLiteralSyntax value => new BooleanFlowLiteral(value.Value),
-        NullLiteralSyntax => NullFlowLiteral.Instance,
+        (false, _) or (_, false) => false,
+        (true, true) => true,
         _ => null,
     };
 
-    private static bool? And(bool? left, bool? right)
-        => (left, right) switch {
-            (false, _) => false,
-            (_, false) => false,
-            (true, true) => true,
-            _ => null
-        };
-
-    private static bool? Or(bool? left, bool? right)
-        => (left, right) switch {
-            (true, _) => true,
-            (_, true) => true,
-            (false, false) => false,
-            _ => null
-        };
+    private static bool? Or(bool? left, bool? right) => (left, right) switch
+    {
+        (true, _) or (_, true) => true,
+        (false, false) => false,
+        _ => null,
+    };
 
     private static bool? Invert(bool? value) => value is { } known ? !known : null;
-
-    private Symbol? TryGetTrackedSymbol(SyntaxBase syntax)
-    {
-        if (UnwrapParentheses(syntax) is not VariableAccessSyntax variable)
-        {
-            return null;
-        }
-
-        return binder.GetSymbolInfo(variable) is ParameterSymbol or VariableSymbol or LocalVariableSymbol
-            ? binder.GetSymbolInfo(variable)
-            : null;
-    }
-
-    private static (SyntaxBase expression, bool negated) UnwrapCondition(SyntaxBase syntax)
-    {
-        var negated = false;
-        while (true)
-        {
-            syntax = UnwrapParentheses(syntax);
-            if (syntax is not UnaryOperationSyntax { Operator: UnaryOperator.Not } unary)
-            {
-                return (syntax, negated);
-            }
-
-            negated = !negated;
-            syntax = unary.Expression;
-        }
-    }
-
-    private static SyntaxBase UnwrapParentheses(SyntaxBase syntax)
-    {
-        while (syntax is ParenthesizedExpressionSyntax parenthesized)
-        {
-            syntax = parenthesized.Expression;
-        }
-
-        return syntax;
-    }
 }
