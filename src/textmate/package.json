@@ -5,7 +5,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/html-escaper": "^3.0.4",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.6",
     "@vitest/eslint-plugin": "^1.6.28",
     "cross-env": "^10.1.0",
     "eslint": "^10.15.0",
@@ -18,7 +18,7 @@
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^5.1.2",
+    "vitest": "^5.1.1",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.3.2"
   },
