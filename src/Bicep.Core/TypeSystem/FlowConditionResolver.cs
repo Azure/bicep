@@ -70,8 +70,6 @@ internal sealed class FlowConditionResolver(IBinder binder, ITypeManager typeMan
                 return new BooleanReferencePredicate(reference);
             case FunctionCallSyntaxBase when TryGetEmptyCheck(syntax) is { } emptyCheck:
                 return new EmptyPredicate(emptyCheck.Reference);
-            case BooleanLiteralSyntax literal:
-                return new BooleanLiteralPredicate(literal.Value);
             case BinaryOperationSyntax { Operator: BinaryOperator.LogicalAnd or BinaryOperator.LogicalOr } logical:
                 var left = TryGetPredicate(logical.LeftExpression);
                 var right = TryGetPredicate(logical.RightExpression);

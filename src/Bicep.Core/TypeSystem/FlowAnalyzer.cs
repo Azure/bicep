@@ -16,7 +16,8 @@ namespace Bicep.Core.TypeSystem;
 /// <remarks>
 /// Facts about a reference's value (exact comparisons, bare Boolean references, null checks and <c>!empty()</c>)
 /// are recorded as value constraints. Other conditions, such as <c>empty()</c> calls, case-insensitive comparisons
-/// and compound conditions, are recorded by identity so that an identical condition can be recognized later.
+/// and compound conditions that can't be split into their operands (a true <c>||</c> or a false <c>&amp;&amp;</c>),
+/// are recorded by identity so that an identical condition can be recognized later.
 /// </remarks>
 public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
 {
@@ -30,7 +31,7 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
     public bool? TryGetKnownValue(SyntaxBase condition, SyntaxBase context)
         => TryGetKnownValue(condition, GetFlowState(context));
 
-    public bool IsKnownNonNull(SyntaxBase syntax)
+    internal bool IsKnownNonNull(SyntaxBase syntax)
         => resolver.TryGetReference(syntax) is { } reference &&
             GetFlowState(syntax).ValueConstraints.GetValueOrDefault(reference)?.GetValueOrDefault(NullFlowLiteral.Instance) is false;
 
@@ -45,7 +46,7 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
         return FlowTypeNarrower.TryNarrow(type, reference, GetFlowState(syntax)) ?? type;
     }
 
-    public FlowState GetFlowState(SyntaxBase syntax) => states.GetOrAdd(syntax, ComputeFlowState);
+    internal FlowState GetFlowState(SyntaxBase syntax) => states.GetOrAdd(syntax, ComputeFlowState);
 
     private FlowState ComputeFlowState(SyntaxBase syntax)
     {
@@ -77,12 +78,27 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
         var (expression, negated) = FlowConditionResolver.UnwrapCondition(condition);
         var isTrue = value != negated;
 
+        // A true `a && b` proves both operands are true, and a false `a || b` proves both are false. The compound
+        // condition itself doesn't need recording, because it can be evaluated from its operands.
+        if (expression is BinaryOperationSyntax { Operator: BinaryOperator.LogicalAnd } and && isTrue)
+        {
+            state = AddCondition(state, and.LeftExpression, true);
+            return AddCondition(state, and.RightExpression, true);
+        }
+
+        if (expression is BinaryOperationSyntax { Operator: BinaryOperator.LogicalOr } or && !isTrue)
+        {
+            state = AddCondition(state, or.LeftExpression, false);
+            return AddCondition(state, or.RightExpression, false);
+        }
+
         if (resolver.TryGetEqualityCheck(expression) is { } check)
         {
             var isEqual = isTrue != check.Negated;
-            state = AddValueFact(state, check, isEqual);
+            return AddValueFact(state, check, isEqual);
         }
-        else if (resolver.TryGetPredicate(expression) is { } predicate)
+
+        if (resolver.TryGetPredicate(expression) is { } predicate)
         {
             var (operand, predicateNegated) = FlowConditionResolver.UnwrapPredicate(predicate);
             state = state with { PredicateValues = state.PredicateValues.SetItem(operand, isTrue != predicateNegated) };
@@ -91,18 +107,6 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
             {
                 state = AddNonNullFact(state, emptyCheck.Operand, emptyCheck.Reference);
             }
-        }
-
-        // A true `a && b` proves both operands are true; a false `a || b` proves both are false.
-        if (expression is BinaryOperationSyntax { Operator: BinaryOperator.LogicalAnd } and && isTrue)
-        {
-            state = AddCondition(state, and.LeftExpression, true);
-            state = AddCondition(state, and.RightExpression, true);
-        }
-        else if (expression is BinaryOperationSyntax { Operator: BinaryOperator.LogicalOr } or && !isTrue)
-        {
-            state = AddCondition(state, or.LeftExpression, false);
-            state = AddCondition(state, or.RightExpression, false);
         }
 
         return state;

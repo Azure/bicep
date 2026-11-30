@@ -32,7 +32,7 @@ Conditional flow analysis is an experimental feature, enabled with `experimental
 [FlowAnalyzer.cs](../src/Bicep.Core/TypeSystem/FlowAnalyzer.cs) derives facts for a syntax node from the conditions that guard it: conditional resource/module bodies, ternary branches, and the right operands of `&&` and `||`. Facts are computed lazily by walking up to the node's parents, cached per node, and keyed on bound symbols and literal property paths, so they don't depend on type-query order or leak between sibling branches or shadowed identifiers. [FlowState.cs](../src/Bicep.Core/TypeSystem/FlowState.cs) holds two kinds of fact:
 
 - **Value constraints:** the literal values each reference is known to equal or not equal. Exact `==`/`!=` comparisons, bare Boolean references (as `== true`), null checks, and `!empty()` guards record these; a non-null reference is recorded as "not equal to `null`".
-- **Predicate values:** other conditions, recorded by identity so an identical condition can be recognized: `empty()` calls, case-insensitive comparisons, and compound `&&`/`||` conditions.
+- **Predicate values:** other conditions, recorded by identity so an identical condition can be recognized: `empty()` calls, case-insensitive comparisons, and compound conditions that can't be split into their operands (a true `||` or a false `&&`).
 
 The analyzer collects these facts and evaluates conditions against them. [FlowConditionResolver.cs](../src/Bicep.Core/TypeSystem/FlowConditionResolver.cs) resolves condition syntax into references, equality checks, and predicates, and [FlowTypeNarrower.cs](../src/Bicep.Core/TypeSystem/FlowTypeNarrower.cs) narrows a type to the values its constraints still allow.
 

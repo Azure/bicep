@@ -34,8 +34,6 @@ internal abstract record FlowPredicate;
 
 internal sealed record BooleanReferencePredicate(FlowReference Reference) : FlowPredicate;
 
-internal sealed record BooleanLiteralPredicate(bool Value) : FlowPredicate;
-
 internal sealed record LiteralComparisonPredicate(
     FlowReference Reference,
     BinaryOperator Operator,
