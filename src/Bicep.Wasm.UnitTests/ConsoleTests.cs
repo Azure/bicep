@@ -162,7 +162,7 @@ public class ConsoleTests
         var session = interop.ResetConsole();
         interop.EvaluateConsole("var count = 7", session);
 
-        await interop.CompileAndEmitDiagnostics("var count = 99\noutput result int = count", null);
+        await interop.CompileAndEmitDiagnostics("""{"files":{"main.bicep":"var count = 99\noutput result int = count"},"entryPoint":"main.bicep"}""");
         interop.EvaluateConsole("count", session).Output.Should().Be("7");
         var newSession = interop.ResetConsole();
         interop.Invoking(i => i.EvaluateConsole("count", session)).Should()

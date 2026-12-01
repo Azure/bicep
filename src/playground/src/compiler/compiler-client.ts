@@ -9,6 +9,8 @@ import {
   CompilerResponse,
   CompilerResult,
   DecompileResult,
+  FileWorkspace,
+  WorkspaceSnapshot,
 } from "./compiler-protocol";
 
 const interopInitializationTimeoutMs = 30_000;
@@ -26,13 +28,12 @@ export interface DotnetInterop {
   evaluateConsole(content: string, sessionId: string): Promise<ConsoleResult>;
   getSemanticTokensLegend(): languages.SemanticTokensLegend;
   getSemanticTokens(
-    content: string,
-    sourcePath?: string,
+    workspace: WorkspaceSnapshot,
   ): Promise<languages.SemanticTokens>;
   compileAndEmitDiagnostics(
-    content: string,
-    sourcePath?: string,
+    workspace: WorkspaceSnapshot,
   ): Promise<CompileResult>;
+  loadSample(path: string, content: string): Promise<FileWorkspace>;
   decompile(jsonContent: string): Promise<DecompileResult>;
   dispose(): void;
 }
@@ -147,19 +148,25 @@ class CompilerWorkerClient implements DotnetInterop {
     return this.semanticTokensLegend;
   }
 
-  public getSemanticTokens(content: string, sourcePath?: string) {
+  public getSemanticTokens(workspace: WorkspaceSnapshot) {
     return this.sendRequest<languages.SemanticTokens>({
       operation: "getSemanticTokens",
-      content,
-      sourcePath,
+      workspace,
     });
   }
 
-  public compileAndEmitDiagnostics(content: string, sourcePath?: string) {
+  public compileAndEmitDiagnostics(workspace: WorkspaceSnapshot) {
     return this.sendRequest<CompileResult>({
       operation: "compile",
+      workspace,
+    });
+  }
+
+  public loadSample(path: string, content: string) {
+    return this.sendRequest<FileWorkspace>({
+      operation: "loadSample",
+      path,
       content,
-      sourcePath,
     });
   }
 

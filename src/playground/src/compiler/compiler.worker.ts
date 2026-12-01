@@ -9,16 +9,11 @@ import {
 type WorkerMethods = {
   ResetConsole(): string;
   EvaluateConsole(content: string, sessionId: string): string;
-  CompileAndEmitDiagnostics(
-    content: string,
-    sourcePath: string | null,
-  ): Promise<string>;
+  CompileAndEmitDiagnostics(workspaceJson: string): Promise<string>;
+  LoadSample(path: string, content: string): Promise<string>;
   Decompile(content: string): Promise<string>;
   GetSemanticTokensLegend(): string;
-  GetSemanticTokens(
-    content: string,
-    sourcePath: string | null,
-  ): Promise<string>;
+  GetSemanticTokens(workspaceJson: string): Promise<string>;
 };
 
 type AssemblyExports = {
@@ -134,9 +129,13 @@ async function processRequest(
       case "compile":
         result = JSON.parse(
           await workerMethods.CompileAndEmitDiagnostics(
-            request.content,
-            request.sourcePath ?? null,
+            JSON.stringify(request.workspace),
           ),
+        ) as CompilerResult;
+        break;
+      case "loadSample":
+        result = JSON.parse(
+          await workerMethods.LoadSample(request.path, request.content),
         ) as CompilerResult;
         break;
       case "decompile":
@@ -152,8 +151,7 @@ async function processRequest(
       case "getSemanticTokens":
         result = JSON.parse(
           await workerMethods.GetSemanticTokens(
-            request.content,
-            request.sourcePath ?? null,
+            JSON.stringify(request.workspace),
           ),
         ) as CompilerResult;
         break;

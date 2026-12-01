@@ -1,7 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, inflateSync } from "node:zlib";
+import { readFile } from "node:fs/promises";
 import { type Request } from "@playwright/test";
 import {
   createPlayground,
@@ -211,6 +212,350 @@ param addDedicatedDataDiskForLXD bool = true`);
     await expect
       .poll(() => playground.readEditorText(playground.bicepEditor))
       .toBe(bicep);
+  });
+});
+
+test.describe("Bicep file tabs", () => {
+  test("removes files, preserves a Bicep entrypoint, and recreates files without stale content", async ({
+    page,
+    playground,
+  }) => {
+    await playground.replaceEditorText(
+      playground.bicepEditor,
+      "module child './child.bicep' = { name: 'child' }",
+    );
+    await playground.addFile(
+      "child.bicep",
+      "output value string = 'old content'",
+    );
+    await page.getByRole("tab", { name: "main.bicep", exact: true }).click();
+    await expect
+      .poll(() => playground.readEditorText(playground.armTemplate))
+      .toContain("old content");
+    await page
+      .getByRole("button", { name: "Remove child.bicep", exact: true })
+      .click();
+    await expect(
+      page.getByRole("tablist", { name: "Bicep files" }),
+    ).toHaveCount(0);
+    await expect(playground.bicepPane.locator(".pane-subtitle")).toHaveText(
+      "/main.bicep",
+    );
+    await expect(
+      page.getByRole("button", { name: /Compilation failed/ }),
+    ).toBeVisible();
+    await playground.copyLink.click();
+    const url = await page.evaluate(() => navigator.clipboard.readText());
+    await page.goto(url);
+    await expect(
+      page.getByRole("button", { name: /Compilation failed/ }),
+    ).toBeVisible();
+    await playground.addFile("child.bicep");
+    await expect
+      .poll(async () =>
+        (await playground.readEditorText(playground.bicepEditor)).trim(),
+      )
+      .toBe("");
+    await page
+      .getByRole("button", { name: "Remove main.bicep", exact: true })
+      .click();
+    await playground.addFile("message.txt");
+    await expect(
+      page.getByRole("button", { name: "Remove child.bicep", exact: true }),
+    ).toBeDisabled();
+    await page.getByRole("tab", { name: "message.txt", exact: true }).focus();
+    await page.keyboard.press("Delete");
+    await expect(
+      page.getByRole("tablist", { name: "Bicep files" }),
+    ).toHaveCount(0);
+    await expect(
+      playground.bicepEditor.getByRole("textbox", {
+        name: "Bicep editor",
+        exact: true,
+      }),
+    ).toBeFocused();
+  });
+
+  test("keeps single-file layout compact and preserves per-file undo and keyboard navigation", async ({
+    page,
+    playground,
+  }) => {
+    await expect(
+      page.getByRole("tablist", { name: "Bicep files" }),
+    ).toHaveCount(0);
+    await playground.replaceEditorText(
+      playground.bicepEditor,
+      "output value string = 'main'",
+    );
+    await page.getByRole("button", { name: "Add file" }).click();
+    const pathInput = page.getByRole("textbox", { name: "File path" });
+    await pathInput.fill("../invalid.bicep");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.locator("#file-path-error")).toContainText(
+      "relative file path",
+    );
+    await pathInput.fill("modules/child.bicep");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+
+    const mainTab = page.getByRole("tab", { name: "main.bicep", exact: true });
+    const childTab = page.getByRole("tab", {
+      name: "modules/child.bicep",
+      exact: true,
+    });
+    await expect(childTab).toHaveAttribute("aria-selected", "true");
+    const activeTab = childTab.locator("..");
+    await expect(activeTab).toHaveCSS("border-bottom-style", "solid");
+    const tabBounds = await activeTab.boundingBox();
+    const removeBounds = await page
+      .getByRole("button", { name: "Remove modules/child.bicep", exact: true })
+      .boundingBox();
+    expect(tabBounds).not.toBeNull();
+    expect(removeBounds).not.toBeNull();
+    expect(tabBounds!.x + tabBounds!.width).toBeGreaterThanOrEqual(
+      removeBounds!.x + removeBounds!.width,
+    );
+    await playground.replaceEditorText(
+      playground.bicepEditor,
+      "output value string = 'child'",
+    );
+    await mainTab.click();
+    await expect
+      .poll(() => playground.readEditorText(playground.bicepEditor))
+      .toBe("output value string = 'main'");
+    await childTab.click();
+    await playground.bicepEditor.click();
+    await page.keyboard.press("ControlOrMeta+Z");
+    await expect
+      .poll(async () =>
+        (await playground.readEditorText(playground.bicepEditor)).trim(),
+      )
+      .toBe("");
+    await childTab.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(mainTab).toBeFocused();
+    await expect(mainTab).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("tab", { name: "Console", exact: true }).click();
+    await page.getByRole("tab", { name: "Editor", exact: true }).click();
+    await expect
+      .poll(() => playground.readEditorText(playground.bicepEditor))
+      .toBe("output value string = 'main'");
+  });
+
+  test("compiles edited local modules, navigates their problems, and shares every file", async ({
+    page,
+    playground,
+  }) => {
+    const main =
+      "module child './child.bicep' = { name: 'child' }\noutput value string = child.outputs.value";
+    await playground.replaceEditorText(playground.bicepEditor, main);
+    const child = "output value string = 'こんにちは 🌍'";
+    await playground.addFile("child.bicep", child);
+    await page.getByRole("tab", { name: "main.bicep", exact: true }).click();
+    await expect
+      .poll(() => playground.readEditorText(playground.armTemplate))
+      .toContain("こんにちは 🌍");
+    await playground.copyLink.click();
+    const url = await page.evaluate(() => navigator.clipboard.readText());
+    expect(new URL(url).hash).toMatch(/^#editor\/files\//);
+    await page.goto(url);
+    await expect(
+      page.getByRole("tab", { name: "main.bicep", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await expect
+      .poll(() => playground.readEditorText(playground.armTemplate))
+      .toContain("こんにちは 🌍");
+    await page.getByRole("tab", { name: "child.bicep", exact: true }).click();
+    await expect
+      .poll(() => playground.readEditorText(playground.bicepEditor))
+      .toBe(child);
+    await playground.replaceEditorText(
+      playground.bicepEditor,
+      "output value string =\n  missing",
+    );
+    await page.getByRole("tab", { name: "main.bicep", exact: true }).click();
+    await page
+      .getByRole("button")
+      .filter({ hasText: "child.bicep:2:3" })
+      .click();
+    await expect(
+      page.getByRole("tab", { name: "child.bicep", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await playground.replaceEditorText(
+      playground.bicepEditor,
+      "output value string = 'fixed'",
+    );
+    await page.getByRole("tab", { name: "main.bicep", exact: true }).click();
+    await expect
+      .poll(() => playground.readEditorText(playground.armTemplate))
+      .toContain('"value": "fixed"');
+  });
+
+  test("opens sample modules as editable tabs and reloads the whole sample", async ({
+    page,
+    playground,
+  }) => {
+    let sampleRequests = 0;
+    await page.context().route("**/quickstarts/**", (route) => {
+      ++sampleRequests;
+      return route.request().url().endsWith(".bicep")
+        ? route.fulfill({
+            body: route.request().url().endsWith("/main.bicep")
+              ? "module child './child.bicep' = { name: 'child' }"
+              : "output value string = 'sample child'",
+          })
+        : route.fulfill({ status: 404 });
+    });
+    await playground.selectQuickstart("canonical/anbox/main.bicep");
+    const childTab = page.getByRole("tab", {
+      name: "canonical/anbox/child.bicep",
+      exact: true,
+    });
+    await childTab.click();
+    await expect
+      .poll(() => playground.readEditorText(playground.bicepEditor))
+      .toContain("sample child");
+    await playground.replaceEditorText(
+      playground.bicepEditor,
+      "output value string = 'edited child'",
+    );
+    await page
+      .getByRole("tab", { name: "canonical/anbox/main.bicep", exact: true })
+      .click();
+    await expect
+      .poll(() => playground.readEditorText(playground.armTemplate))
+      .toContain("edited child");
+    await page.getByRole("button", { name: "Reload selected sample" }).click();
+    await expect
+      .poll(() => playground.readEditorText(playground.armTemplate))
+      .toContain("sample child");
+    await childTab.click();
+    await expect
+      .poll(() => playground.readEditorText(playground.bicepEditor))
+      .toContain("sample child");
+    await page
+      .getByRole("button", {
+        name: "Remove canonical/anbox/child.bicep",
+        exact: true,
+      })
+      .click();
+    await expect(childTab).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: /Compilation failed/ }),
+    ).toBeVisible();
+    await playground.copyLink.click();
+    const removedUrl = await page.evaluate(() =>
+      navigator.clipboard.readText(),
+    );
+    const requestsBeforeRestoring = sampleRequests;
+    await page.goto(removedUrl);
+    await expect(
+      page.getByRole("button", { name: /Compilation failed/ }),
+    ).toBeVisible();
+    await expect(childTab).toHaveCount(0);
+    expect(sampleRequests).toBe(requestsBeforeRestoring);
+    await expect(
+      page.getByRole("button", { name: "Reload selected sample" }),
+    ).toHaveCount(0);
+    await playground.selectQuickstart("canonical/anbox/main.bicep");
+    await expect(childTab).toBeVisible();
+  });
+
+  test("opens all decompiled Bicep files", async ({ page, playground }) => {
+    const template = await readFile(
+      "../Bicep.Wasm.UnitTests/Files/create-vm.json",
+    );
+    await page.getByLabel("ARM template JSON file").setInputFiles({
+      name: "create-vm.json",
+      mimeType: "application/json",
+      buffer: template,
+    });
+
+    await expect(
+      page.getByRole("tablist", { name: "Bicep files" }).getByRole("tab"),
+    ).toHaveCount(4);
+    await page
+      .getByRole("tab", { name: "nested_metadata.bicep", exact: true })
+      .click();
+    await expect
+      .poll(() => playground.readEditorText(playground.bicepEditor))
+      .toContain("output name string = innerVmName");
+    await page.getByRole("tab", { name: "main.bicep", exact: true }).click();
+    await expect
+      .poll(() => playground.readEditorText(playground.armTemplate))
+      .toContain("Microsoft.Compute/virtualMachines");
+  });
+
+  test("uses experimental config and edited loadTextContent files while sharing the workspace", async ({
+    page,
+    playground,
+  }) => {
+    const main =
+      "assert check = true\noutput text string = loadTextContent('./message.txt')";
+    await playground.replaceEditorText(playground.bicepEditor, main);
+    await playground.addFile("message.txt", "original text");
+    await playground.addFile(
+      "bicepconfig.json",
+      '{"experimentalFeaturesEnabled":{"assertions":true}}',
+    );
+    await expect
+      .poll(() => playground.readEditorText(playground.armTemplate))
+      .toContain("original text");
+    await expect
+      .poll(() => playground.readEditorText(playground.armTemplate))
+      .toContain('"asserts"');
+    await page.getByRole("tab", { name: "message.txt", exact: true }).click();
+    await playground.replaceEditorText(playground.bicepEditor, "updated text");
+    await expect
+      .poll(() => playground.readEditorText(playground.armTemplate))
+      .toContain("updated text");
+    await playground.copyLink.click();
+    const url = await page.evaluate(() => navigator.clipboard.readText());
+    const payload = JSON.parse(
+      inflateSync(
+        Buffer.from(
+          new URL(url).hash.substring("#editor/files/".length),
+          "base64",
+        ),
+      )
+        .toString("utf8")
+        // Monaco uses CRLF when the user agent reports Windows (as on CI).
+        .replace(/\\r\\n/g, "\\n"),
+    );
+    expect(payload).toEqual({
+      files: {
+        "main.bicep": main,
+        "message.txt": "updated text",
+        "bicepconfig.json":
+          '{"experimentalFeaturesEnabled":{"assertions":true}}',
+      },
+      entryPoint: "main.bicep",
+    });
+    await page.goto(url);
+    await expect(
+      page.getByRole("tab", { name: "main.bicep", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await expect
+      .poll(() => playground.readEditorText(playground.armTemplate))
+      .toContain("updated text");
+    await page
+      .getByRole("tab", { name: "bicepconfig.json", exact: true })
+      .click();
+    await playground.replaceEditorText(
+      playground.bicepEditor,
+      '{"experimentalFeaturesEnabled":{"assertions":false}}',
+    );
+    await expect(
+      page.getByRole("button", { name: /Compilation failed/ }),
+    ).toBeVisible();
+    await page.evaluate(() => {
+      window.location.hash = "editor/files/invalid-payload";
+    });
+    await expect(playground.error).toContainText(
+      "shared editor source is invalid",
+    );
+    await expect(
+      page.getByRole("tab", { name: "bicepconfig.json", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
   });
 });
 

@@ -1,6 +1,5 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
-import type { editor } from "monaco-editor/editor/editor.api";
 import React, {
   useCallback,
   useEffect,
@@ -10,15 +9,22 @@ import React, {
 } from "react";
 import { version as bicepVersion } from "../package.json";
 import { DotnetInterop } from "./compiler/compiler-client";
+import type {
+  FileDiagnostic,
+  FileWorkspace,
+} from "./compiler/compiler-protocol";
 import type { CompilationStatus } from "./components/BicepEditor";
 import type { CodeEditorHandle } from "./components/CodeEditor";
 import { AppHeader } from "./components/AppHeader";
 import { EditorPane, StatusTone } from "./components/EditorPane";
 import { StatusBar } from "./components/StatusBar";
+import { AddFileForm, FileTabs } from "./components/FileTabs";
 import { getQuickstartsLink } from "./quickstarts/quickstarts";
 import {
   getConsoleShareLink,
   getShareLink,
+  getFilesShareLink,
+  hasFile,
   parseFragment,
   type Fragment,
   type Workspace,
@@ -59,11 +65,15 @@ interface Props {
 
 export const App: React.FC<Props> = ({ insights, interop }) => {
   const [initialFragment] = useState(() => parseFragment(window.location.hash));
-  const initialBicepContent =
-    initialFragment.kind === "editor" ? initialFragment.content : "";
+  const initialWorkspace =
+    initialFragment.kind === "editor"
+      ? initialFragment
+      : { files: { "main.bicep": "" }, entryPoint: "main.bicep" };
   const [jsonContent, setJsonContent] = useState("");
-  const [bicepContent, setBicepContent] = useState(initialBicepContent);
-  const [initialContent, setInitialContent] = useState(initialBicepContent);
+  const [files, setFiles] = useState<FileWorkspace>(initialWorkspace.files);
+  const [activeFile, setActiveFile] = useState(initialWorkspace.entryPoint);
+  const [addingFile, setAddingFile] = useState(false);
+  const [entryPoint, setEntryPoint] = useState(initialWorkspace.entryPoint);
   const [contentRevision, setContentRevision] = useState(0);
   const [sourcePath, setSourcePath] = useState<string>();
   const [sampleLoadingPath, setSampleLoadingPath] = useState<string>();
@@ -74,7 +84,7 @@ export const App: React.FC<Props> = ({ insights, interop }) => {
   const [compilationStatus, setCompilationStatus] =
     useState<CompilationStatus>("pending");
   const [compilationDurationMs, setCompilationDurationMs] = useState<number>();
-  const [diagnostics, setDiagnostics] = useState<editor.IMarkerData[]>([]);
+  const [diagnostics, setDiagnostics] = useState<FileDiagnostic[]>([]);
   const [problemsOpen, setProblemsOpen] = useState(false);
   const [activeWorkspace, setActiveWorkspace] = useState<Workspace>(
     initialFragment.workspace,
@@ -96,8 +106,8 @@ export const App: React.FC<Props> = ({ insights, interop }) => {
   const copiedTimeoutRef = useRef<number>(undefined);
   const operationIdRef = useRef(0);
   const sampleRequestRef = useRef<AbortController>(undefined);
-  const sourcePathRef = useRef(sourcePath);
-  sourcePathRef.current = sourcePath;
+  const filesRef = useRef(files);
+  filesRef.current = files;
 
   const applyWorkspace = useCallback((workspace: Workspace) => {
     setActiveWorkspace(workspace);
@@ -106,6 +116,18 @@ export const App: React.FC<Props> = ({ insights, interop }) => {
     }
   }, []);
 
+  const replaceFiles = useCallback(
+    (nextFiles: FileWorkspace, nextEntryPoint: string, samplePath?: string) => {
+      setFiles(nextFiles);
+      setActiveFile(nextEntryPoint);
+      setEntryPoint(nextEntryPoint);
+      setSourcePath(samplePath);
+      setAddingFile(false);
+      setContentRevision((revision) => revision + 1);
+    },
+    [],
+  );
+
   useEffect(() => {
     let disposed = false;
     let registration: { dispose(): void } | undefined;
@@ -113,7 +135,17 @@ export const App: React.FC<Props> = ({ insights, interop }) => {
       .then(() => import("./components/CodeEditor"))
       .then(({ registerBicep }) => {
         if (!disposed) {
-          registration = registerBicep(interop, () => sourcePathRef.current);
+          registration = registerBicep(interop, (model) =>
+            model.uri.scheme === "bicep-playground"
+              ? {
+                  files: filesRef.current,
+                  entryPoint: model.uri.path.substring(1),
+                }
+              : {
+                  files: { "main.bicep": model.getValue() },
+                  entryPoint: "main.bicep",
+                },
+          );
           setEditorReady(true);
         }
       })
@@ -142,9 +174,7 @@ export const App: React.FC<Props> = ({ insights, interop }) => {
           break;
         case "editor":
           insights.trackEvent({ name: "openSharedLink" });
-          setSourcePath(undefined);
-          setInitialContent(fragment.content);
-          setContentRevision((revision) => revision + 1);
+          replaceFiles(fragment.files, fragment.entryPoint);
           break;
         case "invalid":
           setOperationError(fragment.message);
@@ -164,7 +194,7 @@ export const App: React.FC<Props> = ({ insights, interop }) => {
     return () => {
       window.removeEventListener("hashchange", handleHashChange);
     };
-  }, [applyWorkspace, initialFragment, insights]);
+  }, [applyWorkspace, initialFragment, insights, replaceFiles]);
 
   useEffect(() => {
     setCopied(false);
@@ -239,15 +269,13 @@ export const App: React.FC<Props> = ({ insights, interop }) => {
       }
 
       const bicepText = await response.text();
+      const sampleFiles = await interop.loadSample(filePath, bicepText);
       if (controller.signal.aborted) {
         return;
       }
-
       insights.trackEvent({ name: "loadExample" }, { path: filePath });
-      setInitialContent(bicepText);
+      replaceFiles(sampleFiles, filePath, filePath);
       navigateWorkspace("editor");
-      setContentRevision((revision) => revision + 1);
-      setSourcePath(filePath);
       setActivePane("bicep");
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
@@ -285,7 +313,12 @@ export const App: React.FC<Props> = ({ insights, interop }) => {
         }
         shareLink = getConsoleShareLink(consoleHistory);
       } else {
-        shareLink = getShareLink(bicepContent);
+        shareLink =
+          Object.keys(files).length === 1 &&
+          activeFile === "main.bicep" &&
+          !sourcePath
+            ? getShareLink(files[activeFile])
+            : getFilesShareLink(files, entryPoint);
       }
       await navigator.clipboard.writeText(shareLink);
 
@@ -327,18 +360,21 @@ export const App: React.FC<Props> = ({ insights, interop }) => {
       const jsonContents = await file.text();
       const { entrypoint, files, error } =
         await interop.decompile(jsonContents);
-      const decompiledContent =
-        entrypoint === null ? undefined : files?.[entrypoint];
 
-      if (error !== null || typeof decompiledContent !== "string") {
+      if (
+        error !== null ||
+        entrypoint === null ||
+        files?.[entrypoint] === undefined
+      ) {
         throw new Error(error ?? "The ARM template could not be decompiled.");
       }
 
       insights.trackEvent({ name: "decompileJson" });
-      setSourcePath(undefined);
-      setInitialContent(decompiledContent);
+      replaceFiles(
+        { [entrypoint]: files[entrypoint], ...files },
+        entrypoint,
+      );
       navigateWorkspace("editor");
-      setContentRevision((revision) => revision + 1);
       setActivePane("bicep");
     });
   }
@@ -376,13 +412,17 @@ export const App: React.FC<Props> = ({ insights, interop }) => {
     );
     const link = document.createElement("a");
     link.href = objectUrl;
-    link.download = "main.json";
+    link.download =
+      entryPoint
+        .split("/")
+        .pop()
+        ?.replace(/\.bicep$/, ".json") ?? "main.json";
     link.click();
     URL.revokeObjectURL(objectUrl);
     setAnnouncement("ARM template download started.");
   }
 
-  function handleDiagnosticsChange(nextDiagnostics: editor.IMarkerData[]) {
+  function handleDiagnosticsChange(nextDiagnostics: FileDiagnostic[]) {
     setDiagnostics(nextDiagnostics);
     if (nextDiagnostics.length > 0) {
       setProblemsOpen(true);
@@ -396,15 +436,69 @@ export const App: React.FC<Props> = ({ insights, interop }) => {
     }
   }
 
-  function focusDiagnostic(diagnostic: editor.IMarkerData) {
+  function focusDiagnostic(diagnostic: FileDiagnostic) {
     navigateWorkspace("editor");
     setActivePane("bicep");
+    if (diagnostic.filePath && hasFile(files, diagnostic.filePath)) {
+      selectFile(diagnostic.filePath);
+    }
+
     window.requestAnimationFrame(() =>
       bicepEditorRef.current?.focusAt(
         diagnostic.startLineNumber,
         diagnostic.startColumn,
       ),
     );
+  }
+
+  function selectFile(path: string) {
+    setActiveFile(path);
+    if (path.endsWith(".bicep")) {
+      setEntryPoint(path);
+    }
+  }
+
+  function removeFile(path: string) {
+    const remaining = Object.keys(files).filter(
+      (candidate) => candidate !== path,
+    );
+    const nextCompilationFile = remaining.find((candidate) =>
+      candidate.endsWith(".bicep"),
+    );
+    if (!nextCompilationFile) {
+      setOperationError("Keep at least one Bicep file in the workspace.");
+      return;
+    }
+    const nextActiveFile =
+      activeFile === path
+        ? remaining[
+            Math.min(Object.keys(files).indexOf(path), remaining.length - 1)
+          ]
+        : activeFile;
+    setFiles(
+      Object.fromEntries(
+        Object.entries(files).filter(([candidate]) => candidate !== path),
+      ),
+    );
+    setActiveFile(nextActiveFile);
+    if (entryPoint === path) {
+      setEntryPoint(
+        nextActiveFile.endsWith(".bicep")
+          ? nextActiveFile
+          : nextCompilationFile,
+      );
+    }
+    setAnnouncement(`${path} removed from the workspace.`);
+    window.requestAnimationFrame(() => {
+      const tab = document.getElementById(
+        `file-tab-${encodeURIComponent(nextActiveFile)}`,
+      );
+      if (tab) {
+        tab.focus();
+      } else {
+        bicepEditorRef.current?.focus();
+      }
+    });
   }
 
   function closeProblems() {
@@ -455,8 +549,9 @@ export const App: React.FC<Props> = ({ insights, interop }) => {
   const hasProblems = diagnostics.length > 0 || compilationError !== undefined;
   const armOutputIsCurrent =
     compilationStatus === "upToDate" && jsonContent.length > 0;
-  const sourceName = sourcePath?.split("/").pop() ?? "main.bicep";
-  const sourceSubtitle = sourcePath ?? `Untitled / ${sourceName}`;
+  const sourceName = activeFile.split("/").pop() ?? activeFile;
+  const sourceSubtitle = sourcePath ? activeFile : `/${activeFile}`;
+  const filePaths = Object.keys(files);
   const armPaneStatus = getArmPaneStatus(compilationStatus);
 
   return (
@@ -554,48 +649,108 @@ export const App: React.FC<Props> = ({ insights, interop }) => {
               title="Bicep"
               subtitle={sourceSubtitle}
               ariaBusy={sampleLoadingPath !== undefined}
+              tabs={
+                filePaths.length > 1 ? (
+                  <FileTabs
+                    paths={filePaths}
+                    activeFile={activeFile}
+                    onSelect={selectFile}
+                    onRemove={removeFile}
+                  />
+                ) : undefined
+              }
               actions={
-                sourcePath ? (
+                <>
                   <button
                     type="button"
                     className="pane-action"
-                    disabled={activeOperation !== null}
-                    aria-label="Reload selected sample"
-                    title="Restore Bicep file from selected sample"
-                    onClick={() => void loadExample(sourcePath, false)}
+                    aria-label="Add file"
+                    title="Add file"
+                    onClick={() => setAddingFile(true)}
                   >
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
                       <path
-                        d="M19 12a7 7 0 0 1-11.8 5.1L5 15m0 4v-4h4M5 12A7 7 0 0 1 16.8 6.9L19 9m0-4v4h-4"
+                        d="M12 5v14M5 12h14"
                         stroke="currentColor"
                         strokeWidth="1.8"
                         strokeLinecap="round"
-                        strokeLinejoin="round"
                       />
                     </svg>
                   </button>
-                ) : undefined
+                  {sourcePath ? (
+                    <button
+                      type="button"
+                      className="pane-action"
+                      disabled={activeOperation !== null}
+                      aria-label="Reload selected sample"
+                      title="Restore Bicep file from selected sample"
+                      onClick={() => void loadExample(sourcePath, false)}
+                    >
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                        <path
+                          d="M19 12a7 7 0 0 1-11.8 5.1L5 15m0 4v-4h4M5 12A7 7 0 0 1 16.8 6.9L19 9m0-4v4h-4"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
+                  ) : undefined}
+                </>
               }
             >
-              {editorReady ? (
-                <React.Suspense fallback={<EditorLoading />}>
-                  <BicepEditor
-                    ref={bicepEditorRef}
-                    interop={interop}
-                    onBicepChange={setBicepContent}
-                    onJsonChange={setJsonContent}
-                    onDiagnosticsChange={handleDiagnosticsChange}
-                    onCompilationError={handleCompilationError}
-                    onCompilationDurationChange={setCompilationDurationMs}
-                    onCompilationStatusChange={setCompilationStatus}
-                    initialContent={initialContent}
-                    contentRevision={contentRevision}
-                    sourcePath={sourcePath}
-                  />
-                </React.Suspense>
-              ) : (
-                <EditorLoading />
+              {addingFile && (
+                <AddFileForm
+                  exists={(path) => hasFile(files, path)}
+                  onCancel={() => setAddingFile(false)}
+                  onAdd={(path) => {
+                    setFiles((current) => ({ ...current, [path]: "" }));
+                    selectFile(path);
+                    setAddingFile(false);
+                    window.requestAnimationFrame(() =>
+                      bicepEditorRef.current?.focus(),
+                    );
+                  }}
+                />
               )}
+              <div
+                id="bicep-file-editor"
+                className="file-editor"
+                role={filePaths.length > 1 ? "tabpanel" : undefined}
+                aria-labelledby={
+                  filePaths.length > 1
+                    ? `file-tab-${encodeURIComponent(activeFile)}`
+                    : undefined
+                }
+              >
+                {editorReady ? (
+                  <React.Suspense fallback={<EditorLoading />}>
+                    <BicepEditor
+                      ref={bicepEditorRef}
+                      interop={interop}
+                      onBicepChange={(path, content) =>
+                        setFiles((current) =>
+                          current[path] === content
+                            ? current
+                            : { ...current, [path]: content },
+                        )
+                      }
+                      onJsonChange={setJsonContent}
+                      onDiagnosticsChange={handleDiagnosticsChange}
+                      onCompilationError={handleCompilationError}
+                      onCompilationDurationChange={setCompilationDurationMs}
+                      onCompilationStatusChange={setCompilationStatus}
+                      files={files}
+                      activeFile={activeFile}
+                      entryPoint={entryPoint}
+                      contentRevision={contentRevision}
+                    />
+                  </React.Suspense>
+                ) : (
+                  <EditorLoading />
+                )}
+              </div>
             </EditorPane>
 
             <EditorPane
