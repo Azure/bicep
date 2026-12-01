@@ -324,7 +324,7 @@ test.describe("Experimental navigation and selection", () => {
     await expect(canvas).not.toHaveClass(/\bgrabbing\b/);
   });
 
-  test("a two-finger swipe pans in the select tool, and a pinch zooms", async ({ page }) => {
+  test("a two-finger swipe pans in the select tool; a pinch and a mouse wheel zoom", async ({ page }) => {
     const parse = (transform: string) => {
       const [x, y, scale] = (transform.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
       return { x, y, scale };
@@ -356,6 +356,12 @@ test.describe("Experimental navigation and selection", () => {
     await page.mouse.wheel(0, -50);
     await page.keyboard.up("Control");
     await expect.poll(async () => parse(await getGraphTransform(page)).scale).toBeGreaterThan(before.scale);
+
+    // A mouse wheel turns in whole notches, with nothing sideways; once the swipe has ended, it zooms.
+    await page.waitForTimeout(600);
+    const pinched = parse(await getGraphTransform(page)).scale;
+    await page.mouse.wheel(0, 100);
+    await expect.poll(async () => parse(await getGraphTransform(page)).scale).toBeLessThan(pinched);
   });
 
   test("right-click targets its node and the menu supports keyboard invocation and dismissal", async ({ page }) => {

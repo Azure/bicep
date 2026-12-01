@@ -316,8 +316,9 @@ high-contrast themes, theme matching, and exports.
   controls, and an outlined open hand for Hand and the palette's drag handles that closes while
   panning or dragging. Text fields keep the text cursor. A pan shows the closed hand, and
   pressing or dragging a node with Select shows no indicator at all. The active tool is marked without an accent color. In
-  either tool, a trackpad's two-finger swipe or a mouse wheel pans (Shift+wheel pans
-  horizontally), and a pinch or Ctrl/Cmd+wheel zooms. Holding
+  either tool, a trackpad's two-finger swipe pans (Shift+wheel pans
+  horizontally), and a pinch, a mouse wheel, or Ctrl/Cmd+wheel zooms. Browsers do not report the
+  wheel's device, so a mouse wheel is recognized by its whole notches. Holding
   Space switches to Hand until it is released (the dock shows Hand meanwhile), so trackpads can
   also drag-pan without changing tools; Space keeps its usual meaning while a button or other control has
   focus, and in text fields.
