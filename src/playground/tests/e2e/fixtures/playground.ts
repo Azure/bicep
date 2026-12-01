@@ -19,6 +19,7 @@ export type Playground = {
   replaceEditorText(editor: Locator, content: string): Promise<void>;
   readEditorText(editor: Locator): Promise<string>;
   selectQuickstart(path: string): Promise<void>;
+  addFile(path: string, content?: string): Promise<void>;
 };
 
 type Fixtures = {
@@ -78,6 +79,14 @@ export function createPlayground(page: Page): Playground {
       await page
         .getByRole("combobox", { name: "Sample template" })
         .selectOption(path);
+    },
+    async addFile(path, content) {
+      await page.getByRole("button", { name: "Add file" }).click();
+      await page.getByRole("textbox", { name: "File path" }).fill(path);
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+      if (content !== undefined) {
+        await this.replaceEditorText(bicepEditor, content);
+      }
     },
   };
 }

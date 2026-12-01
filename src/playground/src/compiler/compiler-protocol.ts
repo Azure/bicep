@@ -2,9 +2,13 @@
 // Licensed under the MIT License.
 import { editor, languages } from "monaco-editor/editor/editor.api";
 
+export type FileWorkspace = Record<string, string>;
+export type WorkspaceSnapshot = { files: FileWorkspace; entryPoint: string };
+export type FileDiagnostic = editor.IMarkerData & { filePath?: string | null };
+
 export type CompileResult = {
   template: string;
-  diagnostics: editor.IMarkerData[];
+  diagnostics: FileDiagnostic[];
   error: string | null;
 };
 
@@ -41,8 +45,14 @@ export type CompilerRequest =
       type: "request";
       requestId: number;
       operation: "compile";
+      workspace: WorkspaceSnapshot;
+    }
+  | {
+      type: "request";
+      requestId: number;
+      operation: "loadSample";
+      path: string;
       content: string;
-      sourcePath?: string;
     }
   | {
       type: "request";
@@ -59,8 +69,7 @@ export type CompilerRequest =
       type: "request";
       requestId: number;
       operation: "getSemanticTokens";
-      content: string;
-      sourcePath?: string;
+      workspace: WorkspaceSnapshot;
     };
 
 export type CompilerResult =
@@ -68,6 +77,7 @@ export type CompilerResult =
   | ConsoleResult
   | CompileResult
   | DecompileResult
+  | FileWorkspace
   | languages.SemanticTokensLegend
   | languages.SemanticTokens;
 

@@ -25,11 +25,15 @@ public static partial class WorkerInterop
         JsonSerialize(Interop.Value.EvaluateConsole(input, sessionId));
 
     [JSExport]
-    public static async Task<string> CompileAndEmitDiagnostics(string content, string? sourcePath)
+    public static async Task<string> CompileAndEmitDiagnostics(string workspaceJson)
     {
-        var result = await Interop.Value.CompileAndEmitDiagnostics(content, sourcePath);
+        var result = await Interop.Value.CompileAndEmitDiagnostics(workspaceJson);
         return JsonSerialize(result);
     }
+
+    [JSExport]
+    public static async Task<string> LoadSample(string path, string content) =>
+        JsonSerialize(await Interop.Value.LoadSample(path, content));
 
     [JSExport]
     public static async Task<string> Decompile(string content)
@@ -43,9 +47,9 @@ public static partial class WorkerInterop
         JsonSerialize(Interop.Value.GetSemanticTokensLegend());
 
     [JSExport]
-    public static async Task<string> GetSemanticTokens(string content, string? sourcePath)
+    public static async Task<string> GetSemanticTokens(string workspaceJson)
     {
-        var result = await Interop.Value.GetSemanticTokens(content, sourcePath);
+        var result = await Interop.Value.GetSemanticTokens(workspaceJson);
         return JsonSerialize(result);
     }
 

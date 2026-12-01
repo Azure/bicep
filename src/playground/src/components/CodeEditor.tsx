@@ -12,6 +12,7 @@ import {
   DotnetInterop,
 } from "../compiler/compiler-client";
 import { useColorMode } from "../theme/color-mode";
+import type { WorkspaceSnapshot } from "../compiler/compiler-protocol";
 
 let editorThemesDefined = false;
 
@@ -19,6 +20,8 @@ interface Props {
   options: monaco.editor.IStandaloneEditorConstructionOptions;
   initialContent: string;
   contentRevision?: number;
+  modelKey?: string;
+  modelKeys?: readonly string[];
   onContentChange?: (model: monaco.editor.ITextModel, content: string) => void;
   onKeyDown?: (
     event: monaco.IKeyboardEvent,
@@ -37,16 +40,28 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>((props, ref) => {
     options,
     initialContent,
     contentRevision,
+    modelKey,
+    modelKeys,
     onContentChange,
     onKeyDown,
   } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor>(undefined);
   const modelRef = useRef<monaco.editor.ITextModel>(undefined);
+  const modelKeyRef = useRef<string>(undefined);
+  const modelRevisionRef = useRef(contentRevision);
+  const modelsRef = useRef(
+    new Map<
+      string,
+      {
+        model: monaco.editor.ITextModel;
+        viewState: monaco.editor.ICodeEditorViewState | null;
+      }
+    >(),
+  );
   const onContentChangeRef = useRef(onContentChange);
   const onKeyDownRef = useRef(onKeyDown);
   onKeyDownRef.current = onKeyDown;
-  const initialContentRef = useRef(initialContent);
   const initialOptionsRef = useRef(options);
   const colorMode = useColorMode();
 
@@ -78,9 +93,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>((props, ref) => {
     [],
   );
 
-  useEffect(() => {
-    onContentChangeRef.current = onContentChange;
-  }, [onContentChange]);
+  onContentChangeRef.current = onContentChange;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -92,36 +105,82 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>((props, ref) => {
     const editor = monaco.editor.create(container, {
       ...initialOptionsRef.current,
       theme: getEditorTheme(colorMode),
-      value: initialContentRef.current,
+      model: null,
     });
-    const model = editor.getModel();
-    if (!model) {
-      editor.dispose();
-      throw new Error("Monaco did not create an editor model.");
-    }
 
     const contentChangeSubscription = editor.onDidChangeModelContent(() => {
-      onContentChangeRef.current?.(model, model.getValue());
+      const currentModel = editor.getModel();
+      if (currentModel) {
+        onContentChangeRef.current?.(currentModel, currentModel.getValue());
+      }
     });
     const keyDownSubscription = editor.onKeyDown((event) => {
       onKeyDownRef.current?.(event, editor);
     });
 
     editorRef.current = editor;
-    modelRef.current = model;
-    onContentChangeRef.current?.(model, model.getValue());
 
     return () => {
       contentChangeSubscription.dispose();
       keyDownSubscription.dispose();
       editor.dispose();
-      if (!model.isDisposed()) {
-        model.dispose();
+      for (const entry of modelsRef.current.values()) {
+        entry.model.dispose();
       }
+      modelsRef.current.clear();
       editorRef.current = undefined;
       modelRef.current = undefined;
+      modelKeyRef.current = undefined;
     };
   }, []);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor) {
+      return;
+    }
+    const current = modelsRef.current.get(modelKeyRef.current ?? "");
+    if (current) {
+      current.viewState = editor.saveViewState();
+    }
+    const reset =
+      modelKey !== undefined && modelRevisionRef.current !== contentRevision;
+    modelRevisionRef.current = contentRevision;
+    for (const [key, entry] of modelsRef.current) {
+      if (reset || (modelKeys && !modelKeys.includes(key))) {
+        if (entry.model === modelRef.current) {
+          editor.setModel(null);
+        }
+        entry.model.dispose();
+        modelsRef.current.delete(key);
+      }
+    }
+    const key = modelKey ?? "";
+    let entry = modelsRef.current.get(key);
+    if (!entry) {
+      entry = {
+        model: monaco.editor.createModel(
+          initialContent,
+          options.language,
+          modelKey === undefined
+            ? undefined
+            : monaco.Uri.from({
+                scheme: "bicep-playground",
+                path: `/${modelKey}`,
+              }),
+        ),
+        viewState: null,
+      };
+      modelsRef.current.set(key, entry);
+    }
+    if (modelRef.current !== entry.model) {
+      modelRef.current = entry.model;
+      modelKeyRef.current = key;
+      editor.setModel(entry.model);
+      editor.restoreViewState(entry.viewState);
+      onContentChangeRef.current?.(entry.model, entry.model.getValue());
+    }
+  }, [modelKey, modelKeys, contentRevision]);
 
   useEffect(() => {
     const model = modelRef.current;
@@ -181,7 +240,7 @@ function getEditorTheme(colorMode: "dark" | "light"): string {
 
 export function registerBicep(
   interop: DotnetInterop,
-  getSourcePath: () => string | undefined,
+  getSourceContext: (model: monaco.editor.ITextModel) => WorkspaceSnapshot,
 ) {
   monaco.languages.register({
     id: "bicep",
@@ -198,10 +257,14 @@ export function registerBicep(
       getLegend: () => interop.getSemanticTokensLegend(),
       provideDocumentSemanticTokens: async (model) => {
         try {
-          return await interop.getSemanticTokens(
-            model.getValue(),
-            getSourcePath(),
-          );
+          const workspace = getSourceContext(model);
+          return await interop.getSemanticTokens({
+            ...workspace,
+            files: {
+              ...workspace.files,
+              [workspace.entryPoint]: model.getValue(),
+            },
+          });
         } catch (error) {
           if (error instanceof CompilerRequestSupersededError) {
             return null;

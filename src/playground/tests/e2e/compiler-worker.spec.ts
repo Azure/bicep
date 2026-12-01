@@ -7,6 +7,7 @@ import {
   openPlayground,
   test,
 } from "./fixtures/playground";
+import { getQuickstartsLink } from "../../src/quickstarts/quickstarts";
 
 type WorkerResponse = {
   type: "ready" | "result" | "error";
@@ -57,8 +58,7 @@ test.describe("compiler worker", () => {
     test.setTimeout(90_000);
     const sourcePath =
       "microsoft.desktopvirtualization/azure-virtual-desktop-with-fslogix/main.bicep";
-    const quickstartsBaseUrl =
-      "https://raw.githubusercontent.com/Azure/azure-quickstart-templates/c3cf6301a0820e0ef1f3725f6b4a86a07bd177c8/quickstarts/";
+    const quickstartsBaseUrl = getQuickstartsLink("");
     const quickstartResponse = await request.get(
       new URL(sourcePath, quickstartsBaseUrl).href,
     );
@@ -112,21 +112,27 @@ test.describe("compiler worker", () => {
                 worker.postMessage({
                   type: "request",
                   requestId: 1,
-                  operation: "compile",
+                  operation: "loadSample",
                   content: initialContent,
-                  sourcePath: initialSourcePath,
+                  path: initialSourcePath,
                 });
                 worker.postMessage({
                   type: "request",
                   requestId: 2,
                   operation: "compile",
-                  content: "param superseded string",
+                  workspace: {
+                    files: { "main.bicep": "param superseded string" },
+                    entryPoint: "main.bicep",
+                  },
                 });
                 worker.postMessage({
                   type: "request",
                   requestId: 3,
                   operation: "compile",
-                  content: "param latest string",
+                  workspace: {
+                    files: { "main.bicep": "param latest string" },
+                    entryPoint: "main.bicep",
+                  },
                 });
                 return;
               }

@@ -1,7 +1,9 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Bicep.Core;
+using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Emit;
 using Bicep.Core.Extensions;
@@ -19,7 +21,9 @@ namespace Bicep.Wasm
     public partial class Interop
     {
         private const string MainBicepFilePath = "/main.bicep";
-        private const string QuickstartsRootPath = "/quickstarts/";
+        private const string WorkspaceRootPath = "/workspace/";
+
+        public record Workspace(IReadOnlyDictionary<string, string> files, string entryPoint);
 
         public record DecompileResult(string? error, string? entrypoint, IReadOnlyDictionary<string, string>? files);
 
@@ -28,8 +32,8 @@ namespace Bicep.Wasm
         private readonly Func<string, Task<string?>> loadQuickstartsFile;
         private readonly IServiceProvider serviceProvider;
         private readonly SemaphoreSlim compilationLock = new(1, 1);
-        private string? cachedCompilationContent;
-        private string? cachedCompilationSourcePath;
+        private string? cachedWorkspaceJson;
+        private readonly HashSet<IOUri> workspaceFileUris = [];
         private Compilation? cachedCompilation;
 
         public Interop(Func<string, Task<string?>> loadQuickstartsFile, IServiceProvider serviceProvider)
@@ -39,19 +43,20 @@ namespace Bicep.Wasm
         }
 
         [JSInvokable]
-        public async Task<CompileResult> CompileAndEmitDiagnostics(string content, string? sourcePath)
+        public async Task<CompileResult> CompileAndEmitDiagnostics(string workspaceJson)
         {
             await compilationLock.WaitAsync();
 
             try
             {
-                var compilation = await GetCompilation(content, sourcePath);
+                var compilation = await GetCompilation(workspaceJson);
                 var emitter = new TemplateEmitter(compilation.GetEntrypointSemanticModel());
 
                 var stringWriter = new StringWriter();
                 var emitResult = emitter.Emit(stringWriter);
-                var diagnostics = emitResult.Diagnostics
-                    .Select(d => ToMonacoDiagnostic(d, compilation.SourceFileGrouping))
+                var diagnostics = compilation.GetAllDiagnosticsByBicepFile()
+                    .OrderBy(pair => pair.Key.FileHandle.Uri.Path, StringComparer.Ordinal)
+                    .SelectMany(pair => pair.Value.Select(d => ToMonacoDiagnostic(d, pair.Key)))
                     .ToArray();
 
                 if (emitResult.Status != EmitStatus.Failed)
@@ -111,13 +116,13 @@ namespace Bicep.Wasm
         }
 
         [JSInvokable]
-        public async Task<object> GetSemanticTokens(string content, string? sourcePath = null)
+        public async Task<object> GetSemanticTokens(string workspaceJson)
         {
             await compilationLock.WaitAsync();
 
             try
             {
-                var compilation = await GetCompilation(content, sourcePath);
+                var compilation = await GetCompilation(workspaceJson);
                 var tokens = GetTokenPositions(compilation.GetEntrypointSemanticModel());
 
                 var data = new List<int>();
@@ -160,11 +165,9 @@ namespace Bicep.Wasm
             }
         }
 
-        private async Task<Compilation> GetCompilation(string fileContents, string? sourcePath = null)
+        private async Task<Compilation> GetCompilation(string workspaceJson)
         {
-            if (cachedCompilation is not null &&
-                cachedCompilationContent == fileContents &&
-                cachedCompilationSourcePath == sourcePath)
+            if (cachedCompilation is not null && cachedWorkspaceJson == workspaceJson)
             {
                 return cachedCompilation;
             }
@@ -172,67 +175,105 @@ namespace Bicep.Wasm
             using var serviceScope = serviceProvider.CreateScope();
             var compiler = serviceScope.ServiceProvider.GetRequiredService<BicepCompiler>();
             var fileExplorer = serviceScope.ServiceProvider.GetRequiredService<IFileExplorer>();
+            cachedCompilation = null;
 
-            var fileUri = string.IsNullOrEmpty(sourcePath)
-                ? IOUri.FromFilePath(MainBicepFilePath)
-                : IOUri.FromFilePath($"{QuickstartsRootPath}{sourcePath.TrimStart('/')}");
-
-            await WriteFileAsync(fileExplorer, fileUri, fileContents);
-
-            if (!string.IsNullOrEmpty(sourcePath))
+            var workspace = JsonSerializer.Deserialize<Workspace>(workspaceJson)
+                ?? throw new ArgumentException("Expected a Bicep workspace.");
+            if (!workspace.entryPoint.EndsWith(".bicep", StringComparison.Ordinal) ||
+                !workspace.files.ContainsKey(workspace.entryPoint))
             {
-                await WriteModuleFilesRecursively(fileExplorer, fileUri, fileContents, [fileUri]);
+                throw new ArgumentException("The Bicep entry point is missing from the workspace.");
+            }
+            foreach (var uri in workspaceFileUris)
+            {
+                fileExplorer.GetFile(uri).Delete();
+            }
+            workspaceFileUris.Clear();
+            foreach (var (path, content) in workspace.files)
+            {
+                var uri = GetWorkspaceFileUri(path);
+                var file = fileExplorer.GetFile(uri);
+                file.GetParent().EnsureExists();
+                await file.WriteAllTextAsync(content);
+                workspaceFileUris.Add(uri);
+            }
+            serviceScope.ServiceProvider.GetRequiredService<IBicepConfigurationManager>().InvalidateAll();
+            var auxiliaryFileCache = serviceScope.ServiceProvider.GetRequiredService<IAuxiliaryFileCache>();
+            foreach (var uri in auxiliaryFileCache.Keys.Where(uri => uri.Path.StartsWith(WorkspaceRootPath, StringComparison.Ordinal)))
+            {
+                auxiliaryFileCache.TryRemove(uri);
             }
 
-            cachedCompilationContent = fileContents;
-            cachedCompilationSourcePath = sourcePath;
-            cachedCompilation = await compiler.CreateCompilation(fileUri);
+            cachedCompilation = await compiler.CreateCompilation(GetWorkspaceFileUri(workspace.entryPoint));
+            cachedWorkspaceJson = workspaceJson;
 
             return cachedCompilation;
         }
 
-        private async Task WriteModuleFilesRecursively(IFileExplorer fileExplorer, IOUri sourceFileUri, string sourceContent, HashSet<IOUri> loadedUris)
+        [JSInvokable]
+        public async Task<IReadOnlyDictionary<string, string>> LoadSample(string path, string content)
         {
-            foreach (var modulePath in GetLocalModulePaths(sourceContent))
+            var uri = GetWorkspaceFileUri(path);
+            var files = new Dictionary<string, string> { [path] = content };
+            await LoadSampleFiles(uri, content, [uri], files);
+            return files;
+        }
+
+        private async Task LoadSampleFiles(IOUri sourceFileUri, string sourceContent, HashSet<IOUri> loadedUris, Dictionary<string, string> files)
+        {
+            var directoryUri = sourceFileUri.Resolve(".");
+            while (directoryUri.Path.StartsWith(WorkspaceRootPath, StringComparison.Ordinal))
+            {
+                var configUri = directoryUri.Resolve("bicepconfig.json");
+                var configPath = configUri.Path[WorkspaceRootPath.Length..];
+                if (loadedUris.Add(configUri))
+                {
+                    var configContent = await loadQuickstartsFile(configPath);
+                    if (configContent is not null)
+                    {
+                        files[configPath] = configContent;
+                    }
+                }
+                directoryUri = directoryUri.Resolve("..");
+            }
+
+            var referencedPaths = GetLocalModulePaths(sourceContent).Concat(GetFileContentPathRegex().Matches(sourceContent)
+                .Select(match => match.Groups["path"].Value));
+            foreach (var modulePath in referencedPaths)
             {
                 var moduleUri = sourceFileUri.Resolve(modulePath);
 
-                if (!moduleUri.Path.StartsWith(QuickstartsRootPath, StringComparison.Ordinal) ||
+                if (!moduleUri.Path.StartsWith(WorkspaceRootPath, StringComparison.Ordinal) ||
                     !loadedUris.Add(moduleUri))
                 {
                     continue;
                 }
 
-                string? moduleContents;
-                var moduleFile = fileExplorer.GetFile(moduleUri);
-
-                if (moduleFile.Exists())
+                var modulePathRelative = moduleUri.Path[WorkspaceRootPath.Length..];
+                var moduleContents = await loadQuickstartsFile(modulePathRelative);
+                if (moduleContents is null)
                 {
-                    moduleContents = await moduleFile.ReadAllTextAsync();
-                }
-                else
-                {
-                    var quickstartsPath = moduleUri.Path[QuickstartsRootPath.Length..];
-                    moduleContents = await loadQuickstartsFile(quickstartsPath);
-
-                    if (moduleContents is null)
-                    {
-                        continue;
-                    }
-
-                    await WriteFileAsync(fileExplorer, moduleUri, moduleContents);
+                    continue;
                 }
 
-                await WriteModuleFilesRecursively(fileExplorer, moduleUri, moduleContents, loadedUris);
+                files[modulePathRelative] = moduleContents;
+                if (moduleUri.Path.EndsWith(".bicep", StringComparison.Ordinal))
+                {
+                    await LoadSampleFiles(moduleUri, moduleContents, loadedUris, files);
+                }
             }
         }
 
-        private static async Task WriteFileAsync(IFileExplorer fileExplorer, IOUri fileUri, string fileContents)
+        private static IOUri GetWorkspaceFileUri(string path)
         {
-            var file = fileExplorer.GetFile(fileUri);
-            file.GetParent().EnsureExists();
-
-            await file.WriteAllTextAsync(fileContents);
+            var uri = IOUri.FromFilePath(WorkspaceRootPath).Resolve(path);
+            if (path.Contains('\\') || path.Contains(':') || path.Contains('?') || path.Contains('#') ||
+                path.Split('/').Any(segment => segment is "" or "." or "..") ||
+                !uri.Path.StartsWith(WorkspaceRootPath, StringComparison.Ordinal))
+            {
+                throw new ArgumentException($"File path '{path}' is outside the playground workspace.");
+            }
+            return uri;
         }
 
         private static IEnumerable<string> GetLocalModulePaths(string sourceContent)
@@ -246,22 +287,18 @@ namespace Bicep.Wasm
         [GeneratedRegex("^\\s*module\\s+\\w+\\s+'(?<path>[^']+)'", RegexOptions.Multiline)]
         private static partial Regex GetModulePathRegex();
 
+        [GeneratedRegex(@"\b(?:loadTextContent|loadJsonContent|loadYamlContent|loadFileAsBase64)\(\s*'(?<path>[^']+)'")]
+        private static partial Regex GetFileContentPathRegex();
+
         [GeneratedRegex("^[A-Za-z][A-Za-z0-9+.-]*:")]
         private static partial Regex GetAbsoluteSchemePrefixRegex();
 
-        private static object ToMonacoDiagnostic(IDiagnostic diagnostic, SourceFileGrouping sourceFileGrouping)
+        private static object ToMonacoDiagnostic(IDiagnostic diagnostic, BicepSourceFile sourceFile)
         {
-            var diagnosticUri = diagnostic.Uri?.ToIOUri();
-            var diagnosticSourceFile = GetSourceFile(sourceFileGrouping, diagnosticUri);
-
-            if (diagnosticSourceFile is not null &&
-                diagnosticSourceFile.FileHandle.Uri != sourceFileGrouping.EntryPoint.FileHandle.Uri)
+            var sourcePath = sourceFile.FileHandle.Uri.Path;
+            if (!sourcePath.StartsWith(WorkspaceRootPath, StringComparison.Ordinal))
             {
-                var sourcePath = GetDiagnosticSourcePath(diagnosticSourceFile.FileHandle.Uri);
-
-                // The playground editor only displays markers in the entrypoint model.
-                // For diagnostics from referenced module files, pin a marker to line 1
-                // and include the file path in the message so the error is still visible.
+                // Remote module files have no editable tab.
                 return new
                 {
                     code = diagnostic.Code,
@@ -274,12 +311,13 @@ namespace Bicep.Wasm
                 };
             }
 
-            var lineStarts = diagnosticSourceFile?.LineStarts ?? sourceFileGrouping.EntryPoint.LineStarts;
+            var lineStarts = sourceFile.LineStarts;
             var (startLine, startChar) = TextCoordinateConverter.GetPosition(lineStarts, diagnostic.Span.Position);
             var (endLine, endChar) = TextCoordinateConverter.GetPosition(lineStarts, diagnostic.GetEndPosition());
 
             return new
             {
+                filePath = sourcePath[WorkspaceRootPath.Length..],
                 code = diagnostic.Code,
                 message = diagnostic.Message,
                 severity = ToMonacoSeverity(diagnostic.Level),
@@ -288,31 +326,6 @@ namespace Bicep.Wasm
                 endLineNumber = endLine + 1,
                 endColumn = endChar + 1,
             };
-        }
-
-        private static BicepSourceFile? GetSourceFile(SourceFileGrouping sourceFileGrouping, IOUri? diagnosticUri)
-        {
-            if (diagnosticUri is null ||
-                !sourceFileGrouping.SourceFileLookup.TryGetValue(diagnosticUri, out var sourceFileResult) ||
-                !sourceFileResult.IsSuccess(out var sourceFile) ||
-                sourceFile is not BicepSourceFile bicepSourceFile)
-            {
-                return null;
-            }
-
-            return bicepSourceFile;
-        }
-
-        private static string GetDiagnosticSourcePath(IOUri diagnosticUri)
-        {
-            var sourcePath = diagnosticUri.Path;
-
-            if (sourcePath.StartsWith(QuickstartsRootPath, StringComparison.Ordinal))
-            {
-                sourcePath = sourcePath[QuickstartsRootPath.Length..];
-            }
-
-            return sourcePath;
         }
 
         private static int ToMonacoSeverity(DiagnosticLevel level)
