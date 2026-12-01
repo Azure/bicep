@@ -516,7 +516,10 @@ test.describe("Bicep file tabs", () => {
           new URL(url).hash.substring("#editor/files/".length),
           "base64",
         ),
-      ).toString("utf8"),
+      )
+        .toString("utf8")
+        // Monaco uses CRLF when the user agent reports Windows (as on CI).
+        .replace(/\\r\\n/g, "\\n"),
     );
     expect(payload).toEqual({
       files: {
