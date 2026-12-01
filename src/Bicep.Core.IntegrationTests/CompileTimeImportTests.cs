@@ -349,6 +349,34 @@ public class CompileTimeImportTests
             """));
     }
 
+    [TestMethod]
+    [DataRow("*: any", "{}")]
+    [DataRow("@description('Extra settings')\n*: any", """{"metadata":{"description":"Extra settings"}}""")]
+    [DataRow("*: any?", """{"nullable":true}""")]
+    public void Additional_properties_typed_as_any_round_trip_through_ARM_json(string additionalProperties, string expectedSchema)
+    {
+        var producer = CompilationHelper.Compile($$"""
+            @export()
+            type Config = {
+                {{additionalProperties}}
+            }
+            """);
+
+        producer.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        producer.Template.Should().HaveJsonAtPath("definitions.Config.additionalProperties", expectedSchema);
+
+        var consumer = CompilationHelper.Compile(
+            ("main.bicep", """
+                import { Config } from 'producer.json'
+
+                param config Config = { enabled: true, label: 'extra' }
+                """),
+            ("producer.json", producer.Template!.ToString()));
+
+        consumer.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        consumer.Template.Should().HaveJsonAtPath("definitions.Config.additionalProperties", expectedSchema);
+    }
+
     // https://github.com/Azure/bicep/issues/13248
     [TestMethod]
     public void Type_symbols_imported_from_ARM_json_via_wildcard_should_be_usable_as_types()
