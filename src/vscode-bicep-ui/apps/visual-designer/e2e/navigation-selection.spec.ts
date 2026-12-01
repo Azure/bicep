@@ -324,6 +324,40 @@ test.describe("Experimental navigation and selection", () => {
     await expect(canvas).not.toHaveClass(/\bgrabbing\b/);
   });
 
+  test("a two-finger swipe pans in the select tool, and a pinch zooms", async ({ page }) => {
+    const parse = (transform: string) => {
+      const [x, y, scale] = (transform.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
+      return { x, y, scale };
+    };
+    // The graph opens with an animated zoom; start from where it ends.
+    let settled = "";
+    await expect
+      .poll(async () => {
+        const previous = settled;
+        settled = await getGraphTransform(page);
+        return settled === previous;
+      })
+      .toBe(true);
+    const before = parse(settled);
+    const vnet = (await page.locator('[data-node-id="vnet"]').boundingBox())!;
+    await page.mouse.move(vnet.x + vnet.width / 2, vnet.y + vnet.height / 2);
+
+    await page.mouse.wheel(30, 50);
+    await expect
+      .poll(async () => {
+        const after = parse(await getGraphTransform(page));
+        return [Math.round(after.x - before.x), Math.round(after.y - before.y), after.scale === before.scale];
+      })
+      .toEqual([-30, -50, true]);
+    await expect.poll(() => selectedNodeIds(page)).toEqual([]);
+
+    // A pinch reports a wheel with Ctrl held.
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -50);
+    await page.keyboard.up("Control");
+    await expect.poll(async () => parse(await getGraphTransform(page)).scale).toBeGreaterThan(before.scale);
+  });
+
   test("right-click targets its node and the menu supports keyboard invocation and dismissal", async ({ page }) => {
     const reveals: string[] = [];
     page.on("console", (message) => {

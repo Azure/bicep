@@ -315,9 +315,11 @@ high-contrast themes, theme matching, and exports.
   and as the default everywhere in the designer, a pointing hand over buttons and other clickable
   controls, and an outlined open hand for Hand and the palette's drag handles that closes while
   panning or dragging. Text fields keep the text cursor. A pan shows the closed hand, and
-  pressing or dragging a node with Select shows no indicator at all. The active tool is marked without an accent color. Holding
+  pressing or dragging a node with Select shows no indicator at all. The active tool is marked without an accent color. In
+  either tool, a trackpad's two-finger swipe or a mouse wheel pans (Shift+wheel pans
+  horizontally), and a pinch or Ctrl/Cmd+wheel zooms. Holding
   Space switches to Hand until it is released (the dock shows Hand meanwhile), so trackpads can
-  pan without changing tools; Space keeps its usual meaning while a button or other control has
+  also drag-pan without changing tools; Space keeps its usual meaning while a button or other control has
   focus, and in text fields.
 - A module's frame is a drag handle, so a plain marquee cannot start on it. Alt/Option+drag, or
   Ctrl/Cmd+drag, starts a marquee anywhere, including on a node or inside a module's frame, so

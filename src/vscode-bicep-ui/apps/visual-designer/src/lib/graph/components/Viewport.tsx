@@ -4,7 +4,7 @@
 import type { PropsWithChildren } from "react";
 import type { Point } from "@/lib/math";
 
-import { PanZoom, useGetPanZoomTransform } from "@vscode-bicep-ui/components";
+import { PanZoom, useGetPanZoomTransform, usePanZoomControl } from "@vscode-bicep-ui/components";
 import { useStore } from "jotai";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import styled, { useTheme } from "styled-components";
@@ -20,6 +20,14 @@ export const DRAG_DISTANCE_THRESHOLD = 4;
 
 const PRIMARY_BUTTON = 0;
 const SECONDARY_BUTTON = 2;
+
+/** Pixels per line for wheel deltas reported in lines, as some mouse wheels do. */
+const WHEEL_LINE_HEIGHT = 16;
+
+/** A wheel event zooms when Ctrl or Cmd is held, as a trackpad pinch reports; otherwise it pans. */
+function isWheelZoom(event: WheelEvent) {
+  return event.ctrlKey || event.metaKey;
+}
 
 /**
  * What a left press does on the canvas.
@@ -144,6 +152,7 @@ export function Viewport({
   const theme = useTheme();
   const store = useStore();
   const getPanZoomTransform = useGetPanZoomTransform();
+  const panZoomControl = usePanZoomControl();
   const modeRef = useRef(mode);
   const handleClick = useEffectEvent(onNodeClick);
   const handleContextMenu = useEffectEvent(onNodeContextMenu);
@@ -160,8 +169,13 @@ export function Viewport({
   });
 
   // A right press pans outside the viewer. A left press pans unless the select tool draws a marquee instead.
+  // Only a zooming wheel reaches the pan-zoom surface; the viewport pans for the rest.
   const panZoomFilter = useCallback((event: Event) => {
     const { ctrlKey, button } = event as MouseEvent;
+    if (event.type === "wheel") {
+      return isWheelZoom(event as WheelEvent);
+    }
+
     if (event.type === "mousedown") {
       const mode = modeRef.current;
       return (
@@ -169,8 +183,38 @@ export function Viewport({
       );
     }
 
-    return (!ctrlKey || event.type === "wheel") && !button;
+    return !ctrlKey && !button;
   }, []);
+
+  // A trackpad's two-finger swipe, or a mouse wheel, pans in every tool, as in other canvas editors.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const onWheel = (event: WheelEvent) => {
+      if (isWheelZoom(event)) return;
+
+      event.preventDefault();
+      const unit =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? WHEEL_LINE_HEIGHT
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? container.clientHeight
+            : 1;
+      let dx = event.deltaX * unit;
+      let dy = event.deltaY * unit;
+      // Shift turns a vertical wheel horizontal where the browser does not already.
+      if (event.shiftKey && dx === 0) {
+        [dx, dy] = [dy, 0];
+      }
+
+      const { x, y, scale } = getPanZoomTransform();
+      panZoomControl.transform(x - dx, y - dy, scale, false);
+    };
+
+    container.addEventListener("wheel", onWheel, { passive: false });
+    return () => container.removeEventListener("wheel", onWheel);
+  }, [getPanZoomTransform, panZoomControl]);
 
   useEffect(() => {
     const container = containerRef.current;
