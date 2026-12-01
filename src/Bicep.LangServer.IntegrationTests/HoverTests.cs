@@ -374,12 +374,13 @@ resource test|Output string = 'str'
         public async Task Hovers_show_non_nullable_property_paths_only_in_guarded_branches(bool enabled)
         {
             var (file, cursors) = ParserHelper.GetFileWithCursors("""
-                param config { val|ue: int?, nested: { name: string? } }
+                param config { val|ue: int?, nested: { name: string? }, name: string? }
                 output guarded int = config.value != null ? config.val|ue : 0
                 output unguarded int? = config.val|ue
                 output nested string = config.nested.name == null ? '' : config.nested.na|me
                 output indexedGuard int = config['value'] != null ? config.val|ue : 0
                 output safe int? = config.?val|ue
+                output emptyGuard string = !empty(config.name) ? config.na|me : ''
                 """, '|');
             var bicepFile = new LanguageClientFile($"file:///{TestContext.TestName}/main.bicep", file);
             var helper = await (enabled ? ServerWithFlowAnalysis : DefaultServer).GetAsync();
@@ -393,7 +394,56 @@ resource test|Output string = 'str'
                 h => h!.Contents.MarkupContent!.Value.Should().Contain("value: int | null"),
                 h => h!.Contents.MarkupContent!.Value.Should().Contain(enabled ? "name: string\n" : "name: null | string"),
                 h => h!.Contents.MarkupContent!.Value.Should().Contain(enabled ? "value: int\n" : "value: int | null"),
-                h => h!.Contents.MarkupContent!.Value.Should().Contain("value: int | null"));
+                h => h!.Contents.MarkupContent!.Value.Should().Contain("value: int | null"),
+                h => h!.Contents.MarkupContent!.Value.Should().Contain(enabled ? "name: string\n" : "name: null | string"));
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task Hovers_show_literal_and_tagged_union_constraints(bool enabled)
+        {
+            var (file, cursors) = ParserHelper.GetFileWithCursors("""
+                @discriminator('kind')
+                type Item = { kind: 'text', value: string, textOnly: string } | { kind: 'number', value: int }
+                param item Item
+                param config { mode: 'prod' | 'dev' }
+                output mode string = config.mode == 'prod' ? config.moǂde : config.moǂde
+                output value string = item.kind == 'text' ? item.vaǂlue : ''
+                output unique string = item.kind == 'text' ? item.textOǂnly : ''
+                output discriminator string = item.kind == 'text' ? item.kiǂnd : ''
+                """, 'ǂ');
+            var bicepFile = new LanguageClientFile($"file:///{TestContext.TestName}/main.bicep", file);
+            var helper = await (enabled ? ServerWithFlowAnalysis : DefaultServer).GetAsync();
+            await helper.OpenFileOnceAsync(TestContext, file, bicepFile.Uri);
+            var hovers = await RequestHovers(helper.Client, bicepFile, cursors);
+
+            hovers.Should().SatisfyRespectively(
+                h => h!.Contents.MarkupContent!.Value.Should().Contain(enabled ? "mode: 'prod'" : "mode: 'dev' | 'prod'"),
+                h => h!.Contents.MarkupContent!.Value.Should().Contain(enabled ? "mode: 'dev'" : "mode: 'dev' | 'prod'"),
+                h =>
+                {
+                    if (enabled)
+                    {
+                        h!.Contents.MarkupContent!.Value.Should().Contain("value: string");
+                    }
+                    else
+                    {
+                        h.Should().BeNull();
+                    }
+                },
+                h =>
+                {
+                    if (enabled)
+                    {
+                        h!.Contents.MarkupContent!.Value.Should().Contain("textOnly: string");
+                    }
+                    else
+                    {
+                        h.Should().BeNull();
+                    }
+                },
+                h => h!.Contents.MarkupContent!.Value.Should().Contain(enabled ? "kind: 'text'" : "kind: 'number' | 'text'"));
         }
 
         [TestMethod]

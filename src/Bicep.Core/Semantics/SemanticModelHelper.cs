@@ -22,10 +22,13 @@ namespace Bicep.Core.Semantics
         }
 
         public static FunctionCallSyntaxBase? TryGetNamedFunction(SemanticModel model, string @namespace, string functionName, SyntaxBase syntax)
+            => TryGetNamedFunction(model.Binder, model.TypeManager.GetDeclaredType, @namespace, functionName, syntax);
+
+        public static FunctionCallSyntaxBase? TryGetNamedFunction(IBinder binder, Func<SyntaxBase, TypeSymbol?> getDeclaredTypeFunc, string @namespace, string functionName, SyntaxBase syntax)
         {
             if (syntax is FunctionCallSyntaxBase functionCall &&
                 functionCall.NameEquals(functionName) &&
-                SemanticModelHelper.TryGetFunctionInNamespace(model, @namespace, functionCall) is { })
+                TryGetFunctionInNamespace(binder, getDeclaredTypeFunc, @namespace, functionCall) is { })
             {
                 return functionCall;
             }
@@ -34,8 +37,11 @@ namespace Bicep.Core.Semantics
         }
 
         public static FunctionCallSyntaxBase? TryGetFunctionInNamespace(SemanticModel semanticModel, string @namespace, SyntaxBase syntax)
+            => TryGetFunctionInNamespace(semanticModel.Binder, semanticModel.TypeManager.GetDeclaredType, @namespace, syntax);
+
+        private static FunctionCallSyntaxBase? TryGetFunctionInNamespace(IBinder binder, Func<SyntaxBase, TypeSymbol?> getDeclaredTypeFunc, string @namespace, SyntaxBase syntax)
         {
-            if (semanticModel.GetSymbolInfo(syntax) is FunctionSymbol function &&
+            if (SymbolHelper.TryGetSymbolInfo(binder, getDeclaredTypeFunc, syntax) is FunctionSymbol function &&
                 function.DeclaringObject is NamespaceType namespaceType &&
                 LanguageConstants.IdentifierComparer.Equals(namespaceType.ExtensionName, @namespace))
             {
