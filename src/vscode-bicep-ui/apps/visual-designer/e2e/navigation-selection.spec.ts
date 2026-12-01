@@ -326,7 +326,7 @@ test.describe("Experimental navigation and selection", () => {
 
   test("a two-finger swipe pans in the select tool; a pinch and a mouse wheel zoom", async ({ page }) => {
     const parse = (transform: string) => {
-      const [x, y, scale] = (transform.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
+      const [x = NaN, y = NaN, scale = NaN] = (transform.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
       return { x, y, scale };
     };
     // The graph opens with an animated zoom; start from where it ends.
