@@ -1520,11 +1520,14 @@ public class ExpressionBuilder
     public static IEnumerable<SyntaxBase> GetResourceNameSyntaxSegments(SemanticModel model, DeclaredResourceMetadata resource)
     {
         var ancestors = model.ResourceAncestors.GetAncestors(resource);
-        var nameExpression = resource.NameSyntax;
+        var segments = new SyntaxBase[ancestors.Length + 1];
+        for (var i = 0; i < ancestors.Length; i++)
+        {
+            segments[i] = GetResourceNameAncestorSyntaxSegment(model, resource, i);
+        }
 
-        return ancestors
-            .Select((x, i) => GetResourceNameAncestorSyntaxSegment(model, resource, i))
-            .Concat(nameExpression);
+        segments[^1] = resource.NameSyntax;
+        return segments;
     }
 
     /// <summary>

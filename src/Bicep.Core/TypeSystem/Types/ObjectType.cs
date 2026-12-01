@@ -12,7 +12,7 @@ namespace Bicep.Core.TypeSystem.Types
     public class ObjectType : ObjectLikeType
     {
         public ObjectType(string name, TypeSymbolValidationFlags validationFlags, IEnumerable<NamedTypeProperty> properties, TypeProperty? additionalProperties = null, IEnumerable<FunctionOverload>? functions = null)
-            : this(name, validationFlags, properties, additionalProperties, owner => new FunctionResolver(owner, functions ?? ImmutableArray<FunctionOverload>.Empty))
+            : this(name, validationFlags, properties, additionalProperties, owner => new FunctionResolver(owner, functions))
         {
         }
 

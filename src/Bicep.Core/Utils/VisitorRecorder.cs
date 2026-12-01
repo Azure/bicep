@@ -38,7 +38,7 @@ namespace Bicep.Core.Utils
             public void Dispose()
             {
                 var popped = stack.Pop();
-                if (!popped.Equals(element))
+                if (!EqualityComparer<T>.Default.Equals(popped, element))
                 {
                     //this error is thrown only if we forgot to implement pop in the visitor or we implement it wrong (e.g. double pop)
                     throw new InvalidOperationException($"Unexpected element on visited stack. Expecting {element}, got {popped}");

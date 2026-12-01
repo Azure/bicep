@@ -37,7 +37,7 @@ namespace Bicep.Core.Syntax
             throw new ArgumentException($"{parameterName} must be of type {expectedTypeIfNotNull} but provided token type was {token.Type}.");
         }
 
-        protected static void AssertKeyword(Token? token, [InvokerParameterName] string parameterName, params string[] expectedKeywordNamesIfNotNull)
+        protected static void AssertKeyword(Token? token, [InvokerParameterName] string parameterName, params ReadOnlySpan<string> expectedKeywordNamesIfNotNull)
         {
             AssertTokenType(token, parameterName, TokenType.Identifier);
             if (token == null || expectedKeywordNamesIfNotNull.Contains(token.Text))
@@ -45,7 +45,7 @@ namespace Bicep.Core.Syntax
                 return;
             }
 
-            throw new ArgumentException($"{parameterName} must match keyword {string.Join(" or ", expectedKeywordNamesIfNotNull)} but provided token was {token.Text}.");
+            throw new ArgumentException($"{parameterName} must match keyword {string.Join(" or ", expectedKeywordNamesIfNotNull.ToArray())} but provided token was {token.Text}.");
         }
 
         protected static void AssertTokenTypeList(IEnumerable<Token> tokens, [InvokerParameterName] string parameterName, TokenType expectedType, int minimumCount)
@@ -67,7 +67,7 @@ namespace Bicep.Core.Syntax
             }
         }
 
-        protected static void AssertSyntaxType(SyntaxBase? syntax, [InvokerParameterName] string parameterName, params Type[] expectedTypes)
+        protected static void AssertSyntaxType(SyntaxBase? syntax, [InvokerParameterName] string parameterName, params ReadOnlySpan<Type> expectedTypes)
         {
             if (syntax == null)
             {
@@ -76,9 +76,16 @@ namespace Bicep.Core.Syntax
 
             var syntaxType = syntax.GetType();
 
-            if (expectedTypes.Any(syntaxType.IsAssignableTo) == false)
+            foreach (var expectedType in expectedTypes)
             {
-                throw new ArgumentException($"{parameterName} is of an unexpected type {syntaxType.Name}. Expected types: {expectedTypes.Select(t => t.Name).ConcatString(", ")}");
+                if (syntaxType.IsAssignableTo(expectedType))
+                {
+                    return;
+                }
+            }
+
+            {
+                throw new ArgumentException($"{parameterName} is of an unexpected type {syntaxType.Name}. Expected types: {expectedTypes.ToArray().Select(t => t.Name).ConcatString(", ")}");
             }
         }
 

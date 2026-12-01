@@ -11,11 +11,16 @@ namespace Bicep.Core.Parsing
     public class Token : SyntaxBase
     {
         public Token(TokenType type, TextSpan span, IEnumerable<SyntaxTrivia> leadingTrivia, IEnumerable<SyntaxTrivia> trailingTrivia)
+            : this(type, span, [.. leadingTrivia], [.. trailingTrivia])
+        {
+        }
+
+        public Token(TokenType type, TextSpan span, ImmutableArray<SyntaxTrivia> leadingTrivia, ImmutableArray<SyntaxTrivia> trailingTrivia)
         {
             Type = type;
             Span = span;
-            LeadingTrivia = [.. leadingTrivia];
-            TrailingTrivia = [.. trailingTrivia];
+            LeadingTrivia = leadingTrivia;
+            TrailingTrivia = trailingTrivia;
 
 #if DEBUG
             var leadingNonNil = LeadingTrivia.Where(x => x.Span != TextSpan.Nil).ToArray();
