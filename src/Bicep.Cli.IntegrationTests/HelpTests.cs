@@ -51,13 +51,14 @@ namespace Bicep.Cli.IntegrationTests
                 groupOutput.Should().ContainAll(
                     "docs",
                     "generate",
-                    "[Experimental]");
+                    "Generates documentation for Bicep modules.");
+                groupOutput.Should().NotContain("[Experimental]");
                 groupOutput.Should().NotContain("output");
 
                 generateResult.Should().Be(0);
                 generateError.Should().BeEmpty();
                 generateOutput.Should().ContainAll(
-                    "[Experimental]",
+                    "Generates documentation files for Bicep modules.",
                     "--outdir",
                     "--outfile",
                     "--stdout",
@@ -65,7 +66,9 @@ namespace Bicep.Cli.IntegrationTests
                     "--custom-template-value",
                     "--custom-template-value-file-path",
                     "--no-restore",
-                    "--diagnostics-format");
+                    "--diagnostics-format",
+                    "--config");
+                generateOutput.Should().NotContain("[Experimental]");
                 generateOutput.Should().NotContain("--template-file").And.NotContain("--template-root");
             }
         }

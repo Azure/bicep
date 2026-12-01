@@ -285,8 +285,9 @@ var snapshot = result.Snapshot;
 
 ### Generate docs
 
-> [!WARNING]
-> `GenerateDocs` supports the experimental `bicep docs` command group. Requires Bicep CLI 0.47.0 or later.
+> [!NOTE]
+> `GenerateDocs` requires Bicep CLI 0.47.0 or later. For command and template model details,
+> see [Generate module documentation](./docs-commands.md).
 
 The `GenerateDocs` method renders Markdown documentation for a Bicep module. Unlike the
 `bicep docs generate` command, it never writes files: the rendered content is returned to you and

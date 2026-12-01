@@ -31,8 +31,6 @@ public class DocsCommandTests : TestBase
     private const string ConventionalConfigFileName = "bicepconfig.json";
     private const string FixturePrefix = "Files/DocsCommandTests/Comprehensive/";
 
-    private static InvocationSettings DocsEnabledSettings() => InvocationSettings.Default;
-
     private string SaveComprehensiveFixture() =>
         FileHelper.SaveEmbeddedResourcesWithPathPrefix(TestContext, Assembly.GetExecutingAssembly(), FixturePrefix);
 
@@ -54,8 +52,7 @@ public class DocsCommandTests : TestBase
 
         result.ExitCode.Should().Be(0);
         result.Stdout.Should().Contain("# No feature flag");
-        result.Stderr.Should().Contain(
-            "following experimental Bicep features have been enabled: docs");
+        result.Stderr.Should().BeEmpty();
     }
 
     [TestMethod]
@@ -73,7 +70,8 @@ public class DocsCommandTests : TestBase
         {
             result.ExitCode.Should().Be(0);
             result.Stdout.Should().BeEmpty();
-            result.Stderr.Should().Contain("docs");
+            result.Stderr.Should().NotContain(
+                "following experimental Bicep features have been enabled: docs");
             File.ReadAllText(outputFile).Should().Be(File.ReadAllText(expectedFile));
             File.ReadAllText(outputFile).Should().NotContain("stale content");
         }
@@ -729,7 +727,7 @@ public class DocsCommandTests : TestBase
         path.Setup(systemPath => systemPath.GetFullPath("invalid")).Throws(new ArgumentException("invalid path"));
 
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             services => services.AddSingleton(fileSystem.Object),
             TestContext.CancellationTokenSource.Token,
             "docs",
@@ -756,7 +754,7 @@ public class DocsCommandTests : TestBase
         file.Setup(systemFile => systemFile.ReadAllText("C:\\values.json")).Throws(new IOException("read failed"));
 
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             services => services.AddSingleton(fileSystem.Object),
             TestContext.CancellationTokenSource.Token,
             "docs",
@@ -781,7 +779,7 @@ public class DocsCommandTests : TestBase
             ]);
         var pattern = Path.Combine(root, "**", "main.bicep");
 
-        var result = await Bicep(DocsEnabledSettings(), "docs", "generate", "--pattern", pattern);
+        var result = await Bicep(InvocationSettings.Default, "docs", "generate", "--pattern", pattern);
 
         result.ExitCode.Should().Be(1);
         File.Exists(Path.Combine(root, "valid", "README.md")).Should().BeTrue();
@@ -843,7 +841,7 @@ public class DocsCommandTests : TestBase
                 new("README.md", "preserve me"),
             ]);
 
-        var result = await Bicep(DocsEnabledSettings(), "docs", "generate", Path.Combine(root, "main.bicep"));
+        var result = await Bicep(InvocationSettings.Default, "docs", "generate", Path.Combine(root, "main.bicep"));
 
         result.ExitCode.Should().Be(1);
         File.ReadAllText(Path.Combine(root, "README.md")).Should().Be("preserve me");
@@ -862,7 +860,7 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             "docs",
             "generate",
             Path.Combine(root, "main.bicep"));
@@ -884,7 +882,7 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             "docs",
             "generate",
             Path.Combine(root, "main.bicep"),
@@ -911,7 +909,7 @@ public class DocsCommandTests : TestBase
             new IOException("write failed"));
 
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             services => services
                 .AddSingleton<IFileSystem>(fileSystem)
                 .AddSingleton<IFileExplorer>(fileExplorer),
@@ -938,7 +936,7 @@ public class DocsCommandTests : TestBase
             new IOException("write failed"));
 
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             services => services
                 .AddSingleton<IFileSystem>(fileSystem)
                 .AddSingleton<IFileExplorer>(fileExplorer),
@@ -960,9 +958,9 @@ public class DocsCommandTests : TestBase
             TestContext,
             [new("main.bicep", "metadata name = 'Example'\nparam value string = 'ok'")]);
 
-        var defaultResult = await Bicep(DocsEnabledSettings(), "docs", "generate", "--stdout", Path.Combine(root, "main.bicep"));
+        var defaultResult = await Bicep(InvocationSettings.Default, "docs", "generate", "--stdout", Path.Combine(root, "main.bicep"));
         var generateResult = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             "docs",
             "generate",
             Path.Combine(root, "main.bicep"),
@@ -1088,7 +1086,7 @@ public class DocsCommandTests : TestBase
             [new("main.bicep", "param value invalidType")]);
 
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             "docs",
             "generate",
             "--stdout",
@@ -1113,7 +1111,7 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             "docs",
             "generate",
             "--stdout",
@@ -1137,7 +1135,7 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             "docs",
             "generate",
             "--pattern",
@@ -1155,7 +1153,7 @@ public class DocsCommandTests : TestBase
     }
 
     [TestMethod]
-    public async Task Generate_PatternCompilationFailureThenSuccess_LogsExperimentalDisclaimerOnce()
+    public async Task Generate_PatternCompilationFailureThenSuccess_DoesNotLogDocsDisclaimer()
     {
         var root = FileHelper.SaveResultFiles(
             TestContext,
@@ -1171,10 +1169,8 @@ public class DocsCommandTests : TestBase
             Path.Combine(root, "*", "main.bicep"));
 
         result.ExitCode.Should().Be(1);
-        result.Stderr.Split(
-                "following experimental Bicep features have been enabled: docs",
-                StringSplitOptions.None)
-            .Should().HaveCount(2);
+        result.Stderr.Should().NotContain(
+            "following experimental Bicep features have been enabled: docs");
         File.Exists(Path.Combine(root, "a-invalid", "README.md")).Should().BeFalse();
         File.Exists(Path.Combine(root, "b-valid", "README.md")).Should().BeTrue();
     }
@@ -1219,14 +1215,14 @@ public class DocsCommandTests : TestBase
             .AddSingleton(fileExplorer.Object);
 
         var defaultResult = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             registerServices,
             TestContext.CancellationTokenSource.Token,
             "docs",
             "generate",
             "/main.bicep");
         var sarifResult = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             registerServices,
             TestContext.CancellationTokenSource.Token,
             "docs",
@@ -1235,7 +1231,7 @@ public class DocsCommandTests : TestBase
             "--diagnostics-format",
             "sarif");
         var outputSarifResult = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             registerServices,
             TestContext.CancellationTokenSource.Token,
             "docs",
@@ -1264,7 +1260,7 @@ public class DocsCommandTests : TestBase
             [new("module.txt", "not bicep")]);
 
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             "docs",
             "generate",
             "--stdout",
@@ -1289,7 +1285,7 @@ public class DocsCommandTests : TestBase
         path.Setup(systemPath => systemPath.GetFullPath("invalid")).Throws(exception);
 
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             services => services.AddSingleton(fileSystem.Object),
             TestContext.CancellationTokenSource.Token,
             "docs",
@@ -1333,7 +1329,7 @@ public class DocsCommandTests : TestBase
     [DataRow(["docs", "generate", "main.bicep", "--stdout", "--outfile", "README.md"])]
     public async Task InvalidArguments_ReturnNonZero(string[] arguments)
     {
-        var result = await Bicep(DocsEnabledSettings(), arguments);
+        var result = await Bicep(InvocationSettings.Default, arguments);
 
         result.ExitCode.Should().Be(1);
         result.Stderr.Should().NotBeEmpty();
@@ -1343,7 +1339,7 @@ public class DocsCommandTests : TestBase
     public async Task Generate_RejectsInputPathWithPattern()
     {
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             "docs",
             "generate",
             "main.bicep",
@@ -1365,7 +1361,7 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             "docs",
             "generate",
             "--stdout",
