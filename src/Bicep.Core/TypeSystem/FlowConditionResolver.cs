@@ -235,7 +235,10 @@ internal sealed class FlowConditionResolver(IBinder binder, ITypeManager typeMan
             return null;
         }
 
+        // Resource properties and module outputs are stable for the duration of a deployment, so guards on them are
+        // reliable. Collections are excluded because their elements are only reachable through numeric indexes.
         return binder.GetSymbolInfo(variable) is ParameterSymbol or VariableSymbol or LocalVariableSymbol
+            or ModuleSymbol { IsCollection: false } or ResourceSymbol { IsCollection: false }
             ? binder.GetSymbolInfo(variable)
             : null;
     }

@@ -636,6 +636,39 @@ public class FlowAnalysisTests
     }
 
     [TestMethod]
+    public void Guards_on_module_outputs_and_resource_properties_narrow()
+    {
+        var result = CompilationHelper.Compile(Services,
+            ("main.bicep", """
+                param names string[]
+                module child './child.bicep' = {
+                  name: 'child'
+                }
+                resource storage 'Microsoft.Storage/storageAccounts@2021-04-01' existing = {
+                  name: 'storage'
+                }
+                resource storages 'Microsoft.Storage/storageAccounts@2021-04-01' existing = [for name in names: {
+                  name: name
+                }]
+                output name string = child.outputs.name != null ? child.outputs.name : ''
+                output emptyGuard string = !empty(child.outputs.name) ? child.outputs['name'] : ''
+                output mode 'prod' = child.outputs.mode == 'prod' ? child.outputs.mode : 'prod'
+                output kind 'StorageV2' = storage.kind == 'StorageV2' ? storage['kind'] : 'StorageV2'
+                output indexedKind 'StorageV2' = storages[0].kind == 'StorageV2' ? storages[0].kind : 'StorageV2'
+                """),
+            ("child.bicep", """
+                output name string? = null
+                output mode 'prod' | 'dev' = 'dev'
+                """));
+
+        // Elements of resource collections are reached through numeric indexes, which are not tracked.
+        result.ExcludingLinterDiagnostics().Should().HaveDiagnostics([
+            ("BCP033", DiagnosticLevel.Warning, "Expected a value of type \"'StorageV2'\" but the provided value is of type \"string\"."),
+        ]);
+        result.Template.Should().NotBeNull();
+    }
+
+    [TestMethod]
     [DataRow("config.value != null", "config.value", "''")]
     [DataRow("config.value == null", "''", "config.value")]
     [DataRow("null != ((config.value))", "(config).value", "''")]

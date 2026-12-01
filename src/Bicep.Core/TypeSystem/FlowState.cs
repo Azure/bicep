@@ -22,7 +22,7 @@ public record FlowState
 }
 
 /// <summary>
-/// A variable, parameter or local, optionally followed by a chain of literal property names.
+/// A variable, parameter, local, module or resource, optionally followed by a chain of literal property names.
 /// </summary>
 public abstract record FlowReference;
 

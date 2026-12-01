@@ -1,9 +1,11 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using Bicep.Core.Semantics;
 using Bicep.Core.Syntax;
 using Bicep.Core.Syntax.Visitors;
 using Bicep.Core.TypeSystem;
+using Bicep.Core.TypeSystem.Types;
 using Bicep.Core.UnitTests.Utils;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -59,7 +61,7 @@ public class FlowAnalyzerTests
             analyzer.GetFlowState(reference);
         }
 
-        references.Select(analyzer.IsKnownNonNull).Should().Equal(false, true, false, false);
+        references.Select(x => IsNonNull(model, x)).Should().Equal(false, true, false, false);
         references.Select(x => analyzer.TryGetKnownValue(condition, x)).Should().Equal(true, true, true, false);
         analyzer.GetFlowState(root).Should().Be(FlowState.Empty);
     }
@@ -74,11 +76,12 @@ public class FlowAnalyzerTests
         {
             [uri] = $$"""
                 param input string?
+                param others (string?)[]
                 var alias = input
                 var result = {{guard}} ? {
                   direct: input
                   alias: alias
-                  shadowed: map(['x'], input => input)
+                  shadowed: map(others, input => input)
                 } : {}
                 """,
         }, uri);
@@ -87,10 +90,10 @@ public class FlowAnalyzerTests
         var properties = SyntaxAggregator.AggregateByType<ObjectPropertySyntax>(
             compilation.SourceFileGrouping.EntryPoint.ProgramSyntax).ToArray();
 
-        analyzer.IsKnownNonNull((VariableAccessSyntax)properties[0].Value).Should().BeTrue();
-        analyzer.IsKnownNonNull((VariableAccessSyntax)properties[1].Value).Should().BeFalse();
+        IsNonNull(model, (VariableAccessSyntax)properties[0].Value).Should().BeTrue();
+        IsNonNull(model, (VariableAccessSyntax)properties[1].Value).Should().BeFalse();
         var lambda = SyntaxAggregator.AggregateByType<LambdaSyntax>(properties[2]).Single();
-        analyzer.IsKnownNonNull((VariableAccessSyntax)lambda.Body).Should().BeFalse();
+        IsNonNull(model, (VariableAccessSyntax)lambda.Body).Should().BeFalse();
     }
 
     [TestMethod]
@@ -126,19 +129,19 @@ public class FlowAnalyzerTests
             analyzer.GetFlowState(property.Value);
         }
 
-        analyzer.IsKnownNonNull(properties[0].Value).Should().BeTrue();
-        analyzer.IsKnownNonNull(properties[1].Value).Should().BeTrue();
-        analyzer.IsKnownNonNull(properties[2].Value).Should().BeFalse();
-        analyzer.IsKnownNonNull(properties[3].Value).Should().BeFalse();
-        analyzer.IsKnownNonNull(properties[4].Value).Should().BeFalse();
+        IsNonNull(model, properties[0].Value).Should().BeTrue();
+        IsNonNull(model, properties[1].Value).Should().BeTrue();
+        IsNonNull(model, properties[2].Value).Should().BeFalse();
+        IsNonNull(model, properties[3].Value).Should().BeFalse();
+        IsNonNull(model, properties[4].Value).Should().BeFalse();
         var lambda = SyntaxAggregator.AggregateByType<LambdaSyntax>(properties[5]).Single();
-        analyzer.IsKnownNonNull(lambda.Body).Should().BeFalse();
+        IsNonNull(model, lambda.Body).Should().BeFalse();
         var ternary = (TernaryOperationSyntax)properties[6].Value;
-        analyzer.IsKnownNonNull(ternary.TrueExpression).Should().BeFalse();
-        analyzer.IsKnownNonNull(ternary.FalseExpression).Should().BeTrue();
+        IsNonNull(model, ternary.TrueExpression).Should().BeFalse();
+        IsNonNull(model, ternary.FalseExpression).Should().BeTrue();
         var dottedKey = (TernaryOperationSyntax)properties[7].Value;
-        analyzer.IsKnownNonNull(dottedKey.TrueExpression).Should().BeFalse();
-        analyzer.IsKnownNonNull(properties[8].Value).Should().BeFalse();
+        IsNonNull(model, dottedKey.TrueExpression).Should().BeFalse();
+        IsNonNull(model, properties[8].Value).Should().BeFalse();
     }
 
     [TestMethod]
@@ -184,13 +187,16 @@ public class FlowAnalyzerTests
             analyzer.GetFlowState(property.Value);
         }
 
-        analyzer.IsKnownNonNull(properties[0].Value).Should().BeTrue();
-        analyzer.IsKnownNonNull(properties[1].Value).Should().BeTrue();
-        analyzer.IsKnownNonNull(properties[2].Value).Should().BeFalse();
-        analyzer.IsKnownNonNull(ternaries[1].TrueExpression).Should().BeTrue();
-        analyzer.IsKnownNonNull(ternaries[1].FalseExpression).Should().BeTrue();
+        IsNonNull(model, properties[0].Value).Should().BeTrue();
+        IsNonNull(model, properties[1].Value).Should().BeTrue();
+        IsNonNull(model, properties[2].Value).Should().BeFalse();
+        IsNonNull(model, ternaries[1].TrueExpression).Should().BeTrue();
+        IsNonNull(model, ternaries[1].FalseExpression).Should().BeTrue();
         analyzer.TryGetKnownValue(properties[4].Value, properties[4].Value).Should().BeTrue();
         analyzer.TryGetKnownValue(ternaries[1].ConditionExpression, ternaries[1]).Should().BeFalse();
-        analyzer.IsKnownNonNull(ternaries[0].FalseExpression).Should().BeFalse();
+        IsNonNull(model, ternaries[0].FalseExpression).Should().BeFalse();
     }
+
+    private static bool IsNonNull(SemanticModel model, SyntaxBase syntax)
+        => model.GetTypeInfo(syntax) is var type && type is not NullType && !TypeHelper.IsNullable(type);
 }

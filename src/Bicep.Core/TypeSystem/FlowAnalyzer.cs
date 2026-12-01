@@ -31,19 +31,22 @@ public class FlowAnalyzer(IBinder binder, ITypeManager typeManager)
     public bool? TryGetKnownValue(SyntaxBase condition, SyntaxBase context)
         => TryGetKnownValue(condition, GetFlowState(context));
 
-    internal bool IsKnownNonNull(SyntaxBase syntax)
-        => resolver.TryGetReference(syntax) is { } reference &&
-            GetFlowState(syntax).ValueConstraints.GetValueOrDefault(reference)?.GetValueOrDefault(NullFlowLiteral.Instance) is false;
-
     public TypeSymbol NarrowType(SyntaxBase syntax, TypeSymbol type)
     {
-        if (type is AnyType or ErrorType || resolver.TryGetReference(syntax) is not { } reference)
+        if (type is AnyType or ErrorType)
+        {
+            return type;
+        }
+
+        // Check for facts before resolving the reference, because this is called for every segment of an access chain.
+        var state = GetFlowState(syntax);
+        if (state.ValueConstraints.Count == 0 || resolver.TryGetReference(syntax) is not { } reference)
         {
             return type;
         }
 
         // Contradictory paths are not treated as unreachable yet; retain diagnostics rather than returning never.
-        return FlowTypeNarrower.TryNarrow(type, reference, GetFlowState(syntax)) ?? type;
+        return FlowTypeNarrower.TryNarrow(type, reference, state) ?? type;
     }
 
     internal FlowState GetFlowState(SyntaxBase syntax) => states.GetOrAdd(syntax, ComputeFlowState);
