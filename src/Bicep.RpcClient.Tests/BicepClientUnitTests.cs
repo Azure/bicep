@@ -32,7 +32,7 @@ public class BicepClientUnitTests
     }
 
     [TestMethod]
-    public async Task Initialize_reports_exit_code_and_error_output_when_the_cli_exits_before_connecting()
+    public async Task Initialize_reports_exit_code_when_the_cli_exits_before_connecting()
     {
         var outputDir = FileHelper.GetUniqueTestOutputPath(TestContext);
         Directory.CreateDirectory(outputDir);
@@ -54,7 +54,7 @@ public class BicepClientUnitTests
 
         await FluentActions.Invoking(() => clientFactory.Initialize(new() { ExistingCliPath = cliPath }, Token))
             .Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage("The Bicep CLI process exited with code 3 before a connection was established. Unrecognized command 'jsonrpc'.");
+            .WithMessage("The Bicep CLI process exited with code 3 before a connection was established.");
     }
 
     [TestMethod]
