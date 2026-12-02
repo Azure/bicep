@@ -33,6 +33,14 @@ public class NoLoadOfBuildOutputRuleTests : LinterRuleTestsBase
     public void AnalyzeInternal_LoadsOtherFile_ReportsNoDiagnostic(string text)
         => CompileAndTest(text, 0);
 
+    [TestMethod]
+    public void AnalyzeInternal_LoadsMissingDefaultOutput_ReportsNoDiagnostic()
+    {
+        // The compiler reports the missing file; this rule should stay quiet about it.
+        var options = new Options(OnCompileErrors: OnCompileErrors.Ignore, AdditionalFiles: [("other.json", Json)]);
+        AssertLinterRuleDiagnostics(NoLoadOfBuildOutputRule.Code, "var consts = loadJsonContent('main.json')", 0, options);
+    }
+
     private static void CompileAndTest(string text, int expectedCount)
     {
         var options = new Options(AdditionalFiles:

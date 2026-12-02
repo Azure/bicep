@@ -63,6 +63,7 @@ public sealed class NoLoadOfBuildOutputRule : LinterRuleBase
             if (defaultOutputUri is null ||
                 !RelativePath.TryCreate(literalPath).IsSuccess(out var relativePath) ||
                 !fileHandle.GetParent().TryGetRelativeFile(relativePath).IsSuccess(out var loadedFile) ||
+                !loadedFile.Exists() ||
                 !loadedFile.Uri.Equals(defaultOutputUri))
             {
                 continue;
