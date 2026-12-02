@@ -1,12 +1,15 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using System.Collections.Frozen;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;
 using Bicep.Core.Semantics;
 using Bicep.Core.Semantics.Namespaces;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
+using Bicep.Core.Syntax.Visitors;
+using Bicep.Core.TypeSystem.Types;
 using Bicep.IO.Abstraction;
 
 namespace Bicep.Core.Analyzers.Linter.Rules;
@@ -15,13 +18,13 @@ public sealed class NoLoadOfBuildOutputRule : LinterRuleBase
 {
     public new const string Code = "no-load-of-build-output";
 
-    private static readonly string[] LoadFunctionNames =
-    [
+    private static readonly FrozenSet<string> LoadFunctionNames = new[]
+    {
         "loadTextContent",
         "loadFileAsBase64",
         "loadJsonContent",
         "loadYamlContent",
-    ];
+    }.ToFrozenSet(LanguageConstants.IdentifierComparer);
 
     public NoLoadOfBuildOutputRule() : base(
         code: Code,
@@ -34,32 +37,58 @@ public sealed class NoLoadOfBuildOutputRule : LinterRuleBase
 
     public override IEnumerable<IDiagnostic> AnalyzeInternal(SemanticModel model, DiagnosticLevel diagnosticLevel)
     {
-        var sourceUri = model.SourceFile.FileHandle.Uri;
-        if (!sourceUri.HasBicepExtension())
+        var fileHandle = model.SourceFile.FileHandle;
+        if (!fileHandle.Uri.HasBicepExtension())
         {
             yield break;
         }
 
-        // The default output of `bicep build foo.bicep` is `foo.json` in the same directory.
-        var defaultOutputPath = string.Concat(sourceUri.Path.AsSpan(0, sourceUri.Path.Length - LanguageConstants.LanguageFileExtension.Length), ".json");
+        // A path can only point at the default output if its last segment is this file's output name.
+        var outputFileName = GetDefaultOutputFileName(fileHandle.Uri);
+        IOUri? defaultOutputUri = null;
 
-        foreach (var functionName in LoadFunctionNames)
+        foreach (var call in SyntaxAggregator.AggregateByType<FunctionCallSyntaxBase>(model.Root.Syntax))
         {
-            foreach (var call in SemanticModelHelper.GetFunctionsByName(model, SystemNamespaceType.BuiltInName, functionName, model.Root.Syntax))
+            if (!LoadFunctionNames.Contains(call.Name.IdentifierName) ||
+                SemanticModelHelper.TryGetFunctionInNamespace(model, SystemNamespaceType.BuiltInName, call) is null ||
+                call.Arguments.FirstOrDefault()?.Expression is not { } pathExpression ||
+                model.GetTypeInfo(pathExpression) is not StringLiteralType { RawStringValue: var literalPath } ||
+                !literalPath.EndsWith(outputFileName, StringComparison.OrdinalIgnoreCase))
             {
-                if (call.Arguments.FirstOrDefault()?.Expression is not StringSyntax pathSyntax ||
-                    pathSyntax.TryGetLiteralValue() is not { } literalPath ||
-                    !RelativePath.TryCreate(literalPath).IsSuccess(out var relativePath) ||
-                    !model.SourceFile.TryLoadAuxiliaryFile(relativePath).IsSuccess(out var loadedFile))
-                {
-                    continue;
-                }
-
-                if (string.Equals(loadedFile.Uri.Path, defaultOutputPath, sourceUri.PathComparison))
-                {
-                    yield return CreateDiagnosticForSpan(diagnosticLevel, call.Arguments[0].Span, literalPath);
-                }
+                continue;
             }
+
+            // Resolve the expected output only once a call gets past the cheap checks above.
+            defaultOutputUri ??= TryGetDefaultOutputUri(fileHandle, outputFileName);
+            if (defaultOutputUri is null ||
+                !RelativePath.TryCreate(literalPath).IsSuccess(out var relativePath) ||
+                !fileHandle.GetParent().TryGetRelativeFile(relativePath).IsSuccess(out var loadedFile) ||
+                !loadedFile.Uri.Equals(defaultOutputUri))
+            {
+                continue;
+            }
+
+            yield return CreateDiagnosticForSpan(diagnosticLevel, call.Arguments[0].Span, literalPath);
         }
+    }
+
+    // `bicep build foo.bicep` writes `foo.json` in the same directory by default.
+    private static string GetDefaultOutputFileName(IOUri sourceUri)
+    {
+        var path = sourceUri.Path;
+        var fileName = path[(path.LastIndexOf('/') + 1)..];
+
+        return string.Concat(fileName.AsSpan(0, fileName.Length - LanguageConstants.LanguageFileExtension.Length), ".json");
+    }
+
+    private static IOUri? TryGetDefaultOutputUri(IFileHandle sourceFile, string outputFileName)
+    {
+        if (!RelativePath.TryCreate(outputFileName).IsSuccess(out var relativePath) ||
+            !sourceFile.GetParent().TryGetRelativeFile(relativePath).IsSuccess(out var outputFile))
+        {
+            return null;
+        }
+
+        return outputFile.Uri;
     }
 }

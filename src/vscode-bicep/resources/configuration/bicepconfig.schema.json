@@ -548,7 +548,7 @@
                 "no-load-of-build-output": {
                   "allOf": [
                     {
-                      "description": "A file loaded with a load*() function should not be the default build output of the Bicep file that loads it. Defaults to 'Warning'. See https://aka.ms/bicep/linter-diagnostics#no-load-of-build-output"
+                      "description": "A Bicep file should not load its own `bicep build` output. Defaults to 'Warning'. See https://aka.ms/bicep/linter-diagnostics#no-load-of-build-output"
                     },
                     {
                       "$ref": "#/definitions/rule-def-level-warning"

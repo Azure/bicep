@@ -18,16 +18,19 @@ public class NoLoadOfBuildOutputRuleTests : LinterRuleTestsBase
     [DataRow("var consts = loadFileAsBase64('main.json')")]
     [DataRow("var consts = loadYamlContent('main.json')")]
     [DataRow("var consts = loadJsonContent('sub/../main.json')")]
+    [DataRow("var consts = sys.loadJsonContent('main.json')")]
+    [DataRow("var path = 'main.json'\nvar consts = loadJsonContent(path)")]
     [TestMethod]
-    public void Should_raise_diagnostic_when_loading_default_build_output(string text)
+    public void AnalyzeInternal_LoadsOwnBuildOutput_ReportsDiagnostic(string text)
         => CompileAndTest(text, 1);
 
     [DataRow("var consts = loadJsonContent('other.json')")]
     [DataRow("var consts = loadJsonContent('sub/main.json')")]
     [DataRow("var consts = loadYamlContent('main.yaml')")]
     [DataRow("var consts = loadTextContent('main.bicep')")]
+    [DataRow("var name = 'other'\nvar consts = loadJsonContent('${name}.json')")]
     [TestMethod]
-    public void Should_not_raise_diagnostic_for_other_files(string text)
+    public void AnalyzeInternal_LoadsOtherFile_ReportsNoDiagnostic(string text)
         => CompileAndTest(text, 0);
 
     private static void CompileAndTest(string text, int expectedCount)
