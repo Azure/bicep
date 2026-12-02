@@ -43,8 +43,7 @@ public sealed class NoLoadOfBuildOutputRule : LinterRuleBase
             yield break;
         }
 
-        // A path can only point at the default output if its last segment is this file's output name.
-        var outputFileName = GetDefaultOutputFileName(fileHandle.Uri);
+        string? outputFileName = null;
         IOUri? defaultOutputUri = null;
 
         foreach (var call in SyntaxAggregator.AggregateByType<FunctionCallSyntaxBase>(model.Root.Syntax))
@@ -52,13 +51,19 @@ public sealed class NoLoadOfBuildOutputRule : LinterRuleBase
             if (!LoadFunctionNames.Contains(call.Name.IdentifierName) ||
                 SemanticModelHelper.TryGetFunctionInNamespace(model, SystemNamespaceType.BuiltInName, call) is null ||
                 call.Arguments.FirstOrDefault()?.Expression is not { } pathExpression ||
-                model.GetTypeInfo(pathExpression) is not StringLiteralType { RawStringValue: var literalPath } ||
-                !literalPath.EndsWith(outputFileName, StringComparison.OrdinalIgnoreCase))
+                model.GetTypeInfo(pathExpression) is not StringLiteralType { RawStringValue: var literalPath })
             {
                 continue;
             }
 
-            // Resolve the expected output only once a call gets past the cheap checks above.
+            // Compute the output name and URI only once a load call gets past the cheap checks above.
+            // A path can only point at the default output if its last segment is this file's output name.
+            outputFileName ??= GetDefaultOutputFileName(fileHandle.Uri);
+            if (!literalPath.EndsWith(outputFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             defaultOutputUri ??= TryGetDefaultOutputUri(fileHandle, outputFileName);
             if (defaultOutputUri is null ||
                 !RelativePath.TryCreate(literalPath).IsSuccess(out var relativePath) ||
