@@ -6,11 +6,11 @@ import * as asserts from "./asserts";
 import { Example } from "./example";
 
 describe("msbuild", () => {
-  it("should promote info diagnostic to warning", () => {
+  it.each([true, false])("should promote info diagnostic to warning (BicepUseRpc=%s)", (useRpc) => {
     const example = new Example("info-to-warning");
     example.cleanProjectDir();
 
-    const result = example.build(false);
+    const result = example.build(false, [`/p:BicepUseRpc=${useRpc}`]);
     asserts.expectLinesInLog(result.stdout, [
       "1 Warning(s)",
       "0 Error(s)",

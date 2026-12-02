@@ -102,6 +102,7 @@ namespace Bicep.RpcClient.Models
     {
         public DiagnosticDefinition(string Source, Bicep.RpcClient.Models.Range Range, string Level, string Code, string Message) { }
         public string Code { get; init; }
+        public string? DocumentationUri { get; init; }
         public string Level { get; init; }
         public string Message { get; init; }
         public Bicep.RpcClient.Models.Range Range { get; init; }

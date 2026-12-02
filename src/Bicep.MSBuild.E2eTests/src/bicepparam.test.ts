@@ -29,11 +29,11 @@ describe("msbuild", () => {
     example.expectTemplate("bin/Debug/net472/publish/main.parameters.json");
   });
 
-  it("fails and returns info for an incorrect file extension", () => {
+  it.each([true, false])("fails and returns info for an incorrect file extension (BicepUseRpc=%s)", (useRpc) => {
     const example = new Example("bicepparam-bad-extension");
     example.cleanProjectDir();
 
-    const result = example.build(false);
+    const result = example.build(false, [`/p:BicepUseRpc=${useRpc}`]);
 
     expect(result.status).not.toBe(0);
 
@@ -44,11 +44,11 @@ describe("msbuild", () => {
     ]);
   });
 
-  it("build failures should produce expected diagnostics", () => {
+  it.each([true, false])("build failures should produce expected diagnostics (BicepUseRpc=%s)", (useRpc) => {
     const example = new Example("bicepparam-errors");
     example.cleanProjectDir();
 
-    const result = example.build(false);
+    const result = example.build(false, [`/p:BicepUseRpc=${useRpc}`]);
 
     expect(result.status).toBe(1);
 
@@ -61,5 +61,21 @@ describe("msbuild", () => {
       'main.bicep(1,7): warning no-unused-params: Parameter "extraneous" is declared but never used. [https://aka.ms/bicep/linter-diagnostics#no-unused-params]',
       'main.bicep(3,27): error BCP033: Expected a value of type "object" but the provided value is of type "\'\'"',
     ]);
+  });
+
+  it.each([
+    { useRpc: true, task: "BicepParamRpcCompile", otherTask: "BicepParam" },
+    { useRpc: false, task: "BicepParam", otherTask: "BicepParamRpcCompile" },
+    { useRpc: undefined, task: "BicepParam", otherTask: "BicepParamRpcCompile" },
+  ])("should compile using the $task task (BicepUseRpc=$useRpc)", ({ useRpc, task, otherTask }) => {
+    const example = new Example("bicepparam");
+    example.cleanProjectDir();
+
+    // MSBuild logs which tasks are executed at detailed verbosity
+    const result = example.build(true, ["-v:d", ...(useRpc === undefined ? [] : [`/p:BicepUseRpc=${useRpc}`])]);
+
+    expect(result.stdout).toContain(`Using "${task}" task from assembly`);
+    expect(result.stdout).not.toContain(`Using "${otherTask}" task from assembly`);
+    example.expectTemplate("bin/Debug/net472/main.parameters.json");
   });
 });

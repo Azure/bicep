@@ -18,6 +18,7 @@ namespace Bicep.RpcClient;
 internal class BicepClient : IBicepClient
 {
     private const string ConfigPathMinimumVersion = "0.48.0";
+    private const int MaxRetainedErrorOutputLines = 20;
 
     private readonly Process? cliProcess;
     private readonly IJsonRpcClient jsonRpcClient;
@@ -47,26 +48,35 @@ internal class BicepClient : IBicepClient
     /// <summary>
     /// Initializes the Bicep CLI by starting the process and establishing a JSON-RPC connection using a named pipe transport.
     /// </summary>
-    public static Task<IBicepClient> InitializeWithNamedPipe(string bicepCliPath, TimeSpan connectionTimeout, CancellationToken cancellationToken)
+    public static async Task<IBicepClient> InitializeWithNamedPipe(string bicepCliPath, TimeSpan connectionTimeout, CancellationToken cancellationToken)
     {
         var pipeName = Guid.NewGuid().ToString();
         var pipeStream = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous);
 
-        return InitializeWithArgs(bicepCliPath, $"jsonrpc --pipe {pipeName}", cancellationToken, async (process, combinedCancellationToken) =>
+        try
         {
-            await WaitForPipeConnection(pipeStream, connectionTimeout, combinedCancellationToken).ConfigureAwait(false);
+            return await InitializeWithArgs(bicepCliPath, $"jsonrpc --pipe {pipeName}", drainStandardOutput: true, cancellationToken, async (process, combinedCancellationToken) =>
+            {
+                await WaitForPipeConnection(pipeStream, connectionTimeout, combinedCancellationToken).ConfigureAwait(false);
 
-            var client = new JsonRpcClient(PipeReader.Create(pipeStream), PipeWriter.Create(pipeStream));
+                var client = new JsonRpcClient(PipeReader.Create(pipeStream), PipeWriter.Create(pipeStream));
 
-            return new BicepClient(pipeStream.Dispose, process, client);
-        });
+                // the client owns the pipe from here on, and disposes it when the connection completes
+                return new BicepClient(pipeStream.Dispose, process, client);
+            }).ConfigureAwait(false);
+        }
+        catch
+        {
+            pipeStream.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
     /// Initializes the Bicep CLI by starting the process and establishing a JSON-RPC connection using a stdin/stdout transport.
     /// </summary>
     public static Task<IBicepClient> InitializeWithStdio(string bicepCliPath, CancellationToken cancellationToken)
-        => InitializeWithArgs(bicepCliPath, "jsonrpc --stdio", cancellationToken, async (process, combinedCancellationToken) =>
+        => InitializeWithArgs(bicepCliPath, "jsonrpc --stdio", drainStandardOutput: false, cancellationToken, async (process, combinedCancellationToken) =>
         {
             var reader = PipeReader.Create(process.StandardOutput.BaseStream);
             var writer = PipeWriter.Create(process.StandardInput.BaseStream);
@@ -76,11 +86,8 @@ internal class BicepClient : IBicepClient
             return new BicepClient(onComplete: () => { }, process, client);
         });
 
-    private static async Task<IBicepClient> InitializeWithArgs(string bicepCliPath, string arguments, CancellationToken cancellationToken, Func<Process, CancellationToken, Task<BicepClient>> initializeFunc)
+    private static async Task<IBicepClient> InitializeWithArgs(string bicepCliPath, string arguments, bool drainStandardOutput, CancellationToken cancellationToken, Func<Process, CancellationToken, Task<BicepClient>> initializeFunc)
     {
-        var pipeName = Guid.NewGuid().ToString();
-        var pipeStream = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous);
-
         var process = new Process
         {
             StartInfo = new()
@@ -99,11 +106,47 @@ internal class BicepClient : IBicepClient
         process.EnableRaisingEvents = true;
         process.Exited += (sender, args) => combinedCts.Cancel();
 
+        // Output that isn't used as the transport must be read continuously; otherwise the process blocks once the
+        // pipe buffer fills (e.g. with BICEP_TRACING_ENABLED). Only the most recent error output is kept, for diagnostics.
+        var recentErrorOutput = new Queue<string>();
+        process.ErrorDataReceived += (sender, args) =>
+        {
+            if (args.Data is { } line)
+            {
+                lock (recentErrorOutput)
+                {
+                    recentErrorOutput.Enqueue(line);
+                    if (recentErrorOutput.Count > MaxRetainedErrorOutputLines)
+                    {
+                        recentErrorOutput.Dequeue();
+                    }
+                }
+            }
+        };
+
         process.Start();
+        process.BeginErrorReadLine();
+        if (drainStandardOutput)
+        {
+            process.BeginOutputReadLine();
+        }
 
         try
         {
             return await initializeFunc(process, combinedCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && process.HasExited)
+        {
+            // e.g. the CLI version does not support the requested JSON-RPC transport
+            // the process has exited; this waits for the redirected output to be fully read
+            process.WaitForExit();
+            string errorOutput;
+            lock (recentErrorOutput)
+            {
+                errorOutput = string.Join(Environment.NewLine, recentErrorOutput).Trim();
+            }
+
+            throw new InvalidOperationException($"The Bicep CLI process exited with code {process.ExitCode} before a connection was established.{(errorOutput.Length > 0 ? $" {errorOutput}" : "")}");
         }
         catch
         {

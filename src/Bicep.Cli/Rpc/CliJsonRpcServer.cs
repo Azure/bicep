@@ -348,7 +348,7 @@ public class CliJsonRpcServer(
         {
             foreach (var diagnostic in diagnostics)
             {
-                yield return new(bicepFile.FileHandle.Uri, GetRange(bicepFile, diagnostic), diagnostic.Level.ToString(), diagnostic.Code, diagnostic.Message);
+                yield return new(bicepFile.FileHandle.Uri, GetRange(bicepFile, diagnostic), diagnostic.Level.ToString(), diagnostic.Code, diagnostic.Message, diagnostic.Uri?.AbsoluteUri);
             }
         }
     }

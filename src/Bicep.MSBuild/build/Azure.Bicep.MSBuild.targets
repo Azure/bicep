@@ -11,6 +11,14 @@
 
     <!-- disable promoting info diagnostics to warnings by default -->
     <BicepTreatInfoAsWarnings Condition=" $(BicepTreatInfoAsWarnings) == '' ">false</BicepTreatInfoAsWarnings>
+
+    <!--
+      opt-in: compile all files through a single long-lived Bicep CLI JSON-RPC process where supported, instead of starting a Bicep CLI process per file
+      (falls back to a process per file if the MSBuild host or the Bicep CLI version does not support it)
+    -->
+    <BicepUseRpc Condition=" $(BicepUseRpc) == '' ">false</BicepUseRpc>
+    <_BicepUseRpc>false</_BicepUseRpc>
+    <_BicepUseRpc Condition=" ($(BicepUseRpc) == 'true') and ($(_BicepTaskTargetFramework) == 'net8.0') ">true</_BicepUseRpc>
   </PropertyGroup>
 
   <Target Name="BeforeBicepCompileCommon">
@@ -65,21 +73,30 @@
     <Error Text="The path to the Bicep compiler is not set. Reference the appropriate Azure.Bicep.CommandLine.* package for your runtime or set the BicepPath property." Condition=" $(BicepPath) == '' " />
   </Target>
 
-  <Target Name="BicepCompile" Inputs="@(_BicepResolved);@(_BicepSkipped)" Outputs="%(_BicepResolved.OutputFile)" DependsOnTargets="$(BicepCompileDependsOn)" AfterTargets="$(BicepCompileAfterTargets)" BeforeTargets="$(BicepCompileBeforeTargets)">
-    <Bicep SourceFile="%(_BicepResolved.FullPath)" OutputFile="%(OutputFile)" ToolExe="$(BicepPath)" YieldDuringToolExecution="true" BicepTreatInfoAsWarnings="$(BicepTreatInfoAsWarnings)" />
+  <!-- outputs are a transform of the inputs, so on incremental builds MSBuild only passes the out-of-date files to the tasks -->
+  <Target Name="BicepCompile" Inputs="@(_BicepResolved);@(_BicepSkipped)" Outputs="@(_BicepResolved->'%(OutputFile)')" DependsOnTargets="$(BicepCompileDependsOn)" AfterTargets="$(BicepCompileAfterTargets)" BeforeTargets="$(BicepCompileBeforeTargets)">
+    <BicepRpcCompile Condition=" $(_BicepUseRpc) == 'true' " SourceFiles="@(_BicepResolved)" BicepPath="$(BicepPath)" BicepTreatInfoAsWarnings="$(BicepTreatInfoAsWarnings)">
+      <Output TaskParameter="RequiresFallback" PropertyName="_BicepRequiresFallback" />
+    </BicepRpcCompile>
+
+    <Bicep Condition=" ($(_BicepUseRpc) != 'true' or $(_BicepRequiresFallback) == 'true') and ('@(_BicepResolved)' != '') " SourceFile="%(_BicepResolved.FullPath)" OutputFile="%(_BicepResolved.OutputFile)" ToolExe="$(BicepPath)" YieldDuringToolExecution="true" BicepTreatInfoAsWarnings="$(BicepTreatInfoAsWarnings)" />
     <Message Importance="High" Text="$(MSBuildProjectName) -&gt; %(_BicepResolved.OutputFile)" />
 
     <ItemGroup>
-      <FileWrites Include="%(_BicepResolved.OutputFile)" />
+      <FileWrites Include="@(_BicepResolved->'%(OutputFile)')" />
     </ItemGroup>
   </Target>
 
-  <Target Name="BicepParamCompile" Inputs="@(_BicepParamResolved);@(_BicepParamSkipped)" Outputs="%(_BicepParamResolved.OutputFile)" DependsOnTargets="$(BicepParamCompileDependsOn)" AfterTargets="$(BicepParamCompileAfterTargets)" BeforeTargets="$(BicepParamCompileBeforeTargets)">
-    <BicepParam SourceFile="%(_BicepParamResolved.FullPath)" OutputFile="%(OutputFile)" ToolExe="$(BicepPath)" YieldDuringToolExecution="true" BicepTreatInfoAsWarnings="$(BicepTreatInfoAsWarnings)" />
+  <Target Name="BicepParamCompile" Inputs="@(_BicepParamResolved);@(_BicepParamSkipped)" Outputs="@(_BicepParamResolved->'%(OutputFile)')" DependsOnTargets="$(BicepParamCompileDependsOn)" AfterTargets="$(BicepParamCompileAfterTargets)" BeforeTargets="$(BicepParamCompileBeforeTargets)">
+    <BicepParamRpcCompile Condition=" $(_BicepUseRpc) == 'true' " SourceFiles="@(_BicepParamResolved)" BicepPath="$(BicepPath)" BicepTreatInfoAsWarnings="$(BicepTreatInfoAsWarnings)">
+      <Output TaskParameter="RequiresFallback" PropertyName="_BicepParamRequiresFallback" />
+    </BicepParamRpcCompile>
+
+    <BicepParam Condition=" ($(_BicepUseRpc) != 'true' or $(_BicepParamRequiresFallback) == 'true') and ('@(_BicepParamResolved)' != '') " SourceFile="%(_BicepParamResolved.FullPath)" OutputFile="%(_BicepParamResolved.OutputFile)" ToolExe="$(BicepPath)" YieldDuringToolExecution="true" BicepTreatInfoAsWarnings="$(BicepTreatInfoAsWarnings)" />
     <Message Importance="High" Text="$(MSBuildProjectName) -&gt; %(_BicepParamResolved.OutputFile)" />
 
     <ItemGroup>
-      <FileWrites Include="%(_BicepParamResolved.OutputFile)" />
+      <FileWrites Include="@(_BicepParamResolved->'%(OutputFile)')" />
     </ItemGroup>
   </Target>
 

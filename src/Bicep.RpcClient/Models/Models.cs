@@ -99,17 +99,24 @@ public record CompileParamsResponse(
 /// <summary>
 /// Represents a single diagnostic message produced during Bicep compilation or analysis.
 /// </summary>
-/// <param name="Source">The source of the diagnostic (e.g., <c>"bicep"</c> for compiler diagnostics or a linter rule name).</param>
+/// <param name="Source">The path of the file the diagnostic applies to.</param>
 /// <param name="Range">The source location range where the diagnostic applies.</param>
 /// <param name="Level">The severity level of the diagnostic: <c>"Error"</c>, <c>"Warning"</c>, or <c>"Info"</c>.</param>
-/// <param name="Code">The diagnostic code (e.g., <c>"BCP001"</c>) that uniquely identifies the diagnostic type.</param>
+/// <param name="Code">The diagnostic code (e.g., <c>"BCP001"</c> or a linter rule name) that uniquely identifies the diagnostic type.</param>
 /// <param name="Message">The human-readable diagnostic message.</param>
 public record DiagnosticDefinition(
     string Source,
     Range Range,
     string Level,
     string Code,
-    string Message);
+    string Message)
+{
+    /// <summary>
+    /// Optional link to documentation for the diagnostic (e.g., for linter rules).
+    /// Not returned by older Bicep CLI versions.
+    /// </summary>
+    public string? DocumentationUri { get; init; }
+}
 
 /// <summary>
 /// Request to retrieve all file references (modules, extensions, and other dependencies) used by a Bicep file.

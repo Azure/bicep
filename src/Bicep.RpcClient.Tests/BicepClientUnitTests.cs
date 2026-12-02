@@ -3,6 +3,8 @@
 
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
+using Bicep.Core.UnitTests.Utils;
 using Bicep.RpcClient.JsonRpc;
 using Bicep.RpcClient.Models;
 using FluentAssertions;
@@ -27,6 +29,32 @@ public class BicepClientUnitTests
         request.CustomTemplateValues.Should().BeSameAs(customValues);
         response.Diagnostics.Should().BeEmpty();
         response.Contents.Should().Be("# Module\n");
+    }
+
+    [TestMethod]
+    public async Task Initialize_reports_exit_code_and_error_output_when_the_cli_exits_before_connecting()
+    {
+        var outputDir = FileHelper.GetUniqueTestOutputPath(TestContext);
+        Directory.CreateDirectory(outputDir);
+
+        string cliPath;
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            cliPath = Path.Combine(outputDir, "bicep.cmd");
+            File.WriteAllText(cliPath, "@echo Unrecognized command 'jsonrpc'. 1>&2\r\n@exit /b 3\r\n");
+        }
+        else
+        {
+            cliPath = Path.Combine(outputDir, "bicep");
+            File.WriteAllText(cliPath, "#!/bin/sh\necho \"Unrecognized command 'jsonrpc'.\" >&2\nexit 3\n");
+            File.SetUnixFileMode(cliPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        var clientFactory = new BicepClientFactory();
+
+        await FluentActions.Invoking(() => clientFactory.Initialize(new() { ExistingCliPath = cliPath }, Token))
+            .Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("The Bicep CLI process exited with code 3 before a connection was established. Unrecognized command 'jsonrpc'.");
     }
 
     [TestMethod]

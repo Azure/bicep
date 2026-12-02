@@ -33,4 +33,20 @@ describe("msbuild", () => {
     example.expectNoFile(skippedFileRelativePath);
     example.expectNoFile("bin/Debug/net472/publish/skip.json");
   });
+
+  it.each([
+    { useRpc: true, task: "BicepRpcCompile", otherTask: "Bicep" },
+    { useRpc: false, task: "Bicep", otherTask: "BicepRpcCompile" },
+    { useRpc: undefined, task: "Bicep", otherTask: "BicepRpcCompile" },
+  ])("should compile using the $task task (BicepUseRpc=$useRpc)", ({ useRpc, task, otherTask }) => {
+    const example = new Example("simple");
+    example.cleanProjectDir();
+
+    // MSBuild logs which tasks are executed at detailed verbosity
+    const result = example.build(true, ["-v:d", ...(useRpc === undefined ? [] : [`/p:BicepUseRpc=${useRpc}`])]);
+
+    expect(result.stdout).toContain(`Using "${task}" task from assembly`);
+    expect(result.stdout).not.toContain(`Using "${otherTask}" task from assembly`);
+    example.expectTemplate("bin/Debug/net472/empty.json");
+  });
 });
