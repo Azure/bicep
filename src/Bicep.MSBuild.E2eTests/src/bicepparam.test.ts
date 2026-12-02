@@ -29,11 +29,11 @@ describe("msbuild", () => {
     example.expectTemplate("bin/Debug/net472/publish/main.parameters.json");
   });
 
-  it.each([true, false])("fails and returns info for an incorrect file extension (BicepUseRpc=%s)", (useRpc) => {
+  it.each([true, false])("fails and returns info for an incorrect file extension (BicepBatchCompilation=%s)", (useRpc) => {
     const example = new Example("bicepparam-bad-extension");
     example.cleanProjectDir();
 
-    const result = example.build(false, [`/p:BicepUseRpc=${useRpc}`]);
+    const result = example.build(false, [`/p:BicepBatchCompilation=${useRpc}`]);
 
     expect(result.status).not.toBe(0);
 
@@ -44,11 +44,11 @@ describe("msbuild", () => {
     ]);
   });
 
-  it.each([true, false])("build failures should produce expected diagnostics (BicepUseRpc=%s)", (useRpc) => {
+  it.each([true, false])("build failures should produce expected diagnostics (BicepBatchCompilation=%s)", (useRpc) => {
     const example = new Example("bicepparam-errors");
     example.cleanProjectDir();
 
-    const result = example.build(false, [`/p:BicepUseRpc=${useRpc}`]);
+    const result = example.build(false, [`/p:BicepBatchCompilation=${useRpc}`]);
 
     expect(result.status).toBe(1);
 
@@ -67,12 +67,12 @@ describe("msbuild", () => {
     { useRpc: true, task: "BicepParamRpcCompile", otherTask: "BicepParam" },
     { useRpc: false, task: "BicepParam", otherTask: "BicepParamRpcCompile" },
     { useRpc: undefined, task: "BicepParam", otherTask: "BicepParamRpcCompile" },
-  ])("should compile using the $task task (BicepUseRpc=$useRpc)", ({ useRpc, task, otherTask }) => {
+  ])("should compile using the $task task (BicepBatchCompilation=$useRpc)", ({ useRpc, task, otherTask }) => {
     const example = new Example("bicepparam");
     example.cleanProjectDir();
 
     // MSBuild logs which tasks are executed at detailed verbosity
-    const result = example.build(true, ["-v:d", ...(useRpc === undefined ? [] : [`/p:BicepUseRpc=${useRpc}`])]);
+    const result = example.build(true, ["-v:d", ...(useRpc === undefined ? [] : [`/p:BicepBatchCompilation=${useRpc}`])]);
 
     expect(result.stdout).toContain(`Using "${task}" task from assembly`);
     expect(result.stdout).not.toContain(`Using "${otherTask}" task from assembly`);

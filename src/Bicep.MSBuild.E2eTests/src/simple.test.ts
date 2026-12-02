@@ -38,12 +38,12 @@ describe("msbuild", () => {
     { useRpc: true, task: "BicepRpcCompile", otherTask: "Bicep" },
     { useRpc: false, task: "Bicep", otherTask: "BicepRpcCompile" },
     { useRpc: undefined, task: "Bicep", otherTask: "BicepRpcCompile" },
-  ])("should compile using the $task task (BicepUseRpc=$useRpc)", ({ useRpc, task, otherTask }) => {
+  ])("should compile using the $task task (BicepBatchCompilation=$useRpc)", ({ useRpc, task, otherTask }) => {
     const example = new Example("simple");
     example.cleanProjectDir();
 
     // MSBuild logs which tasks are executed at detailed verbosity
-    const result = example.build(true, ["-v:d", ...(useRpc === undefined ? [] : [`/p:BicepUseRpc=${useRpc}`])]);
+    const result = example.build(true, ["-v:d", ...(useRpc === undefined ? [] : [`/p:BicepBatchCompilation=${useRpc}`])]);
 
     expect(result.stdout).toContain(`Using "${task}" task from assembly`);
     expect(result.stdout).not.toContain(`Using "${otherTask}" task from assembly`);

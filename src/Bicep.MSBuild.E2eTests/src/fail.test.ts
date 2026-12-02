@@ -6,11 +6,11 @@ import * as asserts from "./asserts";
 import { Example } from "./example";
 
 describe("msbuild", () => {
-  it.each([true, false])("build failures should produce expected diagnostics (BicepUseRpc=%s)", (useRpc) => {
+  it.each([true, false])("build failures should produce expected diagnostics (BicepBatchCompilation=%s)", (useRpc) => {
     const example = new Example("fail");
     example.cleanProjectDir();
 
-    const result = example.build(false, [`/p:BicepUseRpc=${useRpc}`]);
+    const result = example.build(false, [`/p:BicepBatchCompilation=${useRpc}`]);
 
     expect(result.status).not.toBe(0);
 
