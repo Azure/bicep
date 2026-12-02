@@ -357,7 +357,7 @@ test.describe("Experimental navigation and selection", () => {
     await page.keyboard.up("Control");
     await expect.poll(async () => parse(await getGraphTransform(page)).scale).toBeGreaterThan(before.scale);
 
-    // A mouse wheel turns in whole notches, with nothing sideways; once the swipe has ended, it zooms.
+    // A mouse wheel turns a notch at a time, with nothing sideways; once the swipe has ended, it zooms.
     await page.waitForTimeout(600);
     const pinched = parse(await getGraphTransform(page)).scale;
     await page.mouse.wheel(0, 100);
