@@ -25,6 +25,19 @@ describe("createWheelClassifier", () => {
     expect(createWheelClassifier()(wheel({}))).toBe("zoom");
   });
 
+  it("Classify_MouseWheelNotchUnderPageZoom_Zooms", () => {
+    const classify = createWheelClassifier();
+
+    // A notch as Chromium reports it at 110%, 125%, and 83% zoom.
+    expect(classify(wheel({ deltaY: 90.9, wheelDeltaY: -109 }))).toBe("zoom");
+    expect(classify(wheel({ deltaY: -80, wheelDeltaY: 96 }))).toBe("zoom");
+    expect(classify(wheel({ deltaY: 120, wheelDeltaY: -144 }))).toBe("zoom");
+  });
+
+  it("Classify_SubNotchVerticalStep_Pans", () => {
+    expect(createWheelClassifier()(wheel({ deltaY: 25, wheelDeltaY: -30 }))).toBe("pan");
+  });
+
   it("Classify_VerticalTrackpadSwipe_Pans", () => {
     expect(createWheelClassifier()(wheel({ deltaY: 5, wheelDeltaY: -6 }))).toBe("pan");
   });

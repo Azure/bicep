@@ -34,7 +34,7 @@
     "@vscode-elements/elements": "^2.4.0",
     "@vscode-elements/react-elements": "^2.4.0",
     "html-to-image": "^1.11.13",
-    "jotai": "^3.0.0",
+    "jotai": "^3.0.1",
     "motion": "^13.2.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
