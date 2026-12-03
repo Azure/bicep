@@ -749,7 +749,7 @@ jobs:
 
   comment-preview-links:
     name: "PR Comment: Preview Links"
-    needs: [build-vscode-ext, build-cli]
+    needs: [build-vscode-ext, build-cli, build-playground]
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
@@ -782,6 +782,21 @@ jobs:
               - Windows
                   ```powershell
                   iex "& { $(irm https://aka.ms/bicep/nightly-cli.ps1) } -RunId ${{ github.run_id }}"
+                  ```
+            </details>
+            <details>
+              <summary>Playground</summary>
+
+              Requires Node.js and the [GitHub CLI](https://cli.github.com/) authenticated with `gh auth login`, and a successful **Build Playground** job.
+              The script opens http://127.0.0.1:8080 in your browser after the server starts. Press Ctrl+C to stop.
+
+              - Mac/Linux
+                  ```sh
+                  bash <(curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/scripts/run_playground_nightly.sh) --run-id ${{ github.run_id }} --repo ${{ github.repository }}
+                  ```
+              - Windows
+                  ```powershell
+                  iex "& { $(irm https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/scripts/run_playground_nightly.ps1) } -RunId ${{ github.run_id }} -Repo ${{ github.repository }}"
                   ```
             </details>
 

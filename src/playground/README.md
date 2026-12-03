@@ -30,6 +30,24 @@ from the language server.
 
 Decompilation, sample loading, and the console use separate worker operations.
 
+## Preview a pull request build
+
+The CI comment on internal pull requests includes Playground commands for
+macOS/Linux and Windows. They download that workflow run's `playground`
+artifact, serve it on http://127.0.0.1:8080 using `npx http-server`, and
+automatically open it in your default browser after the server starts.
+This requires Node.js and the [GitHub CLI](https://cli.github.com/), authenticated
+with `gh auth login`, but no .NET SDK or repository checkout. The **Build
+Playground** job must have succeeded and its artifact must not have expired.
+Press Ctrl+C to stop the server.
+
+The commands use [`run_playground_nightly.sh`](../../scripts/run_playground_nightly.sh)
+or [`run_playground_nightly.ps1`](../../scripts/run_playground_nightly.ps1), which
+remove the downloaded files when the server exits. Without `--run-id`/`-RunId`,
+they select the latest successful Build workflow on `main`. Use
+`--branch`/`-Branch` or `--repo`/`-Repo` to select another branch or repository,
+and `--port`/`-Port` to change the default port of 8080.
+
 ## Prerequisites
 
 - The .NET SDK pinned by [`../../global.json`](../../global.json).
