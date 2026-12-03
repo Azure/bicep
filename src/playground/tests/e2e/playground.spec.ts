@@ -468,6 +468,12 @@ test.describe("Bicep file tabs", () => {
       "Storage.bicep",
       "param location string = resourceGroup().location",
     );
+    // Monaco requests the hover only once, so wait until the language server has analyzed the pasted text.
+    await expect(
+      page
+        .getByRole("region", { name: "Problems" })
+        .locator(".problem-location"),
+    ).toContainText("Storage.bicep:1:7");
 
     await playground.bicepEditor
       .locator(".view-line")
