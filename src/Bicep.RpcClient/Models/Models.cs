@@ -104,19 +104,14 @@ public record CompileParamsResponse(
 /// <param name="Level">The severity level of the diagnostic: <c>"Error"</c>, <c>"Warning"</c>, or <c>"Info"</c>.</param>
 /// <param name="Code">The diagnostic code (e.g., <c>"BCP001"</c> or a linter rule name) that uniquely identifies the diagnostic type.</param>
 /// <param name="Message">The human-readable diagnostic message.</param>
+/// <param name="DocumentationUri">Optional link to documentation for the diagnostic (e.g., for linter rules). Not returned by older Bicep CLI versions.</param>
 public record DiagnosticDefinition(
     string Source,
     Range Range,
     string Level,
     string Code,
-    string Message)
-{
-    /// <summary>
-    /// Optional link to documentation for the diagnostic (e.g., for linter rules).
-    /// Not returned by older Bicep CLI versions.
-    /// </summary>
-    public string? DocumentationUri { get; init; }
-}
+    string Message,
+    string? DocumentationUri = null);
 
 /// <summary>
 /// Request to retrieve all file references (modules, extensions, and other dependencies) used by a Bicep file.

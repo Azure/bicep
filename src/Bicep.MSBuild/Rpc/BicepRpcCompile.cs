@@ -14,6 +14,7 @@ public class BicepRpcCompile : BicepRpcCompileTaskBase
 {
     protected override string FileExtension => ".bicep";
 
+    // keep in sync with UnrecognizedBicepFileExtensionMessage in Bicep.Cli, which the per-file task reports
     protected override string GetUnrecognizedFileExtensionMessage(string sourceFile)
         => $"The specified input \"{sourceFile}\" was not recognized as a Bicep file. Bicep files must use the .bicep extension.";
 
@@ -37,6 +38,7 @@ public class BicepParamRpcCompile : BicepRpcCompileTaskBase
 
     protected override string FileExtension => ".bicepparam";
 
+    // keep in sync with UnrecognizedBicepparamsFileExtensionMessage in Bicep.Cli, which the per-file task reports
     protected override string GetUnrecognizedFileExtensionMessage(string sourceFile)
         => $"The specified input \"{sourceFile}\" was not recognized as a Bicep Parameters file. Bicep parameters files must use the .bicepparam extension.";
 

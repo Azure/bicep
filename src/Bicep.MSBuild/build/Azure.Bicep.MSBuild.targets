@@ -18,11 +18,13 @@
     -->
     <BicepBatchCompilation Condition=" $(BicepBatchCompilation) == '' ">false</BicepBatchCompilation>
     <_BicepBatchCompilation>false</_BicepBatchCompilation>
-    <_BicepBatchCompilation Condition=" ($(BicepBatchCompilation) == 'true') and ($(_BicepTaskTargetFramework) == 'net8.0') ">true</_BicepBatchCompilation>
+    <_BicepBatchCompilation Condition=" ($(BicepBatchCompilation) == 'true') and ($(_BicepSupportsBatchCompilation) == 'true') ">true</_BicepBatchCompilation>
   </PropertyGroup>
 
   <Target Name="BeforeBicepCompileCommon">
     <Error Text="The BicepOutputStyle property must be set to either 'Flat' or 'Recursive'." Condition=" ($(BicepOutputStyle) != 'Flat') and ($(BicepOutputStyle) != 'Recursive') " />
+    <!-- not an error, so that projects shared between .NET MSBuild and .NET Framework MSBuild (e.g. Visual Studio) still build -->
+    <Message Importance="High" Text="BicepBatchCompilation is only supported by .NET MSBuild 17.8 or later (.NET SDK 8 or later). Starting a Bicep CLI process per file instead." Condition=" ($(BicepBatchCompilation) == 'true') and ($(_BicepSupportsBatchCompilation) != 'true') " />
   </Target>
 
   <Target Name="BeforeBicepCompile" Condition=" @(Bicep) != '' " BeforeTargets="BicepCompile" DependsOnTargets="BeforeBicepCompileCommon">
@@ -75,7 +77,7 @@
 
   <!-- outputs are a transform of the inputs, so on incremental builds MSBuild only passes the out-of-date files to the tasks -->
   <Target Name="BicepCompile" Inputs="@(_BicepResolved);@(_BicepSkipped)" Outputs="@(_BicepResolved->'%(OutputFile)')" DependsOnTargets="$(BicepCompileDependsOn)" AfterTargets="$(BicepCompileAfterTargets)" BeforeTargets="$(BicepCompileBeforeTargets)">
-    <BicepRpcCompile Condition=" $(_BicepBatchCompilation) == 'true' " SourceFiles="@(_BicepResolved)" BicepPath="$(BicepPath)" BicepTreatInfoAsWarnings="$(BicepTreatInfoAsWarnings)">
+    <BicepRpcCompile Condition=" $(_BicepBatchCompilation) == 'true' " SourceFiles="@(_BicepResolved)" BicepPath="$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BicepPath)'))" BicepTreatInfoAsWarnings="$(BicepTreatInfoAsWarnings)">
       <Output TaskParameter="RequiresFallback" PropertyName="_BicepRequiresFallback" />
     </BicepRpcCompile>
 
@@ -88,7 +90,7 @@
   </Target>
 
   <Target Name="BicepParamCompile" Inputs="@(_BicepParamResolved);@(_BicepParamSkipped)" Outputs="@(_BicepParamResolved->'%(OutputFile)')" DependsOnTargets="$(BicepParamCompileDependsOn)" AfterTargets="$(BicepParamCompileAfterTargets)" BeforeTargets="$(BicepParamCompileBeforeTargets)">
-    <BicepParamRpcCompile Condition=" $(_BicepBatchCompilation) == 'true' " SourceFiles="@(_BicepParamResolved)" BicepPath="$(BicepPath)" BicepTreatInfoAsWarnings="$(BicepTreatInfoAsWarnings)">
+    <BicepParamRpcCompile Condition=" $(_BicepBatchCompilation) == 'true' " SourceFiles="@(_BicepParamResolved)" BicepPath="$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BicepPath)'))" BicepTreatInfoAsWarnings="$(BicepTreatInfoAsWarnings)">
       <Output TaskParameter="RequiresFallback" PropertyName="_BicepParamRequiresFallback" />
     </BicepParamRpcCompile>
 

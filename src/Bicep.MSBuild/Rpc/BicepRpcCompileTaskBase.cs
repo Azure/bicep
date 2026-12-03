@@ -22,6 +22,9 @@ public abstract class BicepRpcCompileTaskBase : MSBuildTask, ICancelableTask
     [Required]
     public ITaskItem[] SourceFiles { get; set; } = [];
 
+    /// <summary>
+    /// The absolute path to the Bicep CLI executable.
+    /// </summary>
     [Required]
     public string BicepPath { get; set; } = "";
 
@@ -50,7 +53,7 @@ public abstract class BicepRpcCompileTaskBase : MSBuildTask, ICancelableTask
         }
 
         var buildEngine = (IBuildEngine4)BuildEngine;
-        var sharedClient = SharedBicepClient.GetOrCreate(buildEngine, Path.GetFullPath(BicepPath));
+        var sharedClient = SharedBicepClient.GetOrCreate(buildEngine, BicepPath);
         var cancellationToken = cancellationTokenSource.Token;
 
         // allow MSBuild to schedule other work on this node while we wait on the Bicep CLI
@@ -131,7 +134,9 @@ public abstract class BicepRpcCompileTaskBase : MSBuildTask, ICancelableTask
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            if (exception.GetType() == typeof(InvalidOperationException))
+            // the RPC client surfaces an error response from the Bicep CLI as InvalidOperationException, whereas
+            // ObjectDisposedException (which derives from it) means the connection is gone
+            if (exception is InvalidOperationException and not ObjectDisposedException)
             {
                 // the Bicep CLI returned an error for this request (e.g. the file could not be read)
                 Log.LogError(exception.Message);
@@ -184,22 +189,21 @@ public abstract class BicepRpcCompileTaskBase : MSBuildTask, ICancelableTask
         var line = diagnostic.Range.Start.Line + 1;
         var column = diagnostic.Range.Start.Char + 1;
 
-        var isWarning = string.Equals(diagnostic.Level, "Warning", StringComparison.OrdinalIgnoreCase) ||
-            (BicepTreatInfoAsWarnings && string.Equals(diagnostic.Level, "Info", StringComparison.OrdinalIgnoreCase));
+        var level = BicepDiagnosticParser.GetEffectiveCategory(diagnostic.Level, BicepTreatInfoAsWarnings);
 
         // end positions are omitted to match the output of the per-file tasks
-        if (IsError(diagnostic))
+        if (string.Equals(level, "Error", StringComparison.OrdinalIgnoreCase))
         {
             Log.LogError(null, diagnostic.Code, null, diagnostic.Source, line, column, 0, 0, "{0}", message);
         }
-        else if (isWarning)
+        else if (string.Equals(level, "Warning", StringComparison.OrdinalIgnoreCase))
         {
             Log.LogWarning(null, diagnostic.Code, null, diagnostic.Source, line, column, 0, 0, "{0}", message);
         }
         else
         {
             // matches how the per-file tasks log diagnostics that MSBuild doesn't recognize as errors or warnings
-            Log.LogMessage(MessageImportance.Normal, "{0}", $"{diagnostic.Source}({line},{column}) : {diagnostic.Level} {diagnostic.Code}: {message}");
+            Log.LogMessage(MessageImportance.Normal, "{0}", BicepDiagnosticParser.ReconstructDiagnostic($"{diagnostic.Source}({line},{column})", level, diagnostic.Code, message));
         }
     }
 
