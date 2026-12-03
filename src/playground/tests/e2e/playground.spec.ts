@@ -493,8 +493,13 @@ test.describe("Bicep file tabs", () => {
       "assert check = true\noutput text string = loadTextContent('./message.txt')";
     await playground.replaceEditorText(playground.bicepEditor, main);
     await playground.addFile("message.txt", "original text");
-    await playground.addFile(
-      "bicepconfig.json",
+    await playground.addFile("bicepconfig.json");
+    const configErrors = page
+      .getByRole("region", { name: "Problems" })
+      .getByText("BCP271", { exact: true });
+    await expect(configErrors.first()).toBeVisible();
+    await playground.replaceEditorText(
+      playground.bicepEditor,
       '{"experimentalFeaturesEnabled":{"assertions":true}}',
     );
     await expect
@@ -503,6 +508,7 @@ test.describe("Bicep file tabs", () => {
     await expect
       .poll(() => playground.readEditorText(playground.armTemplate))
       .toContain('"asserts"');
+    await expect(configErrors).toHaveCount(0);
     await page.getByRole("tab", { name: "message.txt", exact: true }).click();
     await playground.replaceEditorText(playground.bicepEditor, "updated text");
     await expect

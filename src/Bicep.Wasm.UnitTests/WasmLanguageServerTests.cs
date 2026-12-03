@@ -74,6 +74,41 @@ public class WasmLanguageServerTests
     }
 
     [TestMethod]
+    [DataRow("")]
+    [DataRow("{invalid")]
+    public async Task Mirrored_configuration_edits_refresh_configuration_diagnostics(string invalidConfiguration)
+    {
+        const string configUri = "file:///workspace/bicepconfig.json";
+        await using var client = await TestClient.StartAsync();
+        var files = new Dictionary<string, string>
+        {
+            ["main.bicep"] = "output name string = 'test'",
+            ["bicepconfig.json"] = invalidConfiguration,
+        };
+        client.SetWorkspaceFiles(files);
+        client.Open(MainUri, files["main.bicep"]);
+        client.Open(configUri, invalidConfiguration, "json");
+        await client.WaitForDiagnosticsAsync(configUri, diagnostics =>
+            diagnostics.Any(diagnostic => diagnostic!["code"]!.GetValue<string>() == "BCP271"));
+        (await client.GetTemplateAsync(MainUri)).Should().BeNull();
+
+        files["bicepconfig.json"] = """{"experimentalFeaturesEnabled":{"symbolicNameCodegen":true}}""";
+        client.Change(configUri, 2, files["bicepconfig.json"]);
+        client.SetWorkspaceFiles(files);
+
+        await client.WaitForDiagnosticsAsync(configUri, diagnostics => diagnostics.Count == 0);
+        (await client.GetTemplateAsync(MainUri)).Should().NotBeNull();
+
+        files["bicepconfig.json"] = invalidConfiguration;
+        client.Change(configUri, 3, invalidConfiguration);
+        client.SetWorkspaceFiles(files);
+
+        await client.WaitForDiagnosticsAsync(configUri, diagnostics =>
+            diagnostics.Any(diagnostic => diagnostic!["code"]!.GetValue<string>() == "BCP271"));
+        (await client.GetTemplateAsync(MainUri)).Should().BeNull();
+    }
+
+    [TestMethod]
     public async Task Adding_a_missing_module_recompiles_the_documents_that_reference_it()
     {
         await using var client = await TestClient.StartAsync();
@@ -163,10 +198,10 @@ public class WasmLanguageServerTests
                 ["files"] = new JsonObject(files.Select(file => KeyValuePair.Create<string, JsonNode?>(file.Key, file.Value))),
             });
 
-        public void Open(string uri, string text)
+        public void Open(string uri, string text, string languageId = "bicep")
             => Notify("textDocument/didOpen", new JsonObject
             {
-                ["textDocument"] = new JsonObject { ["uri"] = uri, ["languageId"] = "bicep", ["version"] = 1, ["text"] = text },
+                ["textDocument"] = new JsonObject { ["uri"] = uri, ["languageId"] = languageId, ["version"] = 1, ["text"] = text },
             });
 
         public void Change(string uri, int version, string text)

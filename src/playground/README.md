@@ -18,6 +18,8 @@ from the language server.
 - The workspace is also mirrored into the server's in-memory file system with
   the playground-only `bicepPlayground/setWorkspaceFiles` notification, so
   `bicepconfig.json` and files read by `load*` functions are honored.
+  Configuration edits are auto-saved and refresh both compilation and
+  configuration-file diagnostics.
 - The generated ARM template comes from the language server's
   `bicep/getDeploymentData` request for the selected Bicep file.
 - [`language-server-connection.ts`](./src/language-server/language-server-connection.ts)

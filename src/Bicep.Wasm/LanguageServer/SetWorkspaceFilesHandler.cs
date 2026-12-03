@@ -7,6 +7,7 @@ using Bicep.LanguageServer.Compilation;
 using Bicep.LanguageServer.Extensions;
 using MediatR;
 using OmniSharp.Extensions.JsonRpc;
+using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 
 namespace Bicep.Wasm.LanguageServer;
@@ -64,6 +65,13 @@ public sealed class SetWorkspaceFilesHandler : IJsonRpcNotificationHandler<SetWo
         if (fileEvents.Count > 0)
         {
             bicepConfigLifecycleManager.HandleFileChanges(fileEvents);
+            foreach (var fileEvent in fileEvents.Where(fileEvent =>
+                fileEvent.Type != FileChangeType.Deleted && fileEvent.Uri.IsBicepConfigFile()))
+            {
+                // Mirrored edits are auto-saved; refresh configuration diagnostics just as a desktop save would.
+                bicepConfigLifecycleManager.HandleBicepConfigSaveEvent(fileEvent.Uri);
+            }
+
             compilationManager.HandleFileChanges(fileEvents);
 
             if (fileEvents.Any(fileEvent => fileEvent.Type == FileChangeType.Created))
