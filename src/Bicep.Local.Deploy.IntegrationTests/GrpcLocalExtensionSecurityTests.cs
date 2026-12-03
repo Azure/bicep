@@ -436,7 +436,7 @@ public class GrpcLocalExtensionSecurityTests : TestBase
                     {
                         holder.Kill(entireProcessTree: true);
                     }
-                    await holder.WaitForExitAsync(TestContext.CancellationTokenSource.Token);
+                    await WaitForOrphanExit(holder, TestContext.CancellationTokenSource.Token);
                 }
             }
             if (extension is null)
@@ -1058,6 +1058,38 @@ public class GrpcLocalExtensionSecurityTests : TestBase
         while (!File.Exists(path))
         {
             await Task.Delay(50, cancellationToken);
+        }
+    }
+
+    // Waits for a process this test did not start. Once its parent exits, Linux reparents it to the nearest
+    // reaper. Container PID 1 (e.g. 'sleep infinity' in CI build containers) never reaps, so the killed process
+    // stays a zombie, which Process.WaitForExitAsync treats as still running for non-child processes.
+    private static async Task WaitForOrphanExit(Process process, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        while (!process.HasExited && !IsZombie(process.Id))
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+    }
+
+    private static bool IsZombie(int processId)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return false;
+        }
+
+        try
+        {
+            // The state follows the parenthesized command name, which may itself contain ')'.
+            var stat = File.ReadAllText($"/proc/{processId}/stat");
+            return stat[stat.LastIndexOf(')') + 2] == 'Z';
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
         }
     }
 
