@@ -749,7 +749,7 @@ jobs:
 
   comment-preview-links:
     name: "PR Comment: Preview Links"
-    needs: [build-vscode-ext, build-cli]
+    needs: [build-vscode-ext, build-cli, build-playground]
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
@@ -782,6 +782,18 @@ jobs:
               - Windows
                   ```powershell
                   iex "& { $(irm https://aka.ms/bicep/nightly-cli.ps1) } -RunId ${{ github.run_id }}"
+                  ```
+            </details>
+            <details>
+              <summary>Playground</summary>
+
+              - Mac/Linux
+                  ```sh
+                  bash <(curl -fsSL https://aka.ms/bicep/nightly-playground.sh) --run-id ${{ github.run_id }}
+                  ```
+              - Windows
+                  ```powershell
+                  iex "& { $(irm https://aka.ms/bicep/nightly-playground.ps1) } -RunId ${{ github.run_id }}"
                   ```
             </details>
 
