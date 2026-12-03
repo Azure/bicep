@@ -10,7 +10,6 @@ using Bicep.Core.Artifacts.Registries;
 using Bicep.IO.Abstraction;
 using Bicep.IO.InMemory;
 using Bicep.LanguageServer;
-using Bicep.LanguageServer.Features.Custom.ModuleRestore;
 using Bicep.LanguageServer.Options;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -161,8 +160,6 @@ public static class WasmLanguageServerServiceCollectionExtensions
         services.AddSingleton<IBrmMetadataProvider, WasmBrmMetadataProvider>();
         services.RemoveAll<IRemoteArtifactRegistry>();
         services.AddSingleton<IRemoteArtifactRegistry>(sp => sp.GetRequiredService<OciArtifactRegistry>());
-        services.RemoveAll<IModuleRestoreScheduler>();
-        services.AddSingleton<IModuleRestoreScheduler, WasmModuleRestoreScheduler>();
 
         return services;
     }
