@@ -25,8 +25,11 @@ from the language server.
 - [`language-server-connection.ts`](./src/language-server/language-server-connection.ts)
   sits between Monaco's LSP client and the worker. It hides models outside the
   workspace (such as the console input), converts document changes to full
-  synchronization, answers server requests that Monaco doesn't implement, and
-  replays the session if the worker restarts.
+  synchronization, disables dynamic capability registration so the server
+  declares its features up front, answers server requests, and replays the
+  session if the worker restarts.
+- The Problems panel lists the markers Monaco creates from the server's
+  diagnostics.
 
 Decompilation, sample loading, and the console use separate worker operations.
 

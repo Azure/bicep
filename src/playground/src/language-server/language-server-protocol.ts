@@ -14,15 +14,6 @@ export type GetDeploymentDataResponse = {
   errorMessage?: string | null;
 };
 
-export type Position = { line: number; character: number };
-
-export type Diagnostic = {
-  range: { start: Position; end: Position };
-  severity?: 1 | 2 | 3 | 4;
-  code?: number | string;
-  message: string;
-};
-
 export type LanguageServerDocument = {
   uri: string;
   languageId: string;

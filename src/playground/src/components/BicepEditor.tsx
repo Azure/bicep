@@ -1,6 +1,6 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
-import { editor, MarkerSeverity, Uri } from "monaco-editor/editor/editor.api";
+import { editor } from "monaco-editor/editor/editor.api";
 import {
   forwardRef,
   useEffect,
@@ -18,10 +18,11 @@ import {
   getWorkspaceUri,
 } from "../editor/bicep-language";
 import type { LanguageServerConnection } from "../language-server/language-server-connection";
-import type { Diagnostic } from "../language-server/language-server-protocol";
 import { CodeEditor, CodeEditorHandle } from "./CodeEditor";
 
 const compilationDebounceMs = 200;
+// The owner of the markers that Monaco's LSP client creates from published diagnostics.
+const languageServerMarkerOwner = "lsp";
 
 export type CompilationStatus = "pending" | "compiling" | "upToDate" | "failed";
 
@@ -77,12 +78,13 @@ export const BicepEditor = forwardRef<CodeEditorHandle, Props>((props, ref) => {
   callbacksRef.current = props;
 
   useEffect(() => {
-    const subscription = languageServer.onDiagnostics((diagnostics) =>
-      callbacksRef.current.onDiagnosticsChange(toFileDiagnostics(diagnostics)),
-    );
+    const update = () =>
+      callbacksRef.current.onDiagnosticsChange(getWorkspaceDiagnostics());
+    update();
+    const subscription = editor.onDidChangeMarkers(update);
 
     return () => subscription.dispose();
-  }, [languageServer]);
+  }, []);
 
   useEffect(() => {
     onCompilationError(undefined);
@@ -252,27 +254,15 @@ function hasMirroredChanges(
   );
 }
 
-function toFileDiagnostics(
-  diagnostics: ReadonlyMap<string, readonly Diagnostic[]>,
-): FileDiagnostic[] {
-  return [...diagnostics]
-    .flatMap(([uri, fileDiagnostics]) => {
-      const filePath = getWorkspacePath(Uri.parse(uri));
-      return filePath === undefined
+function getWorkspaceDiagnostics(): FileDiagnostic[] {
+  return editor
+    .getModelMarkers({ owner: languageServerMarkerOwner })
+    .flatMap((marker) => {
+      const filePath = getWorkspacePath(marker.resource);
+      // Monaco keeps markers for file models after they are disposed.
+      return filePath === undefined || !editor.getModel(marker.resource)
         ? []
-        : fileDiagnostics.map((diagnostic) => ({
-            filePath,
-            code:
-              diagnostic.code === undefined
-                ? undefined
-                : String(diagnostic.code),
-            message: diagnostic.message,
-            severity: toMarkerSeverity(diagnostic.severity),
-            startLineNumber: diagnostic.range.start.line + 1,
-            startColumn: diagnostic.range.start.character + 1,
-            endLineNumber: diagnostic.range.end.line + 1,
-            endColumn: diagnostic.range.end.character + 1,
-          }));
+        : [{ ...marker, filePath }];
     })
     .sort((left, right) =>
       left.filePath < right.filePath
@@ -281,17 +271,4 @@ function toFileDiagnostics(
           ? 1
           : 0,
     );
-}
-
-function toMarkerSeverity(severity: Diagnostic["severity"]): MarkerSeverity {
-  switch (severity) {
-    case 2:
-      return MarkerSeverity.Warning;
-    case 3:
-      return MarkerSeverity.Info;
-    case 4:
-      return MarkerSeverity.Hint;
-    default:
-      return MarkerSeverity.Error;
-  }
 }

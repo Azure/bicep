@@ -460,6 +460,25 @@ test.describe("Bicep file tabs", () => {
     await expect(childTab).toBeVisible();
   });
 
+  test("provides language features in files with uppercase names", async ({
+    page,
+    playground,
+  }) => {
+    await playground.addFile(
+      "Storage.bicep",
+      "param location string = resourceGroup().location",
+    );
+
+    await playground.bicepEditor
+      .locator(".view-line")
+      .first()
+      .getByText("resourceGroup")
+      .hover();
+    await expect(page.locator(".monaco-hover-content").first()).toContainText(
+      "function resourceGroup()",
+    );
+  });
+
   test("opens all decompiled Bicep files", async ({ page, playground }) => {
     const template = await readFile(
       "../Bicep.Wasm.UnitTests/Files/create-vm.json",

@@ -2,7 +2,6 @@
 // Licensed under the MIT License.
 import type { MonacoLspClient } from "monaco-editor/lsp";
 import {
-  type Diagnostic,
   type GetDeploymentDataResponse,
   type LanguageServerDocument,
   getDeploymentDataMethod,
@@ -33,10 +32,6 @@ export type DocumentResolver = (
   uri: string,
 ) => LanguageServerDocument | undefined;
 
-export type DiagnosticsListener = (
-  diagnostics: ReadonlyMap<string, readonly Diagnostic[]>,
-) => void;
-
 const privateRequestIdPrefix = "playground:";
 const internalErrorCode = -32603;
 const documentSyncMethods = new Set([
@@ -44,79 +39,28 @@ const documentSyncMethods = new Set([
   "textDocument/didChange",
   "textDocument/didClose",
 ]);
-// Server-to-client requests that Monaco's LSP client implements. The connection answers all others.
-const monacoClientRequests = new Set([
-  "client/registerCapability",
-  "client/unregisterCapability",
-  "workspace/inlayHint/refresh",
-]);
-
-// Monaco's LSP client throws on registrations for methods outside this list, which drops the whole batch.
-const monacoCapabilityMethods = new Set([
-  "textDocument/didOpen",
-  "textDocument/didChange",
-  "textDocument/didClose",
-  "textDocument/didSave",
-  "textDocument/willSave",
-  "textDocument/willSaveWaitUntil",
-  "textDocument/completion",
-  "textDocument/hover",
-  "textDocument/signatureHelp",
-  "textDocument/declaration",
-  "textDocument/definition",
-  "textDocument/typeDefinition",
-  "textDocument/implementation",
-  "textDocument/references",
-  "textDocument/documentHighlight",
-  "textDocument/documentSymbol",
-  "textDocument/codeAction",
-  "textDocument/codeLens",
-  "textDocument/documentLink",
-  "textDocument/documentColor",
-  "textDocument/colorPresentation",
-  "textDocument/formatting",
-  "textDocument/rangeFormatting",
-  "textDocument/rangesFormatting",
-  "textDocument/onTypeFormatting",
-  "textDocument/rename",
-  "textDocument/foldingRange",
-  "textDocument/selectionRange",
-  "textDocument/linkedEditingRange",
-  "textDocument/prepareCallHierarchy",
-  "textDocument/prepareTypeHierarchy",
-  "textDocument/semanticTokens/full",
-  "textDocument/semanticTokens/full/delta",
-  "textDocument/moniker",
-  "textDocument/inlineValue",
-  "textDocument/inlayHint",
-  "textDocument/diagnostic",
-  "textDocument/inlineCompletion",
-  "workspace/symbol",
-  "workspace/executeCommand",
-  "workspace/didChangeConfiguration",
-  "workspace/didChangeWatchedFiles",
-  "workspace/didCreateFiles",
-  "workspace/didRenameFiles",
-  "workspace/didDeleteFiles",
-  "workspace/willCreateFiles",
-  "workspace/willRenameFiles",
-  "workspace/willDeleteFiles",
-]);
-
-type Registration = { id: string; method: string; registerOptions?: unknown };
 
 /**
- * Registrations use `textDocument/semanticTokens` as the LSP specification requires, but Monaco's
- * client keys semantic token support by `textDocument/semanticTokens/full`.
+ * Disables dynamic registration in the client capabilities, so that the server declares its features in
+ * the initialize result. Monaco's client rejects registrations for methods it doesn't recognize (including
+ * the `textDocument/semanticTokens` method the server registers), and keeps static capabilities across a
+ * server restart.
  */
-function toMonacoRegistrations(registrations: Registration[]) {
-  return registrations
-    .map((registration) =>
-      registration.method === "textDocument/semanticTokens"
-        ? { ...registration, method: "textDocument/semanticTokens/full" }
-        : registration,
-    )
-    .filter((registration) => monacoCapabilityMethods.has(registration.method));
+function withoutDynamicRegistration(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(withoutDynamicRegistration);
+  }
+
+  if (typeof value !== "object" || value === null) {
+    return value;
+  }
+
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [
+      key,
+      key === "dynamicRegistration" ? false : withoutDynamicRegistration(entry),
+    ]),
+  );
 }
 
 class ConnectionStateValue {
@@ -147,24 +91,25 @@ class ConnectionStateValue {
  *
  * Monaco synchronizes every editor model and lowercases document URIs, so this transport only forwards
  * documents that belong to the playground workspace and restores their original URIs. It also answers
- * server requests that Monaco does not implement, exposes playground-specific requests, and replays the
- * session to a restarted compiler worker.
+ * server requests, exposes playground-specific requests, and replays the session to a restarted
+ * compiler worker.
  */
 export class LanguageServerConnection implements MessageTransport {
   public readonly state = new ConnectionStateValue();
-  private readonly diagnosticsListeners = new Set<DiagnosticsListener>();
-  private readonly diagnostics = new Map<string, readonly Diagnostic[]>();
   // Maps the lowercased URIs used by Monaco's LSP client to the workspace document URIs.
   private readonly openDocuments = new Map<string, string>();
-  private readonly documentOpenWaiters = new Map<string, Array<() => void>>();
   private readonly pendingClientRequests = new Set<RequestId>();
   private readonly pendingPrivateRequests = new Map<string, PendingRequest>();
   private readonly queuedMessages: JsonRpcMessage[] = [];
+  private markDocumentsSynced = () => {};
+  // Monaco opens every existing model as soon as it has sent the `initialized` notification.
+  private readonly documentsSynced = new Promise<void>(
+    (resolve) => (this.markDocumentsSynced = resolve),
+  );
   private listener: MessageListener;
   private documentResolver: DocumentResolver | undefined;
   private port: MessagePort | undefined;
   private ready = false;
-  private connectionCount = 0;
   private nextPrivateRequestId = 0;
   private initializeParams: unknown;
   private workspaceFiles: Record<string, string> | undefined;
@@ -185,7 +130,6 @@ export class LanguageServerConnection implements MessageTransport {
     this.port?.close();
     this.port = port;
     this.ready = false;
-    ++this.connectionCount;
     port.addEventListener("message", (event: MessageEvent<JsonRpcMessage>) => {
       if (this.port === port) {
         this.handleServerMessage(event.data);
@@ -229,7 +173,6 @@ export class LanguageServerConnection implements MessageTransport {
   public dispose() {
     this.disconnect(new Error("The Bicep language server was disposed."));
     this.listener = undefined;
-    this.diagnosticsListeners.clear();
     this.state.value = { state: "closed", error: undefined };
   }
 
@@ -237,13 +180,7 @@ export class LanguageServerConnection implements MessageTransport {
    * Gets the compiled template for a workspace document, after Monaco has opened it on the server.
    */
   public async getDeploymentData(uri: string) {
-    if (!this.isOpen(uri)) {
-      await new Promise<void>((resolve) => {
-        const waiters = this.documentOpenWaiters.get(uri) ?? [];
-        waiters.push(resolve);
-        this.documentOpenWaiters.set(uri, waiters);
-      });
-    }
+    await this.documentsSynced;
 
     return await this.sendRequest<GetDeploymentDataResponse>(
       getDeploymentDataMethod,
@@ -264,12 +201,6 @@ export class LanguageServerConnection implements MessageTransport {
     });
   }
 
-  public onDiagnostics(listener: DiagnosticsListener) {
-    this.diagnosticsListeners.add(listener);
-    listener(this.diagnostics);
-    return { dispose: () => void this.diagnosticsListeners.delete(listener) };
-  }
-
   public setListener(listener: MessageListener) {
     this.listener = listener;
   }
@@ -282,7 +213,10 @@ export class LanguageServerConnection implements MessageTransport {
     }
 
     if (clientMessage.method === "initialize") {
-      this.initializeParams = clientMessage.params;
+      this.initializeParams = withoutDynamicRegistration(clientMessage.params);
+      clientMessage.params = this.initializeParams;
+    } else if (clientMessage.method === "initialized") {
+      this.markDocumentsSynced();
     }
 
     const serverMessage = this.toServerMessage(clientMessage);
@@ -311,18 +245,16 @@ export class LanguageServerConnection implements MessageTransport {
       return message;
     }
 
-    let documentUri = this.openDocuments.get(uri);
+    // Monaco lowercases URIs in document synchronization messages, but not in feature requests.
+    const monacoUri = uri.toLowerCase();
+    let documentUri = this.openDocuments.get(monacoUri);
     if (message.method === "textDocument/didOpen") {
       documentUri = this.documentResolver?.(uri)?.uri;
       if (documentUri !== undefined) {
-        this.openDocuments.set(uri, documentUri);
-        const waiters = this.documentOpenWaiters.get(documentUri);
-        this.documentOpenWaiters.delete(documentUri);
-        // Resolve after the didOpen notification is posted so that requests follow it.
-        queueMicrotask(() => waiters?.forEach((resolve) => resolve()));
+        this.openDocuments.set(monacoUri, documentUri);
       }
     } else if (message.method === "textDocument/didClose") {
-      this.openDocuments.delete(uri);
+      this.openDocuments.delete(monacoUri);
     }
 
     if (documentUri === undefined) {
@@ -443,23 +375,8 @@ export class LanguageServerConnection implements MessageTransport {
       this.handleServerResponse(message);
     } else if (message.id !== undefined && message.id !== null) {
       this.handleServerRequest(message);
-    } else if (message.method === "textDocument/publishDiagnostics") {
-      const { uri, diagnostics } = message.params as {
-        uri: string;
-        diagnostics: Diagnostic[];
-      };
-      if (diagnostics.length > 0) {
-        this.diagnostics.set(uri, diagnostics);
-      } else {
-        this.diagnostics.delete(uri);
-      }
-      for (const listener of this.diagnosticsListeners) {
-        listener(this.diagnostics);
-      }
-      // The server clears diagnostics after Monaco has disposed a closed document's model.
-      if (this.isOpen(uri)) {
-        this.dispatch(message);
-      }
+    } else {
+      this.dispatch(message);
     }
   }
 
@@ -483,47 +400,12 @@ export class LanguageServerConnection implements MessageTransport {
   }
 
   private handleServerRequest(message: JsonRpcMessage) {
-    // Monaco keeps the capabilities registered by the first server, so a restarted server's registrations are acknowledged here.
-    if (
-      monacoClientRequests.has(message.method ?? "") &&
-      this.connectionCount === 1
-    ) {
-      this.dispatch(
-        message.method === "client/registerCapability"
-          ? {
-              ...message,
-              params: {
-                registrations: toMonacoRegistrations(
-                  (message.params as { registrations: Registration[] })
-                    .registrations,
-                ),
-              },
-            }
-          : message.method === "client/unregisterCapability"
-            ? {
-                ...message,
-                params: {
-                  // The LSP specification misspells this property.
-                  unregisterations: toMonacoRegistrations(
-                    (message.params as { unregisterations: Registration[] })
-                      .unregisterations,
-                  ),
-                },
-              }
-            : message,
-      );
-      return;
-    }
-
+    // With dynamic registration disabled, Monaco has no server requests to handle.
     const result =
       message.method === "workspace/configuration"
         ? (message.params as { items: unknown[] }).items.map(() => null)
         : null;
     this.postNow({ jsonrpc: "2.0", id: message.id, result });
-  }
-
-  private isOpen(documentUri: string) {
-    return [...this.openDocuments.values()].includes(documentUri);
   }
 
   private dispatch(message: JsonRpcMessage) {
