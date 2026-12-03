@@ -233,11 +233,12 @@ public class DocsGenerateCommand(
     internal static Command CreateCommand(CommandLineBuilderContext context)
     {
         var command = new Command(
-            CommandNames.Docs,
+            CommandNames.Doc,
             "Generates documentation for Bicep modules.")
         {
             CreateGenerateCommand(context),
         };
+        command.Aliases.Add(CommandNames.Docs);
 
         return command;
     }

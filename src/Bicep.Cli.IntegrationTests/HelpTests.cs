@@ -25,7 +25,7 @@ namespace Bicep.Cli.IntegrationTests
                     "build-params",
                     "decompile",
                     "decompile-params",
-                    "docs",
+                    "doc",
                     "format",
                     "generate-params",
                     "lint",
@@ -39,17 +39,17 @@ namespace Bicep.Cli.IntegrationTests
         }
 
         [TestMethod]
-        public async Task Docs_Help_ShouldSucceed_WithExpectedOutput()
+        public async Task Doc_Help_ShouldSucceed_WithExpectedOutput()
         {
-            var (groupOutput, groupError, groupResult) = await Bicep("docs", "--help");
-            var (generateOutput, generateError, generateResult) = await Bicep("docs", "generate", "--help");
+            var (groupOutput, groupError, groupResult) = await Bicep("doc", "--help");
+            var (generateOutput, generateError, generateResult) = await Bicep("doc", "generate", "--help");
 
             using (new AssertionScope())
             {
                 groupResult.Should().Be(0);
                 groupError.Should().BeEmpty();
                 groupOutput.Should().ContainAll(
-                    "docs",
+                    "doc",
                     "generate",
                     "Generates documentation for Bicep modules.");
                 groupOutput.Should().NotContain("[Experimental]");
@@ -71,6 +71,21 @@ namespace Bicep.Cli.IntegrationTests
                 generateOutput.Should().NotContain("[Experimental]");
                 generateOutput.Should().NotContain("--template-file").And.NotContain("--template-root");
             }
+        }
+
+        [TestMethod]
+        public async Task DocsAlias_Help_ShouldWarnToUseDoc()
+        {
+            var (groupOutput, groupError, groupResult) = await Bicep("docs", "--help");
+            var (generateOutput, generateError, generateResult) = await Bicep("docs", "generate", "--help");
+            const string warning = "WARNING: 'bicep docs' has been renamed to 'bicep doc'. Use 'bicep doc' instead.";
+
+            groupResult.Should().Be(0);
+            groupOutput.Should().Contain("generate");
+            groupError.TrimEnd().Should().Be(warning);
+            generateResult.Should().Be(0);
+            generateOutput.Should().Contain("--stdout");
+            generateError.TrimEnd().Should().Be(warning);
         }
 
         [TestMethod]

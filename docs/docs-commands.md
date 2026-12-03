@@ -1,6 +1,6 @@
 # Generate module documentation
 
-The `docs` command group renders documentation from compiled Bicep modules. The semantic model supplies resource types, parameters, exported types, exported variables, exported functions, outputs, and referenced modules. Local files can supply usage examples. A [Scriban](https://github.com/scriban/scriban) template turns that model into text.
+The `doc` command group renders documentation from compiled Bicep modules. The semantic model supplies resource types, parameters, exported types, exported variables, exported functions, outputs, and referenced modules. Local files can supply usage examples. A [Scriban](https://github.com/scriban/scriban) template turns that model into text.
 
 - [Command](#command)
 - [Input and output resolution](#input-and-output-resolution)
@@ -15,33 +15,33 @@ The `docs` command group renders documentation from compiled Bicep modules. The 
 ## Command
 
 ```text
-bicep docs generate [<inputFile>] [options]
+bicep doc generate [<inputFile>] [options]
 ```
 
-The command requires either one positional `.bicep` input file or `--pattern`.
+The command requires either one positional `.bicep` input file or `--pattern`. The former `docs` command remains a compatibility alias and emits a warning to use `bicep doc` instead.
 
 Write `README.md` beside one module:
 
 ```powershell
-bicep docs generate .\main.bicep
+bicep doc generate .\main.bicep
 ```
 
 Write documentation for every matched module:
 
 ```powershell
-bicep docs generate --pattern '.\modules\**\main.bicep'
+bicep doc generate --pattern '.\modules\**\main.bicep'
 ```
 
 Render one module to stdout without writing a file:
 
 ```powershell
-bicep docs generate .\main.bicep --stdout
+bicep doc generate .\main.bicep --stdout
 ```
 
 Redirect stdout:
 
 ```powershell
-bicep docs generate .\main.bicep --stdout > .\docs\module.md
+bicep doc generate .\main.bicep --stdout > .\docs\module.md
 ```
 
 `--stdout` is single-module only. It cannot be combined with `--pattern`, `--outdir`, or `--outfile`.
@@ -62,7 +62,7 @@ Either the input file path or the --pattern parameter must be specified
 
 ### Output
 
-For every successfully rendered module, `docs generate` resolves its output as follows:
+For every successfully rendered module, `doc generate` resolves its output as follows:
 
 | Situation | Destination |
 | :-- | :-- |
@@ -304,7 +304,7 @@ Custom values are available as `custom.<key>` and `module.custom.<key>`.
 Inline values use `key=value`:
 
 ```powershell
-bicep docs generate .\main.bicep --stdout `
+bicep doc generate .\main.bicep --stdout `
   --custom-template-value owner="Platform Team"
 ```
 
@@ -429,7 +429,7 @@ Long-lived clients can use:
 The method never writes files. It returns the rendered content to the caller, and the client is
 responsible for writing any output. This matches `bicep/compile`, which returns the compiled template
 rather than writing `main.json`. Note that the configured output file name (`documentation.output.file`)
-is not returned, so a client that wants to reproduce `bicep docs generate` file naming must choose
+is not returned, so a client that wants to reproduce `bicep doc generate` file naming must choose
 its own.
 
 The method follows the same cross-version compatibility requirements as the rest of the JSON-RPC interface.

@@ -290,7 +290,7 @@ var snapshot = result.Snapshot;
 > see [Generate module documentation](./docs-commands.md).
 
 The `GenerateDocs` method renders Markdown documentation for a Bicep module. Unlike the
-`bicep docs generate` command, it never writes files: the rendered content is returned to you and
+`bicep doc generate` command, it never writes files: the rendered content is returned to you and
 your application decides where it goes. The following example renders one module and writes the
 result itself:
 
