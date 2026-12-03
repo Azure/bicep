@@ -3,6 +3,31 @@
 The Bicep Playground runs the Bicep compiler in a .NET WebAssembly worker and
 uses Monaco for the Bicep and generated ARM template editors.
 
+## Language server
+
+The Bicep editor is powered by the full Bicep language server
+(`Bicep.LangServer`), hosted in the same WebAssembly worker and connected to
+Monaco's built-in LSP client (`monaco-editor`'s `lsp` namespace). Completions,
+hover, signature help, go to definition, references, rename, code actions,
+formatting, document symbols, semantic highlighting, and diagnostics all come
+from the language server.
+
+- Every workspace file is a Monaco model with a `file:///workspace/<path>` URI.
+  Monaco's LSP client opens each model on the server, so files that reference
+  each other are analyzed together.
+- The workspace is also mirrored into the server's in-memory file system with
+  the playground-only `bicepPlayground/setWorkspaceFiles` notification, so
+  `bicepconfig.json` and files read by `load*` functions are honored.
+- The generated ARM template comes from the language server's
+  `bicep/getDeploymentData` request for the selected Bicep file.
+- [`language-server-connection.ts`](./src/language-server/language-server-connection.ts)
+  sits between Monaco's LSP client and the worker. It hides models outside the
+  workspace (such as the console input), converts document changes to full
+  synchronization, answers server requests that Monaco doesn't implement, and
+  replays the session if the worker restarts.
+
+Decompilation, sample loading, and the console use separate worker operations.
+
 ## Prerequisites
 
 - The .NET SDK pinned by [`../../global.json`](../../global.json).

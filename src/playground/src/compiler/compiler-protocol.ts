@@ -1,16 +1,9 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
-import { editor, languages } from "monaco-editor/editor/editor.api";
+import type { editor } from "monaco-editor/editor/editor.api";
 
 export type FileWorkspace = Record<string, string>;
-export type WorkspaceSnapshot = { files: FileWorkspace; entryPoint: string };
 export type FileDiagnostic = editor.IMarkerData & { filePath?: string | null };
-
-export type CompileResult = {
-  template: string;
-  diagnostics: FileDiagnostic[];
-  error: string | null;
-};
 
 export type DecompileResult = {
   error: string | null;
@@ -40,12 +33,8 @@ export type CompilerRequest =
       type: "initialize";
       frameworkUrl: string;
       quickstartsBaseUrl: string;
-    }
-  | {
-      type: "request";
-      requestId: number;
-      operation: "compile";
-      workspace: WorkspaceSnapshot;
+      // Carries unframed JSON-RPC messages between Monaco's LSP client and the language server.
+      languageServerPort: MessagePort;
     }
   | {
       type: "request";
@@ -59,27 +48,10 @@ export type CompilerRequest =
       requestId: number;
       operation: "decompile";
       content: string;
-    }
-  | {
-      type: "request";
-      requestId: number;
-      operation: "getSemanticTokensLegend";
-    }
-  | {
-      type: "request";
-      requestId: number;
-      operation: "getSemanticTokens";
-      workspace: WorkspaceSnapshot;
     };
 
 export type CompilerResult =
-  | string
-  | ConsoleResult
-  | CompileResult
-  | DecompileResult
-  | FileWorkspace
-  | languages.SemanticTokensLegend
-  | languages.SemanticTokens;
+  string | ConsoleResult | DecompileResult | FileWorkspace;
 
 export type CompilerResponse =
   | {
@@ -93,6 +65,5 @@ export type CompilerResponse =
   | {
       type: "error";
       requestId?: number;
-      code?: "requestSuperseded";
       message: string;
     };
