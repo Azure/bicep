@@ -1,43 +1,45 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
-[CmdletBinding()]
+[cmdletbinding()]
 param(
-    [string]$RunId,
-    [string]$Branch = "main",
-    [string]$Repo = "Azure/bicep",
-    [ValidateRange(1, 65535)]
-    [int]$Port = 8080
+   [string]$RunId,
+   [string]$Branch,
+   [string]$Repo,
+   [string]$Port
 )
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference="Stop"
 
-if (!(Get-Command gh -ErrorAction SilentlyContinue)) {
-    throw "Please install the GitHub CLI and sign in with 'gh auth login': https://cli.github.com/"
+if ((Get-Command "gh" -ErrorAction SilentlyContinue) -eq $null) {
+    throw "Please install the GitHub CLI: https://cli.github.com/"
 }
-if (!(Get-Command npx -ErrorAction SilentlyContinue)) {
+if ((Get-Command "npx" -ErrorAction SilentlyContinue) -eq $null) {
     throw "Please install Node.js and npm: https://nodejs.org/"
 }
 
+# Fetch
+if (!$Port) {
+  $Port = "8080"
+}
+if (!$Repo) {
+  $Repo = "Azure/bicep"
+}
+if (!$Branch) {
+  $Branch = "main"
+}
 if (!$RunId) {
-    $RunId = & gh run list -R $Repo --branch $Branch --workflow build.yml --status success -L 1 --json databaseId -q ".[0].databaseId"
-    if (!$?) { throw "Failed to list successful builds." }
-    if (!$RunId) {
-        throw "Failed to find a successful build to preview."
-    }
+  $RunId = & gh run list -R $Repo --branch $Branch --workflow build --status success -L 1 --json databaseId -q ".[0].databaseId"; if(!$?) { throw }
+  if (!$RunId) {
+    throw "Failed to find a successful build to preview"
+  }
 }
+$tmpDir = [System.IO.Path]::combine([System.IO.Path]::GetTempPath(), [System.IO.Path]::GetRandomFileName())
+& gh run download -R $Repo $RunId -n "playground" --dir $tmpDir; if(!$?) { throw }
 
-$tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ([System.IO.Path]::GetRandomFileName())
-try {
-    & gh run download -R $Repo $RunId -n playground --dir $tmpDir
-    if (!$?) { throw "Failed to download the playground artifact." }
+# Run
+echo "Previewing https://github.com/$Repo/actions/runs/$RunId at http://127.0.0.1:$Port"
+echo "Press Ctrl+C to stop the server."
+& npx --yes http-server $tmpDir -a 127.0.0.1 -p $Port -c-1 -o; if(!$?) { throw }
 
-    Write-Host "Previewing https://github.com/$Repo/actions/runs/$RunId at http://127.0.0.1:$Port"
-    Write-Host "Press Ctrl+C to stop the server and remove the downloaded files."
-    & npx --yes http-server $tmpDir -a 127.0.0.1 -p $Port -c-1 -o
-    if (!$?) { throw "The playground server failed." }
-}
-finally {
-    if (Test-Path -LiteralPath $tmpDir) {
-        Remove-Item -LiteralPath $tmpDir -Recurse -Force
-    }
-}
+# Cleanup
+Remove-Item $tmpDir -Recurse

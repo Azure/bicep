@@ -787,16 +787,13 @@ jobs:
             <details>
               <summary>Playground</summary>
 
-              Requires Node.js and the [GitHub CLI](https://cli.github.com/) authenticated with `gh auth login`, and a successful **Build Playground** job.
-              The script opens http://127.0.0.1:8080 in your browser after the server starts. Press Ctrl+C to stop.
-
               - Mac/Linux
                   ```sh
-                  bash <(curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/scripts/run_playground_nightly.sh) --run-id ${{ github.run_id }} --repo ${{ github.repository }}
+                  bash <(curl -fsSL https://aka.ms/bicep/nightly-playground.sh) --run-id ${{ github.run_id }}
                   ```
               - Windows
                   ```powershell
-                  iex "& { $(irm https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/scripts/run_playground_nightly.ps1) } -RunId ${{ github.run_id }} -Repo ${{ github.repository }}"
+                  iex "& { $(irm https://aka.ms/bicep/nightly-playground.ps1) } -RunId ${{ github.run_id }}"
                   ```
             </details>
 

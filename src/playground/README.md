@@ -42,9 +42,9 @@ Playground** job must have succeeded and its artifact must not have expired.
 Press Ctrl+C to stop the server.
 
 The commands use [`run_playground_nightly.sh`](../../scripts/run_playground_nightly.sh)
-or [`run_playground_nightly.ps1`](../../scripts/run_playground_nightly.ps1), which
-remove the downloaded files when the server exits. Without `--run-id`/`-RunId`,
-they select the latest successful Build workflow on `main`. Use
+or [`run_playground_nightly.ps1`](../../scripts/run_playground_nightly.ps1).
+Without `--run-id`/`-RunId`, they select the latest successful Build workflow on
+`main`. Use
 `--branch`/`-Branch` or `--repo`/`-Repo` to select another branch or repository,
 and `--port`/`-Port` to change the default port of 8080.
 
