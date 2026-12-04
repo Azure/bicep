@@ -640,6 +640,16 @@
                     }
                   ]
                 },
+                "no-load-of-build-output": {
+                  "allOf": [
+                    {
+                      "description": "A Bicep file should not load its own `bicep build` output. Defaults to 'Warning'. See https://aka.ms/bicep/linter-diagnostics#no-load-of-build-output"
+                    },
+                    {
+                      "$ref": "#/definitions/rule-def-level-warning"
+                    }
+                  ]
+                },
                 "no-loc-expr-outside-params": {
                   "allOf": [
                     {
