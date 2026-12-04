@@ -64,13 +64,12 @@ public class RemoteArtifactRestorer : IRemoteArtifactRestorer
             }
         }
 
-        var brmMetadataTask = this.StartBrmMetadataDownload(force);
-
         if (!force && uniqueReferences.All(reference => this.GetRestoreState(reference) is RemoteArtifactRestoreState.Restored))
         {
-            // All the artifacts have already been restored - no need to do anything.
             return false;
         }
+
+        var brmMetadataTask = this.StartBrmMetadataDownload(force);
 
         foreach (var referencesForRegistry in uniqueReferences.GroupBy(this.GetRegistry))
         {
