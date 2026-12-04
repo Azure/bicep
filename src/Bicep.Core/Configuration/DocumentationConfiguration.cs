@@ -170,7 +170,7 @@ public sealed class DocumentationConfiguration : ConfigurationSection<Documentat
             templateElement.TryGetProperty("values", out _))
         {
             throw new ConfigurationException(
-                "The documentation template.values property is not supported. Supply custom template values through the docs command or JSON-RPC request.", ConfigurationPropertyPath.Create("template", "values"));
+                "The documentation template.values property is not supported. Supply custom template values through the doc command or JSON-RPC request.", ConfigurationPropertyPath.Create("template", "values"));
         }
 
         var data = Normalize(element.ToNonNullObject<Documentation>());

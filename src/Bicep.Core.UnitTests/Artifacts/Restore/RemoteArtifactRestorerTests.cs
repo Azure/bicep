@@ -220,19 +220,50 @@ namespace Bicep.Core.UnitTests.Artifacts.Restore
         public async Task RestoreAsync_PassesTheModeToTheRegistryAndDownloadsThePublicModuleMetadata(RestoreMode mode, bool forceMetadataUpdate)
         {
             var reference = new MockModuleReference(BicepTestConstants.CreateDummyBicepFile(BicepTestConstants.CreateMockConfiguration()), "module");
+            var metadataCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var metadataProvider = CreateBrmMetadataProvider();
+            metadataProvider.Setup(x => x.TryAwaitCache(forceMetadataUpdate)).Returns(metadataCompletion.Task);
 
             var registryMock = StrictMock.Of<IRemoteArtifactRegistry>();
             registryMock.Setup(x => x.CanHandle(It.IsAny<RemoteArtifactReference>())).Returns(true);
             registryMock.Setup(x => x.TryOpen(reference)).Returns((Artifact?)null);
             registryMock.Setup(x => x.RestoreAsync(It.IsAny<IEnumerable<RemoteArtifactReference>>(), mode))
+                .Callback(() => metadataProvider.Verify(x => x.TryAwaitCache(forceMetadataUpdate), Times.Once))
                 .ReturnsAsync(new Dictionary<RemoteArtifactReference, DiagnosticBuilderDelegate>());
+            var restorer = new RemoteArtifactRestorer([registryMock.Object], metadataProvider.Object);
+
+            var restore = restorer.RestoreAsync([reference], mode);
+            try
+            {
+                restore.IsCompleted.Should().BeFalse();
+                registryMock.Verify(x => x.RestoreAsync(It.Is<IEnumerable<RemoteArtifactReference>>(refs => refs.Single() == reference), mode), Times.Once);
+            }
+            finally
+            {
+                metadataCompletion.SetResult();
+                await restore.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+
+            (await restore).Should().BeTrue();
+            metadataProvider.Verify(x => x.TryAwaitCache(forceMetadataUpdate), Times.Once);
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task RestoreAsync_WhenNoArtifactsNeedRestoring_DoesNotDownloadPublicModuleMetadata(bool hasCachedReference)
+        {
+            var reference = new MockModuleReference(BicepTestConstants.CreateDummyBicepFile(BicepTestConstants.CreateMockConfiguration()), "cached");
+            var registryMock = StrictMock.Of<IRemoteArtifactRegistry>();
+            registryMock.Setup(x => x.CanHandle(reference)).Returns(true);
+            registryMock.Setup(x => x.TryOpen(reference)).Returns(new ModuleArtifact(reference, DummyFileHandle.Default, ModuleTemplateKind.ArmTemplate));
             var metadataProvider = CreateBrmMetadataProvider();
             var restorer = new RemoteArtifactRestorer([registryMock.Object], metadataProvider.Object);
 
-            (await restorer.RestoreAsync([reference], mode)).Should().BeTrue();
+            (await restorer.RestoreAsync(hasCachedReference ? [reference] : [], RestoreMode.IfMissing)).Should().BeFalse();
 
-            registryMock.Verify(x => x.RestoreAsync(It.Is<IEnumerable<RemoteArtifactReference>>(refs => refs.Single() == reference), mode), Times.Once);
-            metadataProvider.Verify(x => x.TryAwaitCache(forceMetadataUpdate), Times.Once);
+            metadataProvider.Verify(x => x.TryAwaitCache(It.IsAny<bool>()), Times.Never);
+            registryMock.Verify(x => x.RestoreAsync(It.IsAny<IEnumerable<RemoteArtifactReference>>(), It.IsAny<RestoreMode>()), Times.Never);
         }
 
         private static IRemoteArtifactRestorer CreateRestorer(params IRemoteArtifactRegistry[] registries) => new RemoteArtifactRestorer(registries, CreateBrmMetadataProvider().Object);

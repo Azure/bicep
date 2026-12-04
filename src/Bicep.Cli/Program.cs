@@ -91,6 +91,11 @@ namespace Bicep.Cli
                 Error = io.Error.Writer,
             };
 
+            if (args.Length > 0 && args[0] == CommandNames.Docs)
+            {
+                await io.Error.Writer.WriteLineAsync("WARNING: 'bicep docs' has been renamed to 'bicep doc'. Use 'bicep doc' instead.");
+            }
+
             return await rootCommand.Parse(args).InvokeAsync(invocationConfig, cancellationToken);
         }
 
