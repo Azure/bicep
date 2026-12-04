@@ -1623,7 +1623,7 @@ namespace Bicep.Core.Diagnostics
                 $"Unable to parse literal YAML value. Please ensure that it is well-formed.");
 
             public Diagnostic MultiDocumentYamlNotSupported() => CoreError(
-                "BCP462",
+                "BCP466",
                 "Unable to parse literal YAML value. Multi-document YAML (documents separated by \"---\") is not supported; provide a single YAML document.");
 
             public Diagnostic RuntimeValueNotAllowedInFunctionDeclaration(string? accessedSymbolName, IEnumerable<string>? accessiblePropertyNames, IEnumerable<string>? variableDependencyChain)

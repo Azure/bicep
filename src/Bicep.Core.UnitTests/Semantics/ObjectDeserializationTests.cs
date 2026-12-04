@@ -144,7 +144,7 @@ namespace Bicep.Core.UnitTests.Semantics
 
             var span = new TextSpan(0, 10);
             new YamlObjectParser().TryExtractFromObject(multiDocYml, null, [span]).IsSuccess(out _, out var errorDiagnostic);
-            Assert.AreEqual("BCP462", errorDiagnostic!.Code);
+            Assert.AreEqual("BCP466", errorDiagnostic!.Code);
         }
 
         [TestMethod]
