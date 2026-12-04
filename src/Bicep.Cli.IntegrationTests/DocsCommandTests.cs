@@ -228,7 +228,7 @@ public class DocsCommandTests : TestBase
                     """),
             ]);
 
-        var result = await Bicep("docs", "generate", "--stdout", Path.Combine(root, "modules", "storage", "module.bicep"));
+        var result = await Bicep("doc", "generate", "--stdout", Path.Combine(root, "modules", "storage", "module.bicep"));
 
         result.ExitCode.Should().Be(0);
         result.Stdout.Should().Be("Shared header\nInherited template\n");
