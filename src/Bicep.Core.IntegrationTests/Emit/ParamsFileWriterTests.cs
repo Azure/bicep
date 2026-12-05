@@ -105,7 +105,7 @@ param myParam = getSecret(
     ""myParam"": {
       ""reference"": {
         ""keyVault"": {
-          ""id"": ""[resourceId(externalInputs('subId_0'), externalInputs('rgName_1'), 'Microsoft.KeyVault', 'vaults', externalInputs('kvName_2'))]""
+          ""id"": ""[resourceId(externalInputs('subId_0'), externalInputs('rgName_1'), 'Microsoft.KeyVault/vaults', externalInputs('kvName_2'))]""
         },
         ""secretName"": ""[externalInputs('secretName_3')]"",
         ""secretVersion"": ""[externalInputs('secretVersion_4')]""

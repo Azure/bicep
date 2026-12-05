@@ -455,8 +455,7 @@ namespace Bicep.Core.Semantics.Namespaces
                         var keyVaultId = new FunctionCallExpression(exp.SourceSyntax, ResourceIdFunctionName, [
                             subscriptionId,
                             resourceGroupName,
-                            new StringLiteralExpression(null, kvResourceNamespace),
-                            new StringLiteralExpression(null, kvResourceType),
+                            new StringLiteralExpression(null, $"{kvResourceNamespace}/{kvResourceType}"),
                             keyVaultName]);
 
                         return new ParameterKeyVaultReferenceExpression(exp.SourceSyntax, keyVaultId, secretName, secretVersion);
