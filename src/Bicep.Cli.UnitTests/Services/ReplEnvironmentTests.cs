@@ -413,12 +413,6 @@ public class ReplEnvironmentTests
             services.WithFileSystem(mockFileSystem);
         });
 
-#if WINDOWS_BUILD
-        var pathPrefix = "C:/";
-#else
-        var pathPrefix = string.Empty;
-#endif
-
         outputs.Should().SatisfyRespectively(
             x => x.Should().BeEquivalentToIgnoringNewlines("""
           {
@@ -440,15 +434,15 @@ public class ReplEnvironmentTests
 
           """),
 
-            x => x.Should().BeEquivalentToIgnoringNewlines($$"""
+            x => x.Should().BeEquivalentToIgnoringNewlines("""
           [
             {
-              [DarkYellow]relativePath[Reset]: [Orange]'{{pathPrefix}}testDir/config/app1.txt'[Reset]
+              [DarkYellow]relativePath[Reset]: [Orange]'config/app1.txt'[Reset]
               [DarkYellow]baseName[Reset]: [Orange]'app1.txt'[Reset]
               [DarkYellow]extension[Reset]: [Orange]'.txt'[Reset]
             }
             {
-              [DarkYellow]relativePath[Reset]: [Orange]'{{pathPrefix}}testDir/config/app2.txt'[Reset]
+              [DarkYellow]relativePath[Reset]: [Orange]'config/app2.txt'[Reset]
               [DarkYellow]baseName[Reset]: [Orange]'app2.txt'[Reset]
               [DarkYellow]extension[Reset]: [Orange]'.txt'[Reset]
             }
@@ -457,6 +451,21 @@ public class ReplEnvironmentTests
           """));
     }
 
+    [TestMethod]
+    public void EvaluateAndGetOutput_InvalidConfigurationInParentDirectory_ReportsConfigurationError()
+    {
+        var mockFileSystem = new MockFileSystem(new Dictionary<string, MockFileData>
+        {
+            ["/repo/bicepconfig.json"] = new MockFileData("{ \"analyzers\": "),
+            ["/repo/src/data.txt"] = new MockFileData("data"),
+        });
+        mockFileSystem.Directory.SetCurrentDirectory("/repo/src");
+
+        var outputs = EvaluateInputs(["1 + 1"], services => services.WithFileSystem(mockFileSystem));
+
+        // Configuration is discovered from the current directory up, and its error is shown instead of an empty output.
+        outputs.Single().Should().Match("*[Red]^ Failed to parse the contents of the Bicep configuration file \"*bicepconfig.json\" as valid JSON: *");
+    }
     private static void EnsureSingleInput(string text)
     {
         var input = text.NormalizeNewlines().Split('\n');

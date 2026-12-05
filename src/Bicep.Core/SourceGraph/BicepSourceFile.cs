@@ -139,6 +139,6 @@ namespace Bicep.Core.SourceGraph
 
         public bool IsReferencingAuxiliaryFile(IOUri uri) => this.referencedAuxiliaryFileUris.Contains(uri);
 
-        protected virtual IDirectoryHandle GetDirectoryHandle() => this.FileHandle.GetParent();
+        private IDirectoryHandle GetDirectoryHandle() => this.FileHandle.GetParent();
     }
 }
