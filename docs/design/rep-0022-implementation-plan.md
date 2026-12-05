@@ -13,7 +13,7 @@ Phase 0 refactored how Bicep resolves, restores, stores and loads artifacts, and
 | 0 | Resolution, restore, cache and artifact-model refactoring | #20496–#20575 | Done |
 | 1 | `oci:`, `file:` and `<alias>::` parsing | #20580 | Done |
 | 2 | `artifacts.aliases` | #20585 | Done |
-| 3 | Data-file loads through `file:` and file aliases; `bicep console` uses the current directory's configuration | – | In review |
+| 3 | Data-file loads through `file:` and file aliases; `bicep console` uses the current directory's configuration | #20658 | In review |
 | 4–6 | Redirects, UX, docs and removing the flag (section 5.7) | – | Planned |
 
 ---
