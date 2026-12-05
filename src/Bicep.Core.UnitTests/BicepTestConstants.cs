@@ -8,6 +8,7 @@ using Bicep.Core.Analyzers.Linter;
 using Bicep.Core.Analyzers.Linter.Rules;
 using Bicep.Core.Artifacts.References;
 using Bicep.Core.Artifacts.Registries;
+using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;
@@ -61,7 +62,9 @@ namespace Bicep.Core.UnitTests
 
         public static readonly IAuxiliaryFileCache AuxiliaryFileCache = new AuxiliaryFileCache();
 
-        public static readonly ISourceFileFactory SourceFileFactory = new SourceFileFactory(ConfigurationManager, FeatureProviderFactory, AuxiliaryFileCache, FileExplorer);
+        public static readonly DataFileReferenceResolver DataFileResolver = new(ConfigurationManager, FeatureProviderFactory, new FileArtifactAliasExpander(FileExplorer));
+
+        public static readonly ISourceFileFactory SourceFileFactory = new SourceFileFactory(ConfigurationManager, FeatureProviderFactory, AuxiliaryFileCache, FileExplorer, DataFileResolver);
 
         public static readonly BicepFile DummyBicepFile = CreateDummyBicepFile();
 
@@ -204,6 +207,7 @@ namespace Bicep.Core.UnitTests
                 configurationManager,
                 featureProviderFactory ?? FeatureProviderFactory,
                 BicepTestConstants.AuxiliaryFileCache,
+                DataFileResolver,
                 EmptyDiagnosticLookup.Instance,
                 EmptyDiagnosticLookup.Instance);
         }
