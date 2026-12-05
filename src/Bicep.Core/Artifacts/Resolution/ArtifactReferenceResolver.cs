@@ -40,13 +40,15 @@ public sealed class ArtifactReferenceResolver : IArtifactReferenceResolver
     private readonly IBicepConfigurationManager configurationManager;
     private readonly IFeatureProviderFactory featureProviderFactory;
     private readonly IRemoteArtifactContextFactory remoteArtifactContextFactory;
+    private readonly FileArtifactAliasExpander fileAliasExpander;
 
     public ArtifactReferenceResolver(
         IEnumerable<IRemoteArtifactRegistry> registries,
         IFileExplorer fileExplorer,
         IBicepConfigurationManager configurationManager,
         IFeatureProviderFactory featureProviderFactory,
-        IRemoteArtifactContextFactory remoteArtifactContextFactory)
+        IRemoteArtifactContextFactory remoteArtifactContextFactory,
+        FileArtifactAliasExpander fileAliasExpander)
     {
         this.allSchemes = [.. registries.SelectMany(registry => registry.Schemes).Append(ArtifactSchemes.File).Distinct().OrderBy(scheme => scheme, StringComparer.Ordinal)];
         this.stableSchemes = [.. this.allSchemes.Where(scheme => !ExperimentalSchemes.Contains(scheme))];
@@ -54,6 +56,7 @@ public sealed class ArtifactReferenceResolver : IArtifactReferenceResolver
         this.configurationManager = configurationManager;
         this.featureProviderFactory = featureProviderFactory;
         this.remoteArtifactContextFactory = remoteArtifactContextFactory;
+        this.fileAliasExpander = fileAliasExpander;
     }
 
     public ResultWithDiagnosticBuilder<ArtifactReference> TryResolve(IOUri referencingUri, ArtifactType artifactType, string referenceText) =>
@@ -133,11 +136,6 @@ public sealed class ArtifactReferenceResolver : IArtifactReferenceResolver
     /// </param>
     private ResultWithDiagnosticBuilder<ArtifactReference> TryResolveLocalFile(Func<IDirectoryHandle> getDirectory, ArtifactType artifactType, string path, string sourceText, bool requireKnownModuleExtension)
     {
-        if (artifactType != ArtifactType.Module && artifactType != ArtifactType.Extension)
-        {
-            return new(x => x.UnsupportedArtifactType(artifactType));
-        }
-
         if (!RelativePath.TryCreate(path).IsSuccess(out var relativePath, out var failureBuilder))
         {
             return new(failureBuilder);
@@ -153,7 +151,17 @@ public sealed class ArtifactReferenceResolver : IArtifactReferenceResolver
             return new(x => x.ErrorOccurredReadingFile(exception.Message));
         }
 
-        if (!directory.TryGetRelativeFile(relativePath).IsSuccess(out var file, out failureBuilder))
+        return this.TryResolveLocalFile(new AnchoredPath(directory, relativePath), artifactType, sourceText, requireKnownModuleExtension);
+    }
+
+    private ResultWithDiagnosticBuilder<ArtifactReference> TryResolveLocalFile(AnchoredPath path, ArtifactType artifactType, string sourceText, bool requireKnownModuleExtension)
+    {
+        if (artifactType != ArtifactType.Module && artifactType != ArtifactType.Extension)
+        {
+            return new(x => x.UnsupportedArtifactType(artifactType));
+        }
+
+        if (!path.TryGetFile().IsSuccess(out var file, out var failureBuilder))
         {
             return new(failureBuilder);
         }
@@ -237,18 +245,12 @@ public sealed class ArtifactReferenceResolver : IArtifactReferenceResolver
                 return this.TryResolveSchemeQualified(referencingUri, artifactType, ArtifactSchemes.TemplateSpecs, $"{templateSpecAlias.SubscriptionId}/{templateSpecAlias.ResourceGroup}/{body}", aliasContext: alias.Name);
 
             case FileArtifactAlias fileAlias:
-                if (body.Length == 0)
+                if (!this.fileAliasExpander.TryExpand(fileAlias, address).IsSuccess(out var path, out var expansionFailureBuilder))
                 {
-                    return new(x => x.ArtifactAliasPathMissing(address.Text, alias.Name, versionOnly: false));
+                    return new(expansionFailureBuilder);
                 }
 
-                // The alias root is relative to the configuration file that declared it, not to the referencing file.
-                return this.TryResolveLocalFile(
-                    () => this.fileExplorer.GetFile(fileAlias.DeclaringConfigUri).GetParent().GetDirectory(fileAlias.Path),
-                    artifactType,
-                    body,
-                    address.Text,
-                    requireKnownModuleExtension: true);
+                return this.TryResolveLocalFile(path, artifactType, address.Text, requireKnownModuleExtension: true);
 
             default:
                 throw new UnreachableException($"Unexpected artifact alias type '{alias.GetType().Name}'.");

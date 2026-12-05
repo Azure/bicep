@@ -21,6 +21,7 @@ namespace Bicep.Core.SourceGraph
         private readonly IBicepConfigurationManager configurationManager;
         private readonly IFeatureProviderFactory featureProviderFactory;
         private readonly IAuxiliaryFileCache auxiliaryFileCache;
+        private readonly DataFileReferenceResolver dataFileResolver;
         private readonly ConcurrentBag<IOUri> referencedAuxiliaryFileUris;
 
         protected BicepSourceFile(
@@ -30,6 +31,7 @@ namespace Bicep.Core.SourceGraph
             IBicepConfigurationManager configurationManager,
             IFeatureProviderFactory featureProviderFactory,
             IAuxiliaryFileCache auxiliaryFileCache,
+            DataFileReferenceResolver dataFileResolver,
             IDiagnosticLookup lexingErrorLookup,
             IDiagnosticLookup parsingErrorLookup)
         {
@@ -40,6 +42,7 @@ namespace Bicep.Core.SourceGraph
             this.configurationManager = configurationManager;
             this.featureProviderFactory = featureProviderFactory;
             this.auxiliaryFileCache = auxiliaryFileCache;
+            this.dataFileResolver = dataFileResolver;
             this.referencedAuxiliaryFileUris = [];
             this.LexingErrorLookup = lexingErrorLookup;
             this.ParsingErrorLookup = parsingErrorLookup;
@@ -55,6 +58,7 @@ namespace Bicep.Core.SourceGraph
             this.configurationManager = original.configurationManager;
             this.featureProviderFactory = original.featureProviderFactory;
             this.auxiliaryFileCache = original.auxiliaryFileCache;
+            this.dataFileResolver = original.dataFileResolver;
             this.referencedAuxiliaryFileUris = [.. original.referencedAuxiliaryFileUris];
             this.LexingErrorLookup = original.LexingErrorLookup;
             this.ParsingErrorLookup = original.ParsingErrorLookup;
@@ -85,7 +89,11 @@ namespace Bicep.Core.SourceGraph
 
         public abstract BicepSourceFile ShallowClone();
 
-        public ResultWithDiagnosticBuilder<AuxiliaryFile> TryLoadAuxiliaryFile(RelativePath relativePath)
+        /// <summary>
+        /// Loads the file named by the path argument of a load function, such as <c>loadTextContent()</c>: a relative path,
+        /// or (with the <c>artifactAliasesAndRedirects</c> experimental feature) a <c>file:</c> path or a file alias.
+        /// </summary>
+        public ResultWithDiagnosticBuilder<AuxiliaryFile> TryLoadDataFile(string referenceText)
         {
             if (this.FileHandle is DummyFileHandle)
             {
@@ -93,19 +101,26 @@ namespace Bicep.Core.SourceGraph
                 return new(x => x.ErrorOccurredReadingFile("Cannot load auxiliary file from dummy file handle"));
             }
 
-            return this.GetDirectoryHandle()
-                .TryGetRelativeFile(relativePath)
-                .Transform(fileHandle =>
-                {
-                    this.referencedAuxiliaryFileUris.Add(fileHandle.Uri);
-
-                    return this.auxiliaryFileCache.GetOrAdd(fileHandle.Uri, () => fileHandle
-                        .TryReadBinaryData()
-                        .Transform(data => new AuxiliaryFile(fileHandle.Uri, data)));
-                });
+            return this.dataFileResolver
+                .TryResolve(this.FileHandle, referenceText)
+                .Transform(path => path.TryGetFile())
+                .Transform(this.TryLoadAuxiliaryFile);
         }
 
-        public ResultWithDiagnosticBuilder<IEnumerable<IOUri>> TryListFilesInDirectory(RelativePath relativePath, string searchPattern = "")
+        private ResultWithDiagnosticBuilder<AuxiliaryFile> TryLoadAuxiliaryFile(IFileHandle fileHandle)
+        {
+            this.referencedAuxiliaryFileUris.Add(fileHandle.Uri);
+
+            return this.auxiliaryFileCache.GetOrAdd(fileHandle.Uri, () => fileHandle
+                .TryReadBinaryData()
+                .Transform(data => new AuxiliaryFile(fileHandle.Uri, data)));
+        }
+
+        /// <summary>
+        /// Lists the files in the directory named by the path argument of <c>loadDirectoryFileInfo()</c>. The path is resolved
+        /// the same way as in <see cref="TryLoadDataFile"/>.
+        /// </summary>
+        public ResultWithDiagnosticBuilder<IEnumerable<IOUri>> TryListFilesInDataDirectory(string referenceText, string searchPattern = "")
         {
             if (this.FileHandle is DummyFileHandle)
             {
@@ -113,15 +128,20 @@ namespace Bicep.Core.SourceGraph
                 return new(x => x.ErrorOccurredReadingFile("Cannot load auxiliary file from dummy file handle"));
             }
 
-            var directoryHandle = this.GetDirectoryHandle().GetDirectory(relativePath);
+            if (!this.dataFileResolver.TryResolve(this.FileHandle, referenceText).IsSuccess(out var path, out var failureBuilder))
+            {
+                return new(failureBuilder);
+            }
+
+            var directoryHandle = path.GetDirectory();
             if (!directoryHandle.Exists())
             {
-                if (this.GetDirectoryHandle().GetFile(relativePath).Exists())
+                if (path.Directory.GetFile(path.Path).Exists())
                 {
-                    return new(x => x.FoundFileInsteadOfDirectory(relativePath));
+                    return new(x => x.FoundFileInsteadOfDirectory(referenceText));
                 }
 
-                return new(x => x.DirectoryDoesNotExist(relativePath));
+                return new(x => x.DirectoryDoesNotExist(referenceText));
             }
 
             try
@@ -135,10 +155,9 @@ namespace Bicep.Core.SourceGraph
             }
         }
 
+
         public FrozenSet<IOUri> GetReferencedAuxiliaryFileUris() => this.referencedAuxiliaryFileUris.ToFrozenSet();
 
         public bool IsReferencingAuxiliaryFile(IOUri uri) => this.referencedAuxiliaryFileUris.Contains(uri);
-
-        private IDirectoryHandle GetDirectoryHandle() => this.FileHandle.GetParent();
     }
 }

@@ -19,6 +19,7 @@ public class BicepReplFile : BicepSourceFile
         IBicepConfigurationManager configurationManager,
         IFeatureProviderFactory featureProviderFactory,
         IAuxiliaryFileCache auxiliaryFileCache,
+        DataFileReferenceResolver dataFileResolver,
         IDiagnosticLookup lexingErrorLookup,
         IDiagnosticLookup parsingErrorLookup)
         : base(
@@ -28,6 +29,7 @@ public class BicepReplFile : BicepSourceFile
             configurationManager,
             featureProviderFactory,
             auxiliaryFileCache,
+            dataFileResolver,
             lexingErrorLookup,
             parsingErrorLookup)
     {

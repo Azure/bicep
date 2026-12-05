@@ -11,6 +11,7 @@ using Bicep.Core.Features;
 using Bicep.Core.Navigation;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
+using Bicep.Core.TypeSystem.Types;
 using Bicep.Core.UnitTests.Mock;
 using Bicep.IO.Abstraction;
 using Bicep.IO.InMemory;
@@ -90,7 +91,7 @@ public class ArtifactReferenceResolutionTests
         var (entryPoint, _, _, services) = Setup(entryContents: $"module foo '{referenceText}' = {{}}");
         var module = entryPoint.ProgramSyntax.Declarations.OfType<ModuleDeclarationSyntax>().Single();
         var resolver = new RedirectingArtifactResolver(
-            new ArtifactReferenceResolver([], services.GetRequiredService<IFileExplorer>(), services.GetRequiredService<IBicepConfigurationManager>(), services.GetRequiredService<IFeatureProviderFactory>(), services.GetRequiredService<IRemoteArtifactContextFactory>()),
+            new ArtifactReferenceResolver([], services.GetRequiredService<IFileExplorer>(), services.GetRequiredService<IBicepConfigurationManager>(), services.GetRequiredService<IFeatureProviderFactory>(), services.GetRequiredService<IRemoteArtifactContextFactory>(), services.GetRequiredService<FileArtifactAliasExpander>()),
             []);
 
         Describe(ResolveDeclaration(resolver, entryPoint, module)).Should().Be(expected);
@@ -566,4 +567,108 @@ public class ArtifactReferenceResolutionTests
         Describe(resolver.TryResolve(entryPoint.FileHandle.Uri, ArtifactType.Module, "broken::vnet:1.0.0")).Should().Be(
             "BCP463: The \"artifacts.aliases.broken\" property in the Bicep configuration \"<bicepconfig>\" is invalid. The \"registry\" property must be specified.");
     }
+
+    private const string ForbiddenPathCharactersError = "BCP085: The specified file path contains one ore more invalid path characters. The following are not permitted: \"\"\", \"*\", \":\", \"<\", \">\", \"?\", \"\\\", \"|\".";
+
+    [TestMethod]
+    // relative paths are unchanged
+    [DataRow("data.txt", "/repo/sub/data.txt")]
+    [DataRow("../data.txt", "/repo/data.txt")]
+    [DataRow("C:/abs/data.txt", "BCP051: The specified path seems to reference an absolute path. Files must be referenced using relative paths.")]
+    [DataRow("unknown:data.txt", ForbiddenPathCharactersError)]
+    // the file scheme: relative to the referencing file, with any extension
+    [DataRow("file:data.txt", "/repo/sub/data.txt")]
+    [DataRow("file:../shared/data", "/repo/shared/data")]
+    [DataRow("file:/abs/data.txt", "BCP051: The specified path seems to reference an absolute path. Files must be referenced using relative paths.")]
+    [DataRow("file:", "BCP050: The specified path is empty.")]
+    // file aliases: relative to the bicepconfig.json that declares them
+    [DataRow("modules::config/settings.yaml", "/repo/modules/config/settings.yaml")]
+    [DataRow("modules::", "BCP464: The reference \"modules::\" is not valid. Specify an artifact path after \"modules::\".")]
+    [DataRow("missing::data.txt", "BCP462: The artifact alias \"missing\" does not exist in the Bicep configuration \"<bicepconfig>\". Define it in \"artifacts.aliases\".")]
+    [DataRow("file::data.txt", "BCP465: \"file\" can't be used as an artifact alias because the name is reserved for a scheme. A fully qualified reference has a single \":\" after the scheme, as in \"oci:<registry>/<repository>:<tag>\".")]
+    // registry artifacts can't be loaded as data files
+    [DataRow("oci:contoso.azurecr.io/data:1.0.0", "BCP466: The reference \"oci:contoso.azurecr.io/data:1.0.0\" names a registry artifact, so a load function can't read it. Use a relative path, a \"file:\" path, or a file alias.")]
+    [DataRow("br:contoso.azurecr.io/data:1.0.0", "BCP466: The reference \"br:contoso.azurecr.io/data:1.0.0\" names a registry artifact, so a load function can't read it. Use a relative path, a \"file:\" path, or a file alias.")]
+    [DataRow("br/contoso:data:1.0.0", "BCP466: The reference \"br/contoso:data:1.0.0\" names a registry artifact, so a load function can't read it. Use a relative path, a \"file:\" path, or a file alias.")]
+    [DataRow("ts/specs:webapp:v1", "BCP466: The reference \"ts/specs:webapp:v1\" names a registry artifact, so a load function can't read it. Use a relative path, a \"file:\" path, or a file alias.")]
+    [DataRow("company::data:1.0.0", "BCP466: The reference \"company::data:1.0.0\" names a registry artifact, so a load function can't read it. Use a relative path, a \"file:\" path, or a file alias.")]
+    [DataRow("specs::webapp:v1", "BCP466: The reference \"specs::webapp:v1\" names a registry artifact, so a load function can't read it. Use a relative path, a \"file:\" path, or a file alias.")]
+    [DataRow("avm::res/storage/storage-account:0.32.1", "BCP466: The reference \"avm::res/storage/storage-account:0.32.1\" names a registry artifact, so a load function can't read it. Use a relative path, a \"file:\" path, or a file alias.")]
+    public void TryResolve_DataFileReference_ResolvesToExpectedPath(string referenceText, string expected)
+    {
+        var (entryPoint, _, _, services) = Setup();
+
+        Describe(services.GetRequiredService<DataFileReferenceResolver>().TryResolve(entryPoint.FileHandle, referenceText)).Should().Be(expected);
+    }
+
+    [TestMethod]
+    [DataRow("data.txt", "/repo/sub/data.txt")]
+    [DataRow("file:data.txt", ForbiddenPathCharactersError)]
+    [DataRow("modules::data.txt", ForbiddenPathCharactersError)]
+    [DataRow("oci:contoso.azurecr.io/data:1.0.0", ForbiddenPathCharactersError)]
+    public void TryResolve_DataFileReferenceWithFeatureDisabled_ReportsPathErrorsAsBefore(string referenceText, string expected)
+    {
+        var (entryPoint, _, _, services) = Setup(bicepConfig: BicepConfig.Replace("\"artifactAliasesAndRedirects\": true", "\"artifactAliasesAndRedirects\": false"));
+
+        Describe(services.GetRequiredService<DataFileReferenceResolver>().TryResolve(entryPoint.FileHandle, referenceText)).Should().Be(expected);
+    }
+
+    [TestMethod]
+    public void LoadFunctions_InheritedFileAlias_LoadFilesRelativeToDeclaringConfigurationAndTrackThem()
+    {
+        // /repo/bicepconfig.json declares "modules"; /repo/sub/bicepconfig.json extends it without changing the alias.
+        var (_, _, _, services) = Setup(
+            entryContents: """
+                output text string = loadTextContent('modules::greeting.txt')
+                output base64 string = loadFileAsBase64('modules::greeting.txt')
+                output json string = loadJsonContent('file:../modules/settings.json', 'name')
+                """,
+            bicepConfig: AliasesBaseConfig);
+        var fileExplorer = services.GetRequiredService<IFileExplorer>();
+        fileExplorer.GetFile(CreateUri("/repo/sub/bicepconfig.json")).WriteAllText("""{ "extends": "../bicepconfig.json" }""");
+        fileExplorer.GetFile(CreateUri("/repo/modules/greeting.txt")).WriteAllText("hello");
+        fileExplorer.GetFile(CreateUri("/repo/modules/settings.json")).WriteAllText("""{ "name": "contoso" }""");
+        services.GetRequiredService<IBicepConfigurationManager>().InvalidateAll();
+
+        var model = services.GetRequiredService<BicepCompiler>().CreateCompilationWithoutRestore(CreateUri("/repo/sub/main.bicep")).GetEntrypointSemanticModel();
+
+        model.GetAllDiagnostics().Should().BeEmpty();
+        model.Root.OutputDeclarations.Select(output => (model.GetTypeInfo(output.DeclaringOutput.Value) as StringLiteralType)?.RawStringValue).Should().Equal(
+            "hello",
+            Convert.ToBase64String("hello"u8.ToArray()),
+            "contoso");
+
+        // The language server recompiles when a tracked file changes.
+        model.SourceFile.GetReferencedAuxiliaryFileUris().Select(uri => uri.Path).Should().BeEquivalentTo("/repo/modules/greeting.txt", "/repo/modules/settings.json");
+    }
+
+    [TestMethod]
+    public void LoadDirectoryFileInfo_FileAlias_ListsDirectoryRelativeToDeclaringConfiguration()
+    {
+        var (_, _, _, services) = Setup(
+            entryContents: """
+                output file string = loadDirectoryFileInfo('modules::assets')[0].relativePath
+                output fileScheme string = loadDirectoryFileInfo('file:../modules/assets', '*.txt')[0].baseName
+                var missing = loadDirectoryFileInfo('modules::missing')
+                """,
+            bicepConfig: AliasesBaseConfig);
+        var fileExplorer = services.GetRequiredService<IFileExplorer>();
+        fileExplorer.GetDirectory(CreateUri("/repo/modules/assets/")).EnsureExists();
+        fileExplorer.GetFile(CreateUri("/repo/modules/assets/a.txt")).WriteAllText("a");
+
+        var model = services.GetRequiredService<BicepCompiler>().CreateCompilationWithoutRestore(CreateUri("/repo/sub/main.bicep")).GetEntrypointSemanticModel();
+
+        model.Root.OutputDeclarations.Select(output => (model.GetTypeInfo(output.DeclaringOutput.Value) as StringLiteralType)?.RawStringValue).Should().Equal("../modules/assets/a.txt", "a.txt");
+
+        // Errors name the reference as written, not the path relative to the alias root.
+        model.GetAllDiagnostics().Where(diagnostic => diagnostic.Level == DiagnosticLevel.Error).Select(diagnostic => $"{diagnostic.Code}: {diagnostic.Message}").Should().Equal(
+            "BCP428: Directory \"modules::missing\" does not exist or additional permissions are necessary to access it.");
+    }
+
+    // Describes the path as the file it names; the load function decides whether it must be a file or a directory.
+    private static string Describe(ResultWithDiagnosticBuilder<AnchoredPath> result) =>
+        result.IsSuccess(out var path, out var errorBuilder) ? Describe(path.TryGetFile()) : Describe(errorBuilder);
+
+    private static string Describe(ResultWithDiagnosticBuilder<IFileHandle> result) =>
+        result.IsSuccess(out var file, out var errorBuilder) ? file.Uri.Path : Describe(errorBuilder);
 }

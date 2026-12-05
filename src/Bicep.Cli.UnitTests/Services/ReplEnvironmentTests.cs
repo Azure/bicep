@@ -466,6 +466,34 @@ public class ReplEnvironmentTests
         // Configuration is discovered from the current directory up, and its error is shown instead of an empty output.
         outputs.Single().Should().Match("*[Red]^ Failed to parse the contents of the Bicep configuration file \"*bicepconfig.json\" as valid JSON: *");
     }
+    [TestMethod]
+    public void EvaluateAndGetOutput_FileAliasInCurrentDirectoryConfiguration_LoadsFileRelativeToConfiguration()
+    {
+        var mockFileSystem = new MockFileSystem(new Dictionary<string, MockFileData>
+        {
+            ["/repo/bicepconfig.json"] = new MockFileData("""
+                {
+                  "experimentalFeaturesEnabled": { "artifactAliasesAndRedirects": true },
+                  "artifacts": { "aliases": { "data": { "type": "file", "path": "./data" } } }
+                }
+                """),
+            ["/repo/data/greeting.txt"] = new MockFileData("hello"),
+            ["/repo/src/local.txt"] = new MockFileData("local"),
+        });
+        mockFileSystem.Directory.SetCurrentDirectory("/repo/src");
+
+        var outputs = EvaluateInputs(["loadTextContent('data::greeting.txt')", "loadTextContent('file:local.txt')"], services => services.WithFileSystem(mockFileSystem));
+
+        outputs.Should().SatisfyRespectively(
+            x => x.Should().BeEquivalentToIgnoringNewlines("""
+                [Orange]'hello'[Reset]
+
+                """),
+            x => x.Should().BeEquivalentToIgnoringNewlines("""
+                [Orange]'local'[Reset]
+
+                """));
+    }
     private static void EnsureSingleInput(string text)
     {
         var input = text.NormalizeNewlines().Split('\n');
