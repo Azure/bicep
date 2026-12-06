@@ -91,7 +91,7 @@ export async function expectHistoryButtonEnabled(page: Page, action: "Undo" | "R
 /** Return the current pan-zoom transform on the inner graph layer. */
 export async function getGraphTransform(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const layer = document.querySelector<HTMLElement>('[data-testid="graph-canvas"] [style*="transform"]');
+    const layer = document.querySelector<HTMLElement>('[data-testid="graph-canvas"] div[style*="transform"]');
     if (!layer) return "";
     return layer.style.transform || getComputedStyle(layer).transform;
   });
@@ -125,4 +125,23 @@ export async function waitForStableNodePosition(page: Page, nodeId: string): Pro
   const settled = await node.boundingBox();
 
   return { x: settled!.x, y: settled!.y };
+}
+
+/**
+ * Rest the pointer on a node's header, which shows the node's toolbar, and return the toolbar. A container's own
+ * actions, such as collapsing it, are there; hovering its center would rest on one of its children instead.
+ */
+export async function hoverNode(page: Page, nodeId: string) {
+  await page.locator(`[data-node-id="${nodeId}"]`).hover({ position: { x: 60, y: 20 } });
+  const symbolName = nodeId.split("::").pop();
+  const toolbar = page.getByRole("toolbar", { name: `Actions for ${symbolName}`, exact: true });
+  await expect(toolbar).toBeVisible();
+
+  return toolbar;
+}
+
+/** Click a button in a node's toolbar, such as "Collapse module myModule", by hovering the node first. */
+export async function clickNodeToolbarButton(page: Page, nodeId: string, name: string) {
+  const toolbar = await hoverNode(page, nodeId);
+  await toolbar.getByRole("button", { name, exact: true }).click();
 }

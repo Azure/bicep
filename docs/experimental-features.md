@@ -17,6 +17,12 @@ Enables the artifact reference features from [REP 0022: artifact aliases and red
 
 - `oci:` is another spelling of `br:`, for example `module storage 'oci:contoso.azurecr.io/bicep/modules/storage:1.0.0'`.
 - `file:` references a local module or extension, for example `module network 'file:../shared/network.bicep'` or `extension 'file:./extensions/foo.tgz' as foo`. In the `extensions` section of `bicepconfig.json`, a `file:` path is relative to the configuration file.
+- `<alias>::` references an artifact through an alias defined in the `artifacts.aliases` section of `bicepconfig.json`. An alias has a `type`:
+  - `oci`: a `registry` and an optional `repositoryPrefix`. `company::storage:1.0.0` with `{ "type": "oci", "registry": "contoso.azurecr.io", "repositoryPrefix": "bicep/modules" }` references `oci:contoso.azurecr.io/bicep/modules/storage:1.0.0`. If `repositoryPrefix` is a complete repository, the reference can name only the tag or digest, as in `storage:::1.0.0`.
+  - `ts`: a `subscriptionId` and `resourceGroup`. `specs::webapp:v1` references `ts:<subscriptionId>/<resourceGroup>/webapp:v1`.
+  - `file`: a `path` relative to the `bicepconfig.json` that declares the alias. `modules::network/vnet.bicep` with `{ "type": "file", "path": "./modules" }` references `modules/network/vnet.bicep` next to that configuration file, from any folder that uses it.
+
+  `mar::` (`mcr.microsoft.com/bicep`) and `avm::` (`mcr.microsoft.com/bicep/avm`) are predefined, for example `module storage 'avm::res/storage/storage-account:0.32.1'`. They can be overridden by `oci` aliases, for example to use a private mirror. Artifact aliases are independent of `moduleAliases`: `br/<alias>:` and `ts/<alias>:` keep using `moduleAliases`, and `<alias>::` only uses `artifacts.aliases`. Scheme names (`br`, `oci`, `ts` and `file`) can't be used as alias names.
 
 ### `assertions`
 
@@ -41,15 +47,144 @@ extension az with {
 
 ### `conditionalFlowAnalysis`
 
-Enables flow-sensitive type analysis in conditional resource and module bodies, ternary branches, and logical expressions. Null checks narrow nullable references and property paths, and matching deployment conditions allow safe resource and module access without nullability warnings. Hover displays the narrowed type at guarded references while declaration types remain unchanged. Disabled by default.
+Lets Bicep use the conditions you've already checked to understand the values inside them. For example, after checking `x != null`, Bicep knows that `x` isn't null, so you don't need a `!` non-null assertion or `any()` to avoid warnings. This only affects type checking and editor features; your compiled templates don't change. Disabled by default.
 
-```json
-{
-  "experimentalFeaturesEnabled": {
-    "conditionalFlowAnalysis": true
+Bicep applies a condition:
+
+- inside a conditional resource or module: `resource r '...' = if (condition) { ... }`
+- in the branches of a ternary: `condition ? whenTrue : whenFalse`
+- on the right-hand side of `&&` and `||`, for example `x != null && length(x) > 0`
+
+Conditions can be combined with `&&`, `||`, `!`, and parentheses. They work with parameters, variables, function and lambda parameters, loop variables, resource properties, module outputs, and the properties of any of these (such as `config.network.subnetId`).
+
+#### Null checks
+
+After `x != null` or `!empty(x)`, Bicep treats `x` as non-null:
+
+```bicep
+param vnet { name: string, resourceGroupName: string }?
+
+resource vnetResource 'Microsoft.Network/virtualNetworks@2024-01-01' existing = if (vnet != null) {
+  name: vnet.name
+  scope: resourceGroup(vnet.resourceGroupName)
+}
+
+param config { value: { name: string }? }?
+output name string = config.?value != null ? config.value.name : ''
+```
+
+```bicep
+param storageAccountName string
+param location string = resourceGroup().location
+
+@description('Optional Log Analytics workspace to send diagnostics to.')
+param logAnalyticsWorkspaceResourceId string?
+
+resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: storageAccountName
+  location: location
+  kind: 'StorageV2'
+  sku: { name: 'Standard_LRS' }
+}
+
+resource diagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (!empty(logAnalyticsWorkspaceResourceId)) {
+  name: 'to-${last(split(logAnalyticsWorkspaceResourceId, '/'))}'
+  scope: storage
+  properties: {
+    workspaceId: logAnalyticsWorkspaceResourceId
+    metrics: [{ category: 'Transaction', enabled: true }]
   }
 }
 ```
+
+The opposite checks work too: in `x == null ? ... : x`, `x` is non-null in the second branch. However, `empty(x)` doesn't mean that `x` is null, because empty strings, arrays, and objects aren't null.
+
+#### Conditional resources and modules
+
+Accessing a conditional resource or module normally raises [BCP318](https://aka.ms/bicep/core-diagnostics#BCP318), because it might not be deployed. If you check the same condition first, the warning goes away:
+
+```bicep
+param location string = resourceGroup().location
+
+param network {
+  vnetName: string
+  enableBastion: bool
+}
+
+resource bastionPip 'Microsoft.Network/publicIPAddresses@2024-01-01' = if (network.enableBastion) {
+  name: '${network.vnetName}-bastion-pip'
+  location: location
+  sku: { name: 'Standard' }
+  properties: { publicIPAllocationMethod: 'Static' }
+}
+
+// No warning: bastionPip is deployed whenever this branch is used.
+output bastionPublicIp string = network.enableBastion ? bastionPip.properties.ipAddress : ''
+```
+
+Your check doesn't have to be written identically. For example, `mode == 'prod'` matches `'prod' == mode`, and `enabled && other` covers a resource whose condition is just `enabled`. For a nested resource, its parent's condition must be checked as well.
+
+This doesn't apply to `@nullIfNotFound()` resources, or to items in a conditional resource or module loop. For a nullable `bool?`, `enabled != false` doesn't imply `enabled == true`, because `enabled` could be null.
+
+#### Literal unions
+
+Comparing a value with `==` or `!=` narrows a literal union in both branches:
+
+```bicep
+type productionSku = 'Premium_LRS' | 'Premium_ZRS'
+
+param environment 'dev' | 'test' | 'prod'
+param sku 'Standard_LRS' | 'Premium_LRS' | 'Premium_ZRS'
+
+func premiumReplication(sku productionSku) string => sku == 'Premium_ZRS' ? 'zone-redundant' : 'locally-redundant'
+
+// sku is 'Premium_LRS' | 'Premium_ZRS' here.
+output replication string = sku != 'Standard_LRS' ? premiumReplication(sku) : 'standard'
+
+resource monitoring 'Microsoft.Insights/actionGroups@2023-01-01' existing = if (environment == 'prod') {
+  name: 'prod-oncall'
+}
+
+// Ruling out 'dev' and 'test' means environment is 'prod', so monitoring is deployed.
+output alertGroup string = environment != 'dev' && environment != 'test' ? monitoring.properties.groupShortName : ''
+```
+
+#### Tagged unions
+
+Checking the discriminator of a [tagged union](https://learn.microsoft.com/azure/azure-resource-manager/bicep/data-types#tagged-union-data-type) lets you use the properties of the matching type:
+
+```bicep
+@discriminator('kind')
+type ingressConfig = {
+  kind: 'public'
+  customDomain: string
+  certificateId: string
+} | {
+  kind: 'internal'
+  allowedSubnetId: string
+}
+
+param ingress ingressConfig
+
+output endpoint string = ingress.kind == 'public'
+  ? 'https://${ingress.customDomain}'
+  : 'internal:${ingress.allowedSubnetId}'
+```
+
+#### Editor support
+
+Hover shows the narrowed type of a checked value, such as `int` instead of `int | null`. Property completions also follow your checks, so after `ingress.kind == 'public'`, completions for `ingress.` include `customDomain`.
+
+#### Limitations
+
+These checks aren't recognized yet, so you'll still see the usual warnings:
+
+- Checks don't carry over through variables. Checking `x` doesn't affect `var alias = x`, and `var hasValue = x != null` can't be used as a check.
+- Checks on nested resource references (`parent::child`), on items in a resource or module loop, or through indexes such as `items[0]` or `config[key]`.
+- Case-insensitive comparisons (`=~`, `!~`) don't narrow values.
+- Functions other than `empty()`, such as `contains()` or `length()`.
+- A check repeated in every part of an `||`, such as `(x != null && a) || (x != null && b)`.
+- Checking a resource's `kind` doesn't make kind-specific resource properties available.
 
 ### `deployCommands`
 
@@ -146,7 +281,3 @@ Command that allows the publishing of extensions to container registries. For mo
 ### Bicep MCP Server
 
 See [Using Bicep MCP Server in VS Code (Preview!)](./experimental/mcp-tools.md).
-
-### `docs` CLI Command
-
-Generates module documentation. For command and template model details, see [Generate module documentation](./experimental/docs-commands.md).

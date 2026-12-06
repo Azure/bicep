@@ -92,6 +92,11 @@ public class BicepCompiler
             // modules had to be restored - recompile
             sourceFileGrouping = SourceFileGroupingBuilder.Rebuild(fileExplorer, referenceResolver, restorer, workspace, this.SourceFileFactory, sourceFileGrouping);
         }
+        else
+        {
+            // Nothing needed restoring, but analyzer metadata may still be missing from memory.
+            await bicepAnalyzer.PrepareAsync(sourceFileGrouping);
+        }
         return Create(sourceFileGrouping);
     }
 

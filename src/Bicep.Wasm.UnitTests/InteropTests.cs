@@ -1,18 +1,14 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Bicep.Core.Artifacts.Registries;
-using Bicep.Core.RegistryClients.Oci.AzureSdk;
-using Bicep.Core.UnitTests.Utils;
 using Bicep.IO.Abstraction;
 using Bicep.IO.InMemory;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
-using static Bicep.Core.UnitTests.Utils.RegistryHelper;
 
 namespace Bicep.Wasm.UnitTests;
 
@@ -28,7 +24,7 @@ public class InteropTests
     }
 
     [TestMethod]
-    public async Task CompileAndEmitDiagnostics_WithQuickstartModules_LoadsModulesRecursively()
+    public async Task LoadSample_LoadsModulesRecursivelyWithoutWritingFiles()
     {
         var quickstartFiles = new Dictionary<string, string>
         {
@@ -49,23 +45,21 @@ public class InteropTests
         using var serviceProvider = CreateServiceProvider(fileExplorer);
         var interop = new Interop(jsRuntime.LoadQuickstart, serviceProvider);
 
-        var result = await interop.CompileAndEmitDiagnostics(
+        var files = await interop.LoadSample(
+            "example/main.bicep",
             """
             module child './modules/child.bicep' = {
               name: 'child'
             }
 
             output childName string = child.outputs.name
-            """,
-            "example/main.bicep");
-
-        using var template = JsonDocument.Parse(result.template);
-        template.RootElement.GetProperty("resources").GetArrayLength().Should().Be(1);
-        jsRuntime.LoadedPaths.Should().Equal(
+            """);
+        files.Keys.Should().BeEquivalentTo("example/main.bicep", "example/modules/child.bicep", "example/shared/grandchild.bicep");
+        files["example/shared/grandchild.bicep"].Should().Contain("from-grandchild");
+        fileExplorer.GetFile(IOUri.FromFilePath("/workspace/example/modules/child.bicep")).Exists().Should().BeFalse();
+        jsRuntime.LoadedPaths.Where(path => path.EndsWith(".bicep", StringComparison.Ordinal)).Should().Equal(
             "example/modules/child.bicep",
             "example/shared/grandchild.bicep");
-        fileExplorer.GetFile(IOUri.FromFilePath("/quickstarts/example/modules/child.bicep")).Exists().Should().BeTrue();
-        fileExplorer.GetFile(IOUri.FromFilePath("/quickstarts/example/shared/grandchild.bicep")).Exists().Should().BeTrue();
     }
 
     [TestMethod]
@@ -97,6 +91,27 @@ public class InteropTests
 
         using var serialized = JsonDocument.Parse(JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
         serialized.RootElement.TryGetProperty("bicepFile", out _).Should().BeFalse();
+    }
+
+    [TestMethod]
+    public async Task LoadSample_ReturnsConfigurationAndAuxiliaryFiles()
+    {
+        var jsRuntime = new MockJsRuntime(new Dictionary<string, string>
+        {
+            ["example/nested/child.bicep"] = "output name string = 'downloaded'",
+            ["example/nested/bicepconfig.json"] = """{"experimentalFeaturesEnabled":{"assertions":true}}""",
+            ["example/nested/message.txt"] = "sample text",
+        });
+        using var serviceProvider = CreateServiceProvider(new InMemoryFileExplorer());
+        var interop = new Interop(jsRuntime.LoadQuickstart, serviceProvider);
+        const string entryPoint = "example/nested/main.bicep";
+        const string content = "assert check = true\nmodule child './child.bicep' = { name: 'child' }\noutput text string = loadTextContent('./message.txt')";
+        var files = await interop.LoadSample(entryPoint, content);
+        files.Should().ContainKey("example/nested/child.bicep").WhoseValue.Should().Contain("downloaded");
+        files.Should().ContainKey("example/nested/bicepconfig.json");
+        files.Should().ContainKey("example/nested/message.txt").WhoseValue.Should().Be("sample text");
+        jsRuntime.LoadedPaths.Should().Equal("example/nested/bicepconfig.json", "example/bicepconfig.json", "bicepconfig.json", "example/nested/child.bicep", "example/nested/message.txt");
+
     }
 
     [TestMethod]
@@ -214,136 +229,14 @@ public class InteropTests
         jsRuntime.LoadedPaths.Should().BeEmpty();
     }
 
-    [TestMethod]
-    public async Task CompileAndEmitDiagnostics_WithRemoteOciModule_RestoresModule()
-    {
-        var clientFactory = await RegistryHelper.CreateMockRegistryClientWithPublishedModulesAsync(
-            new MockFileSystem(),
-            new ModuleToPublish(
-                "br:mcr.microsoft.com/bicep/test/module:v1",
-                "output name string = 'from-registry'"));
-
-        var jsRuntime = new MockJsRuntime(new Dictionary<string, string>());
-        var fileExplorer = new InMemoryFileExplorer();
-        using var serviceProvider = CreateServiceProvider(fileExplorer, clientFactory);
-        var interop = new Interop(jsRuntime.LoadQuickstart, serviceProvider);
-
-        var result = await interop.CompileAndEmitDiagnostics(
-            """
-            module remote 'br:mcr.microsoft.com/bicep/test/module:v1' = {
-              name: 'remote'
-            }
-
-            output remoteName string = remote.outputs.name
-            """,
-            null);
-
-        using var template = JsonDocument.Parse(result.template);
-        template.RootElement.GetProperty("resources").GetArrayLength().Should().Be(1);
-    }
-
-    [TestMethod]
-    public async Task CompileAndEmitDiagnostics_WithEntrypointDiagnostic_MapsDiagnosticToEntrypointSpan()
-    {
-        var jsRuntime = new MockJsRuntime(new Dictionary<string, string>());
-        var fileExplorer = new InMemoryFileExplorer();
-        using var serviceProvider = CreateServiceProvider(fileExplorer);
-        var interop = new Interop(jsRuntime.LoadQuickstart, serviceProvider);
-
-        var result = await interop.CompileAndEmitDiagnostics(
-            """
-            var value = 'hello'
-            output bad string = value.missing
-            """,
-            null);
-
-        var diagnostic = result.diagnostics.Should().BeAssignableTo<object[]>().Subject.Should().ContainSingle().Subject;
-
-        GetProperty<int>(diagnostic, "startLineNumber").Should().Be(2);
-    }
-
-    [TestMethod]
-    public async Task CompileAndEmitDiagnostics_WithConcurrentRequests_DoesNotMixCompilationState()
-    {
-        var jsRuntime = new MockJsRuntime(new Dictionary<string, string>());
-        var fileExplorer = new InMemoryFileExplorer();
-        using var serviceProvider = CreateServiceProvider(fileExplorer);
-        var interop = new Interop(jsRuntime.LoadQuickstart, serviceProvider);
-
-        var firstCompilation = interop.CompileAndEmitDiagnostics(
-            "output result string = 'first'",
-            null);
-        var secondCompilation = interop.CompileAndEmitDiagnostics(
-            "output result string = 'second'",
-            null);
-
-        var results = await Task.WhenAll(firstCompilation, secondCompilation);
-
-        using var firstTemplate = JsonDocument.Parse(results[0].template);
-        using var secondTemplate = JsonDocument.Parse(results[1].template);
-        firstTemplate.RootElement
-            .GetProperty("outputs")
-            .GetProperty("result")
-            .GetProperty("value")
-            .GetString()
-            .Should()
-            .Be("first");
-        secondTemplate.RootElement
-            .GetProperty("outputs")
-            .GetProperty("result")
-            .GetProperty("value")
-            .GetString()
-            .Should()
-            .Be("second");
-    }
-
-    [TestMethod]
-    public async Task CompileAndEmitDiagnostics_WithSameContentAndDifferentSourcePath_DoesNotReuseCachedCompilation()
-    {
-        const string source = """
-            module child './modules/child.bicep' = {
-              name: 'child'
-            }
-
-            output childName string = child.outputs.name
-            """;
-        var quickstartFiles = new Dictionary<string, string>
-        {
-            ["example/modules/child.bicep"] = "output name string = 'from-child'",
-        };
-        var jsRuntime = new MockJsRuntime(quickstartFiles);
-        var fileExplorer = new InMemoryFileExplorer();
-        using var serviceProvider = CreateServiceProvider(fileExplorer);
-        var interop = new Interop(jsRuntime.LoadQuickstart, serviceProvider);
-
-        var quickstartResult = await interop.CompileAndEmitDiagnostics(source, "example/main.bicep");
-        var standaloneResult = await interop.CompileAndEmitDiagnostics(source, null);
-
-        using var quickstartTemplate = JsonDocument.Parse(quickstartResult.template);
-        quickstartTemplate.RootElement.GetProperty("resources").GetArrayLength().Should().Be(1);
-        standaloneResult.template.Should().Be("Compilation failed!");
-        standaloneResult.diagnostics.Should().BeAssignableTo<object[]>().Subject.Should().NotBeEmpty();
-        jsRuntime.LoadedPaths.Should().Equal("example/modules/child.bicep");
-    }
-
-    private static ServiceProvider CreateServiceProvider(IFileExplorer fileExplorer, IContainerRegistryClientFactory? clientFactory = null)
+    private static ServiceProvider CreateServiceProvider(IFileExplorer fileExplorer)
     {
         var services = new ServiceCollection();
-
-
-        if (clientFactory is not null)
-        {
-            services.AddSingleton(clientFactory);
-        }
-
         services.AddBicepWasm();
         services.AddSingleton(fileExplorer);
 
         return services.BuildServiceProvider();
     }
-
-    private static T GetProperty<T>(object @object, string propertyName)
-        => (T)@object.GetType().GetProperty(propertyName)!.GetValue(@object)!;
 
     private sealed class MockJsRuntime(IReadOnlyDictionary<string, string> files)
     {
