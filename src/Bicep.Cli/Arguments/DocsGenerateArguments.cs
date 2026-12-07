@@ -10,6 +10,8 @@ public record DocsGenerateArguments(
     string? InputFile,
     string? FilePattern,
     ImmutableSortedDictionary<string, string> CustomValues,
+    string? TemplateFile,
+    string? TemplateRoot,
     bool OutputToStdOut,
     string? OutputDir,
     string? OutputFile,

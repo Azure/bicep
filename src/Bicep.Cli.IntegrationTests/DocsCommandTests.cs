@@ -207,6 +207,42 @@ public class DocsCommandTests : TestBase
     }
 
     [TestMethod]
+    public async Task Generate_TemplateOptionsOverrideConfiguration()
+    {
+        var root = FileHelper.SaveResultFiles(
+            TestContext,
+            [
+                new("main.bicep", "metadata name = 'CLI template'"),
+                new("configured.scriban", "Configured template"),
+                new("cli/readme.scriban", "{{ include \"_header.md\" }}\n{{ module.name }}"),
+                new("cli/_header.md", "CLI header"),
+                new("bicepconfig.json", """
+                    {
+                      "documentation": {
+                        "template": {
+                          "file": "configured.scriban",
+                          "includeRoot": "."
+                        }
+                      }
+                    }
+                    """),
+            ]);
+
+        var result = await Bicep(
+            "doc",
+            "generate",
+            "--stdout",
+            Path.Combine(root, "main.bicep"),
+            "--template-file",
+            Path.Combine(root, "cli", "readme.scriban"),
+            "--template-root",
+            Path.Combine(root, "cli"));
+
+        result.ExitCode.Should().Be(0);
+        result.Stdout.Should().Be("CLI header\nCLI template\n");
+    }
+
+    [TestMethod]
     public async Task Config_ReassignsParentExamplesToChildrenAndIsNoOpForOrdinaryModules()
     {
         var root = FileHelper.SaveResultFiles(
@@ -1335,8 +1371,8 @@ public class DocsCommandTests : TestBase
     [DataRow(["doc", "generate", "main.bicep", "--custom-template-value"])]
     [DataRow(["doc", "generate", "main.bicep", "--custom-template-value", "invalid"])]
     [DataRow(["doc", "generate", "main.bicep", "--custom-template-value-file-path"])]
-    [DataRow(["doc", "generate", "main.bicep", "--template-file", "template.scriban"])]
-    [DataRow(["doc", "generate", "main.bicep", "--template-root", "templates"])]
+    [DataRow(["doc", "generate", "main.bicep", "--template-file"])]
+    [DataRow(["doc", "generate", "main.bicep", "--template-root"])]
     [DataRow(["doc", "generate", "main.bicep", "--pattern", "**/main.bicep", "--outfile", "README.md"])]
     [DataRow(["doc", "generate", "main.bicep", "--stdout", "--pattern", "**/main.bicep"])]
     [DataRow(["doc", "generate", "main.bicep", "--stdout", "--outdir", "docs"])]
@@ -1419,6 +1455,8 @@ public class DocsCommandTests : TestBase
             "/module/main.bicep",
             null,
             ImmutableSortedDictionary<string, string>.Empty,
+            null,
+            null,
             false,
             null,
             null,
@@ -1473,6 +1511,8 @@ public class DocsCommandTests : TestBase
             null,
             Path.Combine(root, "*", "main.bicep"),
             ImmutableSortedDictionary<string, string>.Empty,
+            null,
+            null,
             false,
             null,
             null,
@@ -1539,6 +1579,39 @@ public class DocsCommandTests : TestBase
         FluentActions.Invoking(() => resolver.Resolve(configuration, ImmutableSortedDictionary<string, string>.Empty))
             .Should().Throw<CommandLineException>()
             .WithMessage("*no bicepconfig.json file was resolved*");
+    }
+
+    [TestMethod]
+    public void OptionsResolver_ResolvesInvocationPathsFromCurrentDirectory()
+    {
+        var fileSystem = new MockFileSystem();
+        var currentDirectory = fileSystem.Path.GetFullPath("/invocation");
+        var templateRoot = fileSystem.Path.Combine(currentDirectory, "templates");
+        fileSystem.AddDirectory(currentDirectory);
+        fileSystem.AddDirectory(templateRoot);
+        fileSystem.Directory.SetCurrentDirectory(currentDirectory);
+        var configuration = BicepTestConstants.BuiltInConfiguration.With(
+            documentation: DocumentationConfiguration.Bind(JsonElementFactory.CreateElement("""
+                {
+                  "template": {
+                    "file": "configured.scriban",
+                    "includeRoot": "configured"
+                  }
+                }
+                """)));
+        var resolver = new DocsGenerationOptionsResolver(
+            new InputOutputArgumentsResolver(fileSystem),
+            fileSystem);
+
+        var options = resolver.Resolve(
+            configuration,
+            ImmutableSortedDictionary<string, string>.Empty,
+            "templates/readme.scriban",
+            "templates");
+
+        options.TemplateFile!.GetFilePath().Should().Be(fileSystem.Path.Combine(templateRoot, "readme.scriban"));
+        options.TemplateRoot!.GetFilePath().TrimEnd(fileSystem.Path.DirectorySeparatorChar)
+            .Should().Be(templateRoot.TrimEnd(fileSystem.Path.DirectorySeparatorChar));
     }
 
 }
