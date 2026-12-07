@@ -198,14 +198,15 @@
       "properties": {
         "mapToFilePath": {
           "title": "Map To File Path",
-          "description": "The path relative to bicepconfig.json used to emulate a registry alias",
+          "description": "The path relative to the bicepconfig.json that declares it, used to emulate a registry alias. Absolute paths are not allowed.",
           "type": "string",
           "minLength": 1
         }
       }
     },
     "extensionConfig": {
-      "type": "string"
+      "type": "string",
+      "description": "\"builtin:\", a registry reference, or a local path relative to the bicepconfig.json that declares it. Absolute paths are not allowed."
     },
     "builtInConfig": {
       "type": "object",
@@ -1208,12 +1209,12 @@
           "additionalProperties": false,
           "properties": {
             "file": {
-              "description": "The Scriban template file path.",
+              "description": "The Scriban template file path, relative to the bicepconfig.json that declares it. Absolute paths are not allowed.",
               "type": "string",
               "minLength": 1
             },
             "includeRoot": {
-              "description": "The root directory for Scriban includes.",
+              "description": "The root directory for Scriban includes, relative to the bicepconfig.json that declares it. Absolute paths are not allowed.",
               "type": "string",
               "minLength": 1
             }

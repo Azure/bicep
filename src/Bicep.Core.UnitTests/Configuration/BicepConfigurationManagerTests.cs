@@ -394,6 +394,13 @@ namespace Bicep.Core.UnitTests.Configuration
         [DataRow("""{ "experimentalFeaturesEnabled": { "symbolicNameCodegen": "yes" } }""", "BCP273", "The \"experimentalFeaturesEnabled.symbolicNameCodegen\" property has an invalid value")]
         [DataRow("""{ "formatting": { "indentSize": "x" } }""", "BCP273", "The \"formatting.indentSize\" property has an invalid value")]
         [DataRow("""{ "documentation": 5 }""", "BCP273", "The \"documentation\" property has an invalid value")]
+        [DataRow("""{ "extensions": { "foo": "/ext/foo.tgz" } }""", "BCP273", "The \"extensions.foo\" property must be a path relative to the Bicep configuration file, but \"/ext/foo.tgz\" is absolute.")]
+        [DataRow("""{ "extensions": { "foo": "C:\\ext\\foo.tgz" } }""", "BCP273", "The \"extensions.foo\" property must be a path relative")]
+        [DataRow("""{ "extensions": { "foo": "C:/ext/foo.tgz" } }""", "BCP273", "The \"extensions.foo\" property must be a path relative")]
+        [DataRow("""{ "extensions": { "foo": "\\\\server\\share\\foo.tgz" } }""", "BCP273", "The \"extensions.foo\" property must be a path relative")]
+        [DataRow("""{ "documentation": { "template": { "file": "/templates/readme.scriban" } } }""", "BCP273", "The \"documentation.template.file\" property must be a path relative")]
+        [DataRow("""{ "documentation": { "template": { "includeRoot": "D:\\templates" } } }""", "BCP273", "The \"documentation.template.includeRoot\" property must be a path relative")]
+        [DataRow("""{ "moduleAliasesMock": { "br": { "mocked": { "mapToFilePath": "/modules" } } } }""", "BCP273", "The \"moduleAliasesMock.br.mocked.mapToFilePath\" property must be a path relative")]
         public void GetConfigurationChain_InvalidValue_ReportsErrorAndUsesBuiltInConfiguration(string contents, string expectedCode, string expectedMessagePart)
         {
             var fileSet = InMemoryTestFileSet.Create(
@@ -1000,6 +1007,25 @@ namespace Bicep.Core.UnitTests.Configuration
         }
 
         [TestMethod]
+        public void GetConfigurationChain_DocumentationTemplatePathsFromDifferentFiles_RecordsEachDeclaringFile()
+        {
+            var fileSet = InMemoryTestFileSet.Create(
+                ("main.bicep", ""),
+                ("bicepconfig.json", """
+                    {
+                      "extends": "./base/bicepconfig.base.json",
+                      "documentation": { "template": { "includeRoot": "./templates" } }
+                    }
+                    """),
+                ("base/bicepconfig.base.json", """{ "documentation": { "template": { "file": "./readme.scriban" } } }"""));
+
+            var template = GetChain(fileSet).GetEffectiveConfiguration().Documentation.Data.Template;
+
+            template.FileDeclaringConfigUri.Should().Be(fileSet.GetUri("base/bicepconfig.base.json"));
+            template.IncludeRootDeclaringConfigUri.Should().Be(fileSet.GetUri("bicepconfig.json"));
+        }
+
+        [TestMethod]
         public void GetConfigurationChain_VersionExplicitlyNullInBase_DoesNotCountAsDeclaringAndFallsThroughToDeeperLayer()
         {
             // Base sets "version": null (JSON null, not omitted) — this must not count as "declaring" the
@@ -1248,6 +1274,36 @@ namespace Bicep.Core.UnitTests.Configuration
             var diagnostic = GetSingleDiagnostic(GetChain(fileSet));
 
             diagnostic.Message.Should().StartWith($"The Bicep configuration file \"{fileSet.GetUri("base/bicepconfig.base.json")}\" is invalid: The \"formatting.indentSize\" property");
+        }
+
+        [TestMethod]
+        public void GetConfigurationChain_AbsoluteExtensionPathInBase_IsReportedAgainstBase()
+        {
+            var fileSet = InMemoryTestFileSet.Create(
+                ("main.bicep", ""),
+                ("bicepconfig.json", """{ "extends": "./base/bicepconfig.base.json" }"""),
+                ("base/bicepconfig.base.json", """{ "extensions": { "foo": "/ext/foo.tgz" } }"""));
+
+            var diagnostic = GetSingleDiagnostic(GetChain(fileSet));
+
+            diagnostic.Message.Should().StartWith($"The Bicep configuration file \"{fileSet.GetUri("base/bicepconfig.base.json")}\" is invalid: The \"extensions.foo\" property must be a path relative");
+        }
+
+        [TestMethod]
+        [DataRow("./ext/foo.tgz")]
+        [DataRow("../ext/foo.tgz")]
+        [DataRow("builtin:")]
+        [DataRow("br:contoso.azurecr.io/ext/foo:1.0")]
+        [DataRow("a::foo:1.0")]
+        public void GetConfigurationChain_NonAbsoluteExtensionValue_IsAccepted(string value)
+        {
+            var fileSet = InMemoryTestFileSet.Create(
+                ("main.bicep", ""),
+                ("bicepconfig.json", $$"""{ "extensions": { "foo": "{{value}}" } }"""));
+
+            var chain = GetChain(fileSet);
+
+            chain.GetEffectiveConfiguration().GetDiagnostics().Should().BeEmpty();
         }
 
         [TestMethod]
