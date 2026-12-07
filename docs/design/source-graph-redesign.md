@@ -85,7 +85,7 @@ The core of the design is a change in what a source file object is: one immutabl
 - **`SourceFileGrouping`** stays, as a per-entry-point view: the entry point and its closure, found by walking dependencies. It's cheap to build because the files already hold their resolved dependencies.
 - **`Compilation`** stays, scoped to one entry point's closure. Its models come from files, and it takes over the two entry-point-only linter rules.
 - **`SourceFileGroupingBuilder`** builds the files reachable from an entry point, bottom-up, reusing files that are still valid.
-- **`ActiveSourceFileSet`** (language server) maps each URI to its current file, as it does today, and keeps the latest syntax tree when a file is invalidated.
+- **`ActiveSourceFileSet`** (language server) maps each URI to its latest file, as it does today. An invalidated file stays in the map, marked stale, so the next build can reuse its syntax tree.
 
 ```mermaid
 flowchart TB
@@ -98,7 +98,7 @@ flowchart TB
     end
     G["SourceFileGrouping (entry point = main.bicep)"] --> F1
     C["Compilation"] --> G
-    W["ActiveSourceFileSet (language server): URI -> current file, latest syntax tree"] -.-> F1 & F2 & F3
+    W["ActiveSourceFileSet (language server): URI -> latest file, stale or current"] -.-> F1 & F2 & F3
     F1 -. "GetSyntaxTree()" .-> T1["BicepSyntaxTree"]
     F1 -. "GetSemanticModel(), cached" .-> SM["SemanticModel"]
     SM --> F1
@@ -156,8 +156,8 @@ The user types in `naming.bicep`.
 
 **Proposed.** The same loop over affected contexts, with immutable files underneath:
 
-1. The new syntax tree for `naming` is stored, and its current file is invalidated.
-2. `app1`'s build creates `naming'` from the new tree. `storage`'s target is no longer current, so `storage'` is created from the same syntax tree (not reparsed), then `app1/main'`. `vnet` is reused.
+1. The new text for `naming` is parsed, and `naming`'s own context is rebuilt first with that tree as its entry point, creating `naming'`.
+2. `app1`'s build finds `naming'` current. `storage`'s target is no longer the current file, so `storage'` is created from the same syntax tree (not reparsed), then `app1/main'`. `vnet` is reused.
 3. `app2`'s build finds `storage'` already current and reuses it. Only `keyvault'` and `app2/main'` are new.
 4. `storage'.GetSemanticModel()` runs once, whichever entry point gets there first, and the model refers to no entry point.
 
@@ -262,25 +262,30 @@ public sealed class BicepSyntaxTree
 ```csharp
 public sealed class SourceFileGroupingBuilder
 {
-    // Builds the files reachable from entryUri, bottom-up, and returns the entry point's grouping.
+    // Builds the files reachable from the entry point, bottom-up, and returns the entry point's grouping.
     // explicitConfigUri is the --config file or the JSON-RPC configPath, or null to discover bicepconfig.json.
     public Task<SourceFileGrouping> BuildAsync(IOUri entryUri, IActiveSourceFileLookup current, IOUri? explicitConfigUri);
+
+    // Same, with the entry point's new text already parsed (didOpen / didChange).
+    public Task<SourceFileGrouping> BuildAsync(BicepSyntaxTree entry, IActiveSourceFileLookup current, IOUri? explicitConfigUri);
 }
 
 // Today's interface, extended. Empty for the CLI; ActiveSourceFileSet in the language server.
 public interface IActiveSourceFileLookup
 {
-    ISourceFile? TryGetSourceFile(IOUri uri);       // the current file, unless it was invalidated
-    BicepSyntaxTree? TryGetSyntaxTree(IOUri uri);   // the latest parse: the editor buffer for open documents, kept when a file is invalidated
+    ISourceFile? TryGetSourceFile(IOUri uri);   // the latest version; after invalidation it's stale but still has its syntax tree
+    bool IsStale(ISourceFile file);
 }
 ```
 
 For each file it reaches, the builder applies one rule, memoized for the build:
 
-1. If `current` has a file for the URI and every `Loaded` target is the file this build returns for that target, reuse the file.
-2. Otherwise, create a new file. Its syntax tree is `current.TryGetSyntaxTree(uri)` if there is one, or the file is read and parsed. The configuration is captured, the declarations are resolved, and `Loaded` dependencies point to the target files built in this walk.
+1. If `current` has a file for the URI that isn't stale, and every `Loaded` target is the file this build returns for that target, reuse the file.
+2. Otherwise, create a new file. Its syntax tree is the entry tree passed to `BuildAsync` for the entry point, the stale file's `GetSyntaxTree()` if there is one, or the file is read and parsed. The configuration is captured, the declarations are resolved, and `Loaded` dependencies point to the target files built in this walk.
 
-Rule 1 is what makes dependents follow a change: once a target is new, everything that reaches it is new too, and everything else is the same object with its cached model. Invalidation (section 5) only ever removes a file from `current`; it never touches a model. A cyclic edge can't be built bottom-up, so it becomes a `Failed` dependency (BCP094/BCP095), detected while walking.
+Rule 1 is what makes dependents follow a change: once a target is new, everything that reaches it is new too, and everything else is the same object with its cached model. Invalidation (section 5) only marks a file stale, or removes it when its text changed on disk; it never touches a model. A cyclic edge can't be built bottom-up, so it becomes a `Failed` dependency (BCP094/BCP095), detected while walking.
+
+A parse can exist before its dependencies are resolved, but a file can't, so a new tree from the editor has nowhere to live until a build turns it into a file. The language server doesn't store it: it rebuilds the edited document's own context first, passing the tree as the entry point. Every open Bicep document has its own context, so that build always exists, and it upserts the new file for the contexts rebuilt after it. An open JSON document (an ARM template) has no syntax tree or dependencies; its `ArmTemplateFile` is created from the text and upserted directly.
 
 ### Dependencies
 
@@ -396,14 +401,20 @@ var template = compilation.Emitter.Template();
 // Language server: the same loop over affected contexts as today, without modelLookup.
 async Task OnDidChange(IOUri uri, BicepSyntaxTree newTree)
 {
-    this.workspace.UpsertSyntaxTree(uri, newTree);   // stores the new parse and invalidates the current file
+    // The edited document's own context first: its build turns the new tree into the current file.
+    await Rebuild(uri, groupingBuilder.BuildAsync(newTree, this.workspace, explicitConfigUri: null));
 
-    foreach (var (entryUri, context) in this.activeContexts.Where(x => x.Key == uri || x.Value.Compilation.SourceFileGrouping.TryGetSourceFile(uri) is not null))
+    foreach (var (entryUri, context) in this.activeContexts.Where(x => x.Key != uri && x.Value.Compilation.SourceFileGrouping.TryGetSourceFile(uri) is not null))
     {
-        var compilation = compilationFactory.Create(await groupingBuilder.BuildAsync(entryUri, this.workspace, explicitConfigUri: null));
-        this.workspace.UpsertSourceFiles(compilation.SourceFileGrouping.SourceFiles);
-        Publish(entryUri, compilation.GetDiagnostics(compilation.SourceFileGrouping.EntryPoint));
+        await Rebuild(entryUri, groupingBuilder.BuildAsync(entryUri, this.workspace, explicitConfigUri: null));
     }
+}
+
+async Task Rebuild(IOUri entryUri, Task<SourceFileGrouping> build)
+{
+    var compilation = compilationFactory.Create(await build);
+    this.workspace.UpsertSourceFiles(compilation.SourceFileGrouping.SourceFiles);
+    Publish(entryUri, compilation.GetDiagnostics(compilation.SourceFileGrouping.EntryPoint));
 }
 
 // Linter: this file's module declarations in declaration order; no global scan, no file filter.
@@ -454,8 +465,8 @@ The objects recreated are exactly those whose models are invalid. This replaces 
 
 The structure of `BicepCompilationManager` stays: one `CompilationContext` per open document, and a loop that rebuilds the contexts a change affects. What changes is underneath it.
 
-- `ActiveSourceFileSet` keeps the current file per URI, as today, and the latest syntax tree. Invalidating a URI drops its current file but keeps its syntax tree unless the text itself changed.
-- An affected context is one whose grouping contains a changed or invalidated URI, which is today's check. Its rebuild is `BuildAsync`, a walk that reuses every valid file.
+- `ActiveSourceFileSet` keeps the latest file per URI, as today. Invalidating a URI marks its file stale, keeping its syntax tree, or removes it if its text changed on disk.
+- An edit rebuilds the edited document's own context first, with the new tree as its entry point. Then every other context whose grouping contains a changed or invalidated URI is rebuilt, which is today's check. A rebuild is `BuildAsync`, a walk that reuses every file that's still valid.
 - `modelLookup`, the reuse check in `UpdateCompilationInternal` and `ShallowClone()` go away. A configuration refresh invalidates the files whose `ConfigurationInputs` match instead of cloning entry points.
 - Closing a document keeps today's `CloseCompilationInternal` logic.
 
@@ -474,15 +485,20 @@ sequenceDiagram
     participant C as Compilation (per affected entry point)
 
     Ed->>LS: didChange(vnet.bicep, text)
-    LS->>W: store new syntax tree for vnet (its current file is invalidated)
-    loop contexts whose grouping contains vnet.bicep (vnet.bicep itself, main.bicep)
+    LS->>LS: parse text into a new syntax tree
+    LS->>B: BuildAsync(new vnet tree, W)
+    Note over B: vnet' is new (new syntax tree, declarations resolved)
+    B-->>LS: grouping for vnet.bicep
+    LS->>W: upsert the grouping's files (vnet' is now current)
+    LS-->>Ed: publishDiagnostics(vnet.bicep)
+    loop other contexts whose grouping contains vnet.bicep (main.bicep)
         LS->>B: BuildAsync(entry, W)
-        B->>W: current files and syntax trees
-        Note over B: vnet' is new (new syntax tree, declarations resolved)<br/>storage' and main' are new because a target changed (syntax trees reused, not reparsed)<br/>every other file is reused with its cached model
+        B->>W: latest files
+        Note over B: vnet' is reused<br/>storage' and main' are new because a target changed (syntax trees reused, not reparsed)<br/>every other file is reused with its cached model
         B-->>LS: grouping
         LS->>C: new Compilation(grouping)
         C->>C: GetDiagnostics(entry)
-        Note over C: main'.GetSemanticModel() -> storage'.GetSemanticModel() -> vnet'.GetSemanticModel()<br/>each new file builds its model once, whichever entry point asks first
+        Note over C: main'.GetSemanticModel() -> storage'.GetSemanticModel() -> vnet'.GetSemanticModel()<br/>vnet' already has its model from the first build
         LS->>W: upsert the grouping's files
         LS-->>Ed: publishDiagnostics(entry)
     end
@@ -491,7 +507,7 @@ sequenceDiagram
     opt NotRestored dependencies
         LS->>R: restore (background)
         R-->>LS: done
-        LS->>W: invalidate files with matching NotRestored dependencies
+        LS->>W: mark files with matching NotRestored dependencies stale
         Note over LS: same loop for the contexts containing them
     end
 ```
@@ -505,9 +521,9 @@ sequenceDiagram
 ## 4. Decisions
 
 - **Immutable source files, shared across compilations (R1).** A file's dependencies and model depend on its text, configuration and restore state, not on which entry point reached it, so one file object serves every compilation that reaches it. The two entry-point-only linter rules move to `Compilation`, making per-file models independent of the entry point. "Why immutable source files" (section 3) walks through examples.
-- **`SourceFileGrouping` and `Compilation` stay, scoped to one entry point.** A compilation can't reach anything outside its closure. The workspace-wide state (current file and latest syntax tree per URI) belongs to the language server's `ActiveSourceFileSet`, as the file pool does today.
+- **`SourceFileGrouping` and `Compilation` stay, scoped to one entry point.** A compilation can't reach anything outside its closure. The workspace-wide state (the latest file per URI, stale or current) belongs to the language server's `ActiveSourceFileSet`, as the file pool does today.
 - **No back-reference from files.** Bicep semantics depend only on a file's text, configuration and explicit references, so a file points to its dependency files instead of to a grouping. Immutable files are then shareable by construction.
-- **Files are built bottom-up, and reused only if every target is reused.** This one rule makes dependents follow a change and keeps everything else, without a reverse index. Invalidation removes files; it never evicts models.
+- **Files are built bottom-up, and reused only if every target is reused.** This one rule makes dependents follow a change and keeps everything else, without a reverse index. Invalidation marks files stale or removes them; it never evicts models.
 - **Semantic models are cached per file** (`Lazy`). Building a model can request its dependencies' models, which is safe because the dependency graph has no cycles and a model excludes its own file from lookups (`ISemanticModelLookup.Excluding`). Per-file caches make "no cycles" load-bearing.
 - **The parse is `BicepSyntaxTree`, separate from the file.** It holds only parser output, so a file can be recreated without reparsing, and `SourceFileFactory` produces trees, not files, so a `BicepSourceFile` always has resolved dependencies. "Syntax tree" fits because the type is Bicep-only and holds only parser output.
 - **JSON is parsed inside its semantic model.** `ArmTemplateFile` and `TemplateSpecFile` are leaves with no syntax tree. Direct uses of their parsed content outside models are few (the definition handler, `SourceArchive`, completion, `IArtifactReferenceSyntaxExtensions`) and move to the model.
@@ -543,17 +559,17 @@ sequenceDiagram
 
 ## 5. Invalidation (R3)
 
-Invalidation removes a file from `ActiveSourceFileSet` so the next build recreates it; the contexts whose groupings contain the URI are rebuilt. Rule 1 of the builder then recreates everything that reaches it.
+Invalidation marks a file in `ActiveSourceFileSet` stale, so the next build recreates it from the same syntax tree, or removes it when its text changed on disk, so the next build rereads it. The contexts whose groupings contain the URI are rebuilt, and rule 1 of the builder recreates everything that reaches it.
 
-| Trigger | Files invalidated | The syntax tree |
+| Trigger | Files affected | How |
 |---|---|---|
-| `didChange` / `didOpen` | The document's file | Replaced by parsing the editor buffer |
-| `didClose` of a document still reached by another | The document's file | Replaced by rereading the file from disk |
-| A watched file changes or is deleted (not open) | Its file; for a folder, every file under it | Dropped, reread on the next build |
-| A watched file is created | Files with a `Failed` dependency on that URI | Kept |
-| A configuration file, or a missing lookup path, changes | Files whose `ConfigurationInputs` match | Kept |
-| A restore finishes | Files with matching `NotRestored` dependencies | Kept |
-| A file read by `load*()` changes | Files whose model's `GetReferencedAuxiliaryFiles()` contains it | Kept |
+| `didChange` / `didOpen` | The document's file | Not invalidated: the document's own context is rebuilt with the new tree as its entry point (section 3, "Building and reusing files") |
+| `didClose` of a document still reached by another | The document's file | Removed, so it's reread from disk |
+| A watched file changes or is deleted (not open) | Its file; for a folder, every file under it | Removed, so it's reread |
+| A watched file is created | Files with a `Failed` dependency on that URI | Marked stale |
+| A configuration file, or a missing lookup path, changes | Files whose `ConfigurationInputs` match | Marked stale |
+| A restore finishes | Files with matching `NotRestored` dependencies | Marked stale |
+| A file read by `load*()` changes | Files whose model's `GetReferencedAuxiliaryFiles()` contains it | Marked stale |
 
 Pushing changes only works if every file a source file depends on is recorded: its own file, its configuration chain, its missing lookup paths, and the files its model read through `load*()`. Anything read outside these has to be invalidated by hand, as the language server does today.
 
@@ -566,7 +582,7 @@ Each step leaves a working build.
 3. **Unreadable targets become `Failed`.** `SourceFileLookup` maps URIs to files.
 4. **Built-in implicit extensions leave the dependencies.** `ImplicitExtension` is deleted.
 5. **Files own their models.** `file.GetSemanticModel()`; `SemanticModel` reaches dependencies through its file instead of `SourceFileGrouping` and `ModelLookup`; `referencedAuxiliaryFileUris` moves from `BicepSourceFile` to `SemanticModel.GetReferencedAuxiliaryFiles()`; `Compilation` takes the entry-point-only rules and drops its `modelLookup` parameter.
-6. **Split out the syntax tree, and the language server reuses files.** The parse fields move from `BicepSourceFile` to `BicepSyntaxTree` (forwarding properties such as `ProgramSyntax` and `LineStarts` can stay until callers move), and `SourceFileFactory` produces trees. `ActiveSourceFileSet` stores the latest tree and current file per URI, and builds pass it as `current`. `modelLookup`, the reuse check in `UpdateCompilationInternal` and `ShallowClone()` retire. `ConfigurationFile` and `ConfigurationInputs` arrive in this step, replacing `InvalidateFile` and the configuration refresh (until then, files capture `Configuration` from the configuration manager, and a configuration change invalidates every file).
+6. **Split out the syntax tree, and the language server reuses files.** The parse fields move from `BicepSourceFile` to `BicepSyntaxTree` (forwarding properties such as `ProgramSyntax` and `LineStarts` can stay until callers move), and `SourceFileFactory` produces trees. `ActiveSourceFileSet` stores the latest file per URI, with a stale flag, and builds pass it as `current`. `modelLookup`, the reuse check in `UpdateCompilationInternal` and `ShallowClone()` retire. `ConfigurationFile` and `ConfigurationInputs` arrive in this step, replacing `InvalidateFile` and the configuration refresh (until then, files capture `Configuration` from the configuration manager, and a configuration change invalidates every file).
 7. **JSON parsing moves into the JSON semantic models.** `ArmTemplateFile` and `TemplateSpecFile` keep their text; their parsed content moves to `ArmTemplateSemanticModel` and `TemplateSpecSemanticModel`.
 
 The types involved are used on about 250 to 300 lines of product code (`ISourceFile` 83, `BicepSourceFile` 94, `BicepFile` 40, `ArmTemplateFile` 30, `TemplateSpecFile` 11, counted as whole words), and none of them is renamed.
