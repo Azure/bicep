@@ -95,6 +95,93 @@ flowchart TB
     SM --> N1
 ```
 
+### Why one graph with many roots
+
+A CLI build has one entry point, so a graph with one root is enough. The language server is different: every open document is an entry point, and entry points share modules. Today it keeps one `SourceFileGrouping` per open document and connects them by hand:
+
+- `ActiveSourceFileSet` is a shared pool of parsed files. After each compilation, every file in the grouping is upserted into it, so a module that isn't open is parsed once and found there by the next grouping.
+- `modelLookup` (`ISourceFile -> ISemanticModel`) passes semantic models from one compilation to the next, but only within one update.
+- `CloseCompilationInternal` drops the files that no remaining grouping contains.
+
+Together these approximate a graph with many roots, but not one that can be queried, and the approximation leaks. The examples below use this workspace, with `app1/main.bicep`, `app2/main.bicep` and `modules/naming.bicep` open:
+
+```
+infra/
+├─ app1/main.bicep        module st '../modules/storage.bicep'
+│                         module net 'br/public:avm/res/network/virtual-network:0.5.0'
+├─ app2/main.bicep        module st '../modules/storage.bicep'
+│                         module kv '../modules/keyvault.bicep'
+└─ modules/
+   ├─ storage.bicep       module n 'naming.bicep'
+   ├─ keyvault.bicep      module n 'naming.bicep'
+   └─ naming.bicep
+```
+
+```mermaid
+flowchart LR
+    A1["app1/main (root)"] --> ST[storage] --> N["naming (root)"]
+    A1 --> V["vnet (main.json)"]
+    A2["app2/main (root)"] --> ST
+    A2 --> KV[keyvault] --> N
+```
+
+The behavior described under "Today" in examples 1 to 3 was checked with scratch `BicepCompilationManager` tests over in-memory files (local modules only).
+
+#### Example 1: opening a second entry point
+
+`app1/main.bicep` is open, and the user opens `app2/main.bicep`.
+
+**Today.** The new grouping finds `storage` and `naming` in `ActiveSourceFileSet`, so nothing is reparsed. But the update's `modelLookup` starts empty and no file was replaced, so no models are passed in: `app2`'s compilation binds `storage` and `naming` again. Each file now has two semantic models, one per entry point, until a later edit replaces a file both groupings contain.
+
+**Proposed.** `WithRoots` adds `app2/main` as a root, plus the one node it reaches that isn't in the graph yet (`keyvault`). `storage` and `naming` are existing nodes, so `app2`'s compilation gets their cached models.
+
+#### Example 2: editing a shared module
+
+The user types in `naming.bicep`.
+
+**Today.**
+
+1. The new `naming` file replaces the old one in `ActiveSourceFileSet`.
+2. The manager recompiles `naming`'s own context, then every context whose `SourceFiles` contains the old file: `app1` and `app2`. Each runs a full `SourceFileGroupingBuilder.Build` of its closure, so `storage`'s declarations are resolved once per entry point. Files come from the pool, so nothing else is reparsed.
+3. `modelLookup` is shared across these recompilations, so whichever context compiles `storage` first supplies the model the others reuse. That depends on the enumeration order of the active contexts; across runs of the same test, the shared model came from `app1` in some and from `app2` in others. The model keeps the `SourceFileGrouping` of the compilation that created it, so `app1` can hold a `storage` model whose `SourceFileGrouping.EntryPoint` is `app2/main.bicep`. This is why the entry-point-only rules (section 1) can't safely run in per-file models.
+4. Each context publishes diagnostics when it finishes, so while the loop runs, `app1` can already reflect the new `naming` while `app2` still reflects the old one.
+
+**Proposed.** One `WithFile(naming, text)`:
+
+1. The new text is parsed into `naming'`.
+2. Reverse edges give `storage` and `keyvault`, then `app1/main` and `app2/main`. These are recreated with their syntax trees passed through. Each recreated node resolves its declarations once, however many roots reach it.
+3. `vnet` and every other node are reused, with their models.
+4. The snapshot is swapped. The affected roots (`naming`, `app1/main`, `app2/main`) each get `new Compilation(v2, root)`. `storage'.GetSemanticModel()` runs once, and the model doesn't refer to any entry point.
+
+| Edit `naming.bicep` | Today | Proposed |
+|---|---|---|
+| Graph builds | 3 (a full `Build` per affected entry point) | 1 (`WithFile`) |
+| `storage` dependency resolution | Once per affected entry point | Once |
+| `storage` semantic model | One, created by whichever entry point compiled first | One, independent of entry points |
+| What other requests see | A mix of old and new until the loop finishes | One snapshot, swapped atomically |
+
+#### Example 3: changing `bicepconfig.json`
+
+The user creates `infra/bicepconfig.json`.
+
+**Today.** `BicepConfigLifecycleManager` purges the configuration cache and calls `RefreshAllActiveCompilations`, which upserts a `ShallowClone()` of each entry point to force a recompile. Only the entry file counts as changed, so the reuse check copies every other model from the previous compilation. A `SemanticModel` captures its configuration when it's built, so the copied models keep the old one. In the scratch test, after the refresh, `app1/main`'s model used the new `bicepconfig.json`, while the `storage` model in the same compilation still used the built-in configuration, even though `storage.bicep` itself now resolved to the new file.
+
+**Proposed.** `WithChangedFiles([infra/bicepconfig.json])`. The path is one of the missing lookup paths recorded in the `ConfigurationInputs` of every node under `infra/`, so exactly those nodes are recreated with the new configuration, along with their dependents. Nothing is reparsed, and nodes that use another configuration aren't touched.
+
+#### Example 4: closing an entry point
+
+The user closes `app2/main.bicep`.
+
+**Today.** `CloseCompilationInternal` removes `app2`'s context, then drops from `ActiveSourceFileSet` the files that no remaining grouping contains: `app2/main` and `keyvault`. `storage` stays because `app1`'s grouping contains it. This works; it's a reachability computation done with set arithmetic across groupings.
+
+**Proposed.** `WithRoots` removes the root, and nodes no root reaches (`app2/main`, `keyvault`) are dropped. `storage` stays, with its cached model.
+
+#### What makes sharing safe
+
+One node can serve every root only if its semantic model doesn't depend on which entry point reached it. A node's inputs are its text, its configuration, the restore state and its dependencies' nodes; none of them is the entry point. The two exceptions today, `NoConflictingVersionConstraintsRule` and `NoIncompatibleEntrypointVersionRule`, move to `Compilation` (decision R1). Without that move, a shared model would carry the entry-point diagnostics of whichever root built it, which is example 2's problem made permanent.
+
+The CLI, `bicep jsonrpc` and the MCP server build graphs with one root, so the same types serve them unchanged.
+
 ### Nodes
 
 ```csharp
@@ -398,7 +485,7 @@ sequenceDiagram
 
 ## 4. Decisions
 
-- **Workspace-wide snapshot (R1).** A file's dependencies depend on its text, configuration and restore state, not on which entry point reached it, so one snapshot serves every entry point. The two entry-point-only linter rules move to `Compilation`, making per-file models independent of the entry point.
+- **Workspace-wide snapshot (R1).** A file's dependencies depend on its text, configuration and restore state, not on which entry point reached it, so one snapshot serves every entry point. The two entry-point-only linter rules move to `Compilation`, making per-file models independent of the entry point. "Why one graph with many roots" (section 3) walks through examples.
 - **No node state class, no `Graph` back-reference on nodes.** Bicep semantics depend only on a file's text, configuration and explicit references, so a node can point to its dependency nodes instead of to the graph. Immutable nodes are then shareable across snapshots by construction.
 - **Nodes are built bottom-up.** Targets are created before the files that reference them. A cyclic edge can't be built, so it becomes a `Failed` dependency (BCP094/BCP095), detected while walking.
 - **Semantic models are cached per node** (`Lazy`). Building a model can request its dependencies' models, which is safe because the dependency graph has no cycles and a model excludes its own file from lookups (`ISemanticModelLookup.Excluding`). Per-node caches make "no cycles" load-bearing.
