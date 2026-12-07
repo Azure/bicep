@@ -3,6 +3,7 @@
 
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Navigation;
+using Bicep.Core.Semantics.Namespaces;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
 using Bicep.Core.Syntax.Visitors;
@@ -68,5 +69,53 @@ namespace Bicep.Core.Semantics
                     LanguageConstants.IdentifierComparer.Equals(functionSymbol.Name, decoratorName);
             });
         }
+
+        /// <summary>
+        /// Returns whether the given resource or module might not be deployed when referenced at the given location.
+        /// Uses conditional flow analysis, if enabled, to check whether the location is guarded by the deployment condition.
+        /// </summary>
+        public static bool IsPotentiallyDisabledResourceOrModule(SemanticModel model, Symbol? symbol, SyntaxBase context) => symbol switch
+        {
+            ResourceSymbol resource => !IsResourceEnabled(model, resource, context),
+            ModuleSymbol module => module.DeclaringModule.TryGetCondition() is { } condition &&
+                IsConditionPotentiallyFalse(model, condition, module.IsCollection, context),
+            _ => false,
+        };
+
+        private static bool IsConditionPotentiallyFalse(SemanticModel model, SyntaxBase condition, bool isCollection, SyntaxBase context)
+            => model.GetTypeInfo(condition) switch
+            {
+                BooleanLiteralType { Value: true } => false,
+                BooleanLiteralType { Value: false } => true,
+                _ => isCollection || model.FlowAnalyzer?.TryGetKnownValue(condition, context) is not true,
+            };
+
+        private static bool IsResourceEnabled(SemanticModel model, ResourceSymbol resource, SyntaxBase context)
+        {
+            // Resources with @nullIfNotFound() decorator may not exist at deployment time
+            if (resource.DeclaringResource.IsExistingResource() &&
+                TryGetDecoratorInNamespace(model, resource.DeclaringResource, SystemNamespaceType.BuiltInName, LanguageConstants.NullIfNotFoundDecoratorName) is not null)
+            {
+                return false;
+            }
+
+            if (resource.DeclaringResource.TryGetCondition() is { } condition &&
+                model.GetTypeInfo(condition) is BooleanLiteralType or BooleanType &&
+                IsConditionPotentiallyFalse(model, condition, resource.IsCollection, context))
+            {
+                return false;
+            }
+
+            // nested resource conditions stack, so check the parent too
+            return TryGetEnclosingResource(model.Binder, resource.DeclaringResource) is not { } syntacticAncestor ||
+                IsResourceEnabled(model, syntacticAncestor, context);
+        }
+
+        private static ResourceSymbol? TryGetEnclosingResource(IBinder binder, SyntaxBase syntax) => binder.GetParent(syntax) switch
+        {
+            ResourceDeclarationSyntax rds => binder.GetSymbolInfo(rds) as ResourceSymbol,
+            SyntaxBase otherwise => TryGetEnclosingResource(binder, otherwise),
+            _ => null,
+        };
     }
 }

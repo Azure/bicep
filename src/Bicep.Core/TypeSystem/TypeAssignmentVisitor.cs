@@ -2121,61 +2121,8 @@ namespace Bicep.Core.TypeSystem
             return GetNamedPropertyType(syntax, nonNullableBaseType, baseSymbol: null, diagnostics);
         }
 
-        private bool IsPotentiallyDisabledResourceOrModule(Symbol? symbol, SyntaxBase context) => symbol switch
-        {
-            ResourceSymbol resourceSymbol => IsResourceEnabled(resourceSymbol, context) is not true,
-            ModuleSymbol moduleSymbol => moduleSymbol.DeclaringModule.TryGetCondition() is { } condition &&
-                IsConditionPotentiallyFalse(condition, moduleSymbol.IsCollection, context),
-            _ => false,
-        };
-
-        private bool IsConditionPotentiallyFalse(SyntaxBase condition, bool isCollection, SyntaxBase context)
-            => GetTypeInfo(condition) switch
-            {
-                BooleanLiteralType { Value: true } => false,
-                BooleanLiteralType { Value: false } => true,
-                _ => isCollection || model.FlowAnalyzer?.TryGetKnownValue(condition, context) is not true,
-            };
-
-        private bool? IsResourceEnabled(ResourceSymbol resource, SyntaxBase context)
-        {
-            // Resources with @nullIfNotFound() decorator may not exist at deployment time
-            if (resource.DeclaringResource.IsExistingResource() &&
-                SemanticModelHelper.TryGetDecoratorInNamespace(model, resource.DeclaringResource, SystemNamespaceType.BuiltInName, LanguageConstants.NullIfNotFoundDecoratorName) is not null)
-            {
-                return null;
-            }
-
-            if (resource.DeclaringResource.TryGetCondition() is { } condition &&
-                IsConditionPotentiallyFalse(condition, resource.IsCollection, context))
-            {
-                switch (GetTypeInfo(condition))
-                {
-                    case BooleanLiteralType { Value: false }:
-                        // if the resource condition is false, that's definitive
-                        return false;
-                    case BooleanType:
-                        // we can't resolve the resource condition at compile time
-                        return null;
-                }
-            }
-
-            if (TryGetEnclosingResource(resource.DeclaringResource) is ResourceSymbol syntacticAncestor)
-            {
-                // nested resource conditions stack. This resource either doesn't have a condition or has a condition
-                // that is definitely `true`, so check its parent
-                return IsResourceEnabled(syntacticAncestor, context);
-            }
-
-            return true;
-        }
-
-        private ResourceSymbol? TryGetEnclosingResource(SyntaxBase syntax) => binder.GetParent(syntax) switch
-        {
-            ResourceDeclarationSyntax rds => binder.GetSymbolInfo(rds) as ResourceSymbol,
-            SyntaxBase otherwise => TryGetEnclosingResource(otherwise),
-            _ => null,
-        };
+        private bool IsPotentiallyDisabledResourceOrModule(Symbol? symbol, SyntaxBase context)
+            => SemanticModelHelper.IsPotentiallyDisabledResourceOrModule(model, symbol, context);
 
         private bool IsResourceInfoProperty(Symbol? symbol, string propertyName) => symbol switch
         {
