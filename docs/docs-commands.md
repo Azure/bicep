@@ -91,8 +91,6 @@ Compilation and rendering complete before any output is written for that module.
 | `--outfile` | path | Write one generated document to this exact path. |
 | `--custom-template-value` | `key=value` | Supply one custom string value. Repeatable. |
 | `--custom-template-value-file-path` | path | Load custom string values from a JSON object. Repeatable. |
-| `--template-file` | path | Use this Scriban template file for the invocation. |
-| `--template-root` | directory | Use this directory as the root for Scriban includes for the invocation. |
 | `--no-restore` | flag | Skip restoring external modules before compilation. |
 | `--diagnostics-format` | `default` or `sarif` | Select diagnostic output format. |
 | `--config` | path | Use the specified configuration file instead of discovering `bicepconfig.json` files. |
@@ -161,8 +159,8 @@ Template and example settings are read from `bicepconfig.json`. Custom values ar
 | Setting | Built-in default | Configuration | Invocation override |
 | :-- | :-- | :-- | :-- |
 | Output file name | `README.md` | `documentation.output.file` | `--outfile` or `--outdir` |
-| Template | Built-in Markdown | `documentation.template.file` | `--template-file` |
-| Include root | Module directory | `documentation.template.includeRoot` | `--template-root` |
+| Template | Built-in Markdown | `documentation.template.file` | None |
+| Include root | Module directory | `documentation.template.includeRoot` | None |
 | Custom values | None | None | Custom value options |
 | Example sources | `examples` and `tests` | `documentation.examples.sources` | None |
 | Example reassignments | None | `documentation.examples.reassignments` | None |
@@ -211,10 +209,8 @@ The built-in sources are:
 | `documentation.examples.sources[].path` | Each module's own directory. |
 | `documentation.examples.reassignments[].to` | Parent module directory. |
 | `--custom-template-value-file-path` | Current working directory. |
-| `--template-file` | Current working directory. |
-| `--template-root` | Current working directory. |
 
-Configured template paths must be relative to the configuration file that declares them. A relative configured template path requires a resolved user `bicepconfig.json`; built-in configuration has no filesystem directory to use as an anchor. Invocation paths use normal CLI path resolution and may be relative to the current working directory or absolute.
+Rooted template paths are used as-is. A relative configured template path requires a resolved user `bicepconfig.json`; built-in configuration has no filesystem directory to use as an anchor.
 
 ### AVM-style example reassignment
 
@@ -297,17 +293,7 @@ Use includes for reusable fragments:
 {{ include "_header.md" }}
 ```
 
-Includes resolve from the module directory unless `documentation.template.includeRoot` or `--template-root` is supplied.
-
-To select a template and include root for one invocation without changing `bicepconfig.json`:
-
-```powershell
-bicep doc generate .\main.bicep --stdout `
-  --template-file .\docs\templates\readme.scriban `
-  --template-root .\docs\templates
-```
-
-The command-line paths override the corresponding configuration values.
+Includes resolve from the module directory unless `documentation.template.includeRoot` is configured.
 
 Rendered output uses `\n` line endings and exactly one trailing newline. Template loops are limited to 100,000 iterations.
 

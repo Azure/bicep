@@ -65,12 +65,11 @@ namespace Bicep.Cli.IntegrationTests
                     "--pattern",
                     "--custom-template-value",
                     "--custom-template-value-file-path",
-                    "--template-file",
-                    "--template-root",
                     "--no-restore",
                     "--diagnostics-format",
                     "--config");
                 generateOutput.Should().NotContain("[Experimental]");
+                generateOutput.Should().NotContain("--template-file").And.NotContain("--template-root");
             }
         }
 

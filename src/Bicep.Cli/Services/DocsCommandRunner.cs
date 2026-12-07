@@ -44,8 +44,6 @@ public class DocsCommandRunner(
         bool noRestore,
         DiagnosticsFormat? diagnosticsFormat,
         ActiveSourceFileSet workspace,
-        string? templateFile = null,
-        string? templateRoot = null,
         bool logExperimentalWarning = true,
         CancellationToken cancellationToken = default)
     {
@@ -66,7 +64,7 @@ public class DocsCommandRunner(
         }
 
         var configuration = compilation.GetEntrypointSemanticModel().Configuration;
-        var options = optionsResolver.Resolve(configuration, customValues, templateFile, templateRoot);
+        var options = optionsResolver.Resolve(configuration, customValues);
         return new DocsRenderResult.Succeeded(
             inputUri,
             compilation,

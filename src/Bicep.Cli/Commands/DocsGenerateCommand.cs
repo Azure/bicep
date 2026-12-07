@@ -42,8 +42,6 @@ public class DocsGenerateCommand(
                 arguments.NoRestore,
                 arguments.DiagnosticsFormat,
                 workspace,
-                templateFile: arguments.TemplateFile,
-                templateRoot: arguments.TemplateRoot,
                 logExperimentalWarning: !experimentalWarningLogged,
                 cancellationToken: cancellationToken);
 
@@ -261,14 +259,6 @@ public class DocsGenerateCommand(
             Arity = ArgumentArity.ZeroOrMore,
             AllowMultipleArgumentsPerToken = false,
         };
-        var templateFileOption = new Option<string?>(OptionNames.TemplateFile)
-        {
-            Description = "Uses the specified Scriban template file for this invocation.",
-        };
-        var templateRootOption = new Option<string?>(OptionNames.TemplateRoot)
-        {
-            Description = "Uses the specified directory as the root for template includes in this invocation.",
-        };
         var outDirOption = CommonOptions.OutDir("Saves the generated documentation beneath the specified directory.");
         var outFileOption = CommonOptions.OutFile("Saves the generated documentation as the specified file path.");
         var patternOption = CommonOptions.Pattern("Generates documentation for all files matching the glob pattern. Cannot be used with the input path.");
@@ -282,8 +272,6 @@ public class DocsGenerateCommand(
             stdoutOption,
             customTemplateValueOption,
             customTemplateValueFilePathOption,
-            templateFileOption,
-            templateRootOption,
             outDirOption,
             outFileOption,
             patternOption,
@@ -316,8 +304,6 @@ public class DocsGenerateCommand(
                 result.GetValue(inputFileArgument),
                 filePattern,
                 customValues,
-                result.GetValue(templateFileOption),
-                result.GetValue(templateRootOption),
                 outputToStdOut,
                 outputDir,
                 outputFile,
