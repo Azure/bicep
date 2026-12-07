@@ -3,6 +3,7 @@
 
 using System.IO.Abstractions;
 using Bicep.Cli.Arguments;
+using Bicep.Cli.Constants;
 using Bicep.Core.Configuration;
 using Bicep.Core.Documentation;
 using Bicep.IO.Abstraction;
@@ -15,13 +16,15 @@ public class DocsGenerationOptionsResolver(
 {
     public BicepDocumentationGenerationOptions Resolve(
         IBicepConfiguration configuration,
-        IReadOnlyDictionary<string, string> customValues)
+        IReadOnlyDictionary<string, string> customValues,
+        string? templateFile = null,
+        string? templateRoot = null)
     {
         var settings = configuration.Documentation.Data;
 
         return new(
-            ResolveTemplateFile(settings.Template.File, settings.Template.FileDeclaringConfigUri),
-            ResolveTemplateRoot(settings.Template.IncludeRoot, settings.Template.IncludeRootDeclaringConfigUri),
+            ResolveTemplateFile(settings.Template.File, settings.Template.FileDeclaringConfigUri, templateFile),
+            ResolveTemplateRoot(settings.Template.IncludeRoot, settings.Template.IncludeRootDeclaringConfigUri, templateRoot),
             customValues)
         {
             Examples = settings.Examples,
@@ -30,21 +33,37 @@ public class DocsGenerationOptionsResolver(
 
     private IOUri? ResolveTemplateFile(
         string? configuredPath,
-        IOUri? declaringConfigUri) =>
-        configuredPath is not null
+        IOUri? declaringConfigUri,
+        string? invocationPath)
+    {
+        if (invocationPath is not null)
+        {
+            return argumentsResolver.PathToUri(ResolveInvocationPath(invocationPath, OptionNames.TemplateFile));
+        }
+
+        return configuredPath is not null
             ? argumentsResolver.PathToUri(ResolveConfiguredPath(configuredPath, declaringConfigUri, "template.file"))
             : null;
+    }
 
     private IOUri? ResolveTemplateRoot(
         string? configuredPath,
-        IOUri? declaringConfigUri)
+        IOUri? declaringConfigUri,
+        string? invocationPath)
     {
-        if (configuredPath is null)
+        string? fullPath;
+        if (invocationPath is not null)
+        {
+            fullPath = ResolveInvocationPath(invocationPath, OptionNames.TemplateRoot);
+        }
+        else if (configuredPath is not null)
+        {
+            fullPath = ResolveConfiguredPath(configuredPath, declaringConfigUri, "template.includeRoot");
+        }
+        else
         {
             return null;
         }
-
-        var fullPath = ResolveConfiguredPath(configuredPath, declaringConfigUri, "template.includeRoot");
 
         if (!fileSystem.Directory.Exists(fullPath))
         {
@@ -54,6 +73,16 @@ public class DocsGenerationOptionsResolver(
         return argumentsResolver
             .PathToUri(fileSystem.Path.Combine(fullPath, ".bicep-docs-root"))
             .Resolve(".");
+    }
+
+    private string ResolveInvocationPath(string invocationPath, string optionName)
+    {
+        if (string.IsNullOrWhiteSpace(invocationPath))
+        {
+            throw new CommandLineException($"The {optionName} parameter expects a nonempty path.");
+        }
+
+        return argumentsResolver.GetFullPath(invocationPath);
     }
 
     /// <summary>
