@@ -583,7 +583,7 @@ public class ArtifactReferenceResolutionTests
     [DataRow("file:", "BCP050: The specified path is empty.")]
     // file aliases: relative to the bicepconfig.json that declares them
     [DataRow("modules::config/settings.yaml", "/repo/modules/config/settings.yaml")]
-    [DataRow("modules::", "BCP464: The reference \"modules::\" is not valid. Specify an artifact path after \"modules::\".")]
+    [DataRow("file/modules:data.txt", "BCP460: The \"file\" scheme does not support aliases in the form \"<scheme>/<alias>:\", which only the \"br\" and \"ts\" schemes support. To use an alias defined in \"artifacts.aliases\", write \"<alias>::\".")]
     [DataRow("missing::data.txt", "BCP462: The artifact alias \"missing\" does not exist in the Bicep configuration \"<bicepconfig>\". Define it in \"artifacts.aliases\".")]
     [DataRow("file::data.txt", "BCP465: \"file\" can't be used as an artifact alias because the name is reserved for a scheme. A fully qualified reference has a single \":\" after the scheme, as in \"oci:<registry>/<repository>:<tag>\".")]
     // registry artifacts can't be loaded as data files
@@ -649,20 +649,27 @@ public class ArtifactReferenceResolutionTests
             entryContents: """
                 output file string = loadDirectoryFileInfo('modules::assets')[0].relativePath
                 output fileScheme string = loadDirectoryFileInfo('file:../modules/assets', '*.txt')[0].baseName
+                output root string = loadDirectoryFileInfo('modules::')[0].relativePath
+                output rootWithSlash string = loadDirectoryFileInfo('modules::./')[0].relativePath
                 var missing = loadDirectoryFileInfo('modules::missing')
+                var notAFile = loadTextContent('modules::')
                 """,
             bicepConfig: AliasesBaseConfig);
         var fileExplorer = services.GetRequiredService<IFileExplorer>();
         fileExplorer.GetDirectory(CreateUri("/repo/modules/assets/")).EnsureExists();
         fileExplorer.GetFile(CreateUri("/repo/modules/assets/a.txt")).WriteAllText("a");
+        fileExplorer.GetDirectory(CreateUri("/repo/modules/")).EnsureExists();
+        fileExplorer.GetFile(CreateUri("/repo/modules/root.txt")).WriteAllText("root");
 
         var model = services.GetRequiredService<BicepCompiler>().CreateCompilationWithoutRestore(CreateUri("/repo/sub/main.bicep")).GetEntrypointSemanticModel();
 
-        model.Root.OutputDeclarations.Select(output => (model.GetTypeInfo(output.DeclaringOutput.Value) as StringLiteralType)?.RawStringValue).Should().Equal("../modules/assets/a.txt", "a.txt");
+        model.Root.OutputDeclarations.Select(output => (model.GetTypeInfo(output.DeclaringOutput.Value) as StringLiteralType)?.RawStringValue).Should().Equal("../modules/assets/a.txt", "a.txt", "../modules/root.txt", "../modules/root.txt");
 
-        // Errors name the reference as written, not the path relative to the alias root.
-        model.GetAllDiagnostics().Where(diagnostic => diagnostic.Level == DiagnosticLevel.Error).Select(diagnostic => $"{diagnostic.Code}: {diagnostic.Message}").Should().Equal(
-            "BCP428: Directory \"modules::missing\" does not exist or additional permissions are necessary to access it.");
+        // Errors name the reference as written, not the path relative to the alias root. "modules::" names a directory,
+        // so it can't be loaded as a file.
+        model.GetAllDiagnostics().Where(diagnostic => diagnostic.Level == DiagnosticLevel.Error).Select(diagnostic => $"{diagnostic.Code}: {diagnostic.Message}").Should().SatisfyRespectively(
+            x => x.Should().Be("BCP428: Directory \"modules::missing\" does not exist or additional permissions are necessary to access it."),
+            x => x.Should().Match("BCP275: Unable to open file at path \"*modules*\". Found a directory instead."));
     }
 
     // Describes the path as the file it names; the load function decides whether it must be a file or a directory.

@@ -10,6 +10,7 @@ namespace Bicep.Core.Artifacts.Resolution;
 
 /// <summary>
 /// Expands a reference through a file alias, <c>&lt;alias&gt;::&lt;path&gt;</c>, to a path anchored at the alias root.
+/// <c>&lt;alias&gt;::</c> with no path names the alias root itself.
 /// </summary>
 /// <remarks>
 /// The alias root is relative to the configuration file that declared the alias, not to the referencing file. Used for
@@ -26,14 +27,15 @@ public sealed class FileArtifactAliasExpander
 
     public ResultWithDiagnosticBuilder<AnchoredPath> TryExpand(FileArtifactAlias alias, ArtifactAddress.AliasQualified address)
     {
-        if (address.Body.Length == 0)
+        RelativePath? path = null;
+        if (address.Body.Length > 0)
         {
-            return new(x => x.ArtifactAliasPathMissing(address.Text, alias.Name, versionOnly: false));
-        }
+            if (!RelativePath.TryCreate(address.Body).IsSuccess(out var relativePath, out var failureBuilder))
+            {
+                return new(failureBuilder);
+            }
 
-        if (!RelativePath.TryCreate(address.Body).IsSuccess(out var path, out var failureBuilder))
-        {
-            return new(failureBuilder);
+            path = relativePath;
         }
 
         try

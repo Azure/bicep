@@ -136,7 +136,7 @@ namespace Bicep.Core.SourceGraph
             var directoryHandle = path.GetDirectory();
             if (!directoryHandle.Exists())
             {
-                if (path.Directory.GetFile(path.Path).Exists())
+                if (path.Path is { } relativePath && path.Directory.GetFile(relativePath).Exists())
                 {
                     return new(x => x.FoundFileInsteadOfDirectory(referenceText));
                 }

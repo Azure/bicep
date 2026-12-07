@@ -245,6 +245,11 @@ public sealed class ArtifactReferenceResolver : IArtifactReferenceResolver
                 return this.TryResolveSchemeQualified(referencingUri, artifactType, ArtifactSchemes.TemplateSpecs, $"{templateSpecAlias.SubscriptionId}/{templateSpecAlias.ResourceGroup}/{body}", aliasContext: alias.Name);
 
             case FileArtifactAlias fileAlias:
+                if (body.Length == 0)
+                {
+                    return new(x => x.ArtifactAliasPathMissing(address.Text, alias.Name, versionOnly: false));
+                }
+
                 if (!this.fileAliasExpander.TryExpand(fileAlias, address).IsSuccess(out var path, out var expansionFailureBuilder))
                 {
                     return new(expansionFailureBuilder);

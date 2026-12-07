@@ -50,6 +50,10 @@ public sealed class DataFileReferenceResolver
             case ArtifactAddress.SchemeQualified { Scheme: ArtifactSchemes.File, Body: var body }:
                 return RelativeToReferencingFile(referencingFile, body);
 
+            case ArtifactAddress.SchemeAndAliasQualified { Scheme: ArtifactSchemes.File }:
+                // Only "<alias>::" uses artifacts.aliases, as for modules.
+                return new(x => x.SchemeQualifiedAliasNotSupported(ArtifactSchemes.File));
+
             case ArtifactAddress.SchemeQualified { Scheme: var scheme } when ArtifactSchemes.IsRegistryScheme(scheme):
             case ArtifactAddress.SchemeAndAliasQualified { Scheme: var aliasScheme } when ArtifactSchemes.IsRegistryScheme(aliasScheme):
                 return new(x => x.ArtifactReferenceNotSupportedForFileLoad(referenceText));
