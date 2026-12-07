@@ -32,6 +32,11 @@ public sealed class NoRedundantNullChecksRule : LinterRuleBase
 
     public override IEnumerable<IDiagnostic> AnalyzeInternal(SemanticModel model, DiagnosticLevel diagnosticLevel)
     {
+        if (!model.Features.ConditionalFlowAnalysisEnabled)
+        {
+            yield break;
+        }
+
         foreach (var syntax in SyntaxAggregator.Aggregate(model.Root.Syntax, s => s is NonNullAssertionSyntax or AccessExpressionSyntax { IsSafeAccess: true } or BinaryOperationSyntax))
         {
             var diagnostic = syntax switch

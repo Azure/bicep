@@ -18,12 +18,15 @@ public class NoRedundantNullChecksRuleTests : LinterRuleTestsBase
 
     private static readonly FeatureProviderOverrides FlowAnalysis = BicepTestConstants.FeatureOverrides with { ConditionalFlowAnalysisEnabled = true };
 
-    private static void AssertDiagnostics(string bicepText, string[] expectedMessages, bool flowAnalysis = false)
+    private static void AssertDiagnostics(string bicepText, string[] expectedMessages, bool flowAnalysis = true)
         => AssertLinterRuleDiagnostics(
             NoRedundantNullChecksRule.Code,
             bicepText,
             expectedMessages,
             new(OnCompileErrors.Ignore, IncludePosition.LineNumber, FeatureOverrides: flowAnalysis ? FlowAnalysis : null));
+
+    private static void AssertCodeFix(string fixTitle, string inputFile, string resultFile)
+        => AssertCodeFix(NoRedundantNullChecksRule.Code, fixTitle, inputFile, resultFile, featureOverrides: FlowAnalysis);
 
     [TestMethod]
     public void Flags_redundant_null_handling_of_non_nullable_values()
@@ -114,7 +117,7 @@ public class NoRedundantNullChecksRuleTests : LinterRuleTestsBase
     }
 
     [TestMethod]
-    public void Uses_conditional_flow_analysis_when_enabled()
+    public void Only_runs_when_conditional_flow_analysis_is_enabled()
     {
         var bicepText = """
             param value string?
@@ -135,8 +138,7 @@ public class NoRedundantNullChecksRuleTests : LinterRuleTestsBase
                 $"[6] {Comparison(true)}",
                 $"[7] {Comparison(true)}",
                 $"[8] {SafeAccess}",
-            ],
-            flowAnalysis: true);
+            ]);
     }
 
     [TestMethod]
@@ -174,19 +176,12 @@ public class NoRedundantNullChecksRuleTests : LinterRuleTestsBase
             [
                 $"[20] {NonNullAssertion}",
                 $"[21] {SafeAccess}",
-            ]);
-        AssertDiagnostics(bicepText,
-            [
-                $"[20] {NonNullAssertion}",
-                $"[21] {SafeAccess}",
                 $"[23] {NonNullAssertion}",
-            ],
-            flowAnalysis: true);
+            ]);
     }
 
     [TestMethod]
     public void Codefix_removes_non_null_assertion() => AssertCodeFix(
-        NoRedundantNullChecksRule.Code,
         "Remove the non-null assertion operator (!)",
         """
         param config { value: string }
@@ -199,7 +194,6 @@ public class NoRedundantNullChecksRuleTests : LinterRuleTestsBase
 
     [TestMethod]
     public void Codefix_removes_safe_access() => AssertCodeFix(
-        NoRedundantNullChecksRule.Code,
         "Remove the safe access operator (?)",
         """
         param config { value: string, 'other-value': string }
@@ -212,7 +206,6 @@ public class NoRedundantNullChecksRuleTests : LinterRuleTestsBase
 
     [TestMethod]
     public void Codefix_removes_safe_index_access() => AssertCodeFix(
-        NoRedundantNullChecksRule.Code,
         "Remove the safe access operator (?)",
         """
         param config { 'other-value': string }
@@ -225,7 +218,6 @@ public class NoRedundantNullChecksRuleTests : LinterRuleTestsBase
 
     [TestMethod]
     public void Codefix_removes_null_coalescing_operator() => AssertCodeFix(
-        NoRedundantNullChecksRule.Code,
         "Remove the null-coalescing operator (??)",
         """
         param value string
@@ -238,7 +230,6 @@ public class NoRedundantNullChecksRuleTests : LinterRuleTestsBase
 
     [TestMethod]
     public void Codefix_replaces_ternary_with_the_branch_that_is_always_taken() => AssertCodeFix(
-        NoRedundantNullChecksRule.Code,
         "Simplify the conditional expression",
         """
         param value string
@@ -250,8 +241,7 @@ public class NoRedundantNullChecksRuleTests : LinterRuleTestsBase
         """);
 
     [TestMethod]
-    public void Codefix_replaces_nested_ternary_with_the_branch_that_is_always_taken_using_flow_analysis() => AssertCodeFix(
-        NoRedundantNullChecksRule.Code,
+    public void Codefix_replaces_nested_ternary_with_the_branch_that_is_always_taken() => AssertCodeFix(
         "Simplify the conditional expression",
         """
         param value string?
@@ -260,6 +250,5 @@ public class NoRedundantNullChecksRuleTests : LinterRuleTestsBase
         """
         param value string?
         output result string = value != null ? (value) : 'default'
-        """,
-        featureOverrides: FlowAnalysis);
+        """);
 }

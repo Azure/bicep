@@ -663,7 +663,7 @@
                 "no-redundant-null-checks": {
                   "allOf": [
                     {
-                      "description": "Remove null checks, non-null assertions (!), safe access operators (.?) and null-coalescing operators (??) that are redundant because the value can never be null. Defaults to 'Warning'. See https://aka.ms/bicep/linter-diagnostics#no-redundant-null-checks"
+                      "description": "Remove null checks, non-null assertions (!), safe access operators (.?) and null-coalescing operators (??) that are redundant because the value can never be null. Only runs when the 'conditionalFlowAnalysis' experimental feature is enabled. Defaults to 'Warning'. See https://aka.ms/bicep/linter-diagnostics#no-redundant-null-checks"
                     },
                     {
                       "$ref": "#/definitions/rule-def-level-warning"

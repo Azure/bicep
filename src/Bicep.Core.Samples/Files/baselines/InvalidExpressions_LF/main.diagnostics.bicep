@@ -212,7 +212,6 @@ var complex = null ? !4: false
 var complex = true == false != null == 4 != 'a' ? -2 && 3 && !4 && 5 : true || false && null
 //@[04:11) [BCP028 (Error)] Identifier "complex" is declared multiple times. Remove or rename the duplicates. (bicep https://aka.ms/bicep/core-diagnostics#BCP028) |complex|
 //@[04:11) [no-unused-vars (Warning)] Variable "complex" is declared but never used. (bicep core linter https://aka.ms/bicep/linter-diagnostics#no-unused-vars) |complex|
-//@[14:35) [no-redundant-null-checks (Warning)] This null check is redundant because it always evaluates to 'true' here. (bicep core linter https://aka.ms/bicep/linter-diagnostics#no-redundant-null-checks) |true == false != null|
 //@[50:57) [BCP045 (Error)] Cannot apply operator "&&" to operands of type "-2" and "3". (bicep https://aka.ms/bicep/core-diagnostics#BCP045) |-2 && 3|
 //@[61:63) [BCP044 (Error)] Cannot apply operator "!" to operand of type "4". (bicep https://aka.ms/bicep/core-diagnostics#BCP044) |!4|
 //@[79:92) [BCP045 (Error)] Cannot apply operator "&&" to operands of type "false" and "null". (bicep https://aka.ms/bicep/core-diagnostics#BCP045) |false && null|

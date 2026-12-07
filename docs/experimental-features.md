@@ -186,7 +186,7 @@ param value string?
 output upper string = value != null ? toUpper(value!) : ''
 ```
 
-The rule also works without this feature, for values whose declared type isn't nullable.
+The rule only runs when this feature is enabled.
 
 #### Limitations
 
