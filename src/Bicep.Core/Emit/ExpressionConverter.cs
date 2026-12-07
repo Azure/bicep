@@ -694,21 +694,8 @@ namespace Bicep.Core.Emit
             }
         }
 
-        private bool UseDeploymentModules
-            => context.SemanticModel.Features.DeploymentModulesEnabled && context.SemanticModel.TargetScope != ResourceScope.Local;
-
-        private string ModuleApiVersion
-            => UseDeploymentModules ? EmitConstants.DeploymentModuleResourceApiVersion : EmitConstants.NestedDeploymentResourceApiVersion;
-
         public LanguageExpression GetFullyQualifiedResourceId(ModuleSymbol moduleSymbol, Expression? indexExpression)
         {
-            if (UseDeploymentModules)
-            {
-                // A deployment module's ID sits under the root deployment's scope, which a nested template can't know statically.
-                // The deploymentModules feature forces symbolic names, so modules must be referenced symbolically.
-                throw new InvalidOperationException($"Deployment module '{moduleSymbol.Name}' must be referenced by symbolic name.");
-            }
-
             return ScopeHelper.FormatFullyQualifiedResourceId(
                 context,
                 this,
