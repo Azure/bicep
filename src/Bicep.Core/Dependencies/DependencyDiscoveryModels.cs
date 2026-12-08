@@ -14,8 +14,8 @@ namespace Bicep.Core.Dependencies;
 public enum DependencyKindFilter
 {
     All,
-    Artifacts,
-    Cli,
+    Artifact,
+    Compiler,
 }
 
 // Input parameters for DependencyDiscoveryService.DiscoverAsync (`bicep dependency outdated`).
