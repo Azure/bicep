@@ -28,8 +28,6 @@ public sealed class NoRedundantNullChecksRule : LinterRuleBase
         LinterRuleCategory.BestPractice)
     { }
 
-    public override string FormatMessage(params object[] values) => (string)values[0];
-
     public override IEnumerable<IDiagnostic> AnalyzeInternal(SemanticModel model, DiagnosticLevel diagnosticLevel)
     {
         if (!model.Features.ConditionalFlowAnalysisEnabled)
@@ -49,8 +47,8 @@ public sealed class NoRedundantNullChecksRule : LinterRuleBase
                         CoreResources.NoRedundantNullChecksRule_NonNullAssertionFix,
                         CoreResources.NoRedundantNullChecksRule_NonNullAssertionMessage),
                 // A safe access makes the rest of its access chain null-tolerant at runtime (`a.?b.c` is emitted as
-                // `tryGet(a, 'b', 'c')`), so it's only redundant if every access it covers is guaranteed to succeed.
-                AccessExpressionSyntax { SafeAccessMarker: { } marker } access when IsProvablyNonNull(model, access.BaseExpression) && IsAccessChainGuaranteed(model, access)
+                // `tryGet(a, 'b', 'c')`), so it's only redundant if every access it covers is non-null.
+                AccessExpressionSyntax { SafeAccessMarker: { } marker } access when IsProvablyNonNull(model, access.BaseExpression) && IsAccessChainNonNull(model, access)
                     => CreateRemovalDiagnostic(
                         diagnosticLevel,
                         access,
@@ -77,15 +75,14 @@ public sealed class NoRedundantNullChecksRule : LinterRuleBase
     }
 
     private Diagnostic CreateRemovalDiagnostic(DiagnosticLevel diagnosticLevel, SyntaxBase syntax, TextSpan toRemove, string fixTitle, string message)
-        => CreateFixableDiagnosticForSpan(
-            diagnosticLevel,
-            syntax.Span,
-            new CodeFix(fixTitle, isPreferred: true, CodeFixKind.QuickFix, new CodeReplacement(toRemove, string.Empty)),
-            message);
+        => CreateDiagnostic(diagnosticLevel, syntax.Span, message) with
+        {
+            Fixes = [new CodeFix(fixTitle, isPreferred: true, CodeFixKind.QuickFix, new CodeReplacement(toRemove, string.Empty))],
+        };
 
     private Diagnostic? AnalyzeNullComparison(SemanticModel model, DiagnosticLevel diagnosticLevel, BinaryOperationSyntax comparison)
     {
-        var operand = (comparison.LeftExpression, comparison.RightExpression) switch
+        var operand = (SyntaxHelper.UnwrapParentheses(comparison.LeftExpression), SyntaxHelper.UnwrapParentheses(comparison.RightExpression)) switch
         {
             (NullLiteralSyntax, NullLiteralSyntax) => null,
             (var left, NullLiteralSyntax) => left,
@@ -111,20 +108,15 @@ public sealed class NoRedundantNullChecksRule : LinterRuleBase
 
         if (TryGetEnclosingTernary(model, comparison) is not { } ternary)
         {
-            return CreateDiagnosticForSpan(diagnosticLevel, comparison.Span, message);
+            return CreateDiagnostic(diagnosticLevel, comparison.Span, message);
         }
 
         var liveBranch = result ? ternary.TrueExpression : ternary.FalseExpression;
         var liveBranchText = model.SourceFile.Text.Substring(liveBranch.Span.Position, liveBranch.Span.Length);
-        return CreateFixableDiagnosticForSpan(
-            diagnosticLevel,
-            comparison.Span,
-            new CodeFix(
-                CoreResources.NoRedundantNullChecksRule_ComparisonFix,
-                isPreferred: true,
-                CodeFixKind.QuickFix,
-                new CodeReplacement(ternary.Span, liveBranchText)),
-            message);
+        return CreateDiagnostic(diagnosticLevel, comparison.Span, message) with
+        {
+            Fixes = [new CodeFix(CoreResources.NoRedundantNullChecksRule_ComparisonFix, isPreferred: true, CodeFixKind.QuickFix, new CodeReplacement(ternary.Span, liveBranchText))],
+        };
     }
 
     private static TernaryOperationSyntax? TryGetEnclosingTernary(SemanticModel model, SyntaxBase condition)
@@ -179,32 +171,50 @@ public sealed class NoRedundantNullChecksRule : LinterRuleBase
             !TypeHelper.IsNullable(type);
 
     /// <summary>
-    /// Returns whether the given access, and any accesses chained onto it up to the next safe access, are guaranteed
-    /// to produce a non-null value (assuming the base expression is non-null).
+    /// Returns whether the given access, and any accesses that are emitted as part of the same access chain (up to the
+    /// next safe access), are non-null (assuming the base expression is non-null).
     /// </summary>
-    private static bool IsAccessChainGuaranteed(SemanticModel model, AccessExpressionSyntax access)
+    private static bool IsAccessChainNonNull(SemanticModel model, AccessExpressionSyntax access)
     {
-        SyntaxBase current = access;
-        while (true)
+        if (!IsNonNullAccess(model, access))
         {
-            if (current is AccessExpressionSyntax currentAccess && !IsGuaranteedMember(model, currentAccess))
-            {
-                return false;
-            }
-
-            var parent = model.Binder.GetParent(current);
-            if (parent is NonNullAssertionSyntax or ParenthesizedExpressionSyntax ||
-                parent is AccessExpressionSyntax { IsSafeAccess: false } next && ReferenceEquals(next.BaseExpression, current))
-            {
-                current = parent;
-                continue;
-            }
-
-            return true;
+            return false;
         }
+
+        SyntaxBase current = access;
+        while (model.Binder.GetParent(current) is { } parent)
+        {
+            if (parent is AccessExpressionSyntax next)
+            {
+                if (!ReferenceEquals(next.BaseExpression, current) || !SemanticModelHelper.IsChainedAccessBase(model, current))
+                {
+                    // the chain ends here
+                    return true;
+                }
+
+                if (next.IsSafeAccess)
+                {
+                    // the rest of the chain is covered by this safe access instead
+                    return true;
+                }
+
+                if (!IsNonNullAccess(model, next))
+                {
+                    return false;
+                }
+            }
+
+            current = parent;
+        }
+
+        return true;
     }
 
-    private static bool IsGuaranteedMember(SemanticModel model, AccessExpressionSyntax access)
+    /// <summary>
+    /// Returns whether the given property access is non-null (assuming the base expression is non-null), because the
+    /// property is always present and its type isn't nullable.
+    /// </summary>
+    private static bool IsNonNullAccess(SemanticModel model, AccessExpressionSyntax access)
     {
         if (access.TryGetPropertyName() is not { } propertyName)
         {

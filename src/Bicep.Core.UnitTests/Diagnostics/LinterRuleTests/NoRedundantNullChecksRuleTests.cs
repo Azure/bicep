@@ -101,7 +101,7 @@ public class NoRedundantNullChecksRuleTests : LinterRuleTestsBase
     }
 
     [TestMethod]
-    public void Safe_access_is_only_redundant_if_the_rest_of_the_chain_is_guaranteed()
+    public void Safe_access_is_only_redundant_if_the_rest_of_the_chain_is_non_null()
     {
         AssertDiagnostics("""
             param config { nested: { required: string, optional: string? } }
@@ -113,6 +113,39 @@ public class NoRedundantNullChecksRuleTests : LinterRuleTestsBase
             [
                 $"[3] {SafeAccess}",
                 $"[5] {SafeAccess}",
+            ]);
+    }
+
+    [TestMethod]
+    public void Safe_access_covers_the_same_chained_accesses_as_the_emitted_template()
+    {
+        // `any()` and `!` don't end an access chain, so `any(config.?nested).other` is emitted as
+        // `tryGet(parameters('config'), 'nested', 'other')`. Parentheses do end the chain, so
+        // `(config.?nested).other` is emitted as `tryGet(parameters('config'), 'nested').other`.
+        AssertDiagnostics("""
+            param config { nested: { value: string } }
+
+            output viaAny string = any(config.?nested).other
+            output viaParentheses string = (config.?nested).other
+            output viaAssertion string = config.?nested!.other
+            output viaAssertionToRequired string = config.?nested!.value
+            """,
+            [
+                $"[4] {SafeAccess}",
+                $"[6] {SafeAccess}",
+            ]);
+    }
+
+    [TestMethod]
+    public void Flags_parenthesized_null_comparisons()
+    {
+        AssertDiagnostics("""
+            param value string
+
+            output result bool = value != (null)
+            """,
+            [
+                $"[3] {Comparison(true)}",
             ]);
     }
 

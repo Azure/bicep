@@ -1979,14 +1979,7 @@ namespace Bicep.Core.TypeSystem
             => AssignTypeWithDiagnostics(syntax, diagnostics => GetAccessedType(syntax, diagnostics));
 
         private static (SyntaxBase unwrapped, bool nonNullAsserted) UnwrapParenthesesAndAssertions(SyntaxBase syntax)
-            => syntax switch
-            {
-                NonNullAssertionSyntax nonNullAssertion
-                    => (UnwrapParenthesesAndAssertions(nonNullAssertion.BaseExpression).unwrapped, true),
-                ParenthesizedExpressionSyntax parenthesized
-                    => UnwrapParenthesesAndAssertions(parenthesized.Expression),
-                _ => (syntax, false),
-            };
+            => (SyntaxHelper.UnwrapParenthesesAndNonNullAssertions(syntax), SyntaxHelper.UnwrapParentheses(syntax) is NonNullAssertionSyntax);
 
         private TypeSymbol GetAccessedType(AccessExpressionSyntax syntax, IDiagnosticWriter diagnostics)
         {

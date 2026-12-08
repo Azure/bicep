@@ -71,6 +71,22 @@ namespace Bicep.Core.Semantics
         }
 
         /// <summary>
+        /// Returns whether an access expression with the given base is emitted as a continuation of the base's access chain.
+        /// If so, a safe access (<c>.?</c>) earlier in the chain also short-circuits this access: <c>a.?b.c</c> is emitted as
+        /// <c>tryGet(a, 'b', 'c')</c>. Non-null assertions and <c>any()</c> have no runtime representation and are looked through,
+        /// but parentheses end the chain: <c>(a.?b).c</c> is emitted as <c>tryGet(a, 'b').c</c>.
+        /// </summary>
+        public static bool IsChainedAccessBase(SemanticModel model, SyntaxBase baseExpression) => baseExpression switch
+        {
+            AccessExpressionSyntax => true,
+            NonNullAssertionSyntax nonNullAssertion => IsChainedAccessBase(model, nonNullAssertion.BaseExpression),
+            _ when TryGetFunctionInNamespace(model, SystemNamespaceType.BuiltInName, baseExpression) is { } functionCall &&
+                functionCall.NameEquals(LanguageConstants.AnyFunction) &&
+                functionCall.Arguments.Length == 1 => IsChainedAccessBase(model, functionCall.Arguments[0].Expression),
+            _ => false,
+        };
+
+        /// <summary>
         /// Returns whether the given resource or module might not be deployed when referenced at the given location.
         /// Uses conditional flow analysis, if enabled, to check whether the location is guarded by the deployment condition.
         /// </summary>
