@@ -605,6 +605,24 @@ output myOutput string = 'hello!'
             File.Exists(PathHelper.GetJsonOutputPath(inputFile)).Should().BeTrue();
         }
 
+        [TestMethod]
+        public async Task Build_WithRelativeArtifactCacheDirEnvironmentVariable_ShouldWarnAndSucceed()
+        {
+            string testOutputPath = FileHelper.GetUniqueTestOutputPath(TestContext);
+            var inputFile = FileHelper.SaveResultFile(this.TestContext, "main.bicep", DataSets.Empty.Bicep, testOutputPath);
+            var settings = InvocationSettings.Default with
+            {
+                Environment = TestEnvironment.Default.WithVariables((BicepEnvironmentVariables.ArtifactCacheDir, "relative/cache")),
+            };
+
+            var (output, error, result) = await Bicep(settings, "build", inputFile);
+
+            result.Should().Be(0);
+            output.Should().BeEmpty();
+            error.Should().StartWith($"{inputFile}(1,1) : Warning BCP468: The {BicepEnvironmentVariables.ArtifactCacheDir} environment variable value \"relative/cache\" was ignored because it must be an absolute path or a path that starts with \"~\".");
+            File.Exists(PathHelper.GetJsonOutputPath(inputFile)).Should().BeTrue();
+        }
+
         [DataRow([])]
         [DataRow(["--diagnostics-format", "defAULt"])]
         [TestMethod]

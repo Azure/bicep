@@ -1064,7 +1064,8 @@
     },
     "cacheRootDirectory": {
       "type": "string",
-      "description": "The directory in which Bicep may cache templates downloaded from remote registries"
+      "description": "Deprecated. Set the BICEP_ARTIFACT_CACHE_DIR environment variable to an absolute path or a path that starts with \"~\" instead, which takes precedence over this setting. The directory in which Bicep caches artifacts restored from registries.",
+      "deprecated": true
     },
     "experimentalFeaturesWarning": {
       "type": "boolean",

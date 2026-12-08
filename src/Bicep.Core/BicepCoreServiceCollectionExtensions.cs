@@ -73,6 +73,8 @@ public static class BicepCoreServiceCollectionExtensions
             var environment = serviceProvider.GetRequiredService<IEnvironment>();
             return CloudConfigurationTrustPolicy.FromEnvironmentValue(environment.GetVariable(BicepEnvironmentVariables.TrustedClouds));
         });
+        services.TryAddSingleton<BicepEnvironmentSettings>(serviceProvider =>
+            BicepEnvironmentSettings.FromEnvironment(serviceProvider.GetRequiredService<IEnvironment>()));
         services.TryAddSingleton(sp => new OciArtifactRegistry(
             sp.GetRequiredService<RegistryConfiguration>(),
             sp.GetRequiredService<IOciRegistryTransportFactory>(),

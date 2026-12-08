@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Bicep.Core.Configuration;
+using Bicep.Core.Utils;
 using Bicep.IO.Abstraction;
 
 namespace Bicep.Core.Features
@@ -12,13 +13,28 @@ namespace Bicep.Core.Features
 
         private readonly IFileExplorer fileExplorer;
 
+        private readonly IEnvironment environment;
+
+        private readonly BicepEnvironmentSettings environmentSettings;
+
         public FeatureProvider(IBicepConfiguration configuration, IFileExplorer fileExplorer)
+            : this(configuration, fileExplorer, new Utils.Environment(), BicepEnvironmentSettings.Empty)
+        {
+        }
+
+        public FeatureProvider(IBicepConfiguration configuration, IFileExplorer fileExplorer, IEnvironment environment, BicepEnvironmentSettings environmentSettings)
         {
             this.configuration = configuration;
             this.fileExplorer = fileExplorer;
+            this.environment = environment;
+            this.environmentSettings = environmentSettings;
         }
 
-        public IDirectoryHandle CacheRootDirectory => GetCacheRootDirectory(this.configuration.CacheRootDirectory);
+        public IDirectoryHandle CacheRootDirectory => this.fileExplorer.GetDirectory(
+            this.environmentSettings.ArtifactCacheDirectory.TryUnwrap() ??
+            IOUri.FromFilePath(this.environment.ExpandPath(string.IsNullOrWhiteSpace(this.configuration.CacheRootDirectory)
+                ? "~/.bicep"
+                : this.configuration.CacheRootDirectory)));
 
         public bool OciEnabled => this.configuration.ExperimentalFeaturesEnabled.OciEnabled;
 
@@ -65,23 +81,15 @@ namespace Bicep.Core.Features
         public bool ConditionalFlowAnalysisEnabled => configuration.ExperimentalFeaturesEnabled.ConditionalFlowAnalysis;
 
         private static bool ReadBooleanEnvVar(string envVar, bool defaultValue)
-            => bool.TryParse(Environment.GetEnvironmentVariable(envVar), out var value) ? value : defaultValue;
+            => bool.TryParse(System.Environment.GetEnvironmentVariable(envVar), out var value) ? value : defaultValue;
 
         public static string ReadEnvVar(string envVar, string defaultValue)
-            => Environment.GetEnvironmentVariable(envVar) ?? defaultValue;
+            => System.Environment.GetEnvironmentVariable(envVar) ?? defaultValue;
 
         private static T ReadEnumEnvVar<T>(string envVar, T defaultValue) where T : struct
         {
-            var str = Environment.GetEnvironmentVariable(envVar);
+            var str = System.Environment.GetEnvironmentVariable(envVar);
             return Enum.TryParse<T>(str, true, out var value) ? value : defaultValue;
         }
-
-        private IDirectoryHandle GetCacheRootDirectory(string? customPath) =>
-            this.GetCacheRootDirectoryFromLocalPath(string.IsNullOrWhiteSpace(customPath)
-                ? $"{Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)}/.bicep"
-                : customPath);
-
-        private IDirectoryHandle GetCacheRootDirectoryFromLocalPath(string localPath) =>
-            this.fileExplorer.GetDirectory(IOUri.FromFilePath(localPath));
     }
 }
