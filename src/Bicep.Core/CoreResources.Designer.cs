@@ -619,6 +619,87 @@ namespace Bicep.Core {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Remove the null-coalescing operator (??).
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_CoalesceFix {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_CoalesceFix", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The null-coalescing operator (??) is redundant because the left operand can never be null here..
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_CoalesceMessage {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_CoalesceMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Simplify the conditional expression.
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_ComparisonFix {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_ComparisonFix", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This null check is redundant because it always evaluates to '{0}' here..
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_ComparisonMessageFormat {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_ComparisonMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Remove null checks, non-null assertions (!), safe access operators (.?) and null-coalescing operators (??) that are redundant because the value can never be null..
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_Description {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Remove the non-null assertion operator (!).
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_NonNullAssertionFix {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_NonNullAssertionFix", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The non-null assertion operator (!) is redundant because the expression can never be null here..
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_NonNullAssertionMessage {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_NonNullAssertionMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Remove the safe access operator (?).
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_SafeAccessFix {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_SafeAccessFix", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The safe access operator (.?) is redundant because the accessed value can never be null here..
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_SafeAccessMessage {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_SafeAccessMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Secure values should only be assigned to secure module parameters..
         /// </summary>
         internal static string NoSecureValuesInInsecureInputsRule_Description {

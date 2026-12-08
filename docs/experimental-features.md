@@ -176,6 +176,19 @@ output endpoint string = ingress.kind == 'public'
 
 Hover shows the narrowed type of a checked value, such as `int` instead of `int | null`. Property completions also follow your checks, so after `ingress.kind == 'public'`, completions for `ingress.` include `customDomain`.
 
+#### Removing redundant null handling
+
+The [`no-redundant-null-checks`](https://aka.ms/bicep/linter-diagnostics#no-redundant-null-checks) linter rule flags `!`, `.?`, `??`, and `== null` / `!= null` checks that are no longer needed because Bicep already knows the value isn't null. Each one has a quick fix:
+
+```bicep
+param value string?
+
+// Warning: `!` is redundant, because `value` has already been checked.
+output upper string = value != null ? toUpper(value!) : ''
+```
+
+The rule only runs when this feature is enabled.
+
 #### Limitations
 
 These checks aren't recognized yet, so you'll still see the usual warnings:
