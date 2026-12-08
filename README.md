@@ -2,6 +2,7 @@
 [![Test Azure CLI Integration](https://github.com/Azure/bicep/actions/workflows/test-azure-cli-integration.yml/badge.svg?branch=main)](https://github.com/Azure/bicep/actions/workflows/test-azure-cli-integration.yml)
 [![Needs Upvote](https://img.shields.io/github/issues/Azure/Bicep/Needs%3A%20Upvote?color=green&label=Needs%3A%20Upvote&style=flat)](https://github.com/Azure/bicep/issues?q=is%3Aopen+is%3Aissue+label%3A%22Needs%3A+Upvote%22+sort%3Areactions-%2B1-asc)
 [![Good First Issues](https://img.shields.io/github/issues/Azure/Bicep/good%20first%20issue?color=blue&label=good%20first%20issue&style=flat)](https://github.com/Azure/Bicep/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+[![YouTube](https://img.shields.io/badge/YouTube-%40AzureBicep-red?logo=youtube&style=flat)](https://www.youtube.com/@AzureBicep)
 
 # Azure Bicep
 
@@ -100,6 +101,7 @@ You can also find us on social media on the following platforms:
 
 * [@BicepLang (X)](https://twitter.com/BicepLang)
 * [@BicepLang (Bluesky)](https://bsky.app/profile/biceplang.bsky.social)
+* [@AzureBicep (YouTube)](https://www.youtube.com/@AzureBicep)
 
 You can also get in touch with other users through the community-created [Azure Bicep users group on LinkedIn](https://www.linkedin.com/groups/13004126/).
 
