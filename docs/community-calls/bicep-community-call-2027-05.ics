@@ -5,20 +5,39 @@ CALSCALE:GREGORIAN
 METHOD:PUBLISH
 BEGIN:VEVENT
 UID:bicep-community-call-2027-05@github.com-azure-bicep
-DTSTAMP:20261123T194217Z
-SEQUENCE:0
+DTSTAMP:20261208T190855Z
+LAST-MODIFIED:20261208T190855Z
+SEQUENCE:1
 DTSTART:20270527T160000Z
 DTEND:20270527T170000Z
-SUMMARY:Bicep Community Call
-DESCRIPTION:Join us via https://aka.ms/bicepcc\nAdd topics or questions: ht
- tps://aka.ms/BicepCCMonthlyTopics
-LOCATION:YouTube - https://aka.ms/bicepcc
+SUMMARY:Bicep Community Call - May 2027
+DESCRIPTION:Hello Bicep Community!\n\nWe are hosting our May 2027 Bicep Com
+ munity Call on Thursday\, May 27\, 2027 at 9:00 AM PDT (12:00 PM EDT / 17:
+ 00 BST / 18:00 CEST).\n\nWatch live on YouTube (no Teams meeting or sign-u
+ p needed):\nhttps://aka.ms/bicepcc\n\nSign in to YouTube to ask questions 
+ in the live chat during the call. This is a YouTube livestream\, so there 
+ is no microphone/audio join.\n\nTopics\, questions\, and demos:\nWe'd love
+  to hear from you! Add topics\, questions\, updates\, or demo requests on 
+ the monthly GitHub issue:\nhttps://aka.ms/BicepCCMonthlyTopics\n\nWant to 
+ present at a future call? Sign up at least a week ahead:\nhttps://aka.ms/B
+ icepCCSpeakerSignup\n\nCan't make it live? Catch up anytime on the Azure B
+ icep YouTube channel:\n- Full recordings: https://www.youtube.com/playlist
+ ?list=PLIIBXt9cyNDmpx9p3W_5NjpXL8ttlFMVJ\n- Topic highlights: https://www.
+ youtube.com/playlist?list=PLAw5eV9rqaJc\n- Channel: https://www.youtube.co
+ m/@AzureBicep\n\nMore links:\n- Full schedule and calendar updates: https:
+ //aka.ms/BicepCCSchedule\n- Anonymous feedback: https://aka.ms/BicepCCFeed
+ back\n- Azure Bicep users LinkedIn group: https://www.linkedin.com/groups/
+ 13004126/\n- Email updates: https://aka.ms/AzureBicep\n\nFriendly reminder
+ : If you still have the old recurring Teams invite for "Bicep Community Ca
+ ll" (every last Thursday of the month)\, please delete that series. All ca
+ lls now stream exclusively on YouTube Live.\n\nSee you there!
+LOCATION:YouTube Live - https://aka.ms/bicepcc
 URL:https://aka.ms/bicepcc
 STATUS:CONFIRMED
 TRANSP:OPAQUE
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:Bicep Community Call
+DESCRIPTION:Bicep Community Call - May 2027
 TRIGGER:-PT15M
 END:VALARM
 END:VEVENT
