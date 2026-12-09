@@ -33,7 +33,7 @@ public sealed class BicepEnvironmentSettings
 
         try
         {
-            return IOUri.FromFilePath(environment.ExpandPath(value));
+            return IOUri.FromFilePath(value);
         }
         catch (Exception exception) when (exception is IOException or UriFormatException)
         {

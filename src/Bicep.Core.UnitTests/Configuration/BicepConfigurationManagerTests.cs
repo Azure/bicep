@@ -1372,7 +1372,7 @@ namespace Bicep.Core.UnitTests.Configuration
         }
 
         [TestMethod]
-        public void GetConfigurationChain_InvalidArtifactCacheDirEnvironmentVariable_WarnsWithoutConfigFile()
+        public void GetConfigurationChain_InvalidArtifactCacheDirEnvironmentVariable_ReportsErrorWithoutConfigFile()
         {
             var fileSet = InMemoryTestFileSet.Create(
                 ("main.bicep", ""),
@@ -1388,7 +1388,7 @@ namespace Bicep.Core.UnitTests.Configuration
             {
                 var chain = sut.GetConfigurationChain(fileSet.GetUri(sourceFile));
 
-                GetSingleDiagnostic(chain).Code.Should().Be("BCP468");
+                GetSingleDiagnostic(chain).Should().Match<Diagnostic>(x => x.Code == "BCP468" && x.Level == DiagnosticLevel.Error);
                 chain.EnumerateDiagnosticsPerFile().SelectMany(entry => entry.Value).Should().BeEmpty();
             }
         }

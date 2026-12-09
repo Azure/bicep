@@ -2126,9 +2126,9 @@ namespace Bicep.Core.Diagnostics
                 "BCP467",
                 $"The \"{propertyPath}\" property in the Bicep configuration file \"{configFileUri}\" is deprecated. {guidance}");
 
-            public Diagnostic InvalidArtifactCacheDirEnvironmentVariable(string value) => CoreWarning(
+            public Diagnostic InvalidArtifactCacheDirEnvironmentVariable(string value) => CoreError(
                 "BCP468",
-                $"The {BicepEnvironmentVariables.ArtifactCacheDir} environment variable value \"{value}\" was ignored because it must be an absolute path or a path that starts with \"~\".");
+                $"The {BicepEnvironmentVariables.ArtifactCacheDir} environment variable value \"{value}\" is not valid. Set it to an absolute path.");
         }
 
         public static DiagnosticBuilderInternal ForPosition(TextSpan span)

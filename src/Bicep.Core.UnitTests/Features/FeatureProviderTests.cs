@@ -93,7 +93,7 @@ public class FeatureProviderTests
     }
 
     [TestMethod]
-    public void CacheRootDirectory_IgnoredEnvironmentVariable_UsesConfigValue()
+    public void CacheRootDirectory_InvalidEnvironmentVariable_UsesConfigValue()
     {
         var configPath = Path.Combine(Path.GetTempPath(), "config-cache");
         var configuration = BicepTestConstants.BuiltInConfiguration.With(cacheRootDirectory: configPath);
