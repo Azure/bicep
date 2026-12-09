@@ -197,6 +197,7 @@ namespace Bicep.Core.TypeSystem
         /// </summary>
         /// <param name="token">The literal value (expressed as a Newtonsoft JToken)</param>
         /// <returns></returns>
+        [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Newtonsoft.Json is not trimmed (Bicep.Cli publishes with TrimMode=partial).")]
         public static TypeSymbol? TryCreateTypeLiteral(JToken token) => token switch
         {
             JObject jObject => TryCreateTypeLiteral(jObject),
@@ -204,7 +205,7 @@ namespace Bicep.Core.TypeSystem
             _ => token.Type switch
             {
                 JTokenType.Null => LanguageConstants.Null,
-                JTokenType.Boolean => token.ToObject<bool>() ? LanguageConstants.True : LanguageConstants.False,
+                JTokenType.Boolean => token.Value<bool>() ? LanguageConstants.True : LanguageConstants.False,
                 JTokenType.Integer when token.ToObject<BigInteger>() is BigInteger intVal && long.MinValue <= intVal && intVal <= long.MaxValue => TypeFactory.CreateIntegerLiteralType((long)intVal),
                 JTokenType.String or JTokenType.Uri => TypeFactory.CreateStringLiteralType(token.ToString()),
                 _ => null,

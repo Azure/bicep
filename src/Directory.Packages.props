@@ -81,11 +81,11 @@
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="1.2.0" />
     <PackageVersion Include="Moq" Version="4.20.72" />
     <PackageVersion Include="Msagl" Version="1.2.1" />
-    <PackageVersion Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageVersion Include="Newtonsoft.Json.Schema" Version="4.0.1" />
     <PackageVersion Include="NuGet.CommandLine" Version="6.6.2" />
-    <PackageVersion Include="OmniSharp.Extensions.LanguageClient" Version="0.19.9" />
-    <PackageVersion Include="OmniSharp.Extensions.LanguageServer" Version="0.19.9" />
+    <PackageVersion Include="OmniSharp.Extensions.LanguageClient" Version="0.19.11" />
+    <PackageVersion Include="OmniSharp.Extensions.LanguageServer" Version="0.19.11" />
     <PackageVersion Include="OrasProject.Oras" Version="0.8.0" />
     <PackageVersion Include="PublicApiGenerator" Version="11.5.4" />
     <PackageVersion Include="RichardSzalay.MockHttp" Version="7.1.0" />

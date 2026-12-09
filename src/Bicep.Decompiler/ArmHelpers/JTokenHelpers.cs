@@ -53,7 +53,7 @@ namespace Bicep.Decompiler.ArmHelpers
                 }
             }
 
-            if (input is JValue jValue && jValue.ToObject<string>() is { } value)
+            if (input is JValue jValue && jValue.Value<string>() is { } value)
             {
                 VisitLanguageExpressions(value);
                 return;
@@ -70,7 +70,7 @@ namespace Bicep.Decompiler.ArmHelpers
                 },
                 tokenAction: token =>
                 {
-                    if (token.Type == JTokenType.String && token.ToObject<string>() is { } value)
+                    if (token.Type == JTokenType.String && token.Value<string>() is { } value)
                     {
                         VisitLanguageExpressions(value);
                     }
@@ -104,7 +104,7 @@ namespace Bicep.Decompiler.ArmHelpers
                 return value;
             }
 
-            if (input is JValue jValue && jValue.ToObject<string>() is { } value)
+            if (input is JValue jValue && jValue.Value<string>() is { } value)
             {
                 var expression = RewriteLanguageExpression(value);
 
@@ -133,7 +133,7 @@ namespace Bicep.Decompiler.ArmHelpers
                         return;
                     }
 
-                    if (property.Value.Type == JTokenType.String && property.Value.ToObject<string>() is string value)
+                    if (property.Value.Type == JTokenType.String && property.Value.Value<string>() is string value)
                     {
                         var newValue = RewriteLanguageExpression(value);
                         if (newValue != value)
@@ -146,7 +146,7 @@ namespace Bicep.Decompiler.ArmHelpers
                         // force enumeration with .ToArray() - to avoid modifying a collection while iterating
                         foreach (var child in property.Value.Children().ToArray())
                         {
-                            if (child.Type == JTokenType.String && child.ToObject<string>() is string childValue)
+                            if (child.Type == JTokenType.String && child.Value<string>() is string childValue)
                             {
                                 var newValue = RewriteLanguageExpression(childValue);
                                 if (newValue != childValue)

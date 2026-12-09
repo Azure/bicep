@@ -677,7 +677,7 @@ param storageAccountName string = 'test'";
                 x =>
                 {
                     var (message, diagnosticSeverity, start, end, code) = expected;
-                    x.Message.Should().Contain(message);
+                    x.Message.String.Should().Contain(message);
                     x.Severity.Should().Be(diagnosticSeverity);
                     x.Code?.String.Should().Be(code);
                     x.Range.Should().Be(new Range

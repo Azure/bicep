@@ -64,8 +64,8 @@ namespace Bicep.LangServer.UnitTests
         {
             var document = Repository.Create<ITextDocumentLanguageServer>();
             document
-                .Setup(m => m.SendNotification(It.IsAny<MediatR.IRequest>()))
-                .Callback<MediatR.IRequest>((p) => callback((PublishDiagnosticsParams)p))
+                .Setup(m => m.SendNotification(It.IsAny<MediatR.IRequest<MediatR.Unit>>()))
+                .Callback<MediatR.IRequest<MediatR.Unit>>((p) => callback((PublishDiagnosticsParams)p))
                 .Verifiable();
 
             return document;

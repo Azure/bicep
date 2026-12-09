@@ -59,7 +59,7 @@ namespace Bicep.LanguageServer.Features.Language.TextDocumentSync
                 this.compilationManager.UpdateCompilation(documentUri, request.TextDocument.Version, contents);
             }
 
-            return Unit.Task;
+            return Task.FromResult(Unit.Value);
         }
 
         public override Task<Unit> Handle(DidOpenTextDocumentParams request, CancellationToken cancellationToken)
@@ -76,7 +76,7 @@ namespace Bicep.LanguageServer.Features.Language.TextDocumentSync
                 this.compilationManager.OpenCompilation(documentUri, request.TextDocument.Version, request.TextDocument.Text, request.TextDocument.LanguageId);
             }
 
-            return Unit.Task;
+            return Task.FromResult(Unit.Value);
         }
 
         public override Task<Unit> Handle(DidSaveTextDocumentParams request, CancellationToken cancellationToken)
@@ -88,7 +88,7 @@ namespace Bicep.LanguageServer.Features.Language.TextDocumentSync
                 bicepConfigLifecycleManager.HandleBicepConfigSaveEvent(documentUri);
             }
 
-            return Unit.Task;
+            return Task.FromResult(Unit.Value);
         }
 
         public override Task<Unit> Handle(DidCloseTextDocumentParams request, CancellationToken cancellationToken)
@@ -105,7 +105,7 @@ namespace Bicep.LanguageServer.Features.Language.TextDocumentSync
                 this.compilationManager.CloseCompilation(request.TextDocument.Uri);
             }
 
-            return Unit.Task;
+            return Task.FromResult(Unit.Value);
         }
 
         protected override TextDocumentSyncRegistrationOptions CreateRegistrationOptions(TextSynchronizationCapability capability, LspClientCapabilities clientCapabilities) => new()

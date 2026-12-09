@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
@@ -98,6 +99,7 @@ public class CompilationEmitter : ICompilationEmitter
         return Template(model);
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Newtonsoft.Json is not trimmed (Bicep.Cli publishes with TrimMode=partial).")]
     private TemplateResult Template(SemanticModel model)
     {
         var diagnostics = compilation.GetAllDiagnosticsByBicepFile();

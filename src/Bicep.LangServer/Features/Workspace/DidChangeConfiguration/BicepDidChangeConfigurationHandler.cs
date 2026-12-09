@@ -10,7 +10,7 @@ using OmniSharp.Extensions.JsonRpc;
 namespace Bicep.LanguageServer.Features.Workspace.DidChangeConfiguration
 {
     [Method("workspace/didChangeConfiguration", Direction.ClientToServer)]
-    public record DidChangeConfigurationParams : IRequest
+    public record DidChangeConfigurationParams : IRequest<Unit>
     {
         [JsonProperty("settings")]
         public JToken? Settings;
@@ -39,7 +39,7 @@ namespace Bicep.LanguageServer.Features.Workspace.DidChangeConfiguration
                 }
             }
 
-            return Unit.Task;
+            return Task.FromResult(Unit.Value);
         }
     }
 }
