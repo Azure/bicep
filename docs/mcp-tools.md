@@ -69,6 +69,22 @@ The Bicep MCP Server can be used directly in VS Code (preferred), but can also b
 
 Ensure you have the latest version of the Bicep extension installed.
 
+### Using the Agents window
+
+The Bicep extension supports the VS Code Agents window. With MCP autostart enabled, VS Code can activate the extension and discover its MCP tools when you submit a chat message, without first opening a `.bicep` file. Server startup remains subject to your MCP settings and organization policies.
+
+Bicep depends on the **.NET Install Tool** extension (`ms-dotnettools.vscode-dotnet-runtime`), which must also be enabled in the Agents window. If it is disabled there, enable it from **Agent Customizations > Extensions** and reload the Agents window. Alternatively, add the following application-level setting and reload:
+
+```json
+{
+  "extensions.supportAgentsWindow": {
+    "ms-dotnettools.vscode-dotnet-runtime": true
+  }
+}
+```
+
+This override affects only the Agents window. Bicep cannot run there while its required .NET Install Tool dependency is disabled.
+
 ### Troubleshooting
 
 The Bicep server may not appear in your list of MCP servers and tools in VS Code until it has been triggered. If you do not see the server, try opening and saving a `.bicep` file and then try providing a Bicep related-prompt in the Copilot chat window in "Agent" mode (as shown in Step #3 of the Viewing and Using Bicep Tools in the Bicep MCP Server section below). You may also need to press the "Refresh" button in the Copilot chat box.
