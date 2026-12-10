@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.CommandLine;
+using System.CommandLine.Help;
 using System.CommandLine.Invocation;
 using System.CommandLine.Parsing;
 using System.Diagnostics;
@@ -99,9 +100,12 @@ namespace Bicep.Cli
             return await rootCommand.Parse(args).InvokeAsync(invocationConfig, cancellationToken);
         }
 
-        private RootCommand BuildCommandLine()
+        private Command BuildCommandLine()
         {
-            var rootCommand = new RootCommand("Bicep CLI");
+            // System.CommandLine 2.0 derives an empty name from hidden executables such as Azure CLI's .bicep-download-*.
+            Command rootCommand = string.IsNullOrWhiteSpace(RootCommand.ExecutableName)
+                ? new Command("bicep", "Bicep CLI") { new HelpOption() }
+                : new RootCommand("Bicep CLI");
             var context = new CommandLineBuilderContext(services, io);
 
             var builtInVersion = rootCommand.Options.FirstOrDefault(o => o.Name == OptionNames.Version);
