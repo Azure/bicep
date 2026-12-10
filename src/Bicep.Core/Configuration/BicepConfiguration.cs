@@ -24,6 +24,8 @@ namespace Bicep.Core.Configuration
 
         public const string ModuleAliasesMockKey = "moduleAliasesMock";
 
+        public const string ArtifactsKey = "artifacts";
+
         public const string ExtensionsKey = "extensions";
 
         public const string ImplicitExtensionsKey = "implicitExtensions";
@@ -66,6 +68,7 @@ namespace Bicep.Core.Configuration
             IBicepCloudConfiguration cloud,
             IBicepModuleAliasesConfiguration moduleAliases,
             IBicepModuleAliasesMockConfiguration moduleAliasesMock,
+            IBicepArtifactsConfiguration artifacts,
             IBicepExtensionsConfiguration extensions,
             IBicepImplicitExtensionsConfiguration implicitExtensions,
             IBicepAnalyzersConfiguration analyzers,
@@ -81,6 +84,7 @@ namespace Bicep.Core.Configuration
             Cloud = cloud;
             ModuleAliases = moduleAliases;
             ModuleAliasesMock = moduleAliasesMock;
+            Artifacts = artifacts;
             Extensions = extensions;
             ImplicitExtensions = implicitExtensions;
             Analyzers = analyzers;
@@ -98,13 +102,24 @@ namespace Bicep.Core.Configuration
         /// Binds a JSON element representing a fully merged Bicep configuration into a
         /// <see cref="BicepConfiguration"/> instance.
         /// </summary>
-        public static BicepConfiguration Bind(JsonElement element, IOUri? configFileUri = null)
+        /// <param name="configFileUri">The leaf configuration file, or null for a configuration that wasn't loaded from a file.</param>
+        /// <param name="provenance">
+        ///   Which file declared each value. Relative paths are resolved against, and errors name, the file that declared them.
+        ///   If null, every value is attributed to <paramref name="configFileUri"/>.
+        /// </param>
+        public static BicepConfiguration Bind(JsonElement element, IOUri? configFileUri = null, ConfigurationProvenance? provenance = null)
         {
+            var context = new ConfigurationBindingContext(configFileUri, provenance);
+
             var cloud = BindSection(element, CloudKey, CloudConfiguration.Bind);
-            var moduleAliases = BindSection(element, ModuleAliasesKey, x => ModuleAliasesConfiguration.Bind(x, configFileUri));
+            var moduleAliases = BindSection(element, ModuleAliasesKey, x => ModuleAliasesConfiguration.Bind(x, context));
             var moduleAliasesMock = element.TryGetProperty(ModuleAliasesMockKey, out _)
-                ? BindSection(element, ModuleAliasesMockKey, x => ModuleAliasesMockConfiguration.Bind(x, configFileUri))
-                : ModuleAliasesMockConfiguration.Bind(JsonElementFactory.CreateElement(new ModuleAliasesMock()), configFileUri);
+                ? BindSection(element, ModuleAliasesMockKey, x => ModuleAliasesMockConfiguration.Bind(x, context))
+                : ModuleAliasesMockConfiguration.Bind(JsonElementFactory.CreateElement(new ModuleAliasesMock()), context);
+            // Never fails: invalid aliases are reported when they're used.
+            var artifacts = element.TryGetProperty(ArtifactsKey, out var artifactsElement)
+                ? ArtifactsConfiguration.Bind(artifactsElement, context)
+                : ArtifactsConfiguration.CreateUndeclared(context);
             var analyzers = BindSection(element, AnalyzersKey, x => x.ValueKind == JsonValueKind.Object
                 ? new AnalyzersConfiguration(x)
                 : throw new ConfigurationException($"The \"{AnalyzersKey}\" property has an invalid value."));
@@ -116,19 +131,20 @@ namespace Bicep.Core.Configuration
             var experimentalFeaturesEnabled = BindSection(element, ExperimentalFeaturesEnabledKey, ExperimentalFeaturesEnabled.Bind);
             var formatting = BindSection(element, FormattingKey, FormattingConfiguration.Bind);
             var documentation = element.TryGetProperty(DocumentationKey, out _)
-                ? BindSection(element, DocumentationKey, DocumentationConfiguration.Bind)
+                ? BindSection(element, DocumentationKey, x => DocumentationConfiguration.Bind(x, context))
                 : new DocumentationConfiguration(new());
             var compiler = element.TryGetProperty(CompilerKey, out _)
-                ? BindSection(element, CompilerKey, CompilerConfiguration.Bind)
+                ? BindSection(element, CompilerKey, x => CompilerConfiguration.Bind(x, context))
                 : new CompilerConfiguration(new(), null);
 
-            var extensions = BindSection(element, ExtensionsKey, ExtensionsConfiguration.Bind);
+            var extensions = BindSection(element, ExtensionsKey, x => ExtensionsConfiguration.Bind(x, context));
             var implicitExtensions = BindSection(element, ImplicitExtensionsKey, ImplicitExtensionsConfiguration.Bind);
 
             return new BicepConfiguration(
                 cloud: cloud,
                 moduleAliases: moduleAliases,
                 moduleAliasesMock: moduleAliasesMock,
+                artifacts: artifacts,
                 extensions: extensions,
                 implicitExtensions: implicitExtensions,
                 analyzers: analyzers,
@@ -178,6 +194,8 @@ namespace Bicep.Core.Configuration
         public IBicepModuleAliasesConfiguration ModuleAliases { get; }
 
         public IBicepModuleAliasesMockConfiguration ModuleAliasesMock { get; }
+
+        public IBicepArtifactsConfiguration Artifacts { get; }
 
         public IBicepExtensionsConfiguration Extensions { get; }
 

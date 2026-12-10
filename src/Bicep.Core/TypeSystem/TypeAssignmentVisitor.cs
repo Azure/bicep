@@ -25,7 +25,6 @@ namespace Bicep.Core.TypeSystem
         private readonly IFeatureProvider features;
         private readonly ITypeManager typeManager;
         private readonly IBinder binder;
-        private readonly FlowAnalyzer flowAnalyzer;
         private readonly SemanticModel model;
         private readonly IDiagnosticLookup parsingErrorLookup;
         private readonly ResourceDerivedTypeResolver resourceDerivedTypeResolver;
@@ -40,7 +39,6 @@ namespace Bicep.Core.TypeSystem
             this.model = model;
             this.features = model.Features;
             this.binder = model.Binder;
-            this.flowAnalyzer = new(binder, typeManager);
             this.parsingErrorLookup = model.ParsingErrorLookup;
             resourceDerivedTypeResolver = new(binder);
             resourceDerivedTypeDiagnosticReporter = new(features, binder);
@@ -230,7 +228,7 @@ namespace Bicep.Core.TypeSystem
 
         private bool ShouldWarnForDeadBranchPropertyAccess(SyntaxBase syntax, TypeSymbol baseType)
             => baseType is not ResourceType and not ModuleType and not NamespaceType &&
-                flowAnalyzer.GetEnclosingTernaryBranches(syntax).Any(pair =>
+                binder.GetEnclosingTernaryBranches(syntax).Any(pair =>
                     typeManager.GetTypeInfo(pair.ternary.ConditionExpression) is BooleanLiteralType condition &&
                     ReferenceEquals(pair.branch, condition.Value ? pair.ternary.FalseExpression : pair.ternary.TrueExpression));
 
@@ -1689,7 +1687,7 @@ namespace Bicep.Core.TypeSystem
                 var nonNullableOperand1 = TypeHelper.TryRemoveNullability(operandType1);
                 var nonNullableOperand2 = TypeHelper.TryRemoveNullability(operandType2);
                 if ((nonNullableOperand1 is not null || nonNullableOperand2 is not null) &&
-                    flowAnalyzer.IsWithinTernaryBranch(syntax) &&
+                    binder.IsWithinTernaryBranch(syntax) &&
                     OperationReturnTypeEvaluator.TryFoldBinaryExpression(syntax, nonNullableOperand1 ?? operandType1, nonNullableOperand2 ?? operandType2, diagnostics) is { } nullableResult)
                 {
                     if (nonNullableOperand1 is not null)
@@ -1746,7 +1744,7 @@ namespace Bicep.Core.TypeSystem
                 // ternary branch (a rough proxy for "the user has some form of null-guard"); outside a ternary we still
                 // hard-fail with BCP044 rather than silently succeed against a possibly-null runtime value.
                 if (TypeHelper.TryRemoveNullability(operandType) is { } nonNullableOperand &&
-                    flowAnalyzer.IsWithinTernaryBranch(syntax) &&
+                    binder.IsWithinTernaryBranch(syntax) &&
                     OperationReturnTypeEvaluator.TryFoldUnaryExpression(syntax.Operator, nonNullableOperand, diagnostics) is { } nullableResult)
                 {
                     diagnostics.Write(DiagnosticBuilder.ForPosition(syntax)
@@ -1981,14 +1979,7 @@ namespace Bicep.Core.TypeSystem
             => AssignTypeWithDiagnostics(syntax, diagnostics => GetAccessedType(syntax, diagnostics));
 
         private static (SyntaxBase unwrapped, bool nonNullAsserted) UnwrapParenthesesAndAssertions(SyntaxBase syntax)
-            => syntax switch
-            {
-                NonNullAssertionSyntax nonNullAssertion
-                    => (UnwrapParenthesesAndAssertions(nonNullAssertion.BaseExpression).unwrapped, true),
-                ParenthesizedExpressionSyntax parenthesized
-                    => UnwrapParenthesesAndAssertions(parenthesized.Expression),
-                _ => (syntax, false),
-            };
+            => (SyntaxHelper.UnwrapParenthesesAndNonNullAssertions(syntax), SyntaxHelper.UnwrapParentheses(syntax) is NonNullAssertionSyntax);
 
         private TypeSymbol GetAccessedType(AccessExpressionSyntax syntax, IDiagnosticWriter diagnostics)
         {
@@ -2066,9 +2057,7 @@ namespace Bicep.Core.TypeSystem
         }
 
         private TypeSymbol NarrowTypeByFlow(SyntaxBase syntax, TypeSymbol type)
-            => features.ConditionalFlowAnalysisEnabled && flowAnalyzer.IsKnownNonNull(syntax)
-                ? TypeHelper.TryRemoveNullability(type) ?? type
-                : type;
+            => model.FlowAnalyzer?.NarrowType(syntax, type) ?? type;
 
         private TypeSymbol GetNamedPropertyType(PropertyAccessSyntax syntax, TypeSymbol baseType, Symbol? baseSymbol, IDiagnosticWriter diagnostics)
             => UnwrapType(baseType) switch
@@ -2125,61 +2114,8 @@ namespace Bicep.Core.TypeSystem
             return GetNamedPropertyType(syntax, nonNullableBaseType, baseSymbol: null, diagnostics);
         }
 
-        private bool IsPotentiallyDisabledResourceOrModule(Symbol? symbol, SyntaxBase context) => symbol switch
-        {
-            ResourceSymbol resourceSymbol => IsResourceEnabled(resourceSymbol, context) is not true,
-            ModuleSymbol moduleSymbol => moduleSymbol.DeclaringModule.TryGetCondition() is { } condition &&
-                IsConditionPotentiallyFalse(condition, moduleSymbol.IsCollection, context),
-            _ => false,
-        };
-
-        private bool IsConditionPotentiallyFalse(SyntaxBase condition, bool isCollection, SyntaxBase context)
-            => GetTypeInfo(condition) switch
-            {
-                BooleanLiteralType { Value: true } => false,
-                BooleanLiteralType { Value: false } => true,
-                _ => !features.ConditionalFlowAnalysisEnabled || isCollection || flowAnalyzer.TryGetKnownValue(condition, context) is not true,
-            };
-
-        private bool? IsResourceEnabled(ResourceSymbol resource, SyntaxBase context)
-        {
-            // Resources with @nullIfNotFound() decorator may not exist at deployment time
-            if (resource.DeclaringResource.IsExistingResource() &&
-                SemanticModelHelper.TryGetDecoratorInNamespace(model, resource.DeclaringResource, SystemNamespaceType.BuiltInName, LanguageConstants.NullIfNotFoundDecoratorName) is not null)
-            {
-                return null;
-            }
-
-            if (resource.DeclaringResource.TryGetCondition() is { } condition &&
-                IsConditionPotentiallyFalse(condition, resource.IsCollection, context))
-            {
-                switch (GetTypeInfo(condition))
-                {
-                    case BooleanLiteralType { Value: false }:
-                        // if the resource condition is false, that's definitive
-                        return false;
-                    case BooleanType:
-                        // we can't resolve the resource condition at compile time
-                        return null;
-                }
-            }
-
-            if (TryGetEnclosingResource(resource.DeclaringResource) is ResourceSymbol syntacticAncestor)
-            {
-                // nested resource conditions stack. This resource either doesn't have a condition or has a condition
-                // that is definitely `true`, so check its parent
-                return IsResourceEnabled(syntacticAncestor, context);
-            }
-
-            return true;
-        }
-
-        private ResourceSymbol? TryGetEnclosingResource(SyntaxBase syntax) => binder.GetParent(syntax) switch
-        {
-            ResourceDeclarationSyntax rds => binder.GetSymbolInfo(rds) as ResourceSymbol,
-            SyntaxBase otherwise => TryGetEnclosingResource(otherwise),
-            _ => null,
-        };
+        private bool IsPotentiallyDisabledResourceOrModule(Symbol? symbol, SyntaxBase context)
+            => SemanticModelHelper.IsPotentiallyDisabledResourceOrModule(model, symbol, context);
 
         private bool IsResourceInfoProperty(Symbol? symbol, string propertyName) => symbol switch
         {

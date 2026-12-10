@@ -12,13 +12,17 @@ public record FlowState
 {
     internal ImmutableDictionary<FlowPredicate, bool> PredicateValues { get; init; } = [];
 
-    internal ImmutableHashSet<FlowReference> NonNullReferences { get; init; } = [];
+    /// <summary>
+    /// For each reference, the literal values it is known to equal or not to equal. Each entry maps a literal to
+    /// whether the reference is equal to it. A non-null reference is recorded as not equal to <see cref="NullFlowLiteral"/>.
+    /// </summary>
+    internal ImmutableDictionary<FlowReference, ImmutableDictionary<FlowLiteral, bool>> ValueConstraints { get; init; } = [];
 
     public static FlowState Empty { get; } = new();
 }
 
 /// <summary>
-/// A variable, parameter or local, optionally followed by a chain of literal property names.
+/// A variable, parameter, local, module or resource, optionally followed by a chain of literal property names.
 /// </summary>
 public abstract record FlowReference;
 
@@ -28,14 +32,14 @@ public sealed record PropertyFlowReference(FlowReference Parent, string Property
 
 internal abstract record FlowPredicate;
 
-internal sealed record BooleanSymbolPredicate(Symbol Symbol) : FlowPredicate;
-
-internal sealed record BooleanLiteralPredicate(bool Value) : FlowPredicate;
+internal sealed record BooleanReferencePredicate(FlowReference Reference) : FlowPredicate;
 
 internal sealed record LiteralComparisonPredicate(
-    Symbol Symbol,
+    FlowReference Reference,
     BinaryOperator Operator,
     FlowLiteral Literal) : FlowPredicate;
+
+internal sealed record EmptyPredicate(FlowReference Reference) : FlowPredicate;
 
 internal abstract record FlowLiteral;
 

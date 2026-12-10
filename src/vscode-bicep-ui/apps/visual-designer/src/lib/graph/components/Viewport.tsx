@@ -4,22 +4,26 @@
 import type { PropsWithChildren } from "react";
 import type { Point } from "@/lib/math";
 
-import { PanZoom, useGetPanZoomTransform } from "@vscode-bicep-ui/components";
+import { PanZoom, useGetPanZoomTransform, usePanZoomControl } from "@vscode-bicep-ui/components";
 import { useStore } from "jotai";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import styled, { useTheme } from "styled-components";
 import { MINIMUM_ZOOM } from "../hooks/use-fit-view";
 import { isGraphInteractiveTarget } from "../interactive";
 import { getNodeIdsInMarquee, getSelectableNodes } from "../selection";
+import { createWheelClassifier } from "../wheel";
 import { ViewportBackground } from "./ViewportBackground";
 
 const CURSOR_SIZE = 32;
 
 /** Total pointer travel, in pixels, at which a press stops being a click and becomes a drag. */
-const DRAG_DISTANCE_THRESHOLD = 4;
+export const DRAG_DISTANCE_THRESHOLD = 4;
 
 const PRIMARY_BUTTON = 0;
 const SECONDARY_BUTTON = 2;
+
+/** Pixels per line for wheel deltas reported in lines, as some mouse wheels do. */
+const WHEEL_LINE_HEIGHT = 16;
 
 /**
  * What a left press does on the canvas.
@@ -44,7 +48,8 @@ const $Container = styled.div<{ $cursor?: string; $grabbingCursor?: string }>`
   top: 0;
   right: 0;
   bottom: 0;
-  overflow: hidden;
+  /* Clip without creating a scroll container so focus/scrollIntoView cannot shift the canvas out of sync with PanZoom. */
+  overflow: clip;
   /* Presses on the canvas pan, drag, or draw a marquee; none of them should select the text in nodes. */
   user-select: none;
   -webkit-user-select: none;
@@ -144,6 +149,7 @@ export function Viewport({
   const theme = useTheme();
   const store = useStore();
   const getPanZoomTransform = useGetPanZoomTransform();
+  const panZoomControl = usePanZoomControl();
   const modeRef = useRef(mode);
   const handleClick = useEffectEvent(onNodeClick);
   const handleContextMenu = useEffectEvent(onNodeContextMenu);
@@ -153,6 +159,7 @@ export function Viewport({
   const cursorRef = useRef<HTMLDivElement>(null);
   const marqueeRef = useRef<HTMLDivElement>(null);
   const grabbingCursorRef = useRef(grabbingCursor);
+  const [classifyWheel] = useState(createWheelClassifier);
 
   useLayoutEffect(() => {
     modeRef.current = mode;
@@ -160,17 +167,56 @@ export function Viewport({
   });
 
   // A right press pans outside the viewer. A left press pans unless the select tool draws a marquee instead.
-  const panZoomFilter = useCallback((event: Event) => {
-    const { ctrlKey, button } = event as MouseEvent;
-    if (event.type === "mousedown") {
-      const mode = modeRef.current;
-      return (
-        (button === SECONDARY_BUTTON && mode !== "pan") || (button === PRIMARY_BUTTON && !ctrlKey && mode !== "select")
-      );
-    }
+  // Only a zooming wheel reaches the pan-zoom surface; the viewport pans for the rest.
+  const panZoomFilter = useCallback(
+    (event: Event) => {
+      const { ctrlKey, button } = event as MouseEvent;
+      if (event.type === "wheel") {
+        return classifyWheel(event as WheelEvent) === "zoom";
+      }
 
-    return (!ctrlKey || event.type === "wheel") && !button;
-  }, []);
+      if (event.type === "mousedown") {
+        const mode = modeRef.current;
+        return (
+          (button === SECONDARY_BUTTON && mode !== "pan") ||
+          (button === PRIMARY_BUTTON && !ctrlKey && mode !== "select")
+        );
+      }
+
+      return !ctrlKey && !button;
+    },
+    [classifyWheel],
+  );
+
+  // A trackpad's two-finger swipe, or Shift+wheel, pans in every tool, as in other canvas editors.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const onWheel = (event: WheelEvent) => {
+      if (classifyWheel(event) === "zoom") return;
+
+      event.preventDefault();
+      const unit =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? WHEEL_LINE_HEIGHT
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? container.clientHeight
+            : 1;
+      let dx = event.deltaX * unit;
+      let dy = event.deltaY * unit;
+      // Shift turns a vertical wheel horizontal where the browser does not already.
+      if (event.shiftKey && dx === 0) {
+        [dx, dy] = [dy, 0];
+      }
+
+      const { x, y, scale } = getPanZoomTransform();
+      panZoomControl.transform(x - dx, y - dy, scale, false);
+    };
+
+    container.addEventListener("wheel", onWheel, { passive: false });
+    return () => container.removeEventListener("wheel", onWheel);
+  }, [classifyWheel, getPanZoomTransform, panZoomControl]);
 
   useEffect(() => {
     const container = containerRef.current;

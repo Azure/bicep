@@ -56,6 +56,7 @@ public static class BicepCoreServiceCollectionExtensions
         services.TryAddSingleton<ITemplateSpecClientFactory, TemplateSpecClientFactory>();
         services.TryAddSingleton<IArmClientProvider, ArmClientProvider>();
         services.TryAddSingleton<IRemoteArtifactContextFactory, RemoteArtifactContextFactory>();
+        services.TryAddSingleton<FileArtifactAliasExpander>();
         services.TryAddSingleton<IArtifactReferenceResolver, ArtifactReferenceResolver>();
         services.TryAddSingleton(sp => RedirectingArtifactResolver.Create(
             sp.GetRequiredService<IArtifactReferenceResolver>(),
@@ -84,6 +85,7 @@ public static class BicepCoreServiceCollectionExtensions
         services.TryAddSingleton<IEnvironment, Environment>();
         services.AddBicepFileSystem();
         services.TryAddSingleton<IAuxiliaryFileCache, AuxiliaryFileCache>();
+        services.TryAddSingleton<DataFileReferenceResolver>();
         services.TryAddSingleton<ExplicitConfigurationContext>();
         services.TryAddSingleton<BicepConfigurationManager>();
         services.TryAddSingleton<IBicepConfigurationManager>(sp => sp.GetRequiredService<BicepConfigurationManager>());

@@ -2,7 +2,7 @@
 
 Source: Azure/bicep-reps `active/0022-artifact-aliases-and-redirects.md`. Tracking issue: #19883.
 
-Phase 0 (PRs #20496–#20575) refactored how Bicep resolves, restores, stores and loads artifacts, so that the REP's features can be added without rework. What remains are **feature PRs 1–6**: `oci:`, `file:`, `<alias>::`, the `artifacts` configuration section, redirects, and the `artifact-redirect` rule.
+Phase 0 refactored how Bicep resolves, restores, stores and loads artifacts, and PRs 1–3 added `oci:`, `file:`, `<alias>::`, `artifacts.aliases` and data-file loads. What remains: redirects and the `artifact-redirect` rule (PR 4), CLI and language server UX (PR 5), and docs plus removing the experimental flag (PR 6).
 
 ---
 
@@ -11,8 +11,10 @@ Phase 0 (PRs #20496–#20575) refactored how Bicep resolves, restores, stores an
 | Phase | Summary | PR | Status |
 |---|---|---|---|
 | 0 | Resolution, restore, cache and artifact-model refactoring | #20496–#20575 | Done |
-| 1 | `oci:`, `file:` and `<alias>::` parsing | – | In progress |
-| 2–6 | Remaining REP 0022 features (section 5.7) | – | Planned |
+| 1 | `oci:`, `file:` and `<alias>::` parsing | #20580 | Done |
+| 2 | `artifacts.aliases` | #20585 | Done |
+| 3 | Data-file loads through `file:` and file aliases; `bicep console` uses the current directory's configuration | #20658 | In review |
+| 4–6 | Redirects, UX, docs and removing the flag (section 5.7) | – | Planned |
 
 ---
 
@@ -39,7 +41,7 @@ The user-facing term "artifact" (diagnostics, docs, `artifacts`, `artifact-redir
 
 ### 3.1 Resolution pipeline
 
-Every reference the compiler loads goes through this pipeline: declarations, `extensions` configuration values, implicit extensions, and (from PR 3) data-file loads. The language server reads the results from the source graph (`SourceFileGrouping`) instead of resolving again.
+Every artifact reference the compiler loads goes through this pipeline: declarations, `extensions` configuration values and implicit extensions. Data-file loads aren't artifacts and use their own resolver (5.3), which shares alias expansion and, from PR 4, redirect matching. The language server reads the results from the source graph (`SourceFileGrouping`) instead of resolving again.
 
 ```
 reference text
@@ -82,14 +84,7 @@ public sealed record ArtifactResolution(ArtifactReference Reference, ArtifactRed
 - **Data-file loads** aren't in the source graph: `SystemNamespaceType` resolves them during type checking. Their redirects are recorded per compilation in `SemanticModel.DataFileRedirects` (`FunctionCallSyntaxBase -> ArtifactRedirect`), written by the load result builders. Not on `BicepSourceFile`: a redirect depends on configuration, and a source file can outlive a configuration change.
 - **Readers:** the `artifact-redirect` rule reads `ArtifactLookup`, `ImplicitExtensions` and `DataFileRedirects` for its file (forcing the load calls to be type-checked first, since type checking is lazy). Hover reads `ArtifactLookup[syntax].Redirect`. `--verbose` reads every redirected dependency in the grouping.
 
-**Parsing rules** for `ArtifactAddress.Parse`, which is total (it never fails), checked in order:
-
-1. `^(?<alias>[A-Za-z0-9_-]+)::(?<body>.*)$` gives `AliasQualified`. Checked first, so `br::x` is the alias `br`, not the scheme `br`.
-2. `^(?<scheme>br|ts)/(?<alias>[^:]+):(?<body>.*)$` gives `SchemeAndAliasQualified`, resolved only through `moduleAliases`. Any other `<scheme>/<x>:` form (`oci/…`, `file/…`) gets a new diagnostic: "scheme-qualified aliases are not supported for this scheme; use `<alias>::`".
-3. `^(?<scheme>[a-z-]+):(?<body>.*)$` gives `SchemeQualified` (`oci`, `br`, `ts`, `file`). `br-mock` stays rejected (BCP449).
-4. Anything else gives `Path`.
-
-An empty body is allowed only for an OCI alias whose body starts with `:` or `@` (the `storage:::0.32.1` form), validated after expansion.
+`ArtifactAddress.Parse` never fails. It checks `<alias>::` first (so `br::x` is the alias `br`, rejected because scheme names are reserved), then `<scheme>/<alias>:`, then `<scheme>:`; anything else is a path.
 
 **Reference types**
 
@@ -100,46 +95,34 @@ An empty body is allowed only for an OCI alias whose body starts with `:` or `@`
 | Relative path, `file:`, file alias, redirect target, mock hit | `LocalArtifactReference` | Never | – |
 
 - Every local file uses one reference type, however it's spelled; redirects are provenance on `ArtifactDependency` (above), not reference types. `LocalArtifactReference` equality is `(File, Type)`.
-- `OciArtifactReference.FullyQualifiedReference` stays `br:…` (persisted in source archives, ext-src URIs and cache paths that older Bicep versions read). PR 1 makes the resolver parse both `br:` and `oci:` into `OciArtifactReference`.
+- `OciArtifactReference.FullyQualifiedReference` stays `br:…`: it's persisted in source archives, ext-src URIs and cache paths that older Bicep versions read.
 - Diagnostics that print a reference prefer the user's spelling (`LocalArtifactReference.SourceText`, or the text from `ArtifactDependency.Syntax`).
-- A `file:` module must have an extension the compiler recognizes: `.bicep`, `.bicepparam` (where `using`/`extends` allows it) or an ARM template (`.json`, `.jsonc`, `.arm`). Bare paths keep today's behavior (no extension check). Extensions are valid if they decode as an extension archive.
 
 ### 3.2 Services
 
 | Question | Owner | Callers |
 |---|---|---|
 | What artifact does this text name? | `IArtifactReferenceResolver` | The redirect layer, CLI publish commands, test helpers |
-| What should the compiler load for this dependency? | `RedirectingArtifactResolver` | `SourceFileGroupingBuilder`; later the `load*()` functions (PR 3) |
+| What should the compiler load for this dependency? | `RedirectingArtifactResolver` | `SourceFileGroupingBuilder` |
+| What file or directory does a `load*()` argument name? | `DataFileReferenceResolver` | `BicepSourceFile.TryLoadDataFile`, `TryListFilesInDataDirectory` |
 | Is this remote artifact cached, and can we download it? | `IRemoteArtifactRestorer` over `IEnumerable<IRemoteArtifactRegistry>` | Compiler, source graph, language server, MCP |
 | Can we push it? | `OciArtifactRegistry` (`CheckArtifactExists`, `PublishModule`, `PublishExtension`) | CLI publish commands, test helpers |
 | What's in the cache, and where? | Artifact cache entries | Registries, `LocalArtifactLoader` |
 
 - Only `RemoteArtifactReference`s are restored; local references go through `LocalArtifactLoader` (a local extension `.tgz` is extracted into the cache on first use).
-- `IRemoteArtifactRegistry` has `Scheme` (`Schemes` from PR 1), `CanHandle` (routes by reference type), `TryOpen` and `RestoreAsync(references, RestoreMode)`.
+- `IRemoteArtifactRegistry` has `Schemes`, `CanHandle` (routes by reference type), `TryOpen` and `RestoreAsync(references, RestoreMode)`.
 - The source graph stores each dependency as an `ArtifactDependency`: `Loaded(Artifact)`, `NotRestored(RemoteArtifactReference)` or `Failed(ArtifactReference?, Error)`. It picks the parser from `ModuleArtifact.Kind`.
 - Redirect rules are subclasses of one type; the legacy mock is one of them, so deleting the mock means deleting one class.
 
-### 3.3 Artifact model
-
-```
-publish:          ModuleArtifactPackage -> OciModuleArtifactCodec.Encode -> OciArtifactPayload -> push
-restore:          pull -> OciArtifactPayload -> Decode -> package -> cache entry WriteAsync(package, payload) -> files
-compile:          files -> cache entry Open -> ModuleArtifact / ExtensionArtifact
-local module:     LocalArtifactReference -> ModuleArtifact(file, SourceFile)
-local extension:  .tgz -> LocalExtensionArtifactCodec.Decode -> package -> LocalExtensionArtifactCacheEntry.Write -> Open -> ExtensionArtifact
-```
-
-Template Specs have no package or codec; their cache entry opens a `ModuleArtifact` with `Kind = TemplateSpec`. The cache layout is pinned by `ArtifactCacheLayoutTests` and must not change.
-
-### 3.4 File structure
+### 3.3 File structure
 
 - **`Bicep.Core/Artifacts/`**: the artifact model and services (`References`, `Resolution`, `Redirects`, `LegacyModuleAliasMocks`, `Restore`, `Registries`, `Packages`, `Codecs`, `Cache`, `Catalog`).
 - **`Bicep.Core/RegistryClients/`**: OCI distribution protocol (`Oci`, `Oci/AzureSdk`, `Oci/Oras`) and the Template Spec client. Knows nothing about Bicep artifacts, except a few remaining exceptions (`OciArtifactReferenceFacts` grammar, `BicepMediaTypes`, client exceptions deriving from `ArtifactException`).
-- New feature code goes in: `Configuration/ArtifactsConfiguration.cs` (PR 2), `Artifacts/Redirects/PatternRedirectRule.cs` and `Analyzers/Linter/Rules/ArtifactRedirectRule.cs` (PR 4).
+- New feature code goes in `Artifacts/Redirects/PatternRedirectRule.cs`, `Artifacts/Redirects/ArtifactRedirectMatcher.cs` and `Analyzers/Linter/Rules/ArtifactRedirectRule.cs` (PR 4). The cache layout is pinned by `ArtifactCacheLayoutTests` and must not change.
 
 Tests mirror the product folders under `Bicep.Core.UnitTests/Artifacts/` and `Bicep.Core.UnitTests/RegistryClients/`.
 
-### 3.5 Permanent and deletable reference formats
+### 3.4 Permanent and deletable reference formats
 
 Every reference syntax customers have written is supported permanently. Only `moduleAliasesMock` is deletable.
 
@@ -170,30 +153,16 @@ The permanent forms are never called "legacy"; the `Legacy` prefix marks only th
 
 ## 5. REP 0022 features
 
-The resolver, the parser, URI-anchored local references and routing by reference type already exist (Phase 0).
+### 5.1 Configuration model (done in PR 2)
 
-### 5.1 Configuration model
+`Configuration/ArtifactsConfiguration.cs` binds the top-level `artifacts` key; `IBicepArtifactsConfiguration.TryGetAlias(name)` returns an `OciArtifactAlias`, `TemplateSpecArtifactAlias` or `FileArtifactAlias`, or a diagnostic. PR 4 adds `artifacts.redirects` to the same section, following the same rules:
 
-New `Configuration/ArtifactsConfiguration.cs`, bound from the top-level `artifacts` key:
+- **Binding never throws**, and an invalid entry is only reported when a reference uses it. Configuration diagnostics are copied into every Bicep file that uses the configuration, so a load-time warning would reach files the entry can't affect. The schema flags bad definitions while the configuration is edited.
+- **Relative paths** (file alias roots, redirect targets) resolve against the `bicepconfig.json` that declares the entry, and errors name that file; a missing entry names the leaf, where it would be added.
+- **The predefined `mar`/`avm` are defined in code**, so an override replaces the whole entry instead of deep-merging with the built-in one.
+- `artifacts` is serialized only when a file declares it, so existing configuration dumps are unchanged.
 
-```csharp
-record ArtifactsConfigData {
-  ImmutableSortedDictionary<string, ArtifactAlias> Aliases;     // polymorphic on "type"
-  ImmutableDictionary<string, string> Redirects;                 // key pattern -> relative target
-}
-abstract record ArtifactAlias;                                  // file alias paths resolved against the declaring file (see below)
-record OciArtifactAlias(string Registry, string? RepositoryPrefix);
-record TemplateSpecArtifactAlias(string SubscriptionId, string ResourceGroup);
-record FileArtifactAlias(string Path);
-```
-
-- **Binding never throws on semantic errors.** A bad alias would otherwise invalidate the whole configuration through `InvalidBicepConfigFile`. Errors are stored per entry and reported when the entry is used, as `moduleAliases` errors are today. An unknown `type` is a per-entry error.
-- **Alias names** use the `ModuleAliasesConfiguration.ModuleAliasNameRegex()` grammar and are case-sensitive.
-- **The predefined `mar`/`avm` are defined in code**, not in the built-in `bicepconfig.json`. The configuration chain deep-merges JSON, so a user override would silently inherit the built-in `repositoryPrefix`; defaults defined in code are replaced as a whole entry. Overriding them with `type != "oci"` is an error. The defaults don't depend on the cloud profile.
-- **Declaring URIs:** relative paths in file aliases and redirect targets resolve against the `bicepconfig.json` that declares the entry. Use the per-value declaring-file record from `configuration-improvement-plan.md` (its PRs 2 and 3, which delete `FindDeclaringUrisByKey`) rather than adding another `FindDeclaringUrisByKey` lookup. If PR 2 lands first, it uses that lookup temporarily, and the configuration plan's PR 3 moves it over with the other paths.
-- **Serialization:** `IBicepConfiguration.Artifacts` and `BicepConfigurationExtensions.With`/`WriteTo` are updated, so configuration dumping still round-trips.
-
-### 5.2 Redirect engine (`PatternRedirectRule`s in `RedirectingArtifactResolver`)
+### 5.2 Redirect engine (PR 4)
 
 - **Compiling keys.** Each key is compiled once (lazily, cached on the configuration object) into a literal-character count, a list of captures, and a generated regex. Keys are templates, never user regexes:
   - `{name}` matches `(?<name>[^/:@]+)`: one segment, which also must not be `.` or `..`.
@@ -206,13 +175,15 @@ record FileArtifactAlias(string Path);
   - It resolves against `DeclaringConfigUri` and must be an existing file, not a directory. Otherwise it's "redirect target not found"; there's no fallback search.
 - **Matching** happens per phase: exact keys first, then capture keys, where the most literal characters wins. A tie gives an "ambiguous artifact redirect" error listing the keys. The REP says "configuration validation fails"; static overlap detection is non-trivial, so this is a resolution-time error (to confirm with the REP author, question 5).
 - **At most one redirect per reference.** References inside the target file are resolved fresh, using that file's own configuration, and cycles are caught by the existing cycle detection.
+- **One matcher, two consumers.** Matching lives in an `ArtifactRedirectMatcher` service (`TryMatch(referencingUri, address)` -> target file and `ArtifactRedirect`), not in a resolver wrapper. `RedirectingArtifactResolver` wraps a hit in a `LocalArtifactReference`; `DataFileReferenceResolver` returns it as an `AnchoredPath` (the declaring configuration's directory and the substituted target). Data files only use the source-spelling phase, because a local file has no canonical identity. `ArtifactRedirectRule` is reshaped accordingly.
 
-### 5.3 Data-file loads
+### 5.3 Data-file loads (done in PR 3)
 
-- In the `SystemNamespaceType` load helpers, a literal containing `:` resolves through a data-file entry point on `RedirectingArtifactResolver`, so redirects apply (from PR 4). Otherwise the existing relative-path behavior is unchanged. This applies to `loadTextContent`, `loadJsonContent`, `loadYamlContent` and `loadFileAsBase64`, but not `loadDirectoryFileInfo`. A `:` can't appear in a relative path, so this isn't a breaking change.
-- The entry point is separate because data files have no `ArtifactType`: `TryResolveDataFile(IOUri referencingUri, string text)` returns the file's URI (and, from PR 4, the `ArtifactRedirect`), supporting only `file:`, file aliases and redirects.
-- Allowed sources are `file:`, file aliases, and redirects on those spellings. An `oci:`, `ts:`, OCI alias or Template Spec alias in a data load gets a new "artifact reference not supported for file loading" error (question 7).
-- Add a `BicepSourceFile.TryLoadAuxiliaryFile(IOUri)` overload that shares the cache and the tracking of referenced auxiliary files, so language server invalidation keeps working. The resolver is plumbed through `BicepSourceFileFactory`.
+Data files aren't artifacts: they have no `ArtifactType` and name a file or a directory, not an `ArtifactReference`. So they don't go through `IArtifactReferenceResolver` or `RedirectingArtifactResolver`; the two paths share building blocks instead.
+
+- **`DataFileReferenceResolver.TryResolve(referencingFile, text)`** resolves the path argument of `loadTextContent`, `loadJsonContent`, `loadYamlContent`, `loadFileAsBase64` and `loadDirectoryFileInfo` to an **`AnchoredPath(Directory, Path)`**; the load function decides whether it must be a file or a directory. A bare path or `file:` is anchored at the referencing file's directory; a file alias at its root, through **`FileArtifactAliasExpander`**, which `ArtifactReferenceResolver` uses too. Registry references get BCP466.
+- **PR 4** adds the redirect matcher to `DataFileReferenceResolver` and returns the `ArtifactRedirect` with the path, mirroring `ArtifactResolution`. Redirects only apply to file loads, since a target must be a file.
+- **`bicep console`** places its session file (never written to disk) in the current directory, so it uses that directory's configuration and resolves load paths from there, like a Bicep file in that directory.
 
 ### 5.4 `artifact-redirect` linter rule
 
@@ -235,7 +206,7 @@ record FileArtifactAlias(string Path);
   - Top-level items for `oci:`, `file:`, each `artifacts.aliases` entry, and `mar::`/`avm::`.
   - Registry, module and version completion works through expanded aliases, and file-path completion after `file:` and `<fileAlias>::`.
   - The same applies to extension declarations and load-function arguments.
-  - This includes the completion split and `IArtifactAliasCatalog`, moved here from 0.8b: one catalog lists both kinds of alias prefix (`br/x:`, `ts/x:`, `x::`) with their expanded locations.
+  - `IArtifactAliasCatalog`: one catalog lists both kinds of alias prefix (`br/x:`, `ts/x:`, `x::`) with their expanded locations.
 - **Definition, hover and document links:** local references open the file; a redirected OCI reference opens the local file and shows "redirected from …" in hover. Ext-src `br:` URIs are unchanged.
 - **File watching:** redirect targets and alias roots are ordinary source or auxiliary files, and a `bicepconfig.json` change already triggers recompilation.
 - **Schema:**
@@ -249,23 +220,21 @@ Each PR is complete when it ships: new syntax lands together with its resolution
 
 | # | PR | Main files | Tests |
 |---|---|---|---|
-| 1 | **Configuration-free spellings: `oci:`, `file:` and `<alias>::` parsing.** `oci:` resolves to `OciArtifactReference` (equal to the `br:` spelling) and is accepted as a publish target; `IRemoteArtifactRegistry.Scheme` becomes `Schemes`. `file:` resolves to `LocalArtifactReference` relative to the referencing file, for modules, `using`, `extends`, imports and extensions; in the `extensions` map, relative to the configuration, like bare paths (question 3). Absolute `file:` paths are rejected (question 4). A module must be a file whose extension the compiler recognizes: `.bicep`, `.bicepparam`, or an ARM template (`.json`, `.jsonc`, `.arm`) (BCP461). `oci/x:` and `file/x:` get "the scheme does not support aliases" (BCP460). `ArtifactAddress.AliasQualified` is parsed but rejected until PR 2. OCI parse errors show the scheme as written. BCP189 lists the new schemes. Adds the `artifactAliasesAndRedirects` experimental feature, which gates `oci:`, `file:` and BCP460. | `ArtifactSchemes`, `ArtifactAddress`, `ArtifactReferenceResolver`, `ArtifactReferenceText`, `IRemoteArtifactRegistry`, `PublishExtensionCommand`, feature flag plumbing | Parser tests for `oci:localhost:5000/x:v1`, `br::x`, `storage:::1.0`; `oci:` and `br:` are equal and deduplicated in restore; publish to `oci:`; source archives still write `br:`; `file:` for each declaration kind and the `extensions` map; absolute and wrong-extension `file:` errors; every new spelling fails as before with the flag off. |
-| 2 | **`artifacts.aliases`** (5.1): OCI, Template Spec and file aliases, the predefined `mar`/`avm`, the empty-path OCI form, and a "use `<alias>::`" hint added to BCP460. Independent of `moduleAliases`. The schema gets `artifacts.aliases` only. | `ArtifactsConfiguration`, `BicepConfiguration*`, resolver, `DiagnosticBuilder`, schema | Binding; inheritance (an alias declared in a base configuration resolves from its directory); predefined-override type error; whole-entry replacement; expansion matrix; `br/x:` with only `artifacts.aliases.x` still gives the unknown-alias error; the same name in both maps; the REP's monorepo scenario; transitive references use each file's own configuration. |
-| 3 | **Data-file loads** (5.3) through `file:` and file aliases. | `SystemNamespaceType`, `BicepSourceFile`, `BicepSourceFileFactory`, resolver | Loads through aliases; size and encoding limits unchanged; language server invalidation; remote spellings rejected. |
-| 4 | **Redirects with disclosure** (5.2, 5.4): `artifacts.redirects` and its schema, the redirect engine for modules, extensions, Template Specs and data files, redirect provenance (3.1), and the `artifact-redirect` rule. Shipped together so a redirect is never applied without the diagnostic. | `PatternRedirectRule`, `RedirectingArtifactResolver`, `ArtifactDependency`, `SourceFileGroupingBuilder`, `SemanticModel`, `ArtifactRedirectRule`, schema | Precedence matrix including mock vs. redirect; tags, digests and nested paths; `{...path}`; rejecting a captured `..`; missing target; path normalization on Windows and Linux; publish ignores redirects; provenance kept on `Failed` and cycle dependencies; rule levels (an error blocks emit); suppression; no diagnostic for mocks. |
+| 1 | **`oci:`, `file:` and `<alias>::` parsing** (#20580), and the `artifactAliasesAndRedirects` experimental feature. | – | – |
+| 2 | **`artifacts.aliases`** (#20585): OCI, Template Spec and file aliases, and the predefined `mar`/`avm` (5.1). | – | – |
+| 3 | **Data-file loads** through `file:` and file aliases, including `loadDirectoryFileInfo` (5.3), and `bicep console` using the current directory's configuration. | – | – |
+| 4 | **Redirects with disclosure** (5.2, 5.4): `artifacts.redirects` and its schema, the redirect engine for modules, extensions, Template Specs and data files, redirect provenance (3.1), and the `artifact-redirect` rule. Shipped together so a redirect is never applied without the diagnostic. | `PatternRedirectRule`, `ArtifactRedirectMatcher`, `RedirectingArtifactResolver`, `DataFileReferenceResolver`, `ArtifactDependency`, `SourceFileGroupingBuilder`, `SemanticModel`, `ArtifactRedirectRule`, schema | Precedence matrix including mock vs. redirect; tags, digests and nested paths; `{...path}`; rejecting a captured `..`; missing target; path normalization on Windows and Linux; publish ignores redirects; provenance kept on `Failed` and cycle dependencies; rule levels (an error blocks emit); suppression; no diagnostic for mocks. |
 | 5 | **`--verbose` and language server UX** (5.5, 5.6). `ModuleReferenceCompletionProvider` builds its items from `ArtifactSchemes` instead of `"br:"`/`"ts:"` literals. | CLI, completion, hover and definition handlers | Verbose output even when the rule is `off`; language server unit and integration tests. |
 | 6 | **Docs, samples and removing the flag**: drop `artifactAliasesAndRedirects` (its schema entry and docs), accept `oci:` in the MCP extension tools, baseline datasets, Learn docs, linter rule docs, changelog. | `Bicep.Core.Samples/Files/baselines/ArtifactAliases_*`, docs | Baselines for alias, redirect and file scenarios. |
 
 Each PR depends on the one before it, except PR 5, which needs only PRs 2 and 4.
-### 5.8 Diagnostics to add (next free BCP codes; BCP461 is currently the highest)
 
-- Unknown artifact alias.
-- Invalid alias definition (missing or unknown `type`, missing required property).
-- Predefined alias `mar`/`avm` must have type `oci`.
-- Scheme-qualified alias form (`oci/x:`) not supported (BCP460, PR 1).
-- Empty artifact path not allowed for the alias type, or an OCI empty path requires a full repository.
-- A module `file:` reference must be a Bicep file or an ARM template (BCP461, PR 1).
-- Artifact reference type not supported for data-file loading.
+### 5.8 Diagnostics
+
+Added in PRs 1–3: BCP460 (scheme-qualified alias form not supported), BCP461 (a `file:` module or file alias must be a Bicep file or an ARM template), BCP462 (unknown artifact alias), BCP463 (invalid alias definition), BCP464 (missing artifact path after an alias), BCP465 (alias name reserved for a scheme) and BCP466 (registry reference used in a load function).
+
+To add in PR 4, with the next free codes:
+
 - Invalid redirect key (capture syntax, duplicate or invalid capture names, more than one `{...}`, glob characters).
 - Invalid redirect target (not `./` or `../`, absolute, an artifact reference, an undeclared placeholder, a captured `.` or `..`).
 - Ambiguous redirect (equally specific patterns).
@@ -284,14 +253,13 @@ Each PR depends on the one before it, except PR 5, which needs only PRs 2 and 4.
 
 ## 6. Open questions
 
-1. **A temporary experimental flag** *(decided)*: yes, `artifactAliasesAndRedirects`, so the feature can collect feedback before it becomes the default (requested in review of #20580). The REP's rollout plan says "no flag"; update it when the flag is removed.
+1. **A temporary experimental flag** *(decided)*: `artifactAliasesAndRedirects`, so the feature can collect feedback before it becomes the default. The REP's rollout plan says "no flag"; update it when PR 6 removes the flag.
 2. **`--verbose` doesn't exist.** Add a global option, or use a log level?
-3. **`file:` values in the `extensions` map** *(decided)*: relative to the `bicepconfig.json` that declares the entry, the same as bare paths. Until the configuration plan's PR 3 lands, both use the leaf configuration (bug B2 in `configuration-improvement-plan.md`); `file:` values get the fix with bare paths, not separately.
+3. **`file:` and bare paths in the `extensions` map** *(decided)*: relative to the `bicepconfig.json` that declares the entry, for both `extension foo` and `implicitExtensions`. Fixed by configuration plan PR 3 (#20653).
 4. **Absolute `file:` paths** *(decided)*: rejected, with the same error as other absolute paths.
 5. **Ambiguous redirect detection:** an error at resolution time, or static configuration validation?
 6. **Rule granularity:** once per redirected artifact per compilation, or per occurrence (for `#disable-next-line`)?
-7. **Redirecting remote identities for data loads** (an `oci:` key in `loadTextContent`): out of scope, or an error?
-8. **Alias names equal to scheme names** (`br::`, `oci::`, `file::`): allowed (they're unambiguous) or reserved?
+7. **Registry references in data loads** *(decided)*: an error (BCP466). Redirecting a registry identity used in a `load*()` call is out of scope.
+8. **Alias names equal to scheme names** *(decided)*: `br`, `oci`, `ts`, `file` and `br-mock` are reserved, compared case-insensitively (BCP465), because `br::x` is almost certainly a mistyped `br:x`.
 9. **Diagnostic display:** in existing restore-failure messages for `oci:` and alias references, show the source spelling or the fully qualified `br:` reference?
 10. **REP wording:** the REP's "Future deprecation of `moduleAliases`" section could state that `br/<alias>:`, `ts/<alias>:` and `br/public:` are permanent and only `moduleAliasesMock` may be deprecated.
-11. **Bare paths for implicit extensions** *(out of scope)*: an `extensions` entry used through `implicitExtensions` resolves its bare path relative to the referencing file instead of `bicepconfig.json` (pinned in `ArtifactReferenceResolutionTests`). It's a configuration bug, fixed separately from REP 0022.

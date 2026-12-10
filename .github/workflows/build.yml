@@ -107,7 +107,7 @@ jobs:
           submodules: true
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: 24
 
@@ -177,7 +177,7 @@ jobs:
           submodules: true
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: 24
 
@@ -247,7 +247,7 @@ jobs:
           submodules: true
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: 24
 
@@ -447,7 +447,7 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: 24
 
@@ -492,12 +492,11 @@ jobs:
           path: ./src/Bicep.Cli.Nuget/*.nupkg
           if-no-files-found: error
 
-      - name: Download CLI Package
+      # Use the local package to avoid an immediate artifact lookup after upload.
+      - name: Copy CLI Package
         if: matrix.runTests
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: bicep-nupkg-${{ matrix.rid }}
-          path: ./src/Bicep.MSBuild.E2eTests/examples/local-packages
+        shell: bash
+        run: cp ./src/Bicep.Cli.Nuget/*.nupkg ./src/Bicep.MSBuild.E2eTests/examples/local-packages/
 
       - name: Run E2E tests
         if: matrix.runTests
@@ -518,7 +517,7 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: 24
 
@@ -562,7 +561,7 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: 24
 
@@ -611,7 +610,7 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: 24
 
@@ -667,7 +666,7 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: 24
 
@@ -750,7 +749,7 @@ jobs:
 
   comment-preview-links:
     name: "PR Comment: Preview Links"
-    needs: [build-vscode-ext, build-cli]
+    needs: [build-vscode-ext, build-cli, build-playground]
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
@@ -785,6 +784,18 @@ jobs:
                   iex "& { $(irm https://aka.ms/bicep/nightly-cli.ps1) } -RunId ${{ github.run_id }}"
                   ```
             </details>
+            <details>
+              <summary>Playground</summary>
+
+              - Mac/Linux
+                  ```sh
+                  bash <(curl -fsSL https://aka.ms/bicep/nightly-playground.sh) --run-id ${{ github.run_id }}
+                  ```
+              - Windows
+                  ```powershell
+                  iex "& { $(irm https://aka.ms/bicep/nightly-playground.ps1) } -RunId ${{ github.run_id }}"
+                  ```
+            </details>
 
   can-run-live-tests:
     name: Check secret access
@@ -817,7 +828,8 @@ jobs:
     needs:
       - build-cli
       - can-run-live-tests
-    if: needs.can-run-live-tests.outputs.access_verified == 'true'
+    # Temporarily disabled until the Azure CI identity is re-enabled (AADSTS7000112).
+    if: ${{ false && needs.can-run-live-tests.outputs.access_verified == 'true' }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -826,7 +838,7 @@ jobs:
           submodules: true
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: 24
 
@@ -880,7 +892,8 @@ jobs:
     needs:
       - build-cli
       - can-run-live-tests
-    if: needs.can-run-live-tests.outputs.access_verified == 'true'
+    # Temporarily disabled until the Azure CI identity is re-enabled (AADSTS7000112).
+    if: ${{ false && needs.can-run-live-tests.outputs.access_verified == 'true' }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
