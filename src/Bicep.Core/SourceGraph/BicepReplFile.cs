@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
+using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Features;
@@ -19,7 +20,8 @@ public class BicepReplFile : BicepSourceFile
         IBicepConfigurationManager configurationManager,
         IFeatureProviderFactory featureProviderFactory,
         IAuxiliaryFileCache auxiliaryFileCache,
-        DataFileReferenceResolver dataFileResolver,
+        ArtifactDependencyResolver dependencyResolver,
+        LocalPathResolver localPathResolver,
         IDiagnosticLookup lexingErrorLookup,
         IDiagnosticLookup parsingErrorLookup)
         : base(
@@ -29,7 +31,8 @@ public class BicepReplFile : BicepSourceFile
             configurationManager,
             featureProviderFactory,
             auxiliaryFileCache,
-            dataFileResolver,
+            dependencyResolver,
+            localPathResolver,
             lexingErrorLookup,
             parsingErrorLookup)
     {

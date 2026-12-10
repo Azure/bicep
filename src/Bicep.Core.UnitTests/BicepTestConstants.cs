@@ -62,9 +62,15 @@ namespace Bicep.Core.UnitTests
 
         public static readonly IAuxiliaryFileCache AuxiliaryFileCache = new AuxiliaryFileCache();
 
-        public static readonly DataFileReferenceResolver DataFileResolver = new(ConfigurationManager, FeatureProviderFactory, new FileArtifactAliasExpander(FileExplorer));
+        public static readonly LocalPathResolver LocalPathResolver = new(FileExplorer, ConfigurationManager, FeatureProviderFactory);
 
-        public static readonly ISourceFileFactory SourceFileFactory = new SourceFileFactory(ConfigurationManager, FeatureProviderFactory, AuxiliaryFileCache, FileExplorer, DataFileResolver);
+        // Without registries: source files only resolve auxiliary files through it, which are always local.
+        public static readonly ArtifactDependencyResolver DependencyResolver = ArtifactDependencyResolver.Create(
+            new ArtifactReferenceFactory([], ConfigurationManager, FeatureProviderFactory, new RemoteArtifactContextFactory(ConfigurationManager, FeatureProviderFactory), LocalPathResolver),
+            FileExplorer,
+            ConfigurationManager);
+
+        public static readonly ISourceFileFactory SourceFileFactory = new SourceFileFactory(ConfigurationManager, FeatureProviderFactory, AuxiliaryFileCache, FileExplorer, DependencyResolver, LocalPathResolver);
 
         public static readonly BicepFile DummyBicepFile = CreateDummyBicepFile();
 
@@ -86,6 +92,19 @@ namespace Bicep.Core.UnitTests
         public static readonly IFeatureProvider Features = new OverriddenFeatureProvider(new FeatureProvider(BuiltInConfiguration, FileExplorer), FeatureOverrides);
 
         public static readonly OciArtifactContext OciArtifactContext = OciArtifactContext.Create(BuiltInConfiguration, Features);
+
+        public static IArtifactReferenceFactory CreateArtifactReferenceFactory(IBicepConfiguration configuration)
+        {
+            var configurationManager = configuration.WithStaticConfiguration();
+            var featureProviderFactory = new OverriddenFeatureProviderFactory(new FeatureProviderFactory(configurationManager, FileExplorer), FeatureOverrides);
+
+            return new ArtifactReferenceFactory(
+                CreateRegistries(),
+                configurationManager,
+                featureProviderFactory,
+                new RemoteArtifactContextFactory(configurationManager, featureProviderFactory),
+                new LocalPathResolver(FileExplorer, configurationManager, featureProviderFactory));
+        }
 
         public static readonly INamespaceProvider NamespaceProvider = new NamespaceProvider(ResourceTypeProviderFactory);
 
@@ -207,7 +226,8 @@ namespace Bicep.Core.UnitTests
                 configurationManager,
                 featureProviderFactory ?? FeatureProviderFactory,
                 BicepTestConstants.AuxiliaryFileCache,
-                DataFileResolver,
+                DependencyResolver,
+                LocalPathResolver,
                 EmptyDiagnosticLookup.Instance,
                 EmptyDiagnosticLookup.Instance);
         }

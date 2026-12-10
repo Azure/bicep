@@ -8,5 +8,6 @@ namespace Bicep.Core.Artifacts
     {
         Module,
         Extension,
+        AuxiliaryFile,
     }
 }

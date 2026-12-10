@@ -171,11 +171,11 @@ namespace Bicep.Core.IntegrationTests
                 .Build();
 
             var restorer = services.Construct<IRemoteArtifactRestorer>();
-            var resolver = services.Construct<IArtifactReferenceResolver>();
+            var referenceFactory = services.Construct<IArtifactReferenceFactory>();
             var dummyFile = CreateDummyReferencingFile(services);
             var moduleReferences = dataSet.RegistryModules.Values
                 .OrderBy(m => m.Metadata.Target)
-                .Select(m => TryGetModuleReference(resolver, dummyFile, m.Metadata.Target).Unwrap())
+                .Select(m => TryGetModuleReference(referenceFactory, dummyFile, m.Metadata.Target).Unwrap())
                 .ToImmutableList();
 
             moduleReferences.Should().HaveCount(7);
@@ -226,12 +226,12 @@ namespace Bicep.Core.IntegrationTests
                 .Build();
 
             var restorer = services.Construct<IRemoteArtifactRestorer>();
-            var resolver = services.Construct<IArtifactReferenceResolver>();
+            var referenceFactory = services.Construct<IArtifactReferenceFactory>();
             var dummyFile = CreateDummyReferencingFile(services);
 
             var moduleReferences = moduleInfos
                 .OrderBy(m => m.Metadata.Target)
-                .Select(m => TryGetModuleReference(resolver, dummyFile, m.Metadata.Target).IsSuccess(out var @ref) ? @ref : throw new AssertFailedException($"Invalid module target '{m.Metadata.Target}'."))
+                .Select(m => TryGetModuleReference(referenceFactory, dummyFile, m.Metadata.Target).IsSuccess(out var @ref) ? @ref : throw new AssertFailedException($"Invalid module target '{m.Metadata.Target}'."))
                 .ToImmutableList();
 
             moduleReferences.Should().HaveCount(moduleCount);
@@ -290,12 +290,12 @@ namespace Bicep.Core.IntegrationTests
                 .Build();
 
             var restorer = services.Construct<IRemoteArtifactRestorer>();
-            var resolver = services.Construct<IArtifactReferenceResolver>();
+            var referenceFactory = services.Construct<IArtifactReferenceFactory>();
             var dummyFile = CreateDummyReferencingFile(services);
 
             var moduleReferences = moduleInfos
                 .OrderBy(m => m.Metadata.Target)
-                .Select(m => TryGetModuleReference(resolver, dummyFile, m.Metadata.Target).IsSuccess(out var @ref) ? @ref : throw new AssertFailedException($"Invalid module target '{m.Metadata.Target}'."))
+                .Select(m => TryGetModuleReference(referenceFactory, dummyFile, m.Metadata.Target).IsSuccess(out var @ref) ? @ref : throw new AssertFailedException($"Invalid module target '{m.Metadata.Target}'."))
                 .ToImmutableList();
 
             moduleReferences.Should().HaveCount(moduleCount);
@@ -362,12 +362,12 @@ namespace Bicep.Core.IntegrationTests
                 .Build();
 
             var restorer = services.Construct<IRemoteArtifactRestorer>();
-            var resolver = services.Construct<IArtifactReferenceResolver>();
+            var referenceFactory = services.Construct<IArtifactReferenceFactory>();
             var dummyFile = CreateDummyReferencingFile(services);
 
             var moduleReferences = moduleInfos
                 .OrderBy(m => m.Metadata.Target)
-                .Select(m => TryGetModuleReference(resolver, dummyFile, m.Metadata.Target).IsSuccess(out var @ref) ? @ref : throw new AssertFailedException($"Invalid module target '{m.Metadata.Target}'."))
+                .Select(m => TryGetModuleReference(referenceFactory, dummyFile, m.Metadata.Target).IsSuccess(out var @ref) ? @ref : throw new AssertFailedException($"Invalid module target '{m.Metadata.Target}'."))
                 .ToImmutableList();
 
             moduleReferences.Should().HaveCount(moduleCount);
@@ -413,7 +413,7 @@ namespace Bicep.Core.IntegrationTests
                 _ => throw new InvalidOperationException($"Unexpected reference type '{reference.GetType().Name}'."),
             };
 
-        private static ResultWithDiagnosticBuilder<RemoteArtifactReference> TryGetModuleReference(IArtifactReferenceResolver resolver, BicepSourceFile referencingFile, string reference) =>
-            resolver.TryResolve(referencingFile.FileHandle.Uri, ArtifactType.Module, reference).Transform(x => (RemoteArtifactReference)x);
+        private static ResultWithDiagnosticBuilder<RemoteArtifactReference> TryGetModuleReference(IArtifactReferenceFactory referenceFactory, BicepSourceFile referencingFile, string reference) =>
+            referenceFactory.TryCreateModuleReference(referencingFile.FileHandle.Uri, reference).Transform(x => (RemoteArtifactReference)x);
     }
 }

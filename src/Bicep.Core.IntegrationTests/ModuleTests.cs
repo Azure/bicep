@@ -3,7 +3,6 @@
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using Bicep.Core.Artifacts.Redirects;
 using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Artifacts.Restore;
 using Bicep.Core.Diagnostics;
@@ -195,7 +194,7 @@ module main 'main.bicep' = {
             var fileExplorerMock = StrictMock.Of<IFileExplorer>();
             fileExplorerMock.Setup(x => x.GetFile(fileUri)).Returns(fileHandleMock.Object);
 
-            var mockResolver = new RedirectingArtifactResolver(StrictMock.Of<IArtifactReferenceResolver>().Object, []);
+            var mockResolver = new ArtifactDependencyResolver(StrictMock.Of<IArtifactReferenceFactory>().Object, []);
             var mockRestorer = StrictMock.Of<IRemoteArtifactRestorer>().Object;
 
             Action buildAction = () => SourceFileGroupingBuilder.Build(fileExplorerMock.Object, mockResolver, mockRestorer, new ActiveSourceFileSet(), BicepTestConstants.SourceFileFactory, fileUri);

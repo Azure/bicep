@@ -32,7 +32,7 @@ using Microsoft.Extensions.Logging;
 namespace Bicep.Cli.Commands
 {
     public class PublishExtensionCommand(
-        IArtifactReferenceResolver referenceResolver,
+        IArtifactReferenceFactory referenceFactory,
         OciArtifactRegistry ociRegistry,
         IFileExplorer fileExplorer,
         InputOutputArgumentsResolver inputOutputArgumentsResolver,
@@ -170,7 +170,7 @@ namespace Bicep.Cli.Commands
 
         private OciArtifactReference ValidateReference(string targetReference, IOUri referencingFileUri)
         {
-            if (!referenceResolver.TryResolve(referencingFileUri, ArtifactType.Extension, targetReference).IsSuccess(out var extensionReference, out var failureBuilder))
+            if (!referenceFactory.TryCreateExtensionReference(referencingFileUri, targetReference).IsSuccess(out var extensionReference, out var failureBuilder))
             {
                 var message = failureBuilder(DiagnosticBuilder.ForDocumentStart()).Message;
 

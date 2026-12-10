@@ -2122,7 +2122,7 @@ namespace Bicep.Core.Diagnostics
                 "BCP465",
                 $"\"{aliasName}\" can't be used as an artifact alias because the name is reserved for a scheme. A fully qualified reference has a single \":\" after the scheme, as in \"{ArtifactSchemes.Oci}:<registry>/<repository>:<tag>\".");
 
-            public Diagnostic ArtifactReferenceNotSupportedForFileLoad(string reference) => CoreError(
+            public Diagnostic ArtifactReferenceNotSupportedForAuxiliaryFile(string reference) => CoreError(
                 "BCP466",
                 $"The reference \"{reference}\" names a registry artifact, so a load function can't read it. Use a relative path, a \"{ArtifactSchemes.File}:\" path, or a file alias.");
         }

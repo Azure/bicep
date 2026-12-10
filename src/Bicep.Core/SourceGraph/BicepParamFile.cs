@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
+using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Features;
@@ -20,7 +21,8 @@ namespace Bicep.Core.SourceGraph
             IBicepConfigurationManager configurationManager,
             IFeatureProviderFactory featureProviderFactory,
             IAuxiliaryFileCache auxiliaryFileCache,
-            DataFileReferenceResolver dataFileResolver,
+            ArtifactDependencyResolver dependencyResolver,
+            LocalPathResolver localPathResolver,
             IDiagnosticLookup lexingErrorLookup,
             IDiagnosticLookup parsingErrorLookup)
             : base(
@@ -30,7 +32,8 @@ namespace Bicep.Core.SourceGraph
                   configurationManager,
                   featureProviderFactory,
                   auxiliaryFileCache,
-                  dataFileResolver,
+                  dependencyResolver,
+                  localPathResolver,
                   lexingErrorLookup,
                   parsingErrorLookup)
         {

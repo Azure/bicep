@@ -103,14 +103,14 @@ public class PublishExtensionCommandTests : TestBase
         fs.Directory.CreateDirectory("/target");
         var targetPath = "/target/extension.tgz";
 
-        var resolver = StrictMock.Of<IArtifactReferenceResolver>();
-        var publishResult = await Bicep(services => services.WithFileSystem(fs).WithArtifactReferenceResolver(resolver.Object), ["publish-extension", indexPath, "--target", targetPath]);
+        var referenceFactory = StrictMock.Of<IArtifactReferenceFactory>();
+        var publishResult = await Bicep(services => services.WithFileSystem(fs).WithArtifactReferenceFactory(referenceFactory.Object), ["publish-extension", indexPath, "--target", targetPath]);
         publishResult.Should().Succeed().And.NotHaveStdout();
 
         // Local targets are overwritten even without --force, and never go through artifact resolution.
-        var overwriteResult = await Bicep(services => services.WithFileSystem(fs).WithArtifactReferenceResolver(resolver.Object), ["publish-extension", indexPath, "--target", targetPath]);
+        var overwriteResult = await Bicep(services => services.WithFileSystem(fs).WithArtifactReferenceFactory(referenceFactory.Object), ["publish-extension", indexPath, "--target", targetPath]);
         overwriteResult.Should().Succeed().And.NotHaveStdout();
-        resolver.VerifyNoOtherCalls();
+        referenceFactory.VerifyNoOtherCalls();
 
         var services = new ServiceBuilder().WithFileSystem(fs);
         var compileResult = await CompilationHelper.RestoreAndCompile(services, """

@@ -56,15 +56,14 @@ namespace Bicep.Core.UnitTests.Artifacts.Registries
         {
             var referencingFile = BicepTestConstants.CreateDummyBicepFile(featureOverrides: new FeatureProviderOverrides(OciEnabled: false));
             var featureProviderFactory = IFeatureProviderFactory.WithStaticFeatureProvider(referencingFile.LoadFeatures());
-            var resolver = new ArtifactReferenceResolver(
+            var referenceFactory = new ArtifactReferenceFactory(
                 BicepTestConstants.CreateRegistries(),
-                BicepTestConstants.FileExplorer,
                 BicepTestConstants.BuiltInOnlyConfigurationManager,
                 featureProviderFactory,
                 new RemoteArtifactContextFactory(BicepTestConstants.BuiltInOnlyConfigurationManager, featureProviderFactory),
-                new FileArtifactAliasExpander(BicepTestConstants.FileExplorer));
+                new LocalPathResolver(BicepTestConstants.FileExplorer, BicepTestConstants.BuiltInOnlyConfigurationManager, featureProviderFactory));
 
-            var result = resolver.TryResolve(referencingFile.FileHandle.Uri, ArtifactType.Module, "br:ghcr.io/contoso/app:v1");
+            var result = referenceFactory.TryCreateModuleReference(referencingFile.FileHandle.Uri, "br:ghcr.io/contoso/app:v1");
 
             result.IsSuccess(out var artifactReference, out _).Should().BeTrue();
             artifactReference.Should().BeOfType<OciArtifactReference>();
@@ -785,7 +784,8 @@ namespace Bicep.Core.UnitTests.Artifacts.Registries
                 BicepTestConstants.ConfigurationManager,
                 featureProviderFactoryMock.Object,
                 BicepTestConstants.AuxiliaryFileCache,
-                BicepTestConstants.DataFileResolver,
+                BicepTestConstants.DependencyResolver,
+                BicepTestConstants.LocalPathResolver,
                 EmptyDiagnosticLookup.Instance,
                 EmptyDiagnosticLookup.Instance);
 

@@ -35,9 +35,9 @@ namespace Bicep.Testing
 
         public async Task PublishRegistryModule(string moduleArtifactId, string moduleContent, bool withSource = false, string? documentationUri = null)
         {
-            var resolver = this.compiler.GetService<IArtifactReferenceResolver>();
+            var referenceFactory = this.compiler.GetService<IArtifactReferenceFactory>();
             var ociRegistry = this.compiler.GetService<OciArtifactRegistry>();
-            var targetReference = resolver.TryResolve(DummyFileHandle.Default.Uri, ArtifactType.Module, moduleArtifactId).Unwrap() as OciArtifactReference
+            var targetReference = referenceFactory.TryCreateModuleReference(DummyFileHandle.Default.Uri, moduleArtifactId).Unwrap() as OciArtifactReference
                 ?? throw new InvalidOperationException($"Module '{moduleArtifactId}' must have an OCI publish target.");
             var compilationResult = await compiler.Compile(moduleContent);
 
@@ -79,9 +79,9 @@ namespace Bicep.Testing
 
         public async Task PublishExtension(MockExtensionData extension)
         {
-            var resolver = this.compiler.GetService<IArtifactReferenceResolver>();
+            var referenceFactory = this.compiler.GetService<IArtifactReferenceFactory>();
             var ociRegistry = this.compiler.GetService<OciArtifactRegistry>();
-            var extensionReference = resolver.TryResolve(DummyFileHandle.Default.Uri, ArtifactType.Extension, extension.ExtensionRepoReference).Unwrap() as OciArtifactReference
+            var extensionReference = referenceFactory.TryCreateExtensionReference(DummyFileHandle.Default.Uri, extension.ExtensionRepoReference).Unwrap() as OciArtifactReference
                 ?? throw new InvalidOperationException($"Extension '{extension.ExtensionRepoReference}' must have an OCI publish target.");
             var extensionPackage = new ExtensionArtifactPackage(extension.TypesTgzData, []);
 

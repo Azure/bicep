@@ -32,7 +32,7 @@ namespace Bicep.Cli.Commands
     {
         private readonly DiagnosticLogger diagnosticLogger;
         private readonly BicepCompiler compiler;
-        private readonly IArtifactReferenceResolver referenceResolver;
+        private readonly IArtifactReferenceFactory referenceFactory;
         private readonly OciArtifactRegistry ociRegistry;
         private readonly IFileExplorer fileExplorer;
         private readonly IBicepConfigurationManager configurationManager;
@@ -43,7 +43,7 @@ namespace Bicep.Cli.Commands
             DiagnosticLogger diagnosticLogger,
             BicepCompiler compiler,
             IOContext ioContext,
-            IArtifactReferenceResolver referenceResolver,
+            IArtifactReferenceFactory referenceFactory,
             OciArtifactRegistry ociRegistry,
             IBicepConfigurationManager configurationManager,
             IFileExplorer fileExplorer,
@@ -51,7 +51,7 @@ namespace Bicep.Cli.Commands
         {
             this.diagnosticLogger = diagnosticLogger;
             this.compiler = compiler;
-            this.referenceResolver = referenceResolver;
+            this.referenceFactory = referenceFactory;
             this.ociRegistry = ociRegistry;
             this.fileExplorer = fileExplorer;
             this.configurationManager = configurationManager;
@@ -133,7 +133,7 @@ namespace Bicep.Cli.Commands
         {
             // A moduleAliasesMock alias is resolved to a local file, which cannot be published.
             var result = new ModuleAliasMockRule(this.fileExplorer, this.configurationManager).TryRedirect(targetModuleUri, ArtifactType.Module, ArtifactAddress.Parse(targetModuleReference)) ??
-                this.referenceResolver.TryResolve(targetModuleUri, ArtifactType.Module, targetModuleReference);
+                this.referenceFactory.TryCreateModuleReference(targetModuleUri, targetModuleReference);
 
             if (!result.IsSuccess(out var moduleReference, out var failureBuilder))
             {

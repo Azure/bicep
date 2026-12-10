@@ -81,8 +81,8 @@ public static class IServiceCollectionExtensions
     public static IServiceCollection WithFeatureProviderFactory(this IServiceCollection services, IFeatureProviderFactory featureProviderFactory)
         => Register(services, featureProviderFactory);
 
-    public static IServiceCollection WithArtifactReferenceResolver(this IServiceCollection services, IArtifactReferenceResolver referenceResolver)
-        => Register(services, referenceResolver);
+    public static IServiceCollection WithArtifactReferenceFactory(this IServiceCollection services, IArtifactReferenceFactory referenceFactory)
+        => Register(services, referenceFactory);
 
     public static IServiceCollection WithRemoteArtifactRestorer(this IServiceCollection services, IRemoteArtifactRestorer restorer)
         => Register(services, restorer);

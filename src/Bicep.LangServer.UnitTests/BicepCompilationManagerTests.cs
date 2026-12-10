@@ -4,7 +4,7 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using Bicep.Core;
 using Bicep.Core.Analyzers.Linter;
-using Bicep.Core.Artifacts.Redirects;
+using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Artifacts.Restore;
 using Bicep.Core.Configuration;
 using Bicep.Core.Extensions;
@@ -521,7 +521,7 @@ module moduleB './moduleB.bicep' = {
                 BicepTestConstants.EmptyEnvironment,
                 TestTypeHelper.CreateEmptyNamespaceProvider(),
                 fileExplorer,
-                services.Construct<RedirectingArtifactResolver>(),
+                services.Construct<ArtifactDependencyResolver>(),
                 services.Construct<IRemoteArtifactRestorer>(),
                 BicepTestConstants.LinterAnalyzer,
                 BicepTestConstants.SourceFileFactory,

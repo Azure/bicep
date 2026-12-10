@@ -384,8 +384,8 @@ public class VisualGraphRemoteModuleTests
         storage.Template.Should().NotBeNull();
 
         var provider = services.Build();
-        var resolver = provider.Construct<IArtifactReferenceResolver>();
-        var storageReference = resolver.TryResolve(BicepTestConstants.DummyBicepFile.FileHandle.Uri, ArtifactType.Module, $"br:{Registry}/test/storage:v1").Unwrap() as OciArtifactReference
+        var referenceFactory = provider.Construct<IArtifactReferenceFactory>();
+        var storageReference = referenceFactory.TryCreateModuleReference(BicepTestConstants.DummyBicepFile.FileHandle.Uri, $"br:{Registry}/test/storage:v1").Unwrap() as OciArtifactReference
             ?? throw new InvalidOperationException("The storage module must have an OCI publish target.");
         await provider.Construct<OciArtifactRegistry>().PublishModule(
             storageReference,
