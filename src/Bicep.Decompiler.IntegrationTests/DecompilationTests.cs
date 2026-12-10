@@ -99,6 +99,31 @@ namespace Bicep.Decompiler.IntegrationTests
         }
 
         [TestMethod]
+        [DataRow("{}")]
+        [DataRow("""{"type": null}""")]
+        [DataRow("""{"value": "string"}""")]
+        [DataRow("""{"value": null}""")]
+        public async Task Decompiler_reports_actionable_error_for_missing_parameter_type(string parameter)
+        {
+            var template = $$"""
+                {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "contentVersion": "1.0.0.0",
+                  "parameters": {
+                    "name": {{parameter}}
+                  },
+                  "resources": []
+                }
+                """;
+            const string expectedMessage = "[5:11]: Parameter 'name' is missing the required 'type' property. ARM template parameters must declare a type, for example \"type\": \"string\".";
+
+            Func<Task> onDecompile = async () =>
+                await CreateDecompilerWithEmptyAzResourceTypes().Decompile(new IOUri("file", "", "/unused.bicep"), template);
+
+            await onDecompile.Should().ThrowAsync<ConversionFailedException>().WithMessage(expectedMessage);
+        }
+
+        [TestMethod]
         [DataRow("\r\n", "\\r\\n")]
         [DataRow("\n", "\\n")]
         public async Task Decompiler_handles_strings_with_newlines(string newline, string escapedNewline)
