@@ -1,8 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-using System.Diagnostics;
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Net;
 using System.Net.Sockets;
@@ -13,8 +13,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Azure.Deployments.Core.Definitions;
 using Azure.Deployments.Extensibility.Core.V2.Models;
-using Bicep.Core.Artifacts.Packages;
 using Bicep.Core.Artifacts.Codecs;
+using Bicep.Core.Artifacts.Packages;
 using Bicep.Core.Configuration;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Assertions;
@@ -28,7 +28,6 @@ using Bicep.Local.Deploy.Types;
 using Bicep.Local.Extension.Host;
 using Bicep.Local.Extension.Host.Extensions;
 using Bicep.Local.Extension.Types;
-using LocalExtensionAuthentication = Bicep.Local.Rpc.LocalExtensionAuthentication;
 using FluentAssertions;
 using Grpc.Core;
 using Grpc.Net.Client;
@@ -41,6 +40,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using static Bicep.Core.UnitTests.Utils.CompilationHelper;
+using LocalExtensionAuthentication = Bicep.Local.Rpc.LocalExtensionAuthentication;
 
 namespace Bicep.Local.Deploy.IntegrationTests;
 

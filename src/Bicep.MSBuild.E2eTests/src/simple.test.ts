@@ -43,7 +43,10 @@ describe("msbuild", () => {
     example.cleanProjectDir();
 
     // MSBuild logs which tasks are executed at detailed verbosity
-    const result = example.build(true, ["-v:d", ...(useRpc === undefined ? [] : [`/p:BicepBatchCompilation=${useRpc}`])]);
+    const result = example.build(true, [
+      "-v:d",
+      ...(useRpc === undefined ? [] : [`/p:BicepBatchCompilation=${useRpc}`]),
+    ]);
 
     expect(result.stdout).toContain(`Using "${task}" task from assembly`);
     expect(result.stdout).not.toContain(`Using "${otherTask}" task from assembly`);
