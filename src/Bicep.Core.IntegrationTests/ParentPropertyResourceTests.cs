@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 using Bicep.Core.Diagnostics;
+using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.UnitTests.Utils;
 using Bicep.Core.Utils;
@@ -631,6 +632,128 @@ output childName string = child.name
                 template.Should().HaveValueAtPath("$.outputs['childProps'].value", "[reference(resourceId('My.RP/parentType/childType', format('parent{0}', variables('items')[0]), 'child'), '2020-01-01')]");
                 template.Should().HaveValueAtPath("$.outputs['childName'].value", "child");
             }
+        }
+
+        [TestMethod]
+        [DataRow(false, "toLower(databases[i].name)")]
+        [DataRow(true, "toLower(databases[i].name)")]
+        [DataRow(false, "toLower(database.name)")]
+        [DataRow(true, "toLower(database.name)")]
+        [DataRow(false, "toLower(names[i])")]
+        [DataRow(true, "toLower(names[i])")]
+        public void Parent_property_indexed_names_with_functions_emit(bool conditionalFlowAnalysis, string parentName)
+        {
+            var result = CompilationHelper.Compile(
+                new ServiceBuilder()
+                    .WithEmptyAzResources()
+                    .WithFeaturesOverridden(features => features with { ConditionalFlowAnalysisEnabled = conditionalFlowAnalysis }),
+                $$"""
+                param databases { name: string }[] = [{ name: 'ALPHA' }, { name: 'BETA' }]
+                param names string[] = ['ALPHA', 'BETA']
+
+                resource parents 'My.RP/parents@2020-01-01' = [for (database, i) in databases: {
+                  name: {{parentName}}
+                  tags: {
+                    other: '${database.name}-${i}-${map(names, name => name)[0]}'
+                  }
+                }]
+
+                resource children 'My.RP/parents/children@2020-01-01' = [for (database, j) in databases: {
+                  parent: parents[(j + 1) % length(databases)]
+                  name: 'child-${j}'
+                }]
+
+                output selectedId string = children[1].id
+                """);
+
+            result.Diagnostics.ExcludingLinterDiagnostics().ExcludingMissingTypes().Should().BeEmpty();
+
+            var evaluated = TemplateEvaluator.Evaluate(result.Template).ToJToken();
+            var parentId = $"/subscriptions/{Guid.Empty}/resourceGroups/DummyResourceGroup/providers/My.RP/parents";
+
+            evaluated.Should().HaveValueAtPath("$.resources['parents[0]'].tags.other", "ALPHA-0-ALPHA");
+            evaluated.Should().HaveValueAtPath("$.resources['children[0]'].name", "beta/child-0");
+            evaluated.Should().HaveValueAtPath("$.resources['children[1]'].name", "alpha/child-1");
+            evaluated.Should().HaveValueAtPath("$.resources['children[0]'].dependsOn", new JArray("parents[1]"));
+            evaluated.Should().HaveValueAtPath("$.resources['children[1]'].dependsOn", new JArray("parents[0]"));
+            evaluated.Should().HaveValueAtPath("$.outputs.selectedId.value", $"{parentId}/alpha/children/child-1");
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void Parent_property_constant_middle_name_preserves_composed_indices(bool conditionalFlowAnalysis)
+        {
+            var result = CompilationHelper.Compile(
+                new ServiceBuilder()
+                    .WithEmptyAzResources()
+                    .WithFeaturesOverridden(features => features with { ConditionalFlowAnalysisEnabled = conditionalFlowAnalysis }),
+                """
+                resource roots 'My.RP/roots@2020-01-01' = [for (root, i) in ['root-0', 'root-1', 'root-2']: {
+                  name: root
+                  tags: {
+                    index: string(i)
+                  }
+                }]
+
+                resource middles 'My.RP/roots/middles@2020-01-01' = [for j in range(0, 3): {
+                  parent: roots[(j + 1) % 3]
+                  name: 'middle'
+                  properties: {
+                    values: map(range(0, 2), j => j)
+                  }
+                }]
+
+                resource children 'My.RP/roots/middles/children@2020-01-01' = [for k in range(0, 3): {
+                  parent: middles[(k + 1) % 3]
+                  name: 'child-${k}'
+                }]
+
+                output selectedId string = children[1].id
+                """);
+
+            result.Diagnostics.ExcludingLinterDiagnostics().ExcludingMissingTypes().Should().BeEmpty();
+
+            var evaluated = TemplateEvaluator.Evaluate(result.Template).ToJToken();
+            var rootId = $"/subscriptions/{Guid.Empty}/resourceGroups/DummyResourceGroup/providers/My.RP/roots";
+
+            evaluated.Should().HaveValueAtPath("$.resources[4].name", "root-2/middle");
+            evaluated.Should().HaveValueAtPath("$.resources[4].dependsOn", new JArray($"{rootId}/root-2"));
+            evaluated.Should().HaveValueAtPath("$.resources[6].name", "root-2/middle/child-0");
+            evaluated.Should().HaveValueAtPath("$.resources[6].dependsOn", new JArray($"{rootId}/root-2/middles/middle"));
+            evaluated.Should().HaveValueAtPath("$.resources[7].name", "root-0/middle/child-1");
+            evaluated.Should().HaveValueAtPath("$.outputs.selectedId.value", $"{rootId}/root-0/middles/middle/children/child-1");
+        }
+
+        [TestMethod]
+        [DataRow(false, "'${map(words, i => toLower(i))[0]}-${i}'")]
+        [DataRow(true, "'${map(words, i => toLower(i))[0]}-${i}'")]
+        [DataRow(false, "map(words, value => '${toLower(value)}-${i}')[0]")]
+        [DataRow(true, "map(words, value => '${toLower(value)}-${i}')[0]")]
+        public void Parent_property_lambda_names_preserve_scopes(bool conditionalFlowAnalysis, string parentName)
+        {
+            var result = CompilationHelper.Compile(
+                new ServiceBuilder()
+                    .WithEmptyAzResources()
+                    .WithFeaturesOverridden(features => features with { ConditionalFlowAnalysisEnabled = conditionalFlowAnalysis }),
+                $$"""
+                var words = ['ROOT']
+
+                resource parents 'My.RP/parents@2020-01-01' existing = [for i in range(0, 2): {
+                  name: {{parentName}}
+                }]
+
+                resource children 'My.RP/parents/children@2020-01-01' = [for j in range(0, 2): {
+                  parent: parents[j]
+                  name: 'child-${j}'
+                }]
+                """);
+
+            result.Diagnostics.ExcludingLinterDiagnostics().ExcludingMissingTypes().Should().BeEmpty();
+
+            var evaluated = TemplateEvaluator.Evaluate(result.Template).ToJToken();
+            evaluated.Should().HaveValueAtPath("$.resources[0].name", "root-0/child-0");
+            evaluated.Should().HaveValueAtPath("$.resources[1].name", "root-1/child-1");
         }
 
         [TestMethod]

@@ -568,9 +568,12 @@ namespace Bicep.Core.Emit
         }
 
         public IEnumerable<LanguageExpression> GetResourceNameSegments(DeclaredResourceMetadata resource)
-            => GetResourceNameSegments(resource, [.. expressionBuilder.GetResourceNameSyntaxSegments(resource)]);
+            => GetResourceNameSegments(resource, expressionBuilder.GetResourceNameExpressions(resource));
 
         public IEnumerable<LanguageExpression> GetResourceNameSegments(DeclaredResourceMetadata resource, ImmutableArray<SyntaxBase> nameSegments)
+            => GetResourceNameSegments(resource, nameSegments.Select(expressionBuilder.Convert).ToImmutableArray());
+
+        private IEnumerable<LanguageExpression> GetResourceNameSegments(DeclaredResourceMetadata resource, ImmutableArray<Expression> nameSegments)
         {
             // TODO move this into az extension
             var typeReference = resource.TypeReference;

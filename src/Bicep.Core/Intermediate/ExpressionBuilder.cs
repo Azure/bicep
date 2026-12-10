@@ -1509,6 +1509,33 @@ public class ExpressionBuilder
         _ => false,
     };
 
+    internal ImmutableArray<Expression> GetResourceNameExpressions(DeclaredResourceMetadata resource)
+    {
+        var ancestors = Context.SemanticModel.ResourceAncestors.GetAncestors(resource);
+        var nameExpressions = new Expression[ancestors.Length + 1];
+        nameExpressions[^1] = Convert(resource.NameSyntax);
+
+        var builder = this;
+        for (var i = ancestors.Length - 1; i >= 0; i--)
+        {
+            var ancestor = ancestors[i];
+            // Discover parent-index dependencies while keeping internal lambda declarations in their original scope.
+            var indexContext = builder.TryGetReplacementContext(
+                ancestor.Resource.Symbol.DeclaringResource.GetBody(),
+                ancestor.IndexExpression,
+                resource.Symbol.NameIdentifier);
+
+            if (indexContext is not null)
+            {
+                builder = new ExpressionBuilder(Context, indexContext.LocalReplacements);
+            }
+
+            nameExpressions[i] = builder.Convert(ancestor.Resource.NameSyntax);
+        }
+
+        return [.. nameExpressions];
+    }
+
     /// <summary>
     /// Returns a collection of name segment expressions for the specified resource. Local variable replacements
     /// are performed so the expressions are valid in the language/binding scope of the specified resource.
