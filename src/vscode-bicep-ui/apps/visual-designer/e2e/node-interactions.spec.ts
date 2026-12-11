@@ -287,4 +287,35 @@ test.describe("Node interactions", () => {
     await loadSampleGraph(page, "flat");
     await expect(page.getByTestId("graph-node")).toHaveCount(4);
   });
+
+  test("scrolling a node into view does not scroll the viewport container", async ({ page }) => {
+    const before = await waitForStableNodePosition(page, "subnet");
+
+    await page.locator('[data-node-id="subnet"]').evaluate((element) => {
+      element.scrollIntoView({ block: "start", inline: "start" });
+    });
+
+    const scrolls = await page.evaluate(() => {
+      const elements = [
+        document.querySelector<HTMLElement>('[data-testid="graph-canvas"]'),
+        document.querySelector<HTMLElement>('[data-testid="app-root"]'),
+        document.getElementById("root"),
+        document.body,
+        document.documentElement,
+      ];
+
+      return elements.map((el) => ({
+        top: el?.scrollTop ?? 0,
+        left: el?.scrollLeft ?? 0,
+      }));
+    });
+
+    for (const scroll of scrolls) {
+      expect(scroll).toEqual({ top: 0, left: 0 });
+    }
+
+    const after = await waitForStableNodePosition(page, "subnet");
+    expect(Math.abs(after.x - before.x)).toBeLessThan(1);
+    expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+  });
 });

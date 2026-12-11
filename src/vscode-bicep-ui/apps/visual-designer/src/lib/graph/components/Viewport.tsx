@@ -48,7 +48,8 @@ const $Container = styled.div<{ $cursor?: string; $grabbingCursor?: string }>`
   top: 0;
   right: 0;
   bottom: 0;
-  overflow: hidden;
+  /* Clip without creating a scroll container so focus/scrollIntoView cannot shift the canvas out of sync with PanZoom. */
+  overflow: clip;
   /* Presses on the canvas pan, drag, or draw a marquee; none of them should select the text in nodes. */
   user-select: none;
   -webkit-user-select: none;

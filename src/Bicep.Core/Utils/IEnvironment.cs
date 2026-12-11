@@ -16,6 +16,8 @@ public interface IEnvironment
 
     string CurrentDirectory { get; }
 
+    string HomeDirectory { get; }
+
     OSPlatform? CurrentPlatform { get; }
 
     Architecture CurrentArchitecture { get; }
