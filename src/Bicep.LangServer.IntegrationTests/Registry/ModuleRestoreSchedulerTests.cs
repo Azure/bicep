@@ -24,6 +24,7 @@ using Bicep.IO.InMemory;
 using Bicep.LanguageServer.Compilation;
 using Bicep.LanguageServer.Features.Custom.ModuleRestore;
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using OmniSharp.Extensions.LanguageServer.Protocol;
@@ -39,7 +40,7 @@ namespace Bicep.LangServer.IntegrationTests.Registry
         public async Task DisposeAfterCreateShouldNotThrow()
         {
             var restorer = Repository.Create<IRemoteArtifactRestorer>();
-            await using var scheduler = new ModuleRestoreScheduler(restorer.Object);
+            await using var scheduler = new ModuleRestoreScheduler(restorer.Object, NullLogger<ModuleRestoreScheduler>.Instance);
             // intentional extra call to dispose()
             await scheduler.DisposeAsync();
         }
@@ -48,7 +49,7 @@ namespace Bicep.LangServer.IntegrationTests.Registry
         public async Task DisposeAfterStartShouldNotThrow()
         {
             var restorer = Repository.Create<IRemoteArtifactRestorer>();
-            await using (var scheduler = new ModuleRestoreScheduler(restorer.Object))
+            await using (var scheduler = new ModuleRestoreScheduler(restorer.Object, NullLogger<ModuleRestoreScheduler>.Instance))
             {
                 scheduler.Start();
 
@@ -56,7 +57,7 @@ namespace Bicep.LangServer.IntegrationTests.Registry
                 await scheduler.DisposeAsync();
             }
 
-            await using (var scheduler = new ModuleRestoreScheduler(restorer.Object))
+            await using (var scheduler = new ModuleRestoreScheduler(restorer.Object, NullLogger<ModuleRestoreScheduler>.Instance))
             {
                 await Task.Yield();
                 await Task.Delay(TimeSpan.FromSeconds(1));
@@ -69,7 +70,7 @@ namespace Bicep.LangServer.IntegrationTests.Registry
         public async Task PublicMethodsShouldThrowAfterDispose()
         {
             var restorer = Repository.Create<IRemoteArtifactRestorer>();
-            var scheduler = new ModuleRestoreScheduler(restorer.Object);
+            var scheduler = new ModuleRestoreScheduler(restorer.Object, NullLogger<ModuleRestoreScheduler>.Instance);
             await scheduler.DisposeAsync();
 
             Action startFail = () => scheduler.Start();
@@ -103,7 +104,7 @@ namespace Bicep.LangServer.IntegrationTests.Registry
             var secondFileSet = CreateArtifactReferences(mockRegistry, "three", "four");
             var thirdFileSet = CreateArtifactReferences(mockRegistry, "five", "six");
 
-            await using (var scheduler = new ModuleRestoreScheduler(restorer))
+            await using (var scheduler = new ModuleRestoreScheduler(restorer, NullLogger<ModuleRestoreScheduler>.Instance))
             {
                 scheduler.RequestModuleRestore(compilationManager.Object, firstUri, firstFileSet);
                 scheduler.RequestModuleRestore(compilationManager.Object, secondUri, secondFileSet);
@@ -151,6 +152,28 @@ namespace Bicep.LangServer.IntegrationTests.Registry
                     throw new AssertFailedException("Scheduler did not perform the expected restores.");
                 }
             }
+        }
+
+        [TestMethod]
+        public async Task FailedRestoreShouldNotStopLaterRestores()
+        {
+            var failingReferences = CreateArtifactReferences(new MockRegistry(), "failing");
+            var succeedingReferences = CreateArtifactReferences(new MockRegistry(), "succeeding");
+            var restorer = Repository.Create<IRemoteArtifactRestorer>();
+            restorer.Setup(m => m.RestoreAsync(It.Is<IEnumerable<RemoteArtifactReference>>(references => references.SequenceEqual(failingReferences)), RestoreMode.IfMissing)).ThrowsAsync(new InvalidOperationException("Restore failed."));
+            restorer.Setup(m => m.RestoreAsync(It.Is<IEnumerable<RemoteArtifactReference>>(references => references.SequenceEqual(succeedingReferences)), RestoreMode.IfMissing)).ReturnsAsync(true);
+
+            var succeedingUri = DocumentUri.From("foo://succeeding");
+            var refreshed = new TaskCompletionSource<bool>();
+            var compilationManager = Repository.Create<ICompilationManager>();
+            compilationManager.Setup(m => m.RefreshCompilation(succeedingUri, false)).Callback(() => refreshed.SetResult(true));
+
+            await using var scheduler = new ModuleRestoreScheduler(restorer.Object, NullLogger<ModuleRestoreScheduler>.Instance);
+            scheduler.Start();
+            scheduler.RequestModuleRestore(compilationManager.Object, DocumentUri.From("foo://failing"), failingReferences);
+            scheduler.RequestModuleRestore(compilationManager.Object, succeedingUri, succeedingReferences);
+
+            await IntegrationTestHelper.WithTimeoutAsync(refreshed.Task);
         }
 
         private static ImmutableArray<RemoteArtifactReference> CreateArtifactReferences(MockRegistry mockRegistry, params string[] references) => references

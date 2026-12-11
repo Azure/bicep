@@ -29,6 +29,12 @@ public static class BicepDiagnosticParser
             match.Groups["text"].Value);
     }
 
+    /// <summary>
+    /// Returns the category to report a diagnostic with, promoting info diagnostics to warnings if requested.
+    /// </summary>
+    public static string GetEffectiveCategory(string category, bool treatInfoAsWarnings)
+        => treatInfoAsWarnings && string.Equals(category, "Info", StringComparison.Ordinal) ? "Warning" : category;
+
     public static string ReconstructDiagnostic(BicepDiagnostic diagnostic)
         => ReconstructDiagnostic(diagnostic.Origin, diagnostic.Category, diagnostic.Code, diagnostic.Text);
 

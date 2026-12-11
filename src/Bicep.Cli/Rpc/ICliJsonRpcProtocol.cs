@@ -46,7 +46,8 @@ public record DiagnosticDefinition(
     Range Range,
     string Level,
     string Code,
-    string Message);
+    string Message,
+    string? DocumentationUri);
 
 public record GetFileReferencesRequest(
     string Path,

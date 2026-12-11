@@ -1622,6 +1622,10 @@ namespace Bicep.Core.Diagnostics
                 "BCP340",
                 $"Unable to parse literal YAML value. Please ensure that it is well-formed.");
 
+            public Diagnostic MultiDocumentYamlNotSupported() => CoreError(
+                "BCP467",
+                "Unable to parse literal YAML value. Multi-document YAML (documents separated by \"---\") is not supported; provide a single YAML document.");
+
             public Diagnostic RuntimeValueNotAllowedInFunctionDeclaration(string? accessedSymbolName, IEnumerable<string>? accessiblePropertyNames, IEnumerable<string>? variableDependencyChain)
             {
                 var variableDependencyChainClause = BuildVariableDependencyChainClause(variableDependencyChain);
@@ -2057,10 +2061,6 @@ namespace Bicep.Core.Diagnostics
                 "BCP450",
                 $"Configuration file is not found. Feature \"{featureName}\" requires a configuration file.");
 
-            public Diagnostic InvalidOciArtifactModuleAliasMapToFilePath(string? aliasName, string path, string reason) => CoreError(
-                "BCP451",
-                $"The OCI artifact module alias{(aliasName is not null ? $" \"{aliasName}\"" : "")} has an invalid \"mapToFilePath\" path \"{path}\": {reason}");
-
             public Diagnostic ImportedSymbolDependsOnDeploymentContextFunctions(string symbolName, IEnumerable<string> functionNames) => CoreError(
                 "BCP452",
                 @$"The imported symbol ""{symbolName}"" cannot be used in a {LanguageConstants.ParamsFileExtension} file because it depends on deployment-context functions: {ToQuotedString(functionNames)}. Imported declarations may only use functions that can be evaluated while building the parameters file.");
@@ -2121,6 +2121,18 @@ namespace Bicep.Core.Diagnostics
             public Diagnostic ReservedArtifactAliasName(string aliasName) => CoreError(
                 "BCP465",
                 $"\"{aliasName}\" can't be used as an artifact alias because the name is reserved for a scheme. A fully qualified reference has a single \":\" after the scheme, as in \"{ArtifactSchemes.Oci}:<registry>/<repository>:<tag>\".");
+
+            public Diagnostic ArtifactReferenceNotSupportedForFileLoad(string reference) => CoreError(
+                "BCP466",
+                $"The reference \"{reference}\" names a registry artifact, so a load function can't read it. Use a relative path, a \"{ArtifactSchemes.File}:\" path, or a file alias.");
+
+            public Diagnostic DeprecatedBicepConfigSetting(string propertyPath, IOUri configFileUri, string guidance) => CoreWarning(
+                "BCP468",
+                $"The \"{propertyPath}\" property in the Bicep configuration file \"{configFileUri}\" is deprecated. {guidance}");
+
+            public Diagnostic InvalidArtifactCacheDirEnvironmentVariable(string value) => CoreError(
+                "BCP469",
+                $"The {BicepEnvironmentVariables.ArtifactCacheDir} environment variable value \"{value}\" is not valid. Set it to an absolute path.");
         }
 
         public static DiagnosticBuilderInternal ForPosition(TextSpan span)
