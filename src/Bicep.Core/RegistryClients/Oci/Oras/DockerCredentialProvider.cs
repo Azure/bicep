@@ -18,7 +18,7 @@ public interface IDockerCredentialHelperInvoker
     Task<Credential?> InvokeAsync(string helperName, string registry, CancellationToken cancellationToken);
 }
 
-internal sealed class ProcessDockerCredentialHelperInvoker : IDockerCredentialHelperInvoker
+internal sealed class ProcessDockerCredentialHelperInvoker(IEnvironment environment, IFileExplorer fileExplorer) : IDockerCredentialHelperInvoker
 {
     public async Task<Credential?> InvokeAsync(string helperName, string registry, CancellationToken cancellationToken)
     {
@@ -34,10 +34,16 @@ internal sealed class ProcessDockerCredentialHelperInvoker : IDockerCredentialHe
         }
 
         var executableName = GetExecutableName(helperName);
+        var executablePath = ExecutablePathResolver.TryResolveFromPath(environment, fileExplorer, executableName);
+        if (executablePath is null)
+        {
+            Trace.WriteLine($"DockerCredentialHelperInvoker: Credential helper '{executableName}' was not found on PATH.");
+            return null;
+        }
 
         try
         {
-            using var process = Process.Start(new ProcessStartInfo(executableName, "get")
+            using var process = Process.Start(new ProcessStartInfo(executablePath, "get")
             {
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true,
@@ -137,7 +143,7 @@ public class DockerCredentialProvider : ICredentialProvider
     {
         this.environment = environment;
         this.fileExplorer = fileExplorer;
-        this.helperInvoker = helperInvoker ?? new ProcessDockerCredentialHelperInvoker();
+        this.helperInvoker = helperInvoker ?? new ProcessDockerCredentialHelperInvoker(environment, fileExplorer);
     }
 
     public async Task<Credential> ResolveCredentialAsync(string hostname, CancellationToken cancellationToken)

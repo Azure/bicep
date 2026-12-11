@@ -20,6 +20,7 @@ namespace Bicep.Core.SourceGraph
             IBicepConfigurationManager configurationManager,
             IFeatureProviderFactory featureProviderFactory,
             IAuxiliaryFileCache auxiliaryFileCache,
+            DataFileReferenceResolver dataFileResolver,
             IDiagnosticLookup lexingErrorLookup,
             IDiagnosticLookup parsingErrorLookup)
             : base(
@@ -29,6 +30,7 @@ namespace Bicep.Core.SourceGraph
                   configurationManager,
                   featureProviderFactory,
                   auxiliaryFileCache,
+                  dataFileResolver,
                   lexingErrorLookup,
                   parsingErrorLookup)
         {

@@ -67,7 +67,7 @@ public static class ConfigurationChainResolver
                 break;
             }
 
-            if (IOUri.IsAbsoluteFilePath(extendsPath))
+            if (FilePathFacts.IsAbsoluteOnAnyPlatform(extendsPath))
             {
                 return Fail(file.Uri, DiagnosticBuilder.BicepConfigExtendsMustBeRelativePath(file.Uri));
             }

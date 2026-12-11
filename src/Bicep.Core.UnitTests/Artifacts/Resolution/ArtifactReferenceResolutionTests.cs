@@ -11,6 +11,7 @@ using Bicep.Core.Features;
 using Bicep.Core.Navigation;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
+using Bicep.Core.TypeSystem.Types;
 using Bicep.Core.UnitTests.Mock;
 using Bicep.IO.Abstraction;
 using Bicep.IO.InMemory;
@@ -81,6 +82,8 @@ public class ArtifactReferenceResolutionTests
 
     private static readonly IOUri ConfigUri = CreateUri("/repo/bicepconfig.json");
 
+    private static readonly IOUri BaseConfigUri = CreateUri("/shared/bicepconfig.base.json");
+
     [TestMethod]
     [DataRow("fakeScheme:fakeModule", "BCP189: The specified module reference scheme \"fakeScheme\" is not recognized. Specify a path to a local module file or a module reference using one of the following schemes: \"file\"")]
     [DataRow("test.bicep", "LocalArtifactReference test.bicep -> /repo/sub/test.bicep")]
@@ -90,7 +93,7 @@ public class ArtifactReferenceResolutionTests
         var (entryPoint, _, _, services) = Setup(entryContents: $"module foo '{referenceText}' = {{}}");
         var module = entryPoint.ProgramSyntax.Declarations.OfType<ModuleDeclarationSyntax>().Single();
         var resolver = new RedirectingArtifactResolver(
-            new ArtifactReferenceResolver([], services.GetRequiredService<IFileExplorer>(), services.GetRequiredService<IBicepConfigurationManager>(), services.GetRequiredService<IFeatureProviderFactory>(), services.GetRequiredService<IRemoteArtifactContextFactory>()),
+            new ArtifactReferenceResolver([], services.GetRequiredService<IFileExplorer>(), services.GetRequiredService<IBicepConfigurationManager>(), services.GetRequiredService<IFeatureProviderFactory>(), services.GetRequiredService<IRemoteArtifactContextFactory>(), services.GetRequiredService<FileArtifactAliasExpander>()),
             []);
 
         Describe(ResolveDeclaration(resolver, entryPoint, module)).Should().Be(expected);
@@ -98,10 +101,15 @@ public class ArtifactReferenceResolutionTests
 
     private static IOUri CreateUri(string path) => new("file", "", path);
 
-    private static (BicepSourceFile EntryPoint, SourceFileGrouping Grouping, RedirectingArtifactResolver Resolver, IServiceProvider Services) Setup(string entryPath = "/repo/sub/main.bicep", string entryContents = "", string bicepConfig = BicepConfig)
+    /// <param name="baseConfig">If set, written to <see cref="BaseConfigUri"/>, which <paramref name="bicepConfig"/> can extend.</param>
+    private static (BicepSourceFile EntryPoint, SourceFileGrouping Grouping, RedirectingArtifactResolver Resolver, IServiceProvider Services) Setup(string entryPath = "/repo/sub/main.bicep", string entryContents = "", string bicepConfig = BicepConfig, string? baseConfig = null)
     {
         var fileExplorer = new InMemoryFileExplorer();
         fileExplorer.GetFile(ConfigUri).WriteAllText(bicepConfig);
+        if (baseConfig is not null)
+        {
+            fileExplorer.GetFile(BaseConfigUri).WriteAllText(baseConfig);
+        }
         fileExplorer.GetFile(CreateUri(entryPath)).WriteAllText(entryContents);
 
         var services = new ServiceCollection()
@@ -313,10 +321,9 @@ public class ArtifactReferenceResolutionTests
     }
 
     [TestMethod]
-    public void Implicit_extension_with_a_bare_path_is_resolved_relative_to_the_referencing_file()
+    public void ImplicitExtension_BarePath_ResolvesRelativeToConfiguration()
     {
-        // Pins current behavior: unlike "extension localExt", an implicit extension passes the raw "extensions" value
-        // to the resolver, so a bare path is anchored on the referencing file rather than on bicepconfig.json.
+        // Like "extension localExt", a bare path is relative to bicepconfig.json, not to the referencing file.
         var (entryPoint, grouping, _, _) = Setup(bicepConfig: """
             {
               "extensions": { "localExt": "./extensions/local.tgz" },
@@ -326,7 +333,73 @@ public class ArtifactReferenceResolutionTests
 
         var implicitExtension = grouping.ImplicitExtensions[entryPoint].Single(x => x.Name == "localExt");
 
-        Describe(implicitExtension.Dependency!).Should().Be("LocalArtifactReference ./extensions/local.tgz -> /repo/sub/extensions/local.tgz");
+        Describe(implicitExtension.Dependency!).Should().Be("LocalArtifactReference ../extensions/local.tgz -> /repo/extensions/local.tgz");
+    }
+
+    [TestMethod]
+    [DataRow("./extensions/local.tgz", "LocalArtifactReference ../../shared/extensions/local.tgz -> /shared/extensions/local.tgz")]
+    [DataRow("file:./extensions/local.tgz", "LocalArtifactReference file:../../shared/extensions/local.tgz -> /shared/extensions/local.tgz")]
+    public void ExtensionDeclaration_PathInheritedFromBaseConfiguration_ResolvesRelativeToBaseConfiguration(string extensionValue, string expected)
+    {
+        var (entryPoint, grouping, _, _) = Setup(
+            entryContents: "extension localExt",
+            bicepConfig: """{ "extends": "../shared/bicepconfig.base.json" }""",
+            baseConfig: $$"""
+                {
+                  "experimentalFeaturesEnabled": { "artifactAliasesAndRedirects": true },
+                  "extensions": { "localExt": "{{extensionValue}}" }
+                }
+                """);
+        var syntax = entryPoint.ProgramSyntax.Declarations.OfType<ExtensionDeclarationSyntax>().Single();
+
+        Describe(grouping.ArtifactLookup[syntax]).Should().Be(expected);
+    }
+
+    [TestMethod]
+    public void ImplicitExtension_PathInheritedFromBaseConfiguration_ResolvesRelativeToBaseConfiguration()
+    {
+        var (entryPoint, grouping, _, _) = Setup(
+            bicepConfig: """
+                {
+                  "extends": "../shared/bicepconfig.base.json",
+                  "implicitExtensions": ["az", "localExt"]
+                }
+                """,
+            baseConfig: """{ "extensions": { "localExt": "./extensions/local.tgz" } }""");
+
+        var implicitExtension = grouping.ImplicitExtensions[entryPoint].Single(x => x.Name == "localExt");
+
+        Describe(implicitExtension.Dependency!).Should().Be("LocalArtifactReference ../../shared/extensions/local.tgz -> /shared/extensions/local.tgz");
+    }
+
+    [TestMethod]
+    [DataRow("br/noRegistry:storage:1.0.0", "BCP216: The OCI artifact module alias \"noRegistry\" in the Bicep configuration \"<base>\" is invalid. The \"registry\" property must be specified.")]
+    [DataRow("ts/noSubscription:webapp:v1", "BCP214: The Template Spec module alias \"noSubscription\" in the Bicep configuration \"<base>\" is in valid. The \"subscription\" property cannot be null or undefined.")]
+    // A missing alias names the leaf, because that's where it would be added.
+    [DataRow("br/missing:storage:1.0.0", "BCP213: The OCI artifact module alias name \"missing\" does not exist in the Bicep configuration \"<bicepconfig>\".")]
+    public void ModuleAlias_InvalidAliasInheritedFromBaseConfiguration_ErrorNamesDeclaringConfiguration(string referenceText, string expected)
+    {
+        var (entryPoint, _, resolver, _) = Setup(
+            bicepConfig: """{ "extends": "../shared/bicepconfig.base.json" }""",
+            baseConfig: """
+                {
+                  "moduleAliases": {
+                    "br": { "noRegistry": { "modulePath": "bicep/modules" } },
+                    "ts": { "noSubscription": { "resourceGroup": "specs-rg" } }
+                  }
+                }
+                """);
+
+        Describe(resolver.TryResolve(entryPoint.FileHandle.Uri, ArtifactType.Module, referenceText)).Replace(BaseConfigUri.ToString(), "<base>").Should().Be(expected);
+    }
+
+    [TestMethod]
+    public void ArtifactAlias_NoArtifactsSection_ErrorNamesLeafConfiguration()
+    {
+        var (entryPoint, _, resolver, _) = Setup(bicepConfig: """{ "experimentalFeaturesEnabled": { "artifactAliasesAndRedirects": true } }""");
+
+        Describe(resolver.TryResolve(entryPoint.FileHandle.Uri, ArtifactType.Module, "missing::storage:1.0.0")).Should().Be(
+            "BCP462: The artifact alias \"missing\" does not exist in the Bicep configuration \"<bicepconfig>\". Define it in \"artifacts.aliases\".");
     }
 
     [TestMethod]
@@ -566,4 +639,115 @@ public class ArtifactReferenceResolutionTests
         Describe(resolver.TryResolve(entryPoint.FileHandle.Uri, ArtifactType.Module, "broken::vnet:1.0.0")).Should().Be(
             "BCP463: The \"artifacts.aliases.broken\" property in the Bicep configuration \"<bicepconfig>\" is invalid. The \"registry\" property must be specified.");
     }
+
+    private const string ForbiddenPathCharactersError = "BCP085: The specified file path contains one ore more invalid path characters. The following are not permitted: \"\"\", \"*\", \":\", \"<\", \">\", \"?\", \"\\\", \"|\".";
+
+    [TestMethod]
+    // relative paths are unchanged
+    [DataRow("data.txt", "/repo/sub/data.txt")]
+    [DataRow("../data.txt", "/repo/data.txt")]
+    [DataRow("C:/abs/data.txt", "BCP051: The specified path seems to reference an absolute path. Files must be referenced using relative paths.")]
+    [DataRow("unknown:data.txt", ForbiddenPathCharactersError)]
+    // the file scheme: relative to the referencing file, with any extension
+    [DataRow("file:data.txt", "/repo/sub/data.txt")]
+    [DataRow("file:../shared/data", "/repo/shared/data")]
+    [DataRow("file:/abs/data.txt", "BCP051: The specified path seems to reference an absolute path. Files must be referenced using relative paths.")]
+    [DataRow("file:", "BCP050: The specified path is empty.")]
+    // file aliases: relative to the bicepconfig.json that declares them
+    [DataRow("modules::config/settings.yaml", "/repo/modules/config/settings.yaml")]
+    [DataRow("file/modules:data.txt", "BCP460: The \"file\" scheme does not support aliases in the form \"<scheme>/<alias>:\", which only the \"br\" and \"ts\" schemes support. To use an alias defined in \"artifacts.aliases\", write \"<alias>::\".")]
+    [DataRow("missing::data.txt", "BCP462: The artifact alias \"missing\" does not exist in the Bicep configuration \"<bicepconfig>\". Define it in \"artifacts.aliases\".")]
+    [DataRow("file::data.txt", "BCP465: \"file\" can't be used as an artifact alias because the name is reserved for a scheme. A fully qualified reference has a single \":\" after the scheme, as in \"oci:<registry>/<repository>:<tag>\".")]
+    // registry artifacts can't be loaded as data files
+    [DataRow("oci:contoso.azurecr.io/data:1.0.0", "BCP466: The reference \"oci:contoso.azurecr.io/data:1.0.0\" names a registry artifact, so a load function can't read it. Use a relative path, a \"file:\" path, or a file alias.")]
+    [DataRow("br:contoso.azurecr.io/data:1.0.0", "BCP466: The reference \"br:contoso.azurecr.io/data:1.0.0\" names a registry artifact, so a load function can't read it. Use a relative path, a \"file:\" path, or a file alias.")]
+    [DataRow("br/contoso:data:1.0.0", "BCP466: The reference \"br/contoso:data:1.0.0\" names a registry artifact, so a load function can't read it. Use a relative path, a \"file:\" path, or a file alias.")]
+    [DataRow("ts/specs:webapp:v1", "BCP466: The reference \"ts/specs:webapp:v1\" names a registry artifact, so a load function can't read it. Use a relative path, a \"file:\" path, or a file alias.")]
+    [DataRow("company::data:1.0.0", "BCP466: The reference \"company::data:1.0.0\" names a registry artifact, so a load function can't read it. Use a relative path, a \"file:\" path, or a file alias.")]
+    [DataRow("specs::webapp:v1", "BCP466: The reference \"specs::webapp:v1\" names a registry artifact, so a load function can't read it. Use a relative path, a \"file:\" path, or a file alias.")]
+    [DataRow("avm::res/storage/storage-account:0.32.1", "BCP466: The reference \"avm::res/storage/storage-account:0.32.1\" names a registry artifact, so a load function can't read it. Use a relative path, a \"file:\" path, or a file alias.")]
+    public void TryResolve_DataFileReference_ResolvesToExpectedPath(string referenceText, string expected)
+    {
+        var (entryPoint, _, _, services) = Setup();
+
+        Describe(services.GetRequiredService<DataFileReferenceResolver>().TryResolve(entryPoint.FileHandle, referenceText)).Should().Be(expected);
+    }
+
+    [TestMethod]
+    [DataRow("data.txt", "/repo/sub/data.txt")]
+    [DataRow("file:data.txt", ForbiddenPathCharactersError)]
+    [DataRow("modules::data.txt", ForbiddenPathCharactersError)]
+    [DataRow("oci:contoso.azurecr.io/data:1.0.0", ForbiddenPathCharactersError)]
+    public void TryResolve_DataFileReferenceWithFeatureDisabled_ReportsPathErrorsAsBefore(string referenceText, string expected)
+    {
+        var (entryPoint, _, _, services) = Setup(bicepConfig: BicepConfig.Replace("\"artifactAliasesAndRedirects\": true", "\"artifactAliasesAndRedirects\": false"));
+
+        Describe(services.GetRequiredService<DataFileReferenceResolver>().TryResolve(entryPoint.FileHandle, referenceText)).Should().Be(expected);
+    }
+
+    [TestMethod]
+    public void LoadFunctions_InheritedFileAlias_LoadFilesRelativeToDeclaringConfigurationAndTrackThem()
+    {
+        // /repo/bicepconfig.json declares "modules"; /repo/sub/bicepconfig.json extends it without changing the alias.
+        var (_, _, _, services) = Setup(
+            entryContents: """
+                output text string = loadTextContent('modules::greeting.txt')
+                output base64 string = loadFileAsBase64('modules::greeting.txt')
+                output json string = loadJsonContent('file:../modules/settings.json', 'name')
+                """,
+            bicepConfig: AliasesBaseConfig);
+        var fileExplorer = services.GetRequiredService<IFileExplorer>();
+        fileExplorer.GetFile(CreateUri("/repo/sub/bicepconfig.json")).WriteAllText("""{ "extends": "../bicepconfig.json" }""");
+        fileExplorer.GetFile(CreateUri("/repo/modules/greeting.txt")).WriteAllText("hello");
+        fileExplorer.GetFile(CreateUri("/repo/modules/settings.json")).WriteAllText("""{ "name": "contoso" }""");
+        services.GetRequiredService<IBicepConfigurationManager>().InvalidateAll();
+
+        var model = services.GetRequiredService<BicepCompiler>().CreateCompilationWithoutRestore(CreateUri("/repo/sub/main.bicep")).GetEntrypointSemanticModel();
+
+        model.GetAllDiagnostics().Should().BeEmpty();
+        model.Root.OutputDeclarations.Select(output => (model.GetTypeInfo(output.DeclaringOutput.Value) as StringLiteralType)?.RawStringValue).Should().Equal(
+            "hello",
+            Convert.ToBase64String("hello"u8.ToArray()),
+            "contoso");
+
+        // The language server recompiles when a tracked file changes.
+        model.SourceFile.GetReferencedAuxiliaryFileUris().Select(uri => uri.Path).Should().BeEquivalentTo("/repo/modules/greeting.txt", "/repo/modules/settings.json");
+    }
+
+    [TestMethod]
+    public void LoadDirectoryFileInfo_FileAlias_ListsDirectoryRelativeToDeclaringConfiguration()
+    {
+        var (_, _, _, services) = Setup(
+            entryContents: """
+                output file string = loadDirectoryFileInfo('modules::assets')[0].relativePath
+                output fileScheme string = loadDirectoryFileInfo('file:../modules/assets', '*.txt')[0].baseName
+                output root string = loadDirectoryFileInfo('modules::')[0].relativePath
+                output rootWithSlash string = loadDirectoryFileInfo('modules::./')[0].relativePath
+                var missing = loadDirectoryFileInfo('modules::missing')
+                var notAFile = loadTextContent('modules::')
+                """,
+            bicepConfig: AliasesBaseConfig);
+        var fileExplorer = services.GetRequiredService<IFileExplorer>();
+        fileExplorer.GetDirectory(CreateUri("/repo/modules/assets/")).EnsureExists();
+        fileExplorer.GetFile(CreateUri("/repo/modules/assets/a.txt")).WriteAllText("a");
+        fileExplorer.GetDirectory(CreateUri("/repo/modules/")).EnsureExists();
+        fileExplorer.GetFile(CreateUri("/repo/modules/root.txt")).WriteAllText("root");
+
+        var model = services.GetRequiredService<BicepCompiler>().CreateCompilationWithoutRestore(CreateUri("/repo/sub/main.bicep")).GetEntrypointSemanticModel();
+
+        model.Root.OutputDeclarations.Select(output => (model.GetTypeInfo(output.DeclaringOutput.Value) as StringLiteralType)?.RawStringValue).Should().Equal("../modules/assets/a.txt", "a.txt", "../modules/root.txt", "../modules/root.txt");
+
+        // Errors name the reference as written, not the path relative to the alias root. "modules::" names a directory,
+        // so it can't be loaded as a file.
+        model.GetAllDiagnostics().Where(diagnostic => diagnostic.Level == DiagnosticLevel.Error).Select(diagnostic => $"{diagnostic.Code}: {diagnostic.Message}").Should().SatisfyRespectively(
+            x => x.Should().Be("BCP428: Directory \"modules::missing\" does not exist or additional permissions are necessary to access it."),
+            x => x.Should().Match("BCP275: Unable to open file at path \"*modules*\". Found a directory instead."));
+    }
+
+    // Describes the path as the file it names; the load function decides whether it must be a file or a directory.
+    private static string Describe(ResultWithDiagnosticBuilder<AnchoredPath> result) =>
+        result.IsSuccess(out var path, out var errorBuilder) ? Describe(path.TryGetFile()) : Describe(errorBuilder);
+
+    private static string Describe(ResultWithDiagnosticBuilder<IFileHandle> result) =>
+        result.IsSuccess(out var file, out var errorBuilder) ? file.Uri.Path : Describe(errorBuilder);
 }

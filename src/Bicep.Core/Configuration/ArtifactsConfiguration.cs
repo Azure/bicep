@@ -56,8 +56,6 @@ public sealed class ArtifactsConfiguration : IBicepArtifactsConfiguration, IWrit
         new("avm", "mcr.microsoft.com", "bicep/avm"),
     }.ToImmutableDictionary(alias => alias.Name, StringComparer.Ordinal);
 
-    public static readonly ArtifactsConfiguration Empty = new(null, null, null);
-
     /// <summary>
     /// Scheme names, which can't be alias names: <c>br::x</c> is almost certainly a mistyped <c>br:x</c>. Compared
     /// case-insensitively, so that <c>BR::x</c> isn't accepted either.
@@ -83,23 +81,21 @@ public sealed class ArtifactsConfiguration : IBicepArtifactsConfiguration, IWrit
     private sealed record DefinitionError(ConfigurationPropertyPath Path, IOUri? DeclaringFileUri, string Reason);
 
     private readonly JsonElement? element;
-    private readonly IOUri? configFileUri;
-    private readonly ConfigurationProvenance? provenance;
+    private readonly ConfigurationBindingContext context;
 
-    private ArtifactsConfiguration(JsonElement? element, IOUri? configFileUri, ConfigurationProvenance? provenance)
+    private ArtifactsConfiguration(JsonElement? element, ConfigurationBindingContext context)
     {
         this.element = element;
-        this.configFileUri = configFileUri;
-        this.provenance = provenance;
+        this.context = context;
     }
 
-    public static ArtifactsConfiguration Bind(JsonElement element, IOUri? configFileUri) => new(element, configFileUri, null);
+    /// <param name="context">Finds the file that declared each alias, so that file alias paths are resolved against it and errors name it.</param>
+    public static ArtifactsConfiguration Bind(JsonElement element, ConfigurationBindingContext context) => new(element, context);
 
     /// <summary>
-    /// Returns a copy that uses <paramref name="provenance"/> to find the file that declared each alias, so that file alias
-    /// paths are resolved against it and errors name it. Without it, the leaf configuration file is used.
+    /// Returns a configuration without an <c>artifacts</c> section that still names the leaf configuration file in errors.
     /// </summary>
-    public ArtifactsConfiguration WithProvenance(ConfigurationProvenance provenance) => new(this.element, this.configFileUri, provenance);
+    public static ArtifactsConfiguration CreateUndeclared(ConfigurationBindingContext context) => new(null, context);
 
     public bool IsDeclared => this.element is not null;
 
@@ -129,7 +125,7 @@ public sealed class ArtifactsConfiguration : IBicepArtifactsConfiguration, IWrit
         }
 
         // A missing alias names the leaf configuration file, because that's where it would be added.
-        return new(x => x.ArtifactAliasNotFound(aliasName, this.configFileUri));
+        return new(x => x.ArtifactAliasNotFound(aliasName, this.context.ConfigFileUri));
     }
 
     public void WriteTo(Utf8JsonWriter writer)
@@ -282,7 +278,7 @@ public sealed class ArtifactsConfiguration : IBicepArtifactsConfiguration, IWrit
         return null;
     }
 
-    private IOUri? GetDeclaringFile(ConfigurationPropertyPath path) => this.provenance?.GetDeclaringFile(path) ?? this.configFileUri;
+    private IOUri? GetDeclaringFile(ConfigurationPropertyPath path) => this.context.GetDeclaringFile(path);
 
     private DefinitionError Invalid(ConfigurationPropertyPath path, string reason) => new(path, this.GetDeclaringFile(path), reason);
 }

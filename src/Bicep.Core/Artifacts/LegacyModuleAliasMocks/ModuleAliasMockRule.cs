@@ -20,7 +20,7 @@ namespace Bicep.Core.Artifacts.LegacyModuleAliasMocks;
 ///   <item>the <c>LegacyModuleAliasMocks</c> folders in product code and tests;</item>
 ///   <item>the rule registration in <see cref="RedirectingArtifactResolver"/>;</item>
 ///   <item>the call in the CLI <c>publish</c> command, which keeps rejecting mocked aliases as publish targets;</item>
-///   <item>the <c>ModuleAliasesMock</c> configuration property, its bind/<c>With</c>/<c>WriteTo</c> code and its declaring-URI registration;</item>
+///   <item>the <c>ModuleAliasesMock</c> configuration property and its bind/<c>With</c>/<c>WriteTo</c> code;</item>
 ///   <item>the <c>moduleAliasesMock</c> placeholder in the built-in <c>bicepconfig.json</c> and in the schema;</item>
 ///   <item>diagnostic methods that become unused (their BCP codes stay reserved).</item>
 /// </list>
@@ -58,21 +58,18 @@ public sealed class ModuleAliasMockRule : ArtifactRedirectRule
             return new(x => x.OciArtifactModuleAliasMapToFilePathOnlySupportsModules(aliasName));
         }
 
-        if (configuration.ConfigFileUri is not { } configFileUri)
+        if (mockAlias.DeclaringConfigUri is not { } declaringConfigUri)
         {
             return new(x => x.ConfigurationFileNotFound("OciModuleAliasesMock"));
         }
 
-        if (mockAlias.MapToFilePath is null)
+        if (mockAlias.MapToFilePath is not { } mapToFilePath)
         {
-            return new(x => x.InvalidOciArtifactModuleAliasRegistryNullOrUndefined(aliasName, configFileUri));
+            return new(x => x.InvalidOciArtifactModuleAliasRegistryNullOrUndefined(aliasName, declaringConfigUri));
         }
 
-        // Use the declaring config's URI so that a relative mapToFilePath inherited from a base
-        // config is resolved from that base config's directory, not the leaf's.
-        var resolveBaseUri = mockAlias.DeclaringConfigUri ?? configFileUri;
-
-        if (!TryCreateReference(mockAlias.MapToFilePath, resolveBaseUri, unqualifiedReference, this.fileExplorer, aliasName).IsSuccess(out var mockedReference, out var failureBuilder))
+        // A relative mapToFilePath is resolved against the file that declared it, which may be a base configuration.
+        if (!TryCreateReference(mapToFilePath, declaringConfigUri, unqualifiedReference, this.fileExplorer, aliasName).IsSuccess(out var mockedReference, out var failureBuilder))
         {
             return new(failureBuilder);
         }
@@ -101,8 +98,8 @@ public sealed class ModuleAliasMockRule : ArtifactRedirectRule
     }
 
     /// <summary>
-    /// Creates a reference to <c>&lt;mapToFilePath&gt;/&lt;module path&gt;.bicep</c>, where a relative
-    /// <paramref name="mapToFilePath"/> is resolved against <paramref name="configFileUri"/>.
+    /// Creates a reference to <c>&lt;mapToFilePath&gt;/&lt;module path&gt;.bicep</c>, where <paramref name="mapToFilePath"/>
+    /// (relative; binding rejects absolute paths) is resolved against <paramref name="configFileUri"/>.
     /// </summary>
     public static ResultWithDiagnosticBuilder<LocalArtifactReference> TryCreateReference(
         string mapToFilePath,
@@ -131,23 +128,7 @@ public sealed class ModuleAliasMockRule : ArtifactRedirectRule
              ? mapToFilePath
              : mapToFilePath + "/";
 
-        IOUri baseUri;
-        if (IOUri.IsAbsoluteFilePath(mapToFilePath))
-        {
-            try
-            {
-                baseUri = IOUri.FromFilePath(directoryPath);
-            }
-            catch (IOException ex)
-            {
-                return new(x => x.InvalidOciArtifactModuleAliasMapToFilePath(aliasName, mapToFilePath, ex.Message));
-            }
-        }
-        else
-        {
-            baseUri = configFileUri.Resolve(directoryPath);
-        }
-
+        var baseUri = configFileUri.Resolve(directoryPath);
         var moduleFileUri = baseUri.Resolve(modulePath + ".bicep");
 
         // Diagnostics show the module path as an OCI reference without a registry, tag or digest.

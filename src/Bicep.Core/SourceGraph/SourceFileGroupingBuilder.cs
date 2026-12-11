@@ -250,7 +250,8 @@ namespace Bicep.Core.SourceGraph
                 return new(extensionName, null);
             }
 
-            if (!referenceResolver.TryResolve(referencingFile.FileHandle.Uri, ArtifactType.Extension, extensionEntry.Value).IsSuccess(out var artifactReference, out errorBuilder))
+            if (!ArtifactReferenceText.TryGetConfiguredExtensionReferenceText(referencingFile, extensionEntry).IsSuccess(out var referenceText, out errorBuilder) ||
+                !referenceResolver.TryResolve(referencingFile.FileHandle.Uri, ArtifactType.Extension, referenceText).IsSuccess(out var artifactReference, out errorBuilder))
             {
                 // reference is not valid
                 return new(extensionName, new ArtifactDependency.Failed(referencingFile, null, null, errorBuilder));
