@@ -64,7 +64,24 @@ export function createPlayground(page: Page): Playground {
       );
       await editor.click();
       await page.keyboard.press("ControlOrMeta+A");
+      // The browser can dispatch the paste event after Playwright's next key press, so wait for
+      // Monaco to receive it before continuing.
+      await page.evaluate(() => {
+        (
+          window as typeof window & { __playgroundPasted?: Promise<void> }
+        ).__playgroundPasted = new Promise<void>((resolve) =>
+          document.addEventListener("paste", () => setTimeout(resolve), {
+            capture: true,
+            once: true,
+          }),
+        );
+      });
       await page.keyboard.press("ControlOrMeta+V");
+      await page.evaluate(
+        () =>
+          (window as typeof window & { __playgroundPasted?: Promise<void> })
+            .__playgroundPasted,
+      );
     },
     async readEditorText(editor) {
       await editor.click();
@@ -101,39 +118,41 @@ export async function openPlayground(page: Page): Promise<Playground> {
   return playground;
 }
 
+/**
+ * Counts the compiled-template requests that the playground sends to the language server.
+ */
 export async function installCompilerRequestTracker(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    const NativeWorker = window.Worker;
+    const NativeMessageChannel = window.MessageChannel;
     let compileRequestCount = 0;
 
-    class TrackedWorker extends NativeWorker {
-      public constructor(scriptUrl: string | URL, options?: WorkerOptions) {
-        super(scriptUrl, options);
+    class TrackedMessageChannel extends NativeMessageChannel {
+      public constructor() {
+        super();
 
-        if (scriptUrl.toString().includes("compiler.worker")) {
-          const nativePostMessage = this.postMessage.bind(this);
-          this.postMessage = ((message: unknown, transfer?: Transferable[]) => {
-            if (
-              typeof message === "object" &&
-              message !== null &&
-              "operation" in message &&
-              message.operation === "compile"
-            ) {
-              ++compileRequestCount;
-            }
+        const port = this.port1;
+        const nativePostMessage = port.postMessage.bind(port);
+        port.postMessage = ((message: unknown, transfer?: Transferable[]) => {
+          if (
+            typeof message === "object" &&
+            message !== null &&
+            "method" in message &&
+            message.method === "bicep/getDeploymentData"
+          ) {
+            ++compileRequestCount;
+          }
 
-            nativePostMessage(message, transfer ?? []);
-          }) as typeof this.postMessage;
-        }
+          nativePostMessage(message, transfer ?? []);
+        }) as typeof port.postMessage;
       }
     }
 
     Object.defineProperty(window, "__playgroundCompileRequestCount", {
       get: () => compileRequestCount,
     });
-    Object.defineProperty(window, "Worker", {
+    Object.defineProperty(window, "MessageChannel", {
       configurable: true,
-      value: TrackedWorker,
+      value: TrackedMessageChannel,
     });
   });
 }

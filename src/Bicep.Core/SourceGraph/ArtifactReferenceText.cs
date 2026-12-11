@@ -3,6 +3,7 @@
 
 using Bicep.Core.Artifacts;
 using Bicep.Core.Artifacts.Resolution;
+using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Navigation;
 using Bicep.Core.Syntax;
@@ -53,40 +54,53 @@ public static class ArtifactReferenceText
                     return new(error);
                 }
 
-                var referenceText = extensionEntry.Value;
-                string pathPrefix;
-                string path;
-                switch (ArtifactAddress.Parse(referenceText))
-                {
-                    case ArtifactAddress.Path:
-                        pathPrefix = "";
-                        path = referenceText;
-                        break;
-                    case ArtifactAddress.SchemeQualified { Scheme: ArtifactSchemes.File, Body: var body } when referencingFile.LoadFeatures().ArtifactAliasesAndRedirectsEnabled:
-                        if (!RelativePath.TryCreate(body).IsSuccess(out _, out var pathError))
-                        {
-                            return new(pathError);
-                        }
-
-                        pathPrefix = $"{ArtifactSchemes.File}:";
-                        path = body;
-                        break;
-                    default:
-                        // A reference to a remote artifact.
-                        return new(referenceText);
-                }
-
-                if (config.ConfigFileUri is null)
-                {
-                    throw new InvalidOperationException("The configuration file URI must be set when trying to resolve an extension reference.");
-                }
-
-                // A path, bare or with "file:", is relative to the configuration file; rewrite it relative to the referencing file.
-                var extensionUri = config.ConfigFileUri.Resolve(path);
-
-                return new(pathPrefix + extensionUri.GetPathRelativeTo(referencingFile.FileHandle.Uri));
+                return TryGetConfiguredExtensionReferenceText(referencingFile, extensionEntry);
             default:
                 return new(x => x.ExpectedExtensionSpecification());
         }
+    }
+
+    /// <summary>
+    /// Returns the reference text of an <c>extensions</c> configuration entry, used from <paramref name="referencingFile"/>
+    /// by <c>extension &lt;name&gt;</c> or through <c>implicitExtensions</c>.
+    /// </summary>
+    /// <remarks>
+    /// A path, bare or with "file:", is relative to the configuration file that declared the entry, so it's rewritten relative
+    /// to the referencing file.
+    /// </remarks>
+    public static ResultWithDiagnosticBuilder<string> TryGetConfiguredExtensionReferenceText(BicepSourceFile referencingFile, ExtensionConfigEntry extensionEntry)
+    {
+        var referenceText = extensionEntry.Value;
+        string pathPrefix;
+        string path;
+        switch (ArtifactAddress.Parse(referenceText))
+        {
+            case ArtifactAddress.Path:
+                pathPrefix = "";
+                path = referenceText;
+                break;
+            case ArtifactAddress.SchemeQualified { Scheme: ArtifactSchemes.File, Body: var body } when referencingFile.LoadFeatures().ArtifactAliasesAndRedirectsEnabled:
+                if (!RelativePath.TryCreate(body).IsSuccess(out _, out var pathError))
+                {
+                    return new(pathError);
+                }
+
+                pathPrefix = $"{ArtifactSchemes.File}:";
+                path = body;
+                break;
+            default:
+                // A reference to a remote artifact.
+                return new(referenceText);
+        }
+
+        if (extensionEntry.DeclaringConfigUri is not { } declaringConfigUri)
+        {
+            // Only reachable for a configuration that wasn't loaded from a file.
+            return new(referenceText);
+        }
+
+        var extensionUri = declaringConfigUri.Resolve(path);
+
+        return new(pathPrefix + extensionUri.GetPathRelativeTo(referencingFile.FileHandle.Uri));
     }
 }

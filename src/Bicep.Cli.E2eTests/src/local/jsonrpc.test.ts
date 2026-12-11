@@ -81,6 +81,7 @@ describe("bicep jsonrpc", () => {
       level: "Error",
       code: "BCP057",
       message: 'The name "osDiskSizeGb" does not exist in the current context.',
+      documentationUri: "https://aka.ms/bicep/core-diagnostics#BCP057",
     });
   });
 

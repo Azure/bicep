@@ -18,6 +18,9 @@ public class Environment : IEnvironment
     public string CurrentDirectory
         => System.Environment.CurrentDirectory;
 
+    public string HomeDirectory
+        => System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile);
+
     public Architecture CurrentArchitecture => RuntimeInformation.ProcessArchitecture;
 
     public OSPlatform? CurrentPlatform => lazyCurrentOsPlatform.Value;
