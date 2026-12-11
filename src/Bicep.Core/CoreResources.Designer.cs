@@ -646,7 +646,7 @@ namespace Bicep.Core {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to This null check is redundant because it always evaluates to '{0}' here..
+        ///   Looks up a localized string similar to This null check is redundant because it always evaluates to &apos;{0}&apos; here..
         /// </summary>
         internal static string NoRedundantNullChecksRule_ComparisonMessageFormat {
             get {
