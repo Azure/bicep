@@ -427,8 +427,19 @@
     <value>Property '{0}' expects a secure value, but the value provided may not be secure.</value>
     <comment>{0} property name</comment>
   </data>
+  <data name="UseSecureValueForSecureInputsRule_ModuleParameterMessageFormat" xml:space="preserve">
+    <value>Module parameter '{0}' expects a secure value, but the value provided may not be secure.</value>
+    <comment>{0} parameter path</comment>
+  </data>
   <data name="UseSecureValueForSecureInputsRule_Description" xml:space="preserve">
-    <value>Resource properties expecting secure input should be assigned secure values.</value>
+    <value>Resource properties and module parameters expecting secure input should be assigned secure values.</value>
+  </data>
+  <data name="NoSecureValuesInInsecureInputsRule_Description" xml:space="preserve">
+    <value>Secure values should only be assigned to secure module parameters.</value>
+  </data>
+  <data name="NoSecureValuesInInsecureInputsRule_MessageFormat" xml:space="preserve">
+    <value>Module parameter '{0}' is not secure, but is assigned {1}. The value will be visible in the module deployment's inputs.</value>
+    <comment>{0} parameter path, {1} the secret found, such as "secure value 'x'" or "function 'listKeys'"</comment>
   </data>
   <data name="UseParentPropertyRule_MessageFormat" xml:space="preserve">
     <value>Resource "{0}" has its name formatted as a child of resource "{1}". The syntax can be simplified by using the parent property.</value>
@@ -582,6 +593,33 @@
   <data name="NoSymbolicReferencesInInnerScopedDeploymentResourcesMessageFormat" xml:space="preserve">
     <value>The symbol "{0}" is declared in the context of the outer deployment and cannot be accessed by expressions within a nested deployment template that uses inner scoping for expression evaluation.</value>
   </data>
+  <data name="NoRedundantNullChecksRule_CoalesceFix" xml:space="preserve">
+    <value>Remove the null-coalescing operator (??)</value>
+  </data>
+  <data name="NoRedundantNullChecksRule_CoalesceMessage" xml:space="preserve">
+    <value>The null-coalescing operator (??) is redundant because the left operand can never be null here.</value>
+  </data>
+  <data name="NoRedundantNullChecksRule_ComparisonFix" xml:space="preserve">
+    <value>Simplify the conditional expression</value>
+  </data>
+  <data name="NoRedundantNullChecksRule_ComparisonMessageFormat" xml:space="preserve">
+    <value>This null check is redundant because it always evaluates to '{0}' here.</value>
+  </data>
+  <data name="NoRedundantNullChecksRule_Description" xml:space="preserve">
+    <value>Remove null checks, non-null assertions (!), safe access operators (.?) and null-coalescing operators (??) that are redundant because the value can never be null.</value>
+  </data>
+  <data name="NoRedundantNullChecksRule_NonNullAssertionFix" xml:space="preserve">
+    <value>Remove the non-null assertion operator (!)</value>
+  </data>
+  <data name="NoRedundantNullChecksRule_NonNullAssertionMessage" xml:space="preserve">
+    <value>The non-null assertion operator (!) is redundant because the expression can never be null here.</value>
+  </data>
+  <data name="NoRedundantNullChecksRule_SafeAccessFix" xml:space="preserve">
+    <value>Remove the safe access operator (?)</value>
+  </data>
+  <data name="NoRedundantNullChecksRule_SafeAccessMessage" xml:space="preserve">
+    <value>The safe access operator (.?) is redundant because the accessed value can never be null here.</value>
+  </data>
   <data name="UseSafeAccessRule_Description" xml:space="preserve">
     <value>Use the safe access (.?) operator.</value>
   </data>
@@ -611,10 +649,10 @@
     <value>Import "{0}" is declared but never used.</value>
   </data>
   <data name="UseRecentAzPowerShellVersionRuleDescription" xml:space="preserve">
-    <value>Use AzPowerShell version 11.0 or higher in deployment scripts to avoid EOL Ubuntu 20.04 LTS</value>
+    <value>Use AzPowerShell version 15.0 or higher in deployment scripts to avoid EOL Ubuntu 20.04 LTS</value>
   </data>
   <data name="UseRecentAzPowerShellVersionRuleMessageFormat" xml:space="preserve">
-    <value>Deployment script is using AzPowerShell version '{0}' which is below the recommended minimum version '{1}'. Consider upgrading to version 11.0 or higher to avoid EOL Ubuntu 20.04 LTS.</value>
+    <value>Deployment script is using AzPowerShell version '{0}' which is below the recommended minimum version '{1}'. Consider upgrading to version {1} or higher to avoid Ubuntu or PowerShell EOL.</value>
   </data>
   <data name="StacksExtensibilityCompatibilityRuleDescription" xml:space="preserve">
     <value>Extensibility for deployments has additional constraints for Deployment stack deployments.</value>

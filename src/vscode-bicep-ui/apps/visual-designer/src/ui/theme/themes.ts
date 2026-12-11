@@ -12,8 +12,10 @@ import type { DefaultTheme } from "styled-components";
  *  - 8px spacing grid, modern system font stack
  *  - Transitions kept to 150–200ms ease for understated motion
  *
- * We intentionally avoid --vscode-* color variables because editor-UI
- * colors are not tuned for a node/edge canvas.
+ * By default we avoid --vscode-* color variables because editor-UI colors are
+ * not tuned for a node/edge canvas. The optional "match color theme" mode
+ * derives a theme from them (see color-theme.ts) and falls back to these
+ * palettes wherever a theme color is missing or lacks contrast.
  */
 
 export const lightTheme: DefaultTheme = {
@@ -25,11 +27,12 @@ export const lightTheme: DefaultTheme = {
   node: {
     background: "#ffffff",
     compoundBackground: "#f9fafb",
-    border: "rgba(0, 0, 0, 0.10)",
+    // Opaque, so a border looks the same on the canvas and on the frame of a container.
+    border: "#cdd0d6",
     borderWidth: "1px",
     errorBorderWidth: "1.5px",
     shadow: "0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04)",
-    hoverBorder: "rgba(0, 0, 0, 0.18)",
+    hoverBorder: "#a9aeb6",
     hoverShadow: "0 2px 8px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.06)",
     hoverErrorShadow: "0 2px 8px rgba(220, 38, 38, 0.14), 0 1px 3px rgba(220, 38, 38, 0.08)",
     focusBorder: "#0078d4",
@@ -65,6 +68,10 @@ export const lightTheme: DefaultTheme = {
   focusBorder: "#0078d4",
   error: "#dc2626",
   success: "#16a34a",
+  marquee: {
+    border: "#0078d4",
+    background: "rgba(0, 120, 212, 0.08)",
+  },
   grabCursor: {
     background: "rgba(0, 0, 0, 0.20)",
     blur: 3,
@@ -80,11 +87,11 @@ export const darkTheme: DefaultTheme = {
   node: {
     background: "#262626",
     compoundBackground: "#222222",
-    border: "rgba(255, 255, 255, 0.08)",
+    border: "#474747",
     borderWidth: "1px",
     errorBorderWidth: "1.5px",
     shadow: "0 1px 3px rgba(0, 0, 0, 0.24), 0 1px 2px rgba(0, 0, 0, 0.16)",
-    hoverBorder: "rgba(255, 255, 255, 0.16)",
+    hoverBorder: "#606060",
     hoverShadow: "0 2px 8px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.20)",
     hoverErrorShadow: "0 2px 8px rgba(248, 113, 113, 0.18), 0 1px 3px rgba(248, 113, 113, 0.10)",
     focusBorder: "#4da6ff",
@@ -120,6 +127,10 @@ export const darkTheme: DefaultTheme = {
   focusBorder: "#4da6ff",
   error: "#f87171",
   success: "#4ade80",
+  marquee: {
+    border: "#4da6ff",
+    background: "rgba(77, 166, 255, 0.12)",
+  },
   grabCursor: {
     background: "rgba(255, 255, 255, 0.20)",
     blur: 3,
@@ -175,6 +186,10 @@ export const highContrastTheme: DefaultTheme = {
   focusBorder: "#ffd700",
   error: "#ff00ff",
   success: "#00ffff",
+  marquee: {
+    border: "#ffd700",
+    background: "rgba(255, 215, 0, 0.12)",
+  },
   grabCursor: {
     background: "rgba(255, 255, 255, 0.75)",
     blur: 3,
@@ -230,26 +245,32 @@ export const highContrastLightTheme: DefaultTheme = {
   focusBorder: "#0000cd",
   error: "#ff0000",
   success: "#008000",
+  marquee: {
+    border: "#0000cd",
+    background: "rgba(0, 0, 205, 0.08)",
+  },
   grabCursor: {
     background: "rgba(0, 0, 0, 0.75)",
     blur: 3,
   },
 };
 
-export function getThemeFromBody(): DefaultTheme {
+export type ThemeName = DefaultTheme["name"];
+
+export function getThemeNameFromBody(): ThemeName {
   switch (document.body.dataset.vscodeThemeKind) {
     case "vscode-dark":
-      return darkTheme;
+      return "dark";
     case "vscode-high-contrast":
-      return highContrastTheme;
+      return "high-contrast";
     case "vscode-high-contrast-light":
-      return highContrastLightTheme;
+      return "high-contrast-light";
     default:
-      return lightTheme;
+      return "light";
   }
 }
 
-export function getThemeByName(name: DefaultTheme["name"]): DefaultTheme {
+export function getThemeByName(name: ThemeName): DefaultTheme {
   switch (name) {
     case "dark":
       return darkTheme;

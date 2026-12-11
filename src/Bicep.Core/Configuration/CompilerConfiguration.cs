@@ -33,10 +33,14 @@ public sealed class CompilerConfiguration : ConfigurationSection<CompilerOptions
 
     public VersionRange? Version { get; }
 
+    /// <summary>
+    /// The configuration file that declared "bicep.version", or null if it isn't set.
+    /// </summary>
     public IOUri? DeclaringConfigUri { get; }
 
-    public static CompilerConfiguration Bind(JsonElement element)
+    public static CompilerConfiguration Bind(JsonElement element, ConfigurationBindingContext? context = null)
     {
+        context ??= ConfigurationBindingContext.None;
         var data = element.ToNonNullObject<CompilerOptions>();
 
         VersionRange? version = null;
@@ -44,16 +48,14 @@ public sealed class CompilerConfiguration : ConfigurationSection<CompilerOptions
         {
             if (!VersionRange.TryParse(versionString, out version))
             {
-                throw new ConfigurationException($"The bicep.version property \"{versionString}\" is not a valid Bicep version or version range.");
+                throw new ConfigurationException($"The bicep.version property \"{versionString}\" is not a valid Bicep version or version range.", ConfigurationPropertyPath.Create("version"));
             }
         }
 
-        return new(data, version);
-    }
+        var declaringConfigUri = version is not null
+            ? context.GetDeclaringFile(ConfigurationPropertyPath.Create(BicepConfiguration.CompilerKey, "version"))
+            : null;
 
-    /// <summary>
-    /// Returns a copy of this configuration annotated with the URI of the config file that declared
-    /// "bicep.version".
-    /// </summary>
-    public CompilerConfiguration WithDeclaringUri(IOUri declaringConfigUri) => new(Data, Version, declaringConfigUri);
+        return new(data, version, declaringConfigUri);
+    }
 }

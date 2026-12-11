@@ -69,6 +69,11 @@
   background: var(--select-hover);
 }
 
+.app-header .workspace-tab[aria-selected="true"] {
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
 .button:disabled,
 .sample-select:disabled,
 .pane-action:disabled {
@@ -176,6 +181,78 @@
   align-items: center;
   gap: 4px;
   margin-left: auto;
+}
+
+.file-tabs {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+}
+
+.file-tab {
+  flex: none;
+  max-width: 240px;
+  overflow: hidden;
+  padding: 6px 12px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.file-tab-group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+}
+
+.file-tab-group:hover {
+  background: var(--control);
+}
+
+.file-tab-group[data-active="true"] {
+  color: var(--text);
+  background: var(--control);
+  border-bottom-color: var(--accent);
+}
+
+.file-remove.pane-action {
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
+  color: inherit;
+}
+
+.add-file-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.add-file-form input {
+  flex: 1;
+  min-width: 100px;
+  padding: 5px;
+  color: var(--text);
+  background: var(--island);
+  border: 1px solid var(--border);
+  font: inherit;
+}
+
+.add-file-form [role="alert"] {
+  width: 100%;
+  color: var(--danger);
 }
 
 .status-pill {

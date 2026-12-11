@@ -116,11 +116,11 @@ namespace Bicep.Core.Analyzers.Linter.Rules
 
                 if (propertyType.ValidationFlags.HasFlag(TypeSymbolValidationFlags.IsSecure) && !IsKeyVaultReference(valueSyntax) && !IsSecureExtConfigPropertyInheritance(valueSyntax))
                 {
-                    Diagnostics.Add(Rule.CreateDiagnostic(valueSyntax.Span, CoreResources.StacksExtensibilityCompatibilityRule_SecurePropertyValueIsNotReference));
+                    Diagnostics.Add(Rule.CreateDiagnostic(DiagnosticLevel, valueSyntax.Span, CoreResources.StacksExtensibilityCompatibilityRule_SecurePropertyValueIsNotReference));
                 }
                 else if (!propertyType.ValidationFlags.HasFlag(TypeSymbolValidationFlags.IsSecure) && (IsKeyVaultReference(valueSyntax) || IsSecureExtConfigPropertyInheritance(valueSyntax)))
                 {
-                    Diagnostics.Add(Rule.CreateDiagnostic(valueSyntax.Span, CoreResources.StacksExtensibilityCompatibilityRule_NonSecurePropertyValueIsReference));
+                    Diagnostics.Add(Rule.CreateDiagnostic(DiagnosticLevel, valueSyntax.Span, CoreResources.StacksExtensibilityCompatibilityRule_NonSecurePropertyValueIsReference));
                 }
             }
 

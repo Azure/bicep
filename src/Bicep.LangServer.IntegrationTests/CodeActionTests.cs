@@ -45,9 +45,63 @@ namespace Bicep.LangServer.IntegrationTests
         private const string RemoveUnusedParameterTitle = "Remove unused parameter";
         private const string RemoveUnusedVariableTitle = "Remove unused variable";
         private const string RemoveUnusedImportTitle = "Remove unused import";
+        private const string FixAllOccurrencesTitlePrefix = "Fix all occurrences of ";
 
-        [DataTestMethod]
-        [DynamicData(nameof(GetData), DynamicDataSourceType.Method, DynamicDataDisplayNameDeclaringType = typeof(DataSet), DynamicDataDisplayName = nameof(DataSet.GetDisplayName))]
+        [TestMethod]
+        [DataRow(true, "string", "securestring")]
+        [DataRow(true, "object", "secureObject")]
+        [DataRow(false, "string", "securestring")]
+        public async Task Secure_input_fix_edits_only_the_local_source_parameter(bool module, string type, string armType)
+        {
+            var child = $"@secure()\nparam value {type}";
+            var fileResolver = new InMemoryFileResolver(new Dictionary<Uri, string>
+            {
+                [InMemoryFileResolver.GetFileUri("/child.bicep")] = child,
+            });
+            using var helper = await MultiFileLanguageServerHelper.StartLanguageServer(TestContext,
+                services => services
+                    .WithNamespaceProvider(BicepTestConstants.NamespaceProvider)
+                    .WithFileExplorer(new FileSystemFileExplorer(fileResolver.MockFileSystem)));
+            var assignment = module ? """
+                module child '../child.bicep' = {
+                  name: 'child'
+                  params: {
+                    value: |source
+                  }
+                }
+                """ : """
+                    resource server 'Microsoft.DBforMySQL/flexibleServers@2023-12-30' = {
+                      name: 'server'
+                      location: 'westus'
+                      properties: {
+                        administratorLoginPassword: |source
+                      }
+                    }
+                    """;
+
+            var text = $$"""
+                @description('Supplied by the caller')
+                param source {{type}}
+                {{assignment}}
+                """;
+            var (actions, file) = await GetCodeActionsForSyntaxTest(text, server: helper);
+            var action = actions.Single(action => action.Title == "Mark parameter 'source' as secure");
+            action.IsPreferred.Should().BeFalse();
+            action.Kind.Should().Be(CodeActionKind.QuickFix);
+            action.Edit!.Changes!.Keys.Should().Equal(file.Uri);
+            var updated = ApplyCodeAction(file, action);
+            updated.Text.Should().Be("@secure()\n" + file.Text);
+
+            var result = Core.UnitTests.Utils.CompilationHelper.Compile(
+                Services.WithNamespaceProvider(BicepTestConstants.NamespaceProvider),
+                ("main.bicep", updated.Text),
+                ("../child.bicep", child));
+            result.Diagnostics.Should().BeEmpty();
+            result.Template!["parameters"]!["source"]!["type"]!.ToString().Should().Be(armType);
+        }
+
+        [TestMethod]
+        [DynamicData(nameof(GetData), DynamicDataDisplayNameDeclaringType = typeof(DataSet), DynamicDataDisplayName = nameof(DataSet.GetDisplayName))]
         public async Task RequestingCodeActionWithFixableDiagnosticsShouldProduceQuickFixes(DataSet dataSet)
         {
             var (compilation, _, fileUri) = await dataSet.SetupPrerequisitesAndCreateCompilation(this.TestContext);
@@ -90,7 +144,8 @@ namespace Bicep.LangServer.IntegrationTests
                         }
 
                         var bicepFixes = allFixables.Where(SpansOverlapOrAbut).SelectMany(f => f.Fixes).ToHashSet();
-                        var quickFixList = quickFixes!.Where(x => x.CodeAction?.Kind == CodeActionKind.QuickFix).ToList();
+                        // "Fix all occurrences" actions aggregate several diagnostics and are covered by their own tests
+                        var quickFixList = quickFixes!.Where(x => x.CodeAction?.Kind == CodeActionKind.QuickFix && x.CodeAction.Title?.StartsWith(FixAllOccurrencesTitlePrefix) != true).ToList();
 
                         var bicepFixTitles = bicepFixes.Select(f => f.Title);
                         var quickFixTitles = quickFixList.Select(f => f.CodeAction?.Title);
@@ -362,7 +417,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2020-12-01' = {
         [DataRow("array", "@maxLength()", MaxLengthTitle)]
         [DataRow("int", "@minValue()", MinValueTitle)]
         [DataRow("int", "@maxValue()", MaxValueTitle)]
-        [DataTestMethod]
+        [TestMethod]
         public async Task Parameter_decorator_actions_are_suggested(string type, string decorator, string title)
         {
             (var codeActions, var bicepFile) = await RunParameterSyntaxTest(type);
@@ -396,7 +451,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2020-12-01' = {
         [DataRow("object", "@maxLength()", MaxLengthTitle)]
         [DataRow("int", "@minValue()", MinValueTitle)]
         [DataRow("int", "@maxValue()", MaxValueTitle)]
-        [DataTestMethod]
+        [TestMethod]
         public async Task Parameter_duplicate_decorators_are_not_suggested(string type, string decorator, string title)
         {
             (var codeActions, var bicepFile) = await RunParameterSyntaxTest(type, decorator);
@@ -420,7 +475,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2020-12-01' = {
         [DataRow("bool", MaxValueTitle)]
         [DataRow("string", MaxValueTitle)]
         [DataRow("array", MaxValueTitle)]
-        [DataTestMethod]
+        [TestMethod]
         public async Task Parameter_decorators_are_not_suggested_for_unsupported_type(string type, string title)
         {
             (var codeActions, var bicepFile) = await RunParameterSyntaxTest(type);
@@ -449,7 +504,7 @@ resource ap|p2 'Microsoft.Web/sites@2021-03-01' existing = {
                 name: 'app1'
             }
 ")]
-        [DataTestMethod]
+        [TestMethod]
         public async Task Unused_existing_resource_actions_are_suggested(string fileWithCursors, string expectedText)
         {
             (var codeActions, var bicepFile) = await GetCodeActionsForSyntaxTest(fileWithCursors, '|');
@@ -484,7 +539,7 @@ var foo2 = 'foo2'", "var foo2 = 'foo2'")]
         [DataRow(@"/* asdfds */var fo|o = 'asdf'", "")]
         [DataRow(@"/* asdf */var fo|o = 'asdf'
 var bar = 'asdf'", "var bar = 'asdf'")]
-        [DataTestMethod]
+        [TestMethod]
         public async Task Unused_variable_actions_are_suggested(string fileWithCursors, string expectedText)
         {
             (var codeActions, var bicepFile) = await GetCodeActionsForSyntaxTest(fileWithCursors, '|');
@@ -503,7 +558,7 @@ param as|df string = '123'", "#disable-next-line foo\n")]
         [DataRow(@"@secure()
 param fo|o string
 param foo2 string", "param foo2 string")]
-        [DataTestMethod]
+        [TestMethod]
         public async Task Unused_parameter_actions_are_suggested(string fileWithCursors, string expectedText)
         {
             (var codeActions, var bicepFile) = await GetCodeActionsForSyntaxTest(fileWithCursors, '|');
@@ -596,7 +651,7 @@ param foo2 string", "param foo2 string")]
         type t = string
         ",
         "import {  } from '../mod.bicep'")]
-        [DataTestMethod]
+        [TestMethod]
         public async Task Unused_import_actions_are_suggested(string fileWithCursors, string importFileText, string expectedText)
         {
             var importFile = new LanguageClientFile("/mod.bicep", importFileText);
@@ -631,7 +686,7 @@ param foo2 string", "param foo2 string")]
             "import * as mod |")]
         [DataRow(
             "import * as mod from '|'")]
-        [DataTestMethod]
+        [TestMethod]
         public async Task Unused_import_actions_are_not_suggested_for_invalid_import(string fileWithCursors)
         {
             var importFile = new LanguageClientFile("/mod.bicep", """
@@ -657,7 +712,7 @@ param foo2 string", "param foo2 string")]
 
         [DataRow("var|")]
         [DataRow("var |")]
-        [DataTestMethod]
+        [TestMethod]
         public async Task Unused_variable_actions_are_not_suggested_for_invalid_variables(string fileWithCursors)
         {
             var (codeActions, _) = await GetCodeActionsForSyntaxTest(fileWithCursors, '|');
@@ -666,7 +721,7 @@ param foo2 string", "param foo2 string")]
 
         [DataRow("param|")]
         [DataRow("param |")]
-        [DataTestMethod]
+        [TestMethod]
         public async Task Unused_parameter_actions_are_not_suggested_for_invalid_parameters(string fileWithCursors)
         {
             var (codeActions, _) = await GetCodeActionsForSyntaxTest(fileWithCursors, '|');

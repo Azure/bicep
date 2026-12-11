@@ -36,7 +36,9 @@ public class CliJsonRpcServer(
     InputOutputArgumentsResolver inputOutputArgumentsResolver,
     IEnvironment environment,
     IBicepDocumentationGenerator documentationGenerator,
-    DocsGenerationOptionsResolver docsOptionsResolver) : ICliJsonRpcProtocol
+    DocsGenerationOptionsResolver docsOptionsResolver,
+    ExplicitConfigurationScopeFactory explicitConfigurationScopeFactory,
+    IBicepConfigurationManager configurationManager) : ICliJsonRpcProtocol
 {
     public static IJsonRpcMessageHandler CreateMessageHandler(Stream inputStream, Stream outputStream)
     {
@@ -57,6 +59,8 @@ public class CliJsonRpcServer(
     /// <inheritdoc/>
     public async Task<CompileResponse> Compile(CompileRequest request, CancellationToken cancellationToken)
     {
+        using var configurationScope = BeginRequest(request.ConfigPath);
+
         var compilation = await GetCompilation(compiler, request.Path);
         var model = compilation.GetEntrypointSemanticModel();
         var diagnostics = GetDiagnostics(compilation).ToImmutableArray();
@@ -73,6 +77,8 @@ public class CliJsonRpcServer(
     /// <inheritdoc/>
     public async Task<CompileParamsResponse> CompileParams(CompileParamsRequest request, CancellationToken cancellationToken)
     {
+        using var configurationScope = BeginRequest(request.ConfigPath);
+
         var compilation = await GetCompilation(compiler, request.Path);
         var model = compilation.GetEntrypointSemanticModel();
         if (model.SourceFile is not BicepParamFile paramFile)
@@ -98,6 +104,8 @@ public class CliJsonRpcServer(
     /// <inheritdoc/>
     public async Task<GetFileReferencesResponse> GetFileReferences(GetFileReferencesRequest request, CancellationToken cancellationToken)
     {
+        using var configurationScope = BeginRequest(request.ConfigPath);
+
         var compilation = await GetCompilation(compiler, request.Path);
         var model = compilation.GetEntrypointSemanticModel();
         var diagnostics = GetDiagnostics(compilation).ToImmutableArray();
@@ -120,6 +128,8 @@ public class CliJsonRpcServer(
     /// <inheritdoc/>
     public async Task<GetMetadataResponse> GetMetadata(GetMetadataRequest request, CancellationToken cancellationToken)
     {
+        using var configurationScope = BeginRequest(request.ConfigPath);
+
         var compilation = await GetCompilation(compiler, request.Path);
         var model = compilation.GetEntrypointSemanticModel();
 
@@ -175,6 +185,8 @@ public class CliJsonRpcServer(
 
     public async Task<GetDeploymentGraphResponse> GetDeploymentGraph(GetDeploymentGraphRequest request, CancellationToken cancellationToken)
     {
+        using var configurationScope = BeginRequest(request.ConfigPath);
+
         var compilation = await GetCompilation(compiler, request.Path);
         var model = compilation.GetEntrypointSemanticModel();
         var dependenciesBySymbol = ResourceDependencyVisitor.GetResourceDependencies(model)
@@ -219,6 +231,8 @@ public class CliJsonRpcServer(
 
     public async Task<GetSnapshotResponse> GetSnapshot(GetSnapshotRequest request, CancellationToken cancellationToken)
     {
+        using var configurationScope = BeginRequest(request.ConfigPath);
+
         var compilation = await GetCompilation(compiler, request.Path);
         if (compilation.Emitter.Parameters() is not { } result ||
             result.Template?.Template is not { } templateContent ||
@@ -248,6 +262,8 @@ public class CliJsonRpcServer(
     /// <inheritdoc/>
     public async Task<FormatResponse> Format(FormatRequest request, CancellationToken cancellationToken)
     {
+        using var configurationScope = BeginRequest(request.ConfigPath);
+
         var compilation = await GetCompilation(compiler, request.Path);
         var model = compilation.GetEntrypointSemanticModel();
 
@@ -280,6 +296,8 @@ public class CliJsonRpcServer(
     /// <inheritdoc/>
     public async Task<GenerateDocsResponse> GenerateDocs(GenerateDocsRequest request, CancellationToken cancellationToken)
     {
+        using var configurationScope = BeginRequest(request.ConfigPath);
+
         var compilation = await GetCompilation(compiler, request.Path);
         var diagnostics = GetDiagnostics(compilation).ToImmutableArray();
         if (compilation.GetAllDiagnosticsByBicepFile().Values
@@ -299,6 +317,17 @@ public class CliJsonRpcServer(
         return new(diagnostics, result);
     }
 
+    /// <summary>
+    /// Starts handling a request that compiles files. The server is long-running and doesn't watch the file system,
+    /// so configuration cached by an earlier request may be stale and is loaded again.
+    /// </summary>
+    /// <returns>The explicit configuration scope for the request, if <paramref name="configPath"/> is specified.</returns>
+    private IDisposable? BeginRequest(string? configPath)
+    {
+        configurationManager.InvalidateAll();
+
+        return explicitConfigurationScopeFactory.CreateScope(configPath);
+    }
 
     private async Task<Compilation> GetCompilation(BicepCompiler compiler, string filePath)
     {
@@ -319,7 +348,7 @@ public class CliJsonRpcServer(
         {
             foreach (var diagnostic in diagnostics)
             {
-                yield return new(bicepFile.FileHandle.Uri, GetRange(bicepFile, diagnostic), diagnostic.Level.ToString(), diagnostic.Code, diagnostic.Message);
+                yield return new(bicepFile.FileHandle.Uri, GetRange(bicepFile, diagnostic), diagnostic.Level.ToString(), diagnostic.Code, diagnostic.Message, diagnostic.Uri?.AbsoluteUri);
             }
         }
     }

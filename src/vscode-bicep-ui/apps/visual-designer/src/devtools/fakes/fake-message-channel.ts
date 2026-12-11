@@ -15,8 +15,11 @@ import type {
   GetGraphParams,
   GetGraphResult,
   LayoutGraphParams,
+  MotionPolicy,
   ReplaySourceStepParams,
   ReplaySourceStepResult,
+  RestoreModuleParams,
+  RestoreModuleResult,
   Settings,
   SourceStepReference,
   TargetScope,
@@ -33,16 +36,22 @@ import {
   layoutGraph as layoutGraphRequest,
   ready,
   replaySourceStep,
+  restoreModule,
   revealNode,
   settingsDidChange,
 } from "@/core";
 import { getResourceTypeVersions, listResourceTypes } from "@/features/palette";
 import { showProblems } from "@/features/status";
-import { layoutGraph, toGraph } from "./fake-graph";
+import { getGraphRevision, layoutGraph, toGraph } from "./fake-graph";
 import { MODULE_GRAPH } from "./sample-graphs";
 import { getCatalogDelayMs, getSampleApiVersions, getSampleResourceTypes } from "./sample-resource-types";
 
 const FAKE_FILE_PATH = "file:///main.bicep";
+
+/** The `motionPolicy` query parameter, which defaults to animating so tests do not depend on the OS setting. */
+function readMotionPolicy(value: string | null): MotionPolicy {
+  return value === "reduce" || value === "system" ? value : "animate";
+}
 
 /**
  * A fake message channel that simulates the VS Code extension host for dev-mode usage.
@@ -54,7 +63,13 @@ export class FakeMessageChannel implements WebviewMessageChannelApi {
   private readonly createdResources = new Map<string, { node: SampleGraphNode; isInSource: boolean }>();
   private catalogRevision = 0;
   private versionRequestCount = 0;
+  private restoreAttemptCount = 0;
   private targetScope: TargetScope = "resourceGroup";
+  private colorThemeMatched = new URLSearchParams(window.location.search).get("matchColorTheme") === "true";
+  private resourceEditingEnabled = new URLSearchParams(window.location.search).get("resourceEditing") !== "false";
+  private motionPolicy: MotionPolicy = readMotionPolicy(
+    new URLSearchParams(window.location.search).get("motionPolicy"),
+  );
   /** Set by `skipGraphUpdateAfterUndo`: graph updates omit an undone creation until the graph changes again. */
   private isWithholdingUndoneRemoval = false;
   private readonly notificationSubscriptions: Record<string, Set<WebviewNotificationCallback>> = {};
@@ -129,8 +144,11 @@ export class FakeMessageChannel implements WebviewMessageChannelApi {
         this.servedGraph = this.currentGraph;
       }
 
+      const graph = toGraph(this.servedGraph);
+
       return Promise.resolve({
-        graph: toGraph(this.servedGraph),
+        graph,
+        revision: getGraphRevision(graph),
         targetScope: this.servedGraph ? this.targetScope : null,
         errorCount: this.servedGraph?.errorCount ?? 0,
         replayableSourceSteps: sourceSteps.filter((step) => this.canReplay(step)),
@@ -138,11 +156,18 @@ export class FakeMessageChannel implements WebviewMessageChannelApi {
     }
 
     if (requestMessage.method === layoutGraphRequest.method) {
-      const { graph } = requestMessage.params as LayoutGraphParams;
-      return Promise.resolve(layoutGraph(graph, this.servedGraph) as T);
+      const { graph, revision } = requestMessage.params as LayoutGraphParams;
+      // Read when the host answers, so a layout held open by `layoutDelay` sees later graph changes.
+      const answer = () => layoutGraph(graph, revision, this.servedGraph) as T;
+      const delay = Number(new URLSearchParams(window.location.search).get("layoutDelay") ?? 0);
+
+      return Number.isFinite(delay) && delay > 0
+        ? new Promise<T>((resolve) => setTimeout(() => resolve(answer()), delay))
+        : Promise.resolve(answer());
     }
     if (requestMessage.method === createResource.method) {
-      if (new URLSearchParams(window.location.search).get("resourceEditing") === "false") {
+      // Like the extension, which rechecks the setting before applying an edit.
+      if (!this.resourceEditingEnabled) {
         return Promise.reject({ code: "editingDisabled", message: "Resource editing is disabled." });
       }
       const request = requestMessage.params as CreateResourceParams;
@@ -159,6 +184,8 @@ export class FakeMessageChannel implements WebviewMessageChannelApi {
         symbolicName = `${baseName}${suffix}`;
         suffix++;
       }
+
+      const createDelay = Number(new URLSearchParams(window.location.search).get("createDelay") ?? 300);
 
       return new Promise<T>((resolve) => {
         setTimeout(() => {
@@ -181,7 +208,7 @@ export class FakeMessageChannel implements WebviewMessageChannelApi {
             expectedNodeId: symbolicName,
             unresolvedRequiredProperties: ["name"],
           } satisfies CreateResourceResult as T);
-        }, 300);
+        }, createDelay);
       });
     }
 
@@ -210,7 +237,64 @@ export class FakeMessageChannel implements WebviewMessageChannelApi {
       } satisfies ReplaySourceStepResult as T);
     }
 
+    if (requestMessage.method === restoreModule.method) {
+      const { nodeId } = requestMessage.params as RestoreModuleParams;
+      const params = new URLSearchParams(window.location.search);
+      const delay = Number(params.get("restoreDelay") ?? 300);
+
+      // `restoreFailures` makes that many restores fail first, so a test can retry.
+      const fails = this.restoreAttemptCount++ < Number(params.get("restoreFailures") ?? 0);
+
+      return new Promise<T>((resolve) => {
+        setTimeout(() => resolve(this.restoreModule(nodeId, fails) as T), delay);
+      });
+    }
+
     return Promise.reject(new Error(`FakeMessageChannel does not support request: ${requestMessage.method}`));
+  }
+
+  /**
+   * Like the language server, fill the "module cache" without announcing a document change: the designer fetches
+   * the graph itself once the restore settles. A sample module supplies its children, or reports an error and can be
+   * restored again.
+   */
+  private restoreModule(nodeId: string, fails: boolean): RestoreModuleResult {
+    const current = this.currentGraph;
+    const module = current?.nodes.find((node) => node.id === nodeId);
+    if (!current || !module?.restoredSubgraph) {
+      return { restored: false };
+    }
+
+    const subgraph = module.restoredSubgraph;
+    this.currentGraph = fails
+      ? {
+          ...current,
+          nodes: current.nodes.map((node) =>
+            node.id === nodeId
+              ? { ...module, sourceStatus: "error", sourceError: `Unable to restore the module "${nodeId}".` }
+              : node,
+          ),
+        }
+      : {
+          ...current,
+          nodes: [
+            ...current.nodes.map((node) =>
+              node.id === nodeId
+                ? {
+                    ...module,
+                    hasChildren: true,
+                    sourceStatus: undefined,
+                    sourceError: undefined,
+                    restoredSubgraph: undefined,
+                  }
+                : node,
+            ),
+            ...subgraph.nodes,
+          ],
+          edges: [...current.edges, ...subgraph.edges],
+        };
+
+    return { restored: !fails };
   }
 
   /** The last graph pushed, so mutations can build on top of it. */
@@ -234,17 +318,16 @@ export class FakeMessageChannel implements WebviewMessageChannelApi {
 
   sendNotification(notificationMessage: WebviewNotificationMessage) {
     if (notificationMessage.method === ready.method) {
-      const params = new URLSearchParams(window.location.search);
-      const motionPolicy = params.get("motionPolicy");
-      this.dispatchNotification(settingsDidChange.method, {
-        motionPolicy: motionPolicy === "reduce" || motionPolicy === "system" ? motionPolicy : "animate",
-        isResourceEditingEnabled: params.get("resourceEditing") !== "false",
-      } satisfies Settings);
-      // Simulate async response from the extension host:
-      // after a short delay, present the sample deployment graph.
-      setTimeout(() => {
-        this.pushGraph(MODULE_GRAPH);
-      }, 50);
+      this.sendSettings();
+      // Simulate async response from the extension host: after a short delay, or `initialGraphDelay`, present the
+      // sample deployment graph.
+      const delay = Number(new URLSearchParams(window.location.search).get("initialGraphDelay") ?? 50);
+      setTimeout(
+        () => {
+          this.pushGraph(MODULE_GRAPH);
+        },
+        Number.isFinite(delay) && delay >= 0 ? delay : 50,
+      );
     } else if (notificationMessage.method === revealNode.method) {
       // The real host would resolve the node's source location via the language server and reveal it.
       console.log("[FakeMessageChannel] revealNode:", notificationMessage.params);
@@ -273,6 +356,10 @@ export class FakeMessageChannel implements WebviewMessageChannelApi {
     return this.currentGraph;
   }
 
+  getTargetScope(): TargetScope {
+    return this.targetScope;
+  }
+
   setTargetScope(scope: TargetScope) {
     this.targetScope = scope;
     this.pushGraph(this.currentGraph);
@@ -283,6 +370,44 @@ export class FakeMessageChannel implements WebviewMessageChannelApi {
     this.pushGraph(this.currentGraph);
   }
 
+  isColorThemeMatched(): boolean {
+    return this.colorThemeMatched;
+  }
+
+  /** Simulate changing `bicep.visualizer.matchColorTheme`. */
+  setColorThemeMatched(matched: boolean) {
+    this.colorThemeMatched = matched;
+    this.sendSettings();
+  }
+
+  isResourceEditingEnabled(): boolean {
+    return this.resourceEditingEnabled;
+  }
+
+  /** Simulate changing `bicep.experimental.visualizer.enableResourceEditing`. */
+  setResourceEditingEnabled(enabled: boolean) {
+    this.resourceEditingEnabled = enabled;
+    this.sendSettings();
+  }
+
+  getMotionPolicy(): MotionPolicy {
+    return this.motionPolicy;
+  }
+
+  /** Simulate a change of the effective motion policy. */
+  setMotionPolicy(motionPolicy: MotionPolicy) {
+    this.motionPolicy = motionPolicy;
+    this.sendSettings();
+  }
+
+  private sendSettings() {
+    this.dispatchNotification(settingsDidChange.method, {
+      motionPolicy: this.motionPolicy,
+      isResourceEditingEnabled: this.resourceEditingEnabled,
+      isColorThemeMatched: this.colorThemeMatched,
+    } satisfies Settings);
+  }
+
   /** Simulate the extension host announcing that the graph may have changed. */
   pushGraph(graph: SampleGraph | null) {
     this.currentGraph = graph;
@@ -290,6 +415,17 @@ export class FakeMessageChannel implements WebviewMessageChannelApi {
     this.dispatchNotification(documentDidChange.method, {
       documentUri: FAKE_FILE_PATH,
     });
+
+    // `backgroundRestore` simulates the language server restoring the modules a document references on its own,
+    // then recompiling it, which announces a change.
+    const backgroundRestoreDelay = Number(new URLSearchParams(window.location.search).get("backgroundRestore"));
+    const restorableIds = graph?.nodes.filter((node) => node.restoredSubgraph).map((node) => node.id) ?? [];
+    if (backgroundRestoreDelay > 0 && restorableIds.length > 0) {
+      setTimeout(() => {
+        restorableIds.forEach((nodeId) => this.restoreModule(nodeId, false));
+        this.pushGraph(this.currentGraph);
+      }, backgroundRestoreDelay);
+    }
   }
 
   subscribeToNotification(method: string, callback: WebviewNotificationCallback) {

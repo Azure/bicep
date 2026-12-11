@@ -45,7 +45,14 @@ public record VersionResponse(
 /// </summary>
 /// <param name="Path">The file path to the Bicep file to compile (e.g., <c>"./main.bicep"</c>).</param>
 public record CompileRequest(
-    string Path);
+    string Path)
+{
+    /// <summary>
+    /// Optional path to a Bicep configuration file to use instead of discovering <c>bicepconfig.json</c> files.
+    /// Requires Bicep CLI version 0.48.0 or later.
+    /// </summary>
+    public string? ConfigPath { get; init; }
+}
 
 /// <summary>
 /// Response from compiling a Bicep file.
@@ -65,7 +72,14 @@ public record CompileResponse(
 /// <param name="ParameterOverrides">A dictionary of parameter names to JSON values that override the defaults specified in the parameters file.</param>
 public record CompileParamsRequest(
     string Path,
-    Dictionary<string, JsonNode> ParameterOverrides);
+    Dictionary<string, JsonNode> ParameterOverrides)
+{
+    /// <summary>
+    /// Optional path to a Bicep configuration file to use instead of discovering <c>bicepconfig.json</c> files.
+    /// Requires Bicep CLI version 0.48.0 or later.
+    /// </summary>
+    public string? ConfigPath { get; init; }
+}
 
 /// <summary>
 /// Response from compiling a Bicep parameters file.
@@ -85,24 +99,33 @@ public record CompileParamsResponse(
 /// <summary>
 /// Represents a single diagnostic message produced during Bicep compilation or analysis.
 /// </summary>
-/// <param name="Source">The source of the diagnostic (e.g., <c>"bicep"</c> for compiler diagnostics or a linter rule name).</param>
+/// <param name="Source">The path of the file the diagnostic applies to.</param>
 /// <param name="Range">The source location range where the diagnostic applies.</param>
 /// <param name="Level">The severity level of the diagnostic: <c>"Error"</c>, <c>"Warning"</c>, or <c>"Info"</c>.</param>
-/// <param name="Code">The diagnostic code (e.g., <c>"BCP001"</c>) that uniquely identifies the diagnostic type.</param>
+/// <param name="Code">The diagnostic code (e.g., <c>"BCP001"</c> or a linter rule name) that uniquely identifies the diagnostic type.</param>
 /// <param name="Message">The human-readable diagnostic message.</param>
+/// <param name="DocumentationUri">Optional link to documentation for the diagnostic (e.g., for linter rules). Not returned by older Bicep CLI versions.</param>
 public record DiagnosticDefinition(
     string Source,
     Range Range,
     string Level,
     string Code,
-    string Message);
+    string Message,
+    string? DocumentationUri = null);
 
 /// <summary>
 /// Request to retrieve all file references (modules, extensions, and other dependencies) used by a Bicep file.
 /// </summary>
 /// <param name="Path">The file path to the Bicep file to analyze.</param>
 public record GetFileReferencesRequest(
-    string Path);
+    string Path)
+{
+    /// <summary>
+    /// Optional path to a Bicep configuration file to use instead of discovering <c>bicepconfig.json</c> files.
+    /// Requires Bicep CLI version 0.48.0 or later.
+    /// </summary>
+    public string? ConfigPath { get; init; }
+}
 
 /// <summary>
 /// Response containing all file references used by a Bicep file.
@@ -116,7 +139,14 @@ public record GetFileReferencesResponse(
 /// </summary>
 /// <param name="Path">The file path to the Bicep file to analyze.</param>
 public record GetMetadataRequest(
-    string Path);
+    string Path)
+{
+    /// <summary>
+    /// Optional path to a Bicep configuration file to use instead of discovering <c>bicepconfig.json</c> files.
+    /// Requires Bicep CLI version 0.48.0 or later.
+    /// </summary>
+    public string? ConfigPath { get; init; }
+}
 
 /// <summary>
 /// Request to generate a snapshot of a Bicep parameters file with deployment metadata.
@@ -131,6 +161,12 @@ public record GetSnapshotRequest(
     GetSnapshotRequest.MetadataDefinition Metadata,
     ImmutableArray<GetSnapshotRequest.ExternalInputValue>? ExternalInputs)
 {
+    /// <summary>
+    /// Optional path to a Bicep configuration file to use instead of discovering <c>bicepconfig.json</c> files.
+    /// Requires Bicep CLI version 0.48.0 or later.
+    /// </summary>
+    public string? ConfigPath { get; init; }
+
     /// <summary>
     /// Azure deployment metadata providing context for snapshot generation.
     /// All fields are optional and may be <see langword="null"/> if not applicable.
@@ -231,7 +267,14 @@ public record GetMetadataResponse(
 /// </summary>
 /// <param name="Path">The file path to the Bicep file to analyze.</param>
 public record GetDeploymentGraphRequest(
-    string Path);
+    string Path)
+{
+    /// <summary>
+    /// Optional path to a Bicep configuration file to use instead of discovering <c>bicepconfig.json</c> files.
+    /// Requires Bicep CLI version 0.48.0 or later.
+    /// </summary>
+    public string? ConfigPath { get; init; }
+}
 
 /// <summary>
 /// Response containing the deployment graph for a Bicep file.
@@ -273,7 +316,14 @@ public record GetDeploymentGraphResponse(
 /// </summary>
 /// <param name="Path">The file path to the Bicep file to format.</param>
 public record FormatRequest(
-    string Path);
+    string Path)
+{
+    /// <summary>
+    /// Optional path to a Bicep configuration file to use instead of discovering <c>bicepconfig.json</c> files.
+    /// Requires Bicep CLI version 0.48.0 or later.
+    /// </summary>
+    public string? ConfigPath { get; init; }
+}
 
 /// <summary>
 /// Response containing the formatted Bicep file content.
@@ -290,7 +340,14 @@ public record FormatResponse(
 /// <param name="CustomTemplateValues">Optional string values exposed to the configured template.</param>
 public record GenerateDocsRequest(
     string Path,
-    Dictionary<string, string>? CustomTemplateValues = null);
+    Dictionary<string, string>? CustomTemplateValues = null)
+{
+    /// <summary>
+    /// Optional path to a Bicep configuration file to use instead of discovering <c>bicepconfig.json</c> files.
+    /// Requires Bicep CLI version 0.48.0 or later.
+    /// </summary>
+    public string? ConfigPath { get; init; }
+}
 
 /// <summary>
 /// Contains rendered documentation and diagnostics for one module.

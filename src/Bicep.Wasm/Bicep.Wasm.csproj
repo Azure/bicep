@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Bicep.LangServer is an executable, but the playground only hosts its server in-process. -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
   </PropertyGroup>
 
   <ItemGroup>
@@ -12,6 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Bicep.Core\Bicep.Core.csproj" />
     <ProjectReference Include="../Bicep.Decompiler/Bicep.Decompiler.csproj" />
+    <ProjectReference Include="../Bicep.LangServer/Bicep.LangServer.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -3,9 +3,9 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using Bicep.Core.Artifacts;
+using Bicep.Core.Artifacts.References;
 using Bicep.Core.Diagnostics;
-using Bicep.Core.Modules;
-using Bicep.Core.Registry.Oci;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Baselines;
 using Bicep.Core.UnitTests.Features;
@@ -33,7 +33,7 @@ public static class MockRegistry
         var registryFiles = EmbeddedFile.LoadAll(typeof(Bicep.Core.Samples.AssemblyInitializer).Assembly, "mockregistry", _ => true).ToArray();
         var index = registryFiles.First(x => x.StreamPath == "Files/mockregistry/index.json").Contents.FromJson<MockRegistryCatalog>();
 
-        foreach (var (registryPath, filePath) in index.modules.Where(x => x.Key.StartsWith(OciArtifactReferenceFacts.SchemeWithColon)))
+        foreach (var (registryPath, filePath) in index.modules.Where(x => x.Key.StartsWith($"{ArtifactSchemes.Br}:")))
         {
             var sourceFile = registryFiles.First(x => x.StreamPath == $"Files/mockregistry/{filePath}");
 
@@ -75,7 +75,7 @@ public static class MockRegistry
 
     public static bool TryParseTemplateSpecReference(
         string referenceStr,
-        [NotNullWhen(true)] out TemplateSpecModuleReference? reference,
+        [NotNullWhen(true)] out TemplateSpecArtifactReference? reference,
         [NotNullWhen(false)] out IDiagnostic? diagnostic)
     {
         reference = null;
@@ -86,7 +86,7 @@ public static class MockRegistry
             referenceStr = referenceStr[3..];
         }
 
-        if (!TemplateSpecModuleReference.TryParse(BicepTestConstants.DummyBicepFile.LoadFeatures(), BicepTestConstants.DummyBicepFile.LoadConfiguration(), null, referenceStr).IsSuccess(out var specReference, out var errorBuilder))
+        if (!TemplateSpecArtifactReference.TryParse(TemplateSpecArtifactContext.Create(BicepTestConstants.DummyBicepFile.LoadConfiguration(), BicepTestConstants.DummyBicepFile.LoadFeatures()), null, referenceStr).IsSuccess(out var specReference, out var errorBuilder))
         {
             diagnostic = errorBuilder(DiagnosticBuilder.ForDocumentStart());
 

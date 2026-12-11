@@ -6,8 +6,8 @@ import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 
 /**
- * Sample graphs exposed by the dev toolbar.  The slugs match the
- * `data-testid` values generated in {@link DevToolbar.tsx}. `nodeId` is a node found only in that
+ * Sample graphs exposed by the dev panel. The slugs match the
+ * `data-testid` values generated in {@link DevPanel.tsx}. `nodeId` is a node found only in that
  * sample, so a test can tell when the sample has replaced the previous graph.
  */
 export const SAMPLE_GRAPHS = {
@@ -15,6 +15,13 @@ export const SAMPLE_GRAPHS = {
   flat: { slug: "dev-graph-flat-graph", label: "Flat graph", nodeId: "subnet" },
   error: { slug: "dev-graph-error-graph", label: "Error graph", nodeId: "brokenStorage" },
   complex: { slug: "dev-graph-complex-graph", label: "Complex graph", nodeId: "hubrg" },
+  remote: { slug: "dev-graph-remote-module-graph", label: "Remote module graph", nodeId: "network" },
+  resourceContainers: { slug: "dev-graph-resource-containers", label: "Resource containers", nodeId: "nic" },
+  nestedResourceContainers: {
+    slug: "dev-graph-nested-resource-containers",
+    label: "Nested resource containers",
+    nodeId: "worker",
+  },
   empty: { slug: "dev-graph-empty-null", label: "Empty (null)", nodeId: null },
 } as const;
 
@@ -26,7 +33,8 @@ export type SampleGraphKey = keyof typeof SAMPLE_GRAPHS;
  * "Module graph" 50 ms after the READY notification) to render.
  *
  * `query` is appended to the URL to drive the dev fake channel, for example
- * `{ catalogDelay: "3000" }` to hold resource-catalog loading states open.
+ * `{ catalogDelay: "3000" }` to hold resource-catalog loading states open, `layoutDelay` to hold a layout
+ * request, `createDelay` to hold a resource creation, or `initialGraphDelay` to hold the first graph.
  */
 export async function openVisualDesigner(page: Page, query: Record<string, string> = {}): Promise<void> {
   const search = new URLSearchParams(query).toString();
@@ -34,12 +42,12 @@ export async function openVisualDesigner(page: Page, query: Record<string, strin
   await page.goto(search ? `/?${search}` : "/");
   await expect(page.getByTestId("app-root")).toBeVisible();
   await expect(page.getByTestId("graph-canvas")).toBeVisible();
-  await expect(page.getByTestId("dev-toolbar")).toBeVisible();
+  await expect(page.getByTestId("dev-panel")).toBeVisible();
   await waitForAnyNode(page);
 }
 
 /**
- * Click a sample-graph button in the dev toolbar and wait for the graph to replace the previous one:
+ * Click a sample-graph button in the dev panel and wait for the graph to replace the previous one:
  * the sample's own node must be visible (or every node gone, for the empty sample), since the designer
  * fetches the graph only once document changes pause.
  */
@@ -83,7 +91,7 @@ export async function expectHistoryButtonEnabled(page: Page, action: "Undo" | "R
 /** Return the current pan-zoom transform on the inner graph layer. */
 export async function getGraphTransform(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const layer = document.querySelector<HTMLElement>('[data-testid="graph-canvas"] [style*="transform"]');
+    const layer = document.querySelector<HTMLElement>('[data-testid="graph-canvas"] div[style*="transform"]');
     if (!layer) return "";
     return layer.style.transform || getComputedStyle(layer).transform;
   });
@@ -117,4 +125,23 @@ export async function waitForStableNodePosition(page: Page, nodeId: string): Pro
   const settled = await node.boundingBox();
 
   return { x: settled!.x, y: settled!.y };
+}
+
+/**
+ * Rest the pointer on a node's header, which shows the node's toolbar, and return the toolbar. A container's own
+ * actions, such as collapsing it, are there; hovering its center would rest on one of its children instead.
+ */
+export async function hoverNode(page: Page, nodeId: string) {
+  await page.locator(`[data-node-id="${nodeId}"]`).hover({ position: { x: 60, y: 20 } });
+  const symbolName = nodeId.split("::").pop();
+  const toolbar = page.getByRole("toolbar", { name: `Actions for ${symbolName}`, exact: true });
+  await expect(toolbar).toBeVisible();
+
+  return toolbar;
+}
+
+/** Click a button in a node's toolbar, such as "Collapse module myModule", by hovering the node first. */
+export async function clickNodeToolbarButton(page: Page, nodeId: string, name: string) {
+  const toolbar = await hoverNode(page, nodeId);
+  await toolbar.getByRole("button", { name, exact: true }).click();
 }

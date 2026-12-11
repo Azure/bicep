@@ -55,5 +55,9 @@ public static class TestFeatureProviderFactory
 
         public bool AzExtensionConfigEnabled => features.AzExtensionConfigEnabled;
 
+        public bool ArtifactAliasesAndRedirectsEnabled => features.ArtifactAliasesAndRedirectsEnabled;
+
+        public bool ConditionalFlowAnalysisEnabled => features.ConditionalFlowAnalysisEnabled;
+
     }
 }

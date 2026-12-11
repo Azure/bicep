@@ -44,6 +44,23 @@ public class ConfigurationInheritanceTests
     private static void WriteFile(InMemoryFileExplorer fileExplorer, string path, string content)
         => fileExplorer.GetFile(BicepUri(path)).WriteAllText(content);
 
+    // ── Errors name the declaring file ────────────────────────────────────────
+
+    [TestMethod]
+    public void Compiler_InvalidBuiltInExtensionInheritedFromBase_ErrorNamesBase()
+    {
+        var (compiler, fileExplorer) = CreateCompiler();
+        WriteFile(fileExplorer, "/main.bicep", "extension foo");
+        WriteFile(fileExplorer, "/bicepconfig.json", """{ "extends": "./base/bicepconfig.base.json" }""");
+        WriteFile(fileExplorer, "/base/bicepconfig.base.json", """{ "extensions": { "foo": "builtin:" } }""");
+
+        var compilation = compiler.CreateCompilationWithoutRestore(BicepUri("/main.bicep"));
+        var diagnostics = compilation.GetEntrypointSemanticModel().GetAllDiagnostics();
+
+        diagnostics.Should().ContainSingle(d => d.Code == "BCP398")
+            .Which.Message.Should().Contain($"\"{BicepUri("/base/bicepconfig.base.json")}\"");
+    }
+
     // ── Baseline: no inheritance ──────────────────────────────────────────────
 
     [TestMethod]
@@ -453,7 +470,7 @@ public class ConfigurationInheritanceTests
         """);
 
         // Purge the cache for the changed file.
-        configManager.PurgeCacheForAffectedChains(BicepUri("/base/bicepconfig.base.json"));
+        configManager.InvalidateFile(BicepUri("/base/bicepconfig.base.json"));
 
         // Act 2 — reloaded chain should reflect the updated base config.
         var chain2 = configManager.GetConfigurationChain(BicepUri("/main.bicep"));

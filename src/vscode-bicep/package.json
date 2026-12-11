@@ -17,7 +17,10 @@
     "Programming Languages"
   ],
   "capabilities": {
-    "virtualWorkspaces": false
+    "virtualWorkspaces": false,
+    "agentsWindow": {
+      "supported": true
+    }
   },
   "keywords": [
     "Bicep",
@@ -94,6 +97,12 @@
           "type": "boolean",
           "default": false,
           "description": "Enables experimental resource editing in the Bicep visual designer. Currently enables the Resource Palette for creating resources.",
+          "scope": "window"
+        },
+        "bicep.visualizer.matchColorTheme": {
+          "type": "boolean",
+          "default": false,
+          "description": "Color the Bicep visual designer with the active color theme's colors. When off, the designer uses its own light, dark, and high contrast palettes for the current theme kind. Colors that are missing from the theme or lack contrast fall back to those palettes.",
           "scope": "window"
         },
         "bicep.completions.getAllAccessibleAzureContainerRegistries": {
@@ -321,7 +330,7 @@
         "command": "bicep.forceModulesRestore",
         "key": "ctrl+m r",
         "mac": "cmd+m r",
-        "when": "resourceLangId == bicep"
+        "when": "resourceLangId == bicep || resourceLangId == bicep-params"
       },
       {
         "command": "bicep.showVisualizerToSide",
@@ -384,7 +393,7 @@
         },
         {
           "command": "bicep.forceModulesRestore",
-          "when": "resourceLangId == bicep",
+          "when": "resourceLangId == bicep || resourceLangId == bicep-params",
           "group": "2_bicep_1_edit"
         },
         {
@@ -456,7 +465,7 @@
         },
         {
           "command": "bicep.forceModulesRestore",
-          "when": "resourceLangId == bicep",
+          "when": "resourceLangId == bicep || resourceLangId == bicep-params",
           "group": "2_bicep_1_edit"
         },
         {
@@ -523,7 +532,7 @@
         },
         {
           "command": "bicep.forceModulesRestore",
-          "when": "resourceLangId == bicep",
+          "when": "resourceLangId == bicep || resourceLangId == bicep-params",
           "group": "2_bicep_1_edit"
         },
         {
@@ -779,22 +788,22 @@
     "@eslint/compat": "^2.1.1",
     "@eslint/js": "^10.0.1",
     "@ianvs/prettier-plugin-sort-imports": "^4.4.2",
-    "@types/node": "^26.6.4",
+    "@types/node": "^26.6.11",
     "@types/semver": "^7.8.0",
     "@types/vscode": "^1.125.0",
-    "@vitest/coverage-v8": "^5.0.3",
-    "@vitest/eslint-plugin": "^1.6.27",
+    "@vitest/coverage-v8": "^5.1.2",
+    "@vitest/eslint-plugin": "^1.6.28",
     "@vscode/test-electron": "^3.1.0",
-    "@vscode/vsce": "^4.0.0",
-    "eslint": "^10.11.0",
+    "@vscode/vsce": "^4.1.1",
+    "eslint": "^10.16.0",
     "eslint-plugin-notice": "^1.0.0",
     "jsonc-parser": "^3.3.1",
     "nerdbank-gitversioning": "^3.10.94",
-    "prettier": "^3.9.9",
-    "semver": "^7.8.5",
+    "prettier": "^3.10.1",
+    "semver": "^7.8.6",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.71.0",
-    "vite": "^8.3.2",
+    "typescript-eslint": "^8.74.0",
+    "vite": "^8.4.0",
     "vitest": "^5.0.0"
   },
   "dependencies": {
@@ -802,7 +811,7 @@
     "@azure/arm-resources": "^8.0.0",
     "@azure/arm-resources-subscriptions": "^3.0.0",
     "@azure/core-auth": "^1.11.0",
-    "vscode-languageclient": "^10.1.2"
+    "vscode-languageclient": "^12.0.0"
   },
   "extensionDependencies": [
     "ms-dotnettools.vscode-dotnet-runtime"

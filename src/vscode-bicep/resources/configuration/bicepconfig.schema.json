@@ -127,6 +127,70 @@
         }
       }
     },
+    "ociArtifactAlias": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "registry"],
+      "properties": {
+        "type": {
+          "const": "oci"
+        },
+        "registry": {
+          "title": "Registry",
+          "description": "The registry of the alias, for example \"contoso.azurecr.io\"",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "repositoryPrefix": {
+          "title": "Repository Prefix",
+          "description": "Prepended to the artifact path. If it's the complete repository, a reference can name only the tag or digest, as in \"<alias>:::1.0.0\"",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "templateSpecArtifactAlias": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "subscriptionId", "resourceGroup"],
+      "properties": {
+        "type": {
+          "const": "ts"
+        },
+        "subscriptionId": {
+          "title": "Subscription ID",
+          "description": "The subscription ID that contains the Template Specs",
+          "type": "string",
+          "pattern": "^[0-9A-Fa-f]{8}[-][0-9A-Fa-f]{4}[-][0-9A-Fa-f]{4}[-][0-9A-Fa-f]{4}[-][0-9A-Fa-f]{12}$"
+        },
+        "resourceGroup": {
+          "title": "Resource Group Name",
+          "description": "The resource group that contains the Template Specs",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 90,
+          "pattern": "^[-\\w\\.\\(\\)]{0,89}[-\\w\\(\\)]$"
+        }
+      }
+    },
+    "fileArtifactAlias": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "path"],
+      "properties": {
+        "type": {
+          "const": "file"
+        },
+        "path": {
+          "title": "Path",
+          "description": "The alias root folder, relative to the bicepconfig.json that declares the alias",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?![/\\\\])(?![a-zA-Z]:)[^\\\\]*$"
+        }
+      }
+    },
     "bicepRegistryModuleAliasMock": {
       "type": "object",
       "additionalProperties": false,
@@ -134,14 +198,15 @@
       "properties": {
         "mapToFilePath": {
           "title": "Map To File Path",
-          "description": "The path relative to bicepconfig.json used to emulate a registry alias",
+          "description": "The path relative to the bicepconfig.json that declares it, used to emulate a registry alias. Absolute paths are not allowed.",
           "type": "string",
           "minLength": 1
         }
       }
     },
     "extensionConfig": {
-      "type": "string"
+      "type": "string",
+      "description": "\"builtin:\", a registry reference, or a local path relative to the bicepconfig.json that declares it. Absolute paths are not allowed."
     },
     "builtInConfig": {
       "type": "object",
@@ -280,6 +345,37 @@
           "additionalProperties": {
             "$ref": "#/definitions/bicepRegistryModuleAliasMock",
             "additionalProperties": false
+          }
+        }
+      }
+    },
+    "artifacts": {
+      "title": "Artifacts",
+      "description": "Artifact reference settings. Requires the \"artifactAliasesAndRedirects\" experimental feature.",
+      "type": "object",
+      "properties": {
+        "aliases": {
+          "title": "Artifact Aliases",
+          "description": "Artifact aliases, referenced as \"<alias>::<artifact>\". The predefined \"mar\" and \"avm\" aliases can be overridden by \"oci\" aliases. Scheme names (\"br\", \"oci\", \"ts\", \"file\") are reserved.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(?!([bB][rR]|[oO][cC][iI]|[tT][sS]|[fF][iI][lL][eE]|[bB][rR]-[mM][oO][cC][kK])$)[a-zA-Z0-9-_]+$",
+            "patternErrorMessage": "An artifact alias name can only contain letters, digits, \"-\" and \"_\", and can't be a scheme name (\"br\", \"oci\", \"ts\" or \"file\")."
+          },
+          "properties": {
+            "mar": {
+              "$ref": "#/definitions/ociArtifactAlias"
+            },
+            "avm": {
+              "$ref": "#/definitions/ociArtifactAlias"
+            }
+          },
+          "additionalProperties": {
+            "oneOf": [
+              { "$ref": "#/definitions/ociArtifactAlias" },
+              { "$ref": "#/definitions/templateSpecArtifactAlias" },
+              { "$ref": "#/definitions/fileArtifactAlias" }
+            ]
           }
         }
       }
@@ -565,6 +661,16 @@
                     }
                   ]
                 },
+                "no-redundant-null-checks": {
+                  "allOf": [
+                    {
+                      "description": "Remove null checks, non-null assertions (!), safe access operators (.?) and null-coalescing operators (??) that are redundant because the value can never be null. Only runs when the 'conditionalFlowAnalysis' experimental feature is enabled. Defaults to 'Warning'. See https://aka.ms/bicep/linter-diagnostics#no-redundant-null-checks"
+                    },
+                    {
+                      "$ref": "#/definitions/rule-def-level-warning"
+                    }
+                  ]
+                },
                 "nested-deployment-template-scoping": {
                   "allOf": [
                     {
@@ -579,6 +685,16 @@
                   "allOf": [
                     {
                       "description": "No unnecessary dependsOn. Defaults to 'Warning'. See https://aka.ms/bicep/linter-diagnostics#no-unnecessary-dependson"
+                    },
+                    {
+                      "$ref": "#/definitions/rule-def-level-warning"
+                    }
+                  ]
+                },
+                "no-secure-values-in-insecure-inputs": {
+                  "allOf": [
+                    {
+                      "description": "Secure values should only be assigned to secure module parameters. Defaults to 'Warning'. See https://aka.ms/bicep/linter-diagnostics#no-secure-values-in-insecure-inputs"
                     },
                     {
                       "$ref": "#/definitions/rule-def-level-warning"
@@ -884,7 +1000,7 @@
                 "use-secure-value-for-secure-inputs": {
                   "allOf": [
                     {
-                      "description": "Resource properties expecting secure input should be assigned secure values. Defaults to 'Warning'. See https://aka.ms/bicep/linter-diagnostics#use-secure-value-for-secure-inputs"
+                      "description": "Resource properties and module parameters expecting secure input should be assigned secure values. Defaults to 'Warning'. See https://aka.ms/bicep/linter-diagnostics#use-secure-value-for-secure-inputs"
                     },
                     {
                       "$ref": "#/definitions/rule-def-level-warning"
@@ -934,14 +1050,14 @@
                 "use-recent-az-powershell-version": {
                   "allOf": [
                     {
-                      "description": "Use AzPowerShell version 11.0 or higher in deployment scripts to avoid EOL Ubuntu 20.04 LTS. Defaults to 'Warning'. See https://aka.ms/bicep/linter-diagnostics#use-recent-az-powershell-version",
+                      "description": "Use AzPowerShell version 15.0 or higher in deployment scripts to avoid EOL Ubuntu 20.04 LTS. Defaults to 'Warning'. See https://aka.ms/bicep/linter-diagnostics#use-recent-az-powershell-version",
                       "type": "object",
                       "properties": {
                         "level": { "$ref": "#/definitions/level" },
                         "minimumVersion": {
                           "type": "string",
-                          "description": "Minimum required AzPowerShell version (default: 11.0)",
-                          "default": "11.0"
+                          "description": "Minimum required AzPowerShell version (default: 15.0)",
+                          "default": "15.0"
                         }
                       }
                     },
@@ -1033,9 +1149,17 @@
           "type": "boolean",
           "description": "Allows the use of runtime values (such as references to resources or this.existingResource()) in tags and sku properties. See https://aka.ms/bicep/experimental-features#runtimevaluesintagsandsku"
         },
+        "conditionalFlowAnalysis": {
+          "type": "boolean",
+          "description": "Enables conditional flow analysis to narrow nullable references and recognize guarded resource and module accesses, including narrowed types in hover. See https://aka.ms/bicep/experimental-features#conditionalflowanalysis"
+        },
         "azExtensionConfig": {
           "type": "boolean",
           "description": "Enables configuration for the built-in 'az' extension to register additional resource providers at the start of a deployment. (Note: This feature will not work until the backend service support has been deployed) See https://aka.ms/bicep/experimental-features#azextensionconfig"
+        },
+        "artifactAliasesAndRedirects": {
+          "type": "boolean",
+          "description": "Enables the 'oci:' and 'file:' artifact reference schemes and artifact aliases ('artifacts.aliases', '<alias>::') from REP 0022 (artifact aliases and redirects). See https://aka.ms/bicep/experimental-features#artifactaliasesandredirects"
         }
       },
       "additionalProperties": false
@@ -1095,12 +1219,12 @@
           "additionalProperties": false,
           "properties": {
             "file": {
-              "description": "The Scriban template file path.",
+              "description": "The Scriban template file path, relative to the bicepconfig.json that declares it. Absolute paths are not allowed.",
               "type": "string",
               "minLength": 1
             },
             "includeRoot": {
-              "description": "The root directory for Scriban includes.",
+              "description": "The root directory for Scriban includes, relative to the bicepconfig.json that declares it. Absolute paths are not allowed.",
               "type": "string",
               "minLength": 1
             }

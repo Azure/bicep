@@ -619,6 +619,105 @@ namespace Bicep.Core {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Remove the null-coalescing operator (??).
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_CoalesceFix {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_CoalesceFix", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The null-coalescing operator (??) is redundant because the left operand can never be null here..
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_CoalesceMessage {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_CoalesceMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Simplify the conditional expression.
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_ComparisonFix {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_ComparisonFix", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This null check is redundant because it always evaluates to &apos;{0}&apos; here..
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_ComparisonMessageFormat {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_ComparisonMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Remove null checks, non-null assertions (!), safe access operators (.?) and null-coalescing operators (??) that are redundant because the value can never be null..
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_Description {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Remove the non-null assertion operator (!).
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_NonNullAssertionFix {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_NonNullAssertionFix", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The non-null assertion operator (!) is redundant because the expression can never be null here..
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_NonNullAssertionMessage {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_NonNullAssertionMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Remove the safe access operator (?).
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_SafeAccessFix {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_SafeAccessFix", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The safe access operator (.?) is redundant because the accessed value can never be null here..
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_SafeAccessMessage {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_SafeAccessMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Secure values should only be assigned to secure module parameters..
+        /// </summary>
+        internal static string NoSecureValuesInInsecureInputsRule_Description {
+            get {
+                return ResourceManager.GetString("NoSecureValuesInInsecureInputsRule_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Module parameter &apos;{0}&apos; is not secure, but is assigned {1}. The value will be visible in the module deployment&apos;s inputs..
+        /// </summary>
+        internal static string NoSecureValuesInInsecureInputsRule_MessageFormat {
+            get {
+                return ResourceManager.GetString("NoSecureValuesInInsecureInputsRule_MessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Nested deployment resources cannot refer to top-level symbols from within the &apos;template&apos; property when inner-scoped evaluation is used..
         /// </summary>
         internal static string NoSymbolicReferencesInInnerScopedDeploymentResourcesDescription {
@@ -1204,7 +1303,7 @@ namespace Bicep.Core {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Use AzPowerShell version 11.0 or higher in deployment scripts to avoid EOL Ubuntu 20.04 LTS.
+        ///   Looks up a localized string similar to Use AzPowerShell version 15.0 or higher in deployment scripts to avoid EOL Ubuntu 20.04 LTS.
         /// </summary>
         internal static string UseRecentAzPowerShellVersionRuleDescription {
             get {
@@ -1213,7 +1312,7 @@ namespace Bicep.Core {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Deployment script is using AzPowerShell version &apos;{0}&apos; which is below the recommended minimum version &apos;{1}&apos;. Consider upgrading to version 11.0 or higher to avoid EOL Ubuntu 20.04 LTS..
+        ///   Looks up a localized string similar to Deployment script is using AzPowerShell version &apos;{0}&apos; which is below the recommended minimum version &apos;{1}&apos;. Consider upgrading to version {1} or higher to avoid Ubuntu or PowerShell EOL..
         /// </summary>
         internal static string UseRecentAzPowerShellVersionRuleMessageFormat {
             get {
@@ -1393,7 +1492,7 @@ namespace Bicep.Core {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Resource properties expecting secure input should be assigned secure values..
+        ///   Looks up a localized string similar to Resource properties and module parameters expecting secure input should be assigned secure values..
         /// </summary>
         internal static string UseSecureValueForSecureInputsRule_Description {
             get {
@@ -1407,6 +1506,15 @@ namespace Bicep.Core {
         internal static string UseSecureValueForSecureInputsRule_MessageFormat {
             get {
                 return ResourceManager.GetString("UseSecureValueForSecureInputsRule_MessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Module parameter &apos;{0}&apos; expects a secure value, but the value provided may not be secure..
+        /// </summary>
+        internal static string UseSecureValueForSecureInputsRule_ModuleParameterMessageFormat {
+            get {
+                return ResourceManager.GetString("UseSecureValueForSecureInputsRule_ModuleParameterMessageFormat", resourceCulture);
             }
         }
         

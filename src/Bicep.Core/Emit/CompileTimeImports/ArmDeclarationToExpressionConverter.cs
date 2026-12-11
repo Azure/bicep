@@ -216,6 +216,25 @@ internal class ArmDeclarationToExpressionConverter
             TemplateParameterType.Array => ConvertArrayNodeToTypeExpression(schemaNode),
             TemplateParameterType.Object or
             TemplateParameterType.SecureObject => ConvertObjectNodeToTypeExpression(schemaNode),
+            // Bicep emits `any` without a type. Don't treat a typeless schema with unsupported constraints as `any`.
+            null when schemaNode is
+            {
+                Ref: null,
+                AllowedValues: null,
+                AdditionalProperties: null,
+                Discriminator: null,
+                Items: null,
+                PrefixItems: null,
+                Properties: null,
+                Required: null,
+                Sealed: null,
+                MinLength: null,
+                MaxLength: null,
+                MinValue: null,
+                MaxValue: null,
+                Pattern: null,
+                Validate: null,
+            } => new AmbientTypeReferenceExpression(sourceSyntax, LanguageConstants.TypeNameAny, bicepType),
             _ => throw new InvalidOperationException($"Unrecognized ARM template type: {schemaNode.Type?.Value}"),
         };
     }
