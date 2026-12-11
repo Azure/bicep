@@ -14,9 +14,9 @@ using Bicep.IO.Abstraction;
 
 namespace Bicep.Core.Analyzers.Linter.Rules;
 
-public sealed class NoBuildOutputAsCompileTimeInputRule : LinterRuleBase
+public sealed class NoBuildOutputAsInputRule : LinterRuleBase
 {
-    public new const string Code = "no-build-output-as-compile-time-input";
+    public new const string Code = "no-build-output-as-input";
 
     private static readonly FrozenSet<string> LoadFunctionNames = new[]
     {
@@ -26,14 +26,14 @@ public sealed class NoBuildOutputAsCompileTimeInputRule : LinterRuleBase
         "loadYamlContent",
     }.ToFrozenSet(LanguageConstants.IdentifierComparer);
 
-    public NoBuildOutputAsCompileTimeInputRule() : base(
+    public NoBuildOutputAsInputRule() : base(
         code: Code,
-        description: CoreResources.NoBuildOutputAsCompileTimeInputRule_Description,
+        description: CoreResources.NoBuildOutputAsInputRule_Description,
         category: LinterRuleCategory.BestPractice)
     { }
 
     public override string FormatMessage(params object[] values)
-        => string.Format(CoreResources.NoBuildOutputAsCompileTimeInputRule_MessageFormat, values);
+        => string.Format(CoreResources.NoBuildOutputAsInputRule_MessageFormat, values);
 
     public override IEnumerable<IDiagnostic> AnalyzeInternal(SemanticModel model, DiagnosticLevel diagnosticLevel)
     {

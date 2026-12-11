@@ -7,7 +7,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bicep.Core.UnitTests.Diagnostics.LinterRuleTests;
 
 [TestClass]
-public class NoBuildOutputAsCompileTimeInputRuleTests : LinterRuleTestsBase
+public class NoBuildOutputAsInputRuleTests : LinterRuleTestsBase
 {
     private const string Json = """{ "billingDept": "1234" }""";
 
@@ -38,7 +38,7 @@ public class NoBuildOutputAsCompileTimeInputRuleTests : LinterRuleTestsBase
     {
         // The compiler reports the missing file; this rule should stay quiet about it.
         var options = new Options(OnCompileErrors: OnCompileErrors.Ignore, AdditionalFiles: [("other.json", Json)]);
-        AssertLinterRuleDiagnostics(NoBuildOutputAsCompileTimeInputRule.Code, "var consts = loadJsonContent('main.json')", 0, options);
+        AssertLinterRuleDiagnostics(NoBuildOutputAsInputRule.Code, "var consts = loadJsonContent('main.json')", 0, options);
     }
 
     private static void CompileAndTest(string text, int expectedCount)
@@ -50,6 +50,6 @@ public class NoBuildOutputAsCompileTimeInputRuleTests : LinterRuleTestsBase
             ("main.yaml", "billingDept: '1234'"),
             ("sub/main.json", Json),
         ]);
-        AssertLinterRuleDiagnostics(NoBuildOutputAsCompileTimeInputRule.Code, text, expectedCount, options);
+        AssertLinterRuleDiagnostics(NoBuildOutputAsInputRule.Code, text, expectedCount, options);
     }
 }

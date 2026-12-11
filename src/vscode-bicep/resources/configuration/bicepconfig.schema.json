@@ -641,10 +641,10 @@
                     }
                   ]
                 },
-                "no-build-output-as-compile-time-input": {
+                "no-build-output-as-input": {
                   "allOf": [
                     {
-                      "description": "A Bicep file should not load its own `bicep build` output. Defaults to 'Warning'. See https://aka.ms/bicep/linter-diagnostics#no-build-output-as-compile-time-input"
+                      "description": "A Bicep file should not load its own `bicep build` output. Defaults to 'Warning'. See https://aka.ms/bicep/linter-diagnostics#no-build-output-as-input"
                     },
                     {
                       "$ref": "#/definitions/rule-def-level-warning"
