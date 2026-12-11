@@ -23,6 +23,7 @@ Enables the artifact reference features from [REP 0022: artifact aliases and red
   - `file`: a `path` relative to the `bicepconfig.json` that declares the alias. `modules::network/vnet.bicep` with `{ "type": "file", "path": "./modules" }` references `modules/network/vnet.bicep` next to that configuration file, from any folder that uses it.
 
   `mar::` (`mcr.microsoft.com/bicep`) and `avm::` (`mcr.microsoft.com/bicep/avm`) are predefined, for example `module storage 'avm::res/storage/storage-account:0.32.1'`. They can be overridden by `oci` aliases, for example to use a private mirror. Artifact aliases are independent of `moduleAliases`: `br/<alias>:` and `ts/<alias>:` keep using `moduleAliases`, and `<alias>::` only uses `artifacts.aliases`. Scheme names (`br`, `oci`, `ts` and `file`) can't be used as alias names.
+- `loadTextContent`, `loadJsonContent`, `loadYamlContent`, `loadFileAsBase64` and `loadDirectoryFileInfo` accept `file:` paths and file aliases as well as relative paths, for example `loadJsonContent('config::settings.json')` or `loadDirectoryFileInfo('config::policies')` with `{ "type": "file", "path": "./config" }`; `loadDirectoryFileInfo('config::')` lists the alias root. A registry reference (`oci:`, `br:`, `ts:` or an `oci` or `ts` alias) can't be loaded.
 
 ### `assertions`
 
@@ -174,6 +175,19 @@ output endpoint string = ingress.kind == 'public'
 #### Editor support
 
 Hover shows the narrowed type of a checked value, such as `int` instead of `int | null`. Property completions also follow your checks, so after `ingress.kind == 'public'`, completions for `ingress.` include `customDomain`.
+
+#### Removing redundant null handling
+
+The [`no-redundant-null-checks`](https://aka.ms/bicep/linter-diagnostics#no-redundant-null-checks) linter rule flags `!`, `.?`, `??`, and `== null` / `!= null` checks that are no longer needed because Bicep already knows the value isn't null. Each one has a quick fix:
+
+```bicep
+param value string?
+
+// Warning: `!` is redundant, because `value` has already been checked.
+output upper string = value != null ? toUpper(value!) : ''
+```
+
+The rule only runs when this feature is enabled.
 
 #### Limitations
 
