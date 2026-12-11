@@ -6,6 +6,6 @@ namespace Bicep.Core.CodeAction
 {
     public interface IFixable : IPositionable
     {
-        public IEnumerable<CodeFix> Fixes { get; }
+        public IReadOnlyList<CodeFix> Fixes { get; }
     }
 }
