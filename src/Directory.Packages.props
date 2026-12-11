@@ -110,7 +110,7 @@
     <!-- pin to patched version to resolve known vulnerabilities -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="10.0.13" />
-    <PackageVersion Include="System.Text.Json" Version="11.0.0" />
+    <PackageVersion Include="System.Text.Json" Version="11.0.1" />
     <PackageVersion Include="Tools.InnoSetup" Version="6.0.5" />
   </ItemGroup>
 </Project>
