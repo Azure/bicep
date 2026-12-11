@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Bicep.Core.Emit.Options;
 using Bicep.Core.Semantics;
 using Bicep.Core.Syntax;
@@ -25,6 +26,7 @@ namespace Bicep.Core.Emit
 
         private IncludeParamsOption IncludeParams { get; }
 
+        [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Newtonsoft.Json is not trimmed (Bicep.Cli publishes with TrimMode=partial).")]
         public void Write(JsonTextWriter writer, string existingContent)
         {
             var existingParamsContent = null as JToken;

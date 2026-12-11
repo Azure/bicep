@@ -166,7 +166,7 @@ namespace Bicep.Decompiler
                     throw new ArgumentException($"Unable to resolve variable {variableNameExpression.Value}");
                 }
 
-                if (variableVal.Type == JTokenType.String && variableVal.ToObject<string>() is string stringValue)
+                if (variableVal.Type == JTokenType.String && variableVal.Value<string>() is string stringValue)
                 {
                     var variableExpression = ExpressionHelpers.ParseExpression(stringValue);
 

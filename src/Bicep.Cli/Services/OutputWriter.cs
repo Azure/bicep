@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Abstractions;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -31,6 +32,7 @@ namespace Bicep.Cli.Services
             this.fileExplorer = fileExplorer;
         }
 
+        [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Newtonsoft.Json is not trimmed (Bicep.Cli publishes with TrimMode=partial).")]
         public void ParametersToStdout(Compilation compilation)
         {
             var parametersResult = compilation.Emitter.Parameters();

@@ -79,7 +79,7 @@ public class FileWatcherTests
 
             var diagsParams = await diagsListener.WaitNext();
             diagsParams.Uri.Should().Be(mainUri);
-            diagsParams.Diagnostics.Should().Contain(x => x.Message.Contains("The specified \"object\" declaration is missing the following required properties: \"requiredIpnut\"."));
+            diagsParams.Diagnostics.Should().Contain(x => x.Message.String!.Contains("The specified \"object\" declaration is missing the following required properties: \"requiredIpnut\"."));
         }
 
         // open the module document. this should trigger diagnostics for both the module and the main doc which references it.
@@ -93,7 +93,7 @@ public class FileWatcherTests
 
             diagsParams = await diagsListener.WaitNext();
             diagsParams.Uri.Should().Be(mainUri);
-            diagsParams.Diagnostics.Should().Contain(x => x.Message.Contains("The specified \"object\" declaration is missing the following required properties: \"requiredIpnut\"."));
+            diagsParams.Diagnostics.Should().Contain(x => x.Message.String!.Contains("The specified \"object\" declaration is missing the following required properties: \"requiredIpnut\"."));
         }
 
         // fix the mis-spelling in the module! We should again get two sets of diagnostics, but with no errors
@@ -160,7 +160,7 @@ param requiredInput string
 
             var diagsParams = await diagsListener.WaitNext();
             diagsParams.Uri.Should().Be(DocumentUri.From(mainUri.ToString()));
-            diagsParams.Diagnostics.Should().Contain(x => x.Message.Contains("The specified \"object\" declaration is missing the following required properties: \"requiredIpnut\"."));
+            diagsParams.Diagnostics.Should().Contain(x => x.Message.String!.Contains("The specified \"object\" declaration is missing the following required properties: \"requiredIpnut\"."));
         }
 
         // delete the module file with a background process
@@ -173,7 +173,7 @@ param requiredInput string
             // DocumentUri lowercases the drive letter, causing a mismatch with the IOUri used by the language server, which is annoying.
             // We need to convert the DocumentUri to a string and then back to a DocumentUri to get the expected format.
             nextDiags.Diagnostics.Should().HaveCount(1);
-            nextDiags.Diagnostics.Single().Message.Should().Be($"An error occurred reading file. File '{moduleUri}' does not exist.");
+            nextDiags.Diagnostics.Single().Message.String.Should().Be($"An error occurred reading file. File '{moduleUri}' does not exist.");
         }
 
         // delete the main file with a background process. this should be ignored, as the close document event should clean it up
@@ -232,7 +232,7 @@ param requiredInput string
 
             var diagsParams = await diagsListener.WaitNext();
             diagsParams.Uri.Should().Be(mainUri.ToDocumentUri());
-            diagsParams.Diagnostics.Should().Contain(x => x.Message.Contains("The specified \"object\" declaration is missing the following required properties: \"requiredIpnut\"."));
+            diagsParams.Diagnostics.Should().Contain(x => x.Message.String!.Contains("The specified \"object\" declaration is missing the following required properties: \"requiredIpnut\"."));
         }
 
         // delete the module folder with a background process
@@ -242,7 +242,7 @@ param requiredInput string
 
             var nextDiags = await diagsListener.WaitNext();
             nextDiags.Uri.Should().Be(mainUri.ToDocumentUri());
-            nextDiags.Diagnostics.Should().Contain(x => x.Message.Contains($"An error occurred reading file. File '{moduleUri}' does not exist."));
+            nextDiags.Diagnostics.Should().Contain(x => x.Message.String!.Contains($"An error occurred reading file. File '{moduleUri}' does not exist."));
         }
     }
 
@@ -301,12 +301,12 @@ param requiredInput string
 
         helper.ChangeWatchedFile(txtFileUri);
         diags = await helper.WaitForDiagnostics(bicepUri);
-        diags.Diagnostics.Should().OnlyContain(x => x.Message.Contains("Expected a value of type \"'abc'\" but the provided value is of type \"'def'\"."));
+        diags.Diagnostics.Should().OnlyContain(x => x.Message.String!.Contains("Expected a value of type \"'abc'\" but the provided value is of type \"'def'\"."));
         textFileHandleMock.Verify(x => x.OpenRead(), Times.Exactly(2));
 
         // Change the bicep file, verify the txt file is not reloaded
         diags = await helper.ChangeFileAsync(TestContext, bicepContents, bicepUri, ++version);
-        diags.Diagnostics.Should().OnlyContain(x => x.Message.Contains("Expected a value of type \"'abc'\" but the provided value is of type \"'def'\"."));
+        diags.Diagnostics.Should().OnlyContain(x => x.Message.String!.Contains("Expected a value of type \"'abc'\" but the provided value is of type \"'def'\"."));
         textFileHandleMock.Verify(x => x.OpenRead(), Times.Exactly(2));
 
         // Simulate a failure loading the txt file, verify diagnostics are re-published for the bicep file
@@ -314,12 +314,12 @@ param requiredInput string
 
         helper.ChangeWatchedFile(txtFileUri);
         diags = await helper.WaitForDiagnostics(bicepUri);
-        diags.Diagnostics.Should().OnlyContain(x => x.Message.Contains("Oops"));
+        diags.Diagnostics.Should().OnlyContain(x => x.Message.String!.Contains("Oops"));
         textFileHandleMock.Verify(x => x.OpenRead(), Times.Exactly(3));
 
         // Change the bicep file, verify the txt file is not reloaded, even when there was a failure loading the file
         diags = await helper.ChangeFileAsync(TestContext, bicepContents, bicepUri, ++version);
-        diags.Diagnostics.Should().OnlyContain(x => x.Message.Contains("Oops"));
+        diags.Diagnostics.Should().OnlyContain(x => x.Message.String!.Contains("Oops"));
         textFileHandleMock.Verify(x => x.OpenRead(), Times.Exactly(3));
 
         // Delete a parent folder, verify it triggers a recompilation
@@ -329,14 +329,14 @@ param requiredInput string
         helper.ChangeWatchedFile(parentDirUri, FileChangeType.Deleted);
 
         diags = await helper.ChangeFileAsync(TestContext, bicepContents, bicepUri, ++version);
-        diags.Diagnostics.Should().OnlyContain(x => x.Message.Contains("Parent directory is gone!"));
+        diags.Diagnostics.Should().OnlyContain(x => x.Message.String!.Contains("Parent directory is gone!"));
         textFileHandleMock.Verify(x => x.OpenRead(), Times.Exactly(4));
 
         // Change an unrelated txt file, verify it doesn't trigger a recompilation
         var unrelatedTxtFileUri = new Uri("file:///path/to/notbar.txt");
         helper.ChangeWatchedFile(unrelatedTxtFileUri);
         diags = await helper.ChangeFileAsync(TestContext, bicepContents, bicepUri, ++version);
-        diags.Diagnostics.Should().OnlyContain(x => x.Message.Contains("An error occurred reading file. Parent directory is gone!"));
+        diags.Diagnostics.Should().OnlyContain(x => x.Message.String!.Contains("An error occurred reading file. Parent directory is gone!"));
         textFileHandleMock.Verify(x => x.OpenRead(), Times.Exactly(4));
         directoryHandleMock.Verify(x => x.GetFile("path/to/notbar.txt"), Times.Never);
     }

@@ -371,7 +371,7 @@ namespace Bicep.LangServer.UnitTests
 
             var fatalDiagnostic = receivedParams.Diagnostics.Single();
 
-            fatalDiagnostic.Message.Should().Be(expectedMessage);
+            fatalDiagnostic.Message.String.Should().Be(expectedMessage);
             fatalDiagnostic.Severity.Should().Be(DiagnosticSeverity.Error);
 
             // reset counts
@@ -441,7 +441,7 @@ namespace Bicep.LangServer.UnitTests
 
             var fatalDiagnostic = receivedParams.Diagnostics.Single();
 
-            fatalDiagnostic.Message.Should().Be(expectedMessage);
+            fatalDiagnostic.Message.String.Should().Be(expectedMessage);
             fatalDiagnostic.Severity.Should().Be(DiagnosticSeverity.Error);
 
             // reset counts
@@ -465,7 +465,7 @@ namespace Bicep.LangServer.UnitTests
 
             // none of the messages should be our fatal message
             receivedParams.Diagnostics
-                .Select(diag => diag.Message)
+                .Select(diag => diag.Message.String)
                 .All(message => string.Equals(message, expectedMessage) == false)
                 .Should().BeTrue();
         }

@@ -34,7 +34,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Workspace;
 namespace Bicep.LanguageServer.Features.Custom.InsertResource
 {
     [Method("textDocument/insertResource", Direction.ClientToServer)]
-    public record InsertResourceParams : TextDocumentPositionParams, IRequest
+    public record InsertResourceParams : TextDocumentPositionParams, IRequest<Unit>
     {
         public string? ResourceId { get; init; }
     }

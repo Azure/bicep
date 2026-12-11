@@ -31,7 +31,7 @@ namespace Bicep.LanguageServer.Features.Workspace.DidChangeWatchedFiles
 
             compilationManager.HandleFileChanges(fileEvents);
 
-            return Unit.Task;
+            return Task.FromResult(Unit.Value);
         }
 
         protected override DidChangeWatchedFilesRegistrationOptions CreateRegistrationOptions(DidChangeWatchedFilesCapability capability, LspClientCapabilities clientCapabilities) => new()

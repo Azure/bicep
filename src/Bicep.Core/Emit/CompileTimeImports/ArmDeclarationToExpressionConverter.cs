@@ -480,12 +480,12 @@ internal class ArmDeclarationToExpressionConverter
                 sourceSyntax),
             _ => toConvert.Type switch
             {
-                JTokenType.Integer => ExpressionFactory.CreateIntegerLiteral(toConvert.ToObject<long>(), sourceSyntax),
+                JTokenType.Integer => ExpressionFactory.CreateIntegerLiteral(toConvert.Value<long>(), sourceSyntax),
                 // there's no Bicep expression that corresponds to .Float, so use a `json('<float>')` function expression
                 JTokenType.Float => new FunctionCallExpression(sourceSyntax,
                     "json",
                     [ExpressionFactory.CreateStringLiteral(toConvert.ToString())]),
-                JTokenType.Boolean => ExpressionFactory.CreateBooleanLiteral(toConvert.ToObject<bool>(), sourceSyntax),
+                JTokenType.Boolean => ExpressionFactory.CreateBooleanLiteral(toConvert.Value<bool>(), sourceSyntax),
                 JTokenType.Null => new NullLiteralExpression(sourceSyntax),
                 // everything else (.String, .Date, .Uri, etc.) is some specialization of string
                 _ => ExpressionFactory.CreateStringLiteral(toConvert.ToString(), sourceSyntax),

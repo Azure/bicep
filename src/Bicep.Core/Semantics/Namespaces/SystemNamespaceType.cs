@@ -1617,10 +1617,10 @@ namespace Bicep.Core.Semantics.Namespaces
                 JValue value => value.Type switch
                 {
                     JTokenType.String => new StringLiteralExpression(null, value.ToString(CultureInfo.InvariantCulture)),
-                    JTokenType.Integer => new IntegerLiteralExpression(null, value.ToObject<long>()),
+                    JTokenType.Integer => new IntegerLiteralExpression(null, value.Value<long>()),
                     // Floats are currently not supported in Bicep, so fall back to the default behavior of "any"
-                    JTokenType.Float => new FunctionCallExpression(null, "json", [new StringLiteralExpression(null, value.ToObject<double>().ToString(CultureInfo.InvariantCulture))]),
-                    JTokenType.Boolean => new BooleanLiteralExpression(null, value.ToObject<bool>()),
+                    JTokenType.Float => new FunctionCallExpression(null, "json", [new StringLiteralExpression(null, value.Value<double>().ToString(CultureInfo.InvariantCulture))]),
+                    JTokenType.Boolean => new BooleanLiteralExpression(null, value.Value<bool>()),
                     JTokenType.Null => new NullLiteralExpression(null),
                     _ => throw new InvalidOperationException($"Cannot parse JSON object. Unsupported value token type: {value.Type}"),
                 },
@@ -1706,7 +1706,7 @@ namespace Bicep.Core.Semantics.Namespaces
                     JTokenType.Integer => TypeFactory.CreateIntegerLiteralType(value.ToLong()),
                     // Floats are currently not supported in Bicep, so fall back to the default behavior of "any"
                     JTokenType.Float => LanguageConstants.Any,
-                    JTokenType.Boolean => TypeFactory.CreateBooleanLiteralType(value.ToObject<bool>()),
+                    JTokenType.Boolean => TypeFactory.CreateBooleanLiteralType(value.Value<bool>()),
                     JTokenType.Null => LanguageConstants.Null,
                     _ => LanguageConstants.Any,
                 },
