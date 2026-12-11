@@ -207,6 +207,34 @@ public class DocsCommandTests : TestBase
     }
 
     [TestMethod]
+    public async Task BicepConfig_TemplateInheritedFromBaseConfig_ResolvesRelativeToBaseConfig()
+    {
+        var root = FileHelper.SaveResultFiles(
+            TestContext,
+            [
+                new("modules/storage/module.bicep", "metadata name = 'Inherited template'"),
+                new("modules/storage/bicepconfig.json", """{ "extends": "../../shared/bicepconfig.base.json" }"""),
+                new("shared/templates/readme.scriban", "{{ include \"_header.md\" }}\n{{ module.name }}"),
+                new("shared/templates/_header.md", "Shared header"),
+                new("shared/bicepconfig.base.json", """
+                    {
+                      "documentation": {
+                        "template": {
+                          "file": "templates/readme.scriban",
+                          "includeRoot": "templates"
+                        }
+                      }
+                    }
+                    """),
+            ]);
+
+        var result = await Bicep("doc", "generate", "--stdout", Path.Combine(root, "modules", "storage", "module.bicep"));
+
+        result.ExitCode.Should().Be(0);
+        result.Stdout.Should().Be("Shared header\nInherited template\n");
+    }
+
+    [TestMethod]
     public async Task Config_ReassignsParentExamplesToChildrenAndIsNoOpForOrdinaryModules()
     {
         var root = FileHelper.SaveResultFiles(
@@ -321,7 +349,7 @@ public class DocsCommandTests : TestBase
     }
 
     [TestMethod]
-    public async Task Config_AbsoluteTemplatePathIsSupported()
+    public async Task Config_AbsoluteTemplatePathIsRejected()
     {
         var root = FileHelper.SaveResultFiles(
             TestContext,
@@ -349,8 +377,8 @@ public class DocsCommandTests : TestBase
             "--stdout",
             Path.Combine(root, "main.bicep"));
 
-        result.ExitCode.Should().Be(0);
-        result.Stdout.Should().Be("Absolute template\n");
+        result.ExitCode.Should().Be(1);
+        result.Stderr.Should().Contain("The \"documentation.template.file\" property must be a path relative to the Bicep configuration file");
     }
 
     [TestMethod]
@@ -1492,6 +1520,7 @@ public class DocsCommandTests : TestBase
         var configPath = fileSystem.Path.GetFullPath("/repo/bicepconfig.json");
         var templateRoot = fileSystem.Path.GetFullPath("/repo/templates");
         fileSystem.AddDirectory(templateRoot);
+        var configUri = IOUri.FromFilePath(configPath);
         var configuration = BicepTestConstants.BuiltInConfiguration.With(
             documentation: DocumentationConfiguration.Bind(JsonElementFactory.CreateElement("""
                 {
@@ -1500,8 +1529,8 @@ public class DocsCommandTests : TestBase
                     "includeRoot": "templates"
                   }
                 }
-                """)),
-            configFileIdentifier: IOUri.FromFilePath(configPath));
+                """), new(configUri)),
+            configFileIdentifier: configUri);
         var resolver = new DocsGenerationOptionsResolver(
             new InputOutputArgumentsResolver(fileSystem),
             fileSystem);
