@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using Bicep.Core;
+using Bicep.Core.Extensions;
 using Bicep.Core.Parsing;
 using Bicep.Core.Syntax;
 using Bicep.Decompiler.ArmHelpers;
@@ -30,9 +31,6 @@ internal sealed class TypeSchemaConverter
         this.processMetadataMiscProperties = processMetadataMiscProperties;
         this.processDecoratorsWithTransform = processDecoratorsWithTransform;
     }
-
-    public static string UnescapeJsonPointerSegment(string segment)
-        => segment.Replace("~1", "/").Replace("~0", "~");
 
     public SyntaxBase ParseTypeSchema(JObject schemaObj, bool allowAllowedValuesAsUnion, out List<SyntaxBase> decoratorsAndNewLines)
     {
@@ -354,7 +352,7 @@ internal sealed class TypeSchemaConverter
 
         if (!string.IsNullOrEmpty(pointerPart))
         {
-            var segments = pointerPart.Split('/').Select(UnescapeJsonPointerSegment).ToArray();
+            var segments = pointerPart.Split('/').Select(StringExtensions.Rfc6901Decode).ToArray();
             return TryApplyTypePointerSegments(current, segments, 0);
         }
 
@@ -369,7 +367,7 @@ internal sealed class TypeSchemaConverter
             throw new ConversionFailedException($"Unsupported type $ref '{refString}'", sourceToken);
         }
 
-        var segments = refString[definitionsPrefix.Length..].Split('/').Select(UnescapeJsonPointerSegment).ToArray();
+        var segments = refString[definitionsPrefix.Length..].Split('/').Select(StringExtensions.Rfc6901Decode).ToArray();
         if (segments.Length == 0 || string.IsNullOrEmpty(segments[0]))
         {
             throw new ConversionFailedException($"Invalid type $ref '{refString}'", sourceToken);

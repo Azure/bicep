@@ -486,7 +486,7 @@ internal static class CompileTimeImportExtractor
                 var slashIdx = rest.IndexOf('/');
                 var rawRoot = slashIdx >= 0 ? rest[..slashIdx] : rest;
                 var tail = slashIdx >= 0 ? rest[slashIdx..] : string.Empty;
-                onRef(refProp, TypeSchemaConverter.UnescapeJsonPointerSegment(rawRoot), tail);
+                onRef(refProp, StringExtensions.Rfc6901Decode(rawRoot), tail);
             }
 
             foreach (var prop in obj.Properties())
