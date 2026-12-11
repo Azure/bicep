@@ -103,6 +103,7 @@ namespace Bicep.Cli
         private Command BuildCommandLine()
         {
             // System.CommandLine 2.0 derives an empty name from hidden executables such as Azure CLI's .bicep-download-*.
+            // Remove this workaround after upgrading to a version containing https://github.com/dotnet/command-line-api/pull/2855.
             Command rootCommand = string.IsNullOrWhiteSpace(RootCommand.ExecutableName)
                 ? new Command("bicep", "Bicep CLI") { new HelpOption() }
                 : new RootCommand("Bicep CLI");
