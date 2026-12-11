@@ -51,7 +51,7 @@ public class BicepEnvironmentSettingsTests
     {
         CreateSettings(value).ArtifactCacheDirectory.IsSuccess(out _, out var diagnostic).Should().BeFalse();
 
-        diagnostic!.Code.Should().Be("BCP468");
+        diagnostic!.Code.Should().Be("BCP469");
         diagnostic.Level.Should().Be(DiagnosticLevel.Error);
         diagnostic.Message.Should().Be($"The BICEP_ARTIFACT_CACHE_DIR environment variable value \"{value}\" is not valid. Set it to an absolute path.");
     }

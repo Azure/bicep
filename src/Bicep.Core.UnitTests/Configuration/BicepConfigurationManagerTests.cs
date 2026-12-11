@@ -1361,7 +1361,7 @@ namespace Bicep.Core.UnitTests.Configuration
 
             configuration.IsBuiltIn.Should().BeFalse();
             configuration.CacheRootDirectory.Should().Be("/leaf/cache");
-            configuration.GetDiagnostics().Should().HaveCount(2).And.OnlyContain(x => x.Code == "BCP467" && x.Level == DiagnosticLevel.Warning);
+            configuration.GetDiagnostics().Should().HaveCount(2).And.OnlyContain(x => x.Code == "BCP468" && x.Level == DiagnosticLevel.Warning);
 
             foreach (var file in new[] { "bicepconfig.json", "base/bicepconfig.base.json" })
             {
@@ -1388,7 +1388,7 @@ namespace Bicep.Core.UnitTests.Configuration
             {
                 var chain = sut.GetConfigurationChain(fileSet.GetUri(sourceFile));
 
-                GetSingleDiagnostic(chain).Should().Match<Diagnostic>(x => x.Code == "BCP468" && x.Level == DiagnosticLevel.Error);
+                GetSingleDiagnostic(chain).Should().Match<Diagnostic>(x => x.Code == "BCP469" && x.Level == DiagnosticLevel.Error);
                 chain.EnumerateDiagnosticsPerFile().SelectMany(entry => entry.Value).Should().BeEmpty();
             }
         }

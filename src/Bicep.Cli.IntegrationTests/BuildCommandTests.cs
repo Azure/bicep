@@ -619,7 +619,7 @@ output myOutput string = 'hello!'
 
             result.Should().Be(1);
             output.Should().BeEmpty();
-            error.Should().StartWith($"{inputFile}(1,1) : Error BCP468: The {BicepEnvironmentVariables.ArtifactCacheDir} environment variable value \"relative/cache\" is not valid. Set it to an absolute path.");
+            error.Should().StartWith($"{inputFile}(1,1) : Error BCP469: The {BicepEnvironmentVariables.ArtifactCacheDir} environment variable value \"relative/cache\" is not valid. Set it to an absolute path.");
             File.Exists(PathHelper.GetJsonOutputPath(inputFile)).Should().BeFalse();
         }
 
