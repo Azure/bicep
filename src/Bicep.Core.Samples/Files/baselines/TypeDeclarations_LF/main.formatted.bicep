@@ -220,7 +220,11 @@ type discriminatedUnionMemberOptionalCycle2 = {
 
 type discriminatedUnionTuple1 = [discriminatedUnion1, string]
 
-type discriminatedUnionInlineTuple1 = [@discriminator('type'), typeA | typeB | { type: 'c', value: object }, string]
+type discriminatedUnionInlineTuple1 = [
+  @discriminator('type')
+  typeA | typeB | { type: 'c', value: object }
+  string
+]
 
 param paramDiscriminatedUnionTypeAlias1 discriminatedUnion1
 param paramDiscriminatedUnionTypeAlias2 discriminatedUnion5

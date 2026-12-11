@@ -16,7 +16,7 @@ func helpers_asdf(name string) array => [
   name
 ]
 
-func helpers_typedArg(input array) int => length(input)
+func helpers_typedArg(input string[]) int => length(input)
 
 func helpers_barTest() array => [
   'abc'
