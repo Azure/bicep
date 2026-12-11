@@ -14,5 +14,7 @@ namespace Bicep.Decompiler
         Output,
 
         Function,
+
+        Type,
     }
 }

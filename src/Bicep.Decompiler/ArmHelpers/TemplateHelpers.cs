@@ -74,9 +74,25 @@ namespace Bicep.Decompiler.ArmHelpers
 
         public static (string type, string name, string apiVersion) ParseResource(JObject resource)
         {
-            var type = AssertRequiredProperty(resource, "type", $"Unable to parse \"type\" for resource").ToString().Trim('/');
-            var name = AssertRequiredProperty(resource, "name", $"Unable to parse \"name\" for resource").ToString();
-            var apiVersion = AssertRequiredProperty(resource, "apiVersion", $"Unable to parse \"apiVersion\" for resource").ToString();
+            var (type, name, apiVersion) = ParseResourceCore(resource, allowOptionalName: false, allowOptionalApiVersion: false);
+            return (type, name!, apiVersion!);
+        }
+
+        public static (string type, string? name, string? apiVersion) ParseSymbolicResource(JObject resource, bool isExtensibleResource = false)
+            => ParseResourceCore(
+                resource,
+                allowOptionalName: isExtensibleResource || StringComparer.OrdinalIgnoreCase.Equals(GetProperty(resource, "type")?.Value.ToString().Trim('/'), "Microsoft.Resources/deployments"),
+                allowOptionalApiVersion: isExtensibleResource);
+
+        private static (string type, string? name, string? apiVersion) ParseResourceCore(JObject resource, bool allowOptionalName, bool allowOptionalApiVersion)
+        {
+            var type = AssertRequiredProperty(resource, "type", "Unable to parse \"type\" for resource").ToString().Trim('/');
+            var name = allowOptionalName
+                ? GetProperty(resource, "name")?.Value.ToString()
+                : AssertRequiredProperty(resource, "name", "Unable to parse \"name\" for resource").ToString();
+            var apiVersion = allowOptionalApiVersion
+                ? GetProperty(resource, "apiVersion")?.Value.ToString()
+                : AssertRequiredProperty(resource, "apiVersion", "Unable to parse \"apiVersion\" for resource").ToString();
 
             return (type, name, apiVersion);
         }

@@ -70,6 +70,7 @@ namespace Bicep.Core.Decompiler.Rewriters
         protected override SyntaxBase ReplaceResourceDeclarationSyntax(ResourceDeclarationSyntax syntax)
         {
             if (syntax.TryGetBody() is not ObjectSyntax resourceBody ||
+                resourceBody.TryGetPropertyByName(LanguageConstants.ResourceScopePropertyName) is not null ||
                 resourceBody.TryGetPropertyByName("name") is not ObjectPropertySyntax resourceNameProp ||
                 resourceNameProp.Value is not StringSyntax resourceName)
             {

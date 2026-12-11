@@ -95,6 +95,7 @@ namespace Bicep.Core.Syntax
         public static Token EndOfFileToken => CreateToken(TokenType.EndOfFile);
         public static Token EllipsisToken => CreateToken(TokenType.Ellipsis);
         public static Token HatToken => CreateToken(TokenType.Hat);
+        public static Token PipeToken => CreateToken(TokenType.Pipe);
         public static Token TargetScopeKeywordToken => CreateIdentifierTokenWithTrailingSpace(LanguageConstants.TargetScopeKeyword);
         public static Token ImportKeywordToken => CreateIdentifierTokenWithTrailingSpace(LanguageConstants.ImportKeyword);
         public static Token ExtensionKeywordToken => CreateIdentifierTokenWithTrailingSpace(LanguageConstants.ExtensionKeyword);
@@ -105,6 +106,7 @@ namespace Bicep.Core.Syntax
         public static Token VariableKeywordToken => CreateIdentifierTokenWithTrailingSpace(LanguageConstants.VariableKeyword);
         public static Token FunctionKeywordToken => CreateIdentifierTokenWithTrailingSpace(LanguageConstants.FunctionKeyword);
         public static Token ResourceKeywordToken => CreateIdentifierTokenWithTrailingSpace(LanguageConstants.ResourceKeyword);
+        public static Token ExistingKeywordToken => CreateIdentifierToken(LanguageConstants.ExistingKeyword, SingleSpaceTrivia, SingleSpaceTrivia);
         public static Token ModuleKeywordToken => CreateIdentifierTokenWithTrailingSpace(LanguageConstants.ModuleKeyword);
         public static Token OutputKeywordToken => CreateIdentifierTokenWithTrailingSpace(LanguageConstants.OutputKeyword);
         public static Token IfKeywordToken => CreateIdentifierTokenWithTrailingSpace(LanguageConstants.IfKeyword);
@@ -112,6 +114,8 @@ namespace Bicep.Core.Syntax
         public static Token InKeywordToken => CreateIdentifierTokenWithTrailingSpace(LanguageConstants.InKeyword);
         public static Token TypeKeywordToken => CreateIdentifierTokenWithTrailingSpace(LanguageConstants.TypeKeyword);
         public static Token WithKeywordToken => CreateIdentifierTokenWithTrailingSpace(LanguageConstants.WithKeyword);
+        public static Token AsKeywordToken => CreateIdentifierToken(LanguageConstants.AsKeyword, SingleSpaceTrivia, SingleSpaceTrivia);
+        public static Token FromKeywordToken => CreateIdentifierToken(LanguageConstants.FromKeyword, SingleSpaceTrivia, SingleSpaceTrivia);
 
         public static ObjectPropertySyntax CreateObjectProperty(string key, SyntaxBase value)
         {

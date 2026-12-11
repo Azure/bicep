@@ -17,6 +17,8 @@ namespace Bicep.Decompiler
 
         private readonly Dictionary<string, string> assignedResourceNames = new(StringComparer.OrdinalIgnoreCase);
 
+        private readonly Dictionary<string, string> assignedSymbolicNames = new(StringComparer.OrdinalIgnoreCase);
+
         // This regex/replacements allows us to change vmName -> vm and vmName2 -> vm2
         private readonly Regex ResourceNameRemoveTrailingNameRegex = new("([a-zA-Z][a-zA-Z0-9_]*)Name([0-9]*)$");
         private const string ResourceNameRemoveTrailingNameReplacement = "$1$2";
@@ -30,6 +32,7 @@ namespace Bicep.Decompiler
                 NameType.Resource => LanguageConstants.ResourceKeyword,
                 NameType.Variable => LanguageConstants.VariableKeyword,
                 NameType.Parameter => LanguageConstants.ParameterKeyword,
+                NameType.Type => LanguageConstants.TypeKeyword,
                 _ => nameType.ToString().ToUpperInvariant(),
             };
 
@@ -105,9 +108,9 @@ namespace Bicep.Decompiler
                     // output names can't clash with param/var/resource names
                     nameByType[nameType] = desiredName;
                 }
-                else if (!nameByType.ContainsKey(NameType.Parameter) && !nameByType.ContainsKey(NameType.Variable) && !nameByType.ContainsKey(NameType.Resource))
+                else if (!nameByType.ContainsKey(NameType.Parameter) && !nameByType.ContainsKey(NameType.Variable) && !nameByType.ContainsKey(NameType.Resource) && !nameByType.ContainsKey(NameType.Type))
                 {
-                    // param/var/resource names can't clash with output names
+                    // param/var/resource/type names can't clash with output names
                     nameByType[nameType] = desiredName;
                 }
                 else
@@ -180,6 +183,54 @@ namespace Bicep.Decompiler
             }
 
             return null;
+        }
+
+        public string? TryLookupSymbolicName(string symbolicName)
+        {
+            if (!assignedSymbolicNames.TryGetValue(symbolicName, out var name))
+            {
+                return null;
+            }
+
+            return name;
+        }
+
+        public string? TryRequestResourceName(string symbolicName, string typeString, LanguageExpression? nameExpression)
+        {
+            if (assignedSymbolicNames.ContainsKey(symbolicName))
+            {
+                return null;
+            }
+
+            // it's valid to include a trailing slash, so we need to normalize it
+            typeString = typeString.TrimEnd('/');
+
+            var assignedName = TryRequestNameCore(NameType.Resource, symbolicName, isGenerated: false)
+                ?? TryRequestNameCore(NameType.Resource, $"{typeString}_{symbolicName}", isGenerated: true);
+
+            if (assignedName is null)
+            {
+                for (var i = 1; ; i++)
+                {
+                    assignedName = TryRequestNameCore(NameType.Resource, $"{symbolicName}_{i}", isGenerated: false);
+                    if (assignedName is not null)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            assignedSymbolicNames[symbolicName] = assignedName;
+
+            if (nameExpression is not null)
+            {
+                // normalize strings - this flattens nested format() and concat() expressions, and outputs via concat()
+                nameExpression = LanguageExpressionRewriter.Rewrite(nameExpression, ExpressionHelpers.FlattenStringOperations);
+                var assignedResourceKey = GetResourceNameKey(typeString, nameExpression);
+                assignedResourceNames.TryAdd(assignedResourceKey, assignedName);
+            }
+
+            return assignedName;
         }
 
         private string RemoveTrailingNameFromResourceName(string resourceName)

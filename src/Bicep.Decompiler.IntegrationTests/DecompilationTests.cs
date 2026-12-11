@@ -58,6 +58,49 @@ namespace Bicep.Decompiler.IntegrationTests
         }
 
         [TestMethod]
+        [EmbeddedFilesTestData(@"Files/Roundtrip_SymbolicNames/[^/]+/input/main\.bicep")]
+        [TestCategory(BaselineHelper.BaselineTestCategory)]
+        public async Task Decompiler_roundtrips_symbolic_name_bicep_files_with_diagnostics(EmbeddedFile embeddedBicep)
+        {
+            var inputFolder = BaselineFolder.BuildOutputFolder(TestContext, embeddedBicep);
+            var outputEntryEmbedded = new EmbeddedFile(
+                embeddedBicep.Assembly,
+                embeddedBicep.StreamPath.Replace("/input/main.bicep", "/output/main.bicep", StringComparison.Ordinal));
+            var outputFolder = BaselineFolder.BuildOutputFolder(TestContext, outputEntryEmbedded);
+
+            var bicepConfigContents = ReadResourceFile("Files/Roundtrip_SymbolicNames/bicepconfig.json");
+            var inputFiles = inputFolder.Files
+                .Select(kvp => (kvp.Key, kvp.Value.EmbeddedFile.Contents))
+                .Append(("bicepconfig.json", bicepConfigContents))
+                .ToArray();
+
+            var compileResult = CompilationHelper.Compile(new ServiceBuilder(), inputFiles);
+
+            compileResult.Template.Should().NotBeNull("input Bicep file should compile cleanly without errors");
+            compileResult.Template!["languageVersion"]?.ToString().Should().Be("2.0");
+
+            var decompiledEntryUri = IOUri.FromFilePath(Path.Combine(outputFolder.OutputFolderPath, "main.bicep"));
+            var (bicepUri, filesToSave) = await new TestDecompiler().Decompile(decompiledEntryUri, compileResult.Template.ToString());
+
+            var decompiledCompilation = new ServiceBuilder().BuildCompilation(filesToSave, bicepUri);
+            var diagnosticsByBicepFile = decompiledCompilation.GetAllDiagnosticsByBicepFile();
+
+            using (new AssertionScope())
+            {
+                foreach (var (bicepFile, diagnostics) in diagnosticsByBicepFile)
+                {
+                    var baselineFile = outputFolder.GetFileOrEnsureCheckedIn(bicepFile.FileHandle.Uri);
+                    var bicepOutput = filesToSave[bicepFile.FileHandle.Uri];
+
+                    var sourceTextWithDiags = OutputHelper.AddDiagsToSourceText(bicepOutput, "\n", diagnostics, diag => OutputHelper.GetDiagLoggingString(bicepOutput, outputFolder.OutputFolderPath, diag));
+
+                    baselineFile.WriteToOutputFolder(sourceTextWithDiags);
+                    baselineFile.ShouldHaveExpectedValue();
+                }
+            }
+        }
+
+        [TestMethod]
         [EmbeddedFilesTestData(@"Files/Parameters/.*\.json")]
         [TestCategory(BaselineHelper.BaselineTestCategory)]
         public void Decompiler_generates_expected_bicepparam_files_with_diagnostics(EmbeddedFile embeddedJson)
@@ -84,7 +127,6 @@ namespace Bicep.Decompiler.IntegrationTests
         [DataRow("Files/NonWorking/unknownprops.json", "[15:29]: Unrecognized top-level resource property 'madeUpProperty'")]
         [DataRow("Files/NonWorking/invalid-schema.json", "[2:98]: $schema value \"https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#\" did not match any of the known ARM template deployment schemas.")]
         [DataRow("Files/NonWorking/keyvault-secret-reference.json", "[25:38]: Failed to convert parameter \"mySecret\": KeyVault secret references are not currently supported by the decompiler.")]
-        [DataRow("Files/NonWorking/symbolic-names.json", "[19:16]: Decompilation of symbolic name templates is not currently supported")]
         [DataRow("Files/NonWorking/parameter-value-as-expression.json", "[39:218]: Expected to find an object, but found an expression. This is not currently supported by the decompiler.")]
         [DataRow("Files/NonWorking/parameter-value-as-string.json", "[14:43]: Expected to find an object, but found: This is incorrect")]
         public async Task Decompiler_raises_errors_for_unsupported_features(string resourcePath, string expectedMessage)

@@ -3,6 +3,7 @@
 
 using Bicep.Core.UnitTests;
 using Bicep.Decompiler.ArmHelpers;
+using Bicep.Decompiler.Exceptions;
 using Bicep.IO.Abstraction;
 using Bicep.IO.InMemory;
 using FluentAssertions;
@@ -169,5 +170,285 @@ public class BicepDecompilerTests : TestBase
         """;
 
         TemplateHelpers.IsBicepGeneratedTemplate(JObject.Parse(template)).Should().BeFalse();
+    }
+
+    [TestMethod]
+    public async Task Decompiler_handles_empty_symbolic_resources_object()
+    {
+        var fileExplorer = new InMemoryFileExplorer();
+        var bicepUri = IOUri.FromFilePath("/main.bicep");
+        var decompiler = BicepDecompiler.Create(s => s.AddSingleton<IFileExplorer>(fileExplorer));
+
+        var result = await decompiler.Decompile(bicepUri, """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "foo": {
+              "type": "string"
+            }
+          },
+          "resources": {},
+          "outputs": {
+            "foo": {
+              "type": "string",
+              "value": "[parameters('foo')]"
+            }
+          }
+        }
+        """);
+
+        var bicepOutput = result.FilesToSave[result.EntrypointUri];
+        bicepOutput.Should().Contain("param foo string");
+        bicepOutput.Should().Contain("output foo string = foo");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_handles_symbolic_name_clashes_and_escaping()
+    {
+        var fileExplorer = new InMemoryFileExplorer();
+        var bicepUri = IOUri.FromFilePath("/main.bicep");
+        var decompiler = BicepDecompiler.Create(s => s.AddSingleton<IFileExplorer>(fileExplorer));
+
+        var result = await decompiler.Decompile(bicepUri, """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "sa": {
+              "type": "string"
+            }
+          },
+          "resources": {
+            "sa": {
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "[parameters('sa')]",
+              "location": "westus",
+              "sku": {
+                "name": "Standard_LRS"
+              },
+              "kind": "StorageV2"
+            },
+            "a::b": {
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "storageab1",
+              "location": "westus",
+              "sku": {
+                "name": "Standard_LRS"
+              },
+              "kind": "StorageV2"
+            },
+            "a_b": {
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "storageab2",
+              "location": "westus",
+              "sku": {
+                "name": "Standard_LRS"
+              },
+              "kind": "StorageV2",
+              "dependsOn": [
+                "sa",
+                "a::b"
+              ]
+            }
+          },
+          "outputs": {
+            "saKind": {
+              "type": "string",
+              "value": "[reference('sa', 'full').kind]"
+            },
+            "saKey": {
+              "type": "securestring",
+              "value": "[listKeys('sa').keys[0].value]"
+            }
+          }
+        }
+        """);
+
+        var bicepOutput = result.FilesToSave[result.EntrypointUri];
+        bicepOutput.Should().Contain("resource sa_resource 'Microsoft.Storage/storageAccounts@2022-09-01' = {");
+        bicepOutput.Should().Contain("resource a_b 'Microsoft.Storage/storageAccounts@2022-09-01' = {");
+        bicepOutput.Should().Contain("resource Microsoft_Storage_storageAccounts_a_b 'Microsoft.Storage/storageAccounts@2022-09-01' = {");
+        bicepOutput.Should().Contain("output saKind string = sa_resource.kind");
+        bicepOutput.Should().Contain("output saKey string = sa_resource.listKeys().keys[0].value");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_throws_for_invalid_existing_property_on_symbolic_resource()
+    {
+        var fileExplorer = new InMemoryFileExplorer();
+        var bicepUri = IOUri.FromFilePath("/main.bicep");
+        var decompiler = BicepDecompiler.Create(s => s.AddSingleton<IFileExplorer>(fileExplorer));
+
+        Func<Task> act = () => decompiler.Decompile(bicepUri, """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "resources": {
+            "sa": {
+              "existing": "yes",
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "mystorage"
+            }
+          }
+        }
+        """);
+
+        await act.Should().ThrowAsync<ConversionFailedException>()
+            .WithMessage("*Expected the value of the \"existing\" property to be a boolean.*");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_throws_for_invalid_resources_type()
+    {
+        var fileExplorer = new InMemoryFileExplorer();
+        var bicepUri = IOUri.FromFilePath("/main.bicep");
+        var decompiler = BicepDecompiler.Create(s => s.AddSingleton<IFileExplorer>(fileExplorer));
+
+        Func<Task> act = () => decompiler.Decompile(bicepUri, """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "resources": "invalid"
+        }
+        """);
+
+        await act.Should().ThrowAsync<ConversionFailedException>()
+            .WithMessage("*Expected \"resources\" to be an array or object*");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_handles_references_options_patch_and_nullable_in_symbolic_templates()
+    {
+        var fileExplorer = new InMemoryFileExplorer();
+        var bicepUri = IOUri.FromFilePath("/main.bicep");
+        var decompiler = BicepDecompiler.Create(s => s.AddSingleton<IFileExplorer>(fileExplorer));
+
+        var result = await decompiler.Decompile(bicepUri, """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "names": {
+              "type": "array",
+              "defaultValue": ["a", "b"]
+            },
+            "existingName": {
+              "type": "string",
+              "nullable": true
+            },
+            "existingId": {
+              "type": "string",
+              "defaultValue": "[resourceId('Microsoft.Storage/storageAccounts', parameters('existingName'))]"
+            }
+          },
+          "resources": {
+            "existingSa": {
+              "existing": true,
+              "@options": {
+                "nullIfNotFound": []
+              },
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "[parameters('existingName')]"
+            },
+            "sa1": {
+              "@options": {
+                "onlyIfNotExists": [],
+                "retryOn": [["Conflict", "TooManyRequests"]]
+              },
+              "method": "PATCH",
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "mysa1",
+              "location": "westus",
+              "sku": { "name": "Standard_LRS" },
+              "kind": "StorageV2"
+            },
+            "sas": {
+              "copy": {
+                "name": "sas",
+                "count": "[length(parameters('names'))]"
+              },
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "[parameters('names')[copyIndex()]]",
+              "location": "westus",
+              "sku": { "name": "Standard_LRS" },
+              "kind": "StorageV2"
+            }
+          },
+          "outputs": {
+            "allKinds": {
+              "type": "array",
+              "value": "[map(references('sas', 'full'), lambda('s', lambdaVariables('s').kind))]"
+            },
+            "allProps": {
+              "type": "array",
+              "value": "[references('sas')]"
+            },
+            "existingSaId": {
+              "type": "string",
+              "nullable": true,
+              "value": "[resourceId('Microsoft.Storage/storageAccounts', parameters('existingName'))]"
+            }
+          }
+        }
+        """);
+
+        var bicepOutput = result.FilesToSave[result.EntrypointUri];
+        bicepOutput.Should().Contain("param existingName string?");
+        bicepOutput.Should().Contain("param existingId string = resourceId('Microsoft.Storage/storageAccounts', existingName)");
+        bicepOutput.Should().Contain("@nullIfNotFound()");
+        bicepOutput.Should().Contain("@onlyIfNotExists()");
+        bicepOutput.Should().Contain("@retryOn([\n  'Conflict'\n  'TooManyRequests'\n])");
+        bicepOutput.Should().Contain("@patch()");
+        bicepOutput.Should().Contain("output allKinds array = map(sas, s => s.kind)");
+        bicepOutput.Should().Contain("output allProps array = map(sas, item => item.properties)");
+        bicepOutput.Should().Contain("output existingSaId string? = existingSa.id");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_does_not_add_parent_property_when_child_has_explicit_scope()
+    {
+        var fileExplorer = new InMemoryFileExplorer();
+        var bicepUri = IOUri.FromFilePath("/main.bicep");
+        var decompiler = BicepDecompiler.Create(s => s.AddSingleton<IFileExplorer>(fileExplorer));
+
+        var result = await decompiler.Decompile(bicepUri, """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "resources": {
+            "p4_res1": {
+              "existing": true,
+              "type": "Microsoft.Rp1/resource1",
+              "apiVersion": "2020-06-01",
+              "scope": "/",
+              "name": "p4res1"
+            },
+            "p4_child1": {
+              "type": "Microsoft.Rp1/resource1/child1",
+              "apiVersion": "2020-06-01",
+              "scope": "/",
+              "name": "[format('{0}/{1}', 'p4res1', 'child1')]"
+            }
+          }
+        }
+        """);
+
+        var bicepOutput = result.FilesToSave[result.EntrypointUri];
+        bicepOutput.Should().Contain("scope: tenant()");
+        bicepOutput.Should().NotContain("parent: p4_res1");
     }
 }
