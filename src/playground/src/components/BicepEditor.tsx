@@ -1,26 +1,40 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
-import { editor, MarkerSeverity } from "monaco-editor/editor/editor.api";
-import { forwardRef, useCallback, useEffect, useRef } from "react";
-import { DotnetInterop } from "../compiler/compiler-client";
+import { editor } from "monaco-editor/editor/editor.api";
+import {
+  forwardRef,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import type {
+  FileDiagnostic,
+  FileWorkspace,
+} from "../compiler/compiler-protocol";
+import {
+  getLanguageId,
+  getWorkspacePath,
+  getWorkspaceUri,
+} from "../editor/bicep-language";
+import type { LanguageServerConnection } from "../language-server/language-server-connection";
 import { CodeEditor, CodeEditorHandle } from "./CodeEditor";
 
 const compilationDebounceMs = 200;
+// The owner of the markers that Monaco's LSP client creates from published diagnostics.
+const languageServerMarkerOwner = "lsp";
 
-export type CompilationStatus =
-  | "pending"
-  | "compiling"
-  | "upToDate"
-  | "failed";
+export type CompilationStatus = "pending" | "compiling" | "upToDate" | "failed";
 
 interface Props {
-  interop: DotnetInterop;
-  initialContent: string;
+  languageServer: LanguageServerConnection;
+  files: FileWorkspace;
+  activeFile: string;
+  entryPoint: string;
   contentRevision: number;
-  sourcePath?: string;
-  onBicepChange: (bicepContent: string) => void;
+  onFileChange: (path: string, content: string) => void;
   onJsonChange: (jsonContent: string) => void;
-  onDiagnosticsChange: (diagnostics: editor.IMarkerData[]) => void;
+  onDiagnosticsChange: (diagnostics: FileDiagnostic[]) => void;
   onCompilationError: (message: string | undefined) => void;
   onCompilationStatusChange: (status: CompilationStatus) => void;
   onCompilationDurationChange: (durationMs: number | undefined) => void;
@@ -28,7 +42,6 @@ interface Props {
 
 const editorOptions: editor.IStandaloneEditorConstructionOptions = {
   ariaLabel: "Bicep editor",
-  language: "bicep",
   scrollBeyondLastLine: false,
   automaticLayout: true,
   minimap: {
@@ -46,118 +59,216 @@ const editorOptions: editor.IStandaloneEditorConstructionOptions = {
 
 export const BicepEditor = forwardRef<CodeEditorHandle, Props>((props, ref) => {
   const {
-    interop,
-    initialContent,
+    languageServer,
+    files,
+    activeFile,
+    entryPoint,
     contentRevision,
-    sourcePath,
-    onBicepChange,
-    onJsonChange,
-    onDiagnosticsChange,
     onCompilationError,
     onCompilationStatusChange,
     onCompilationDurationChange,
   } = props;
-  const compilationRequestIdRef = useRef(0);
-  const compilationTimeoutRef = useRef<number>(undefined);
-
-  const handleContentChange = useCallback(
-    (model: editor.ITextModel, content: string) => {
-      onBicepChange(content);
-      onDiagnosticsChange([]);
-      onCompilationError(undefined);
-      onCompilationDurationChange(undefined);
-      onCompilationStatusChange("pending");
-      const requestId = ++compilationRequestIdRef.current;
-
-      if (compilationTimeoutRef.current !== undefined) {
-        window.clearTimeout(compilationTimeoutRef.current);
-      }
-
-      compilationTimeoutRef.current = window.setTimeout(async () => {
-        const modelVersion = model.getVersionId();
-        const startedAt = performance.now();
-        onCompilationStatusChange("compiling");
-
-        try {
-          const { template, diagnostics, error } =
-            await interop.compileAndEmitDiagnostics(content, sourcePath);
-
-          if (
-            requestId !== compilationRequestIdRef.current ||
-            model.isDisposed() ||
-            model.getVersionId() !== modelVersion
-          ) {
-            return;
-          }
-
-          editor.setModelMarkers(model, "bicep", diagnostics);
-          onDiagnosticsChange(diagnostics);
-          onCompilationDurationChange(performance.now() - startedAt);
-
-          if (
-            error ||
-            diagnostics.some(
-              (diagnostic) => diagnostic.severity === MarkerSeverity.Error,
-            )
-          ) {
-            onCompilationError(error ?? undefined);
-            onCompilationStatusChange("failed");
-            return;
-          }
-
-          onCompilationError(undefined);
-          onJsonChange(template);
-          onCompilationStatusChange("upToDate");
-        } catch (error) {
-          if (
-            requestId !== compilationRequestIdRef.current ||
-            model.isDisposed() ||
-            model.getVersionId() !== modelVersion
-          ) {
-            return;
-          }
-
-          editor.setModelMarkers(model, "bicep", []);
-          onDiagnosticsChange([]);
-          onCompilationDurationChange(performance.now() - startedAt);
-          onCompilationError(
-            error instanceof Error
-              ? error.message
-              : "Bicep compilation failed.",
-          );
-          onCompilationStatusChange("failed");
-        }
-      }, compilationDebounceMs);
-    },
-    [
-      interop,
-      onBicepChange,
-      onCompilationError,
-      onCompilationDurationChange,
-      onCompilationStatusChange,
-      onDiagnosticsChange,
-      onJsonChange,
-      sourcePath,
-    ],
+  const models = useWorkspaceModels(
+    languageServer,
+    files,
+    contentRevision,
+    props.onFileChange,
   );
+  const callbacksRef = useRef(props);
+  callbacksRef.current = props;
 
   useEffect(() => {
-    return () => {
-      ++compilationRequestIdRef.current;
+    const update = () =>
+      callbacksRef.current.onDiagnosticsChange(getWorkspaceDiagnostics());
+    update();
+    const subscription = editor.onDidChangeMarkers(update);
 
-      if (compilationTimeoutRef.current !== undefined) {
-        window.clearTimeout(compilationTimeoutRef.current);
-      }
-    };
+    return () => subscription.dispose();
   }, []);
+
+  useEffect(() => {
+    onCompilationError(undefined);
+    onCompilationDurationChange(undefined);
+    onCompilationStatusChange("pending");
+    let cancelled = false;
+
+    const timeout = window.setTimeout(async () => {
+      const startedAt = performance.now();
+      onCompilationStatusChange("compiling");
+
+      try {
+        const { templateJson } = await languageServer.getDeploymentData(
+          getWorkspaceUri(entryPoint).toString(),
+        );
+        if (cancelled) {
+          return;
+        }
+
+        callbacksRef.current.onCompilationDurationChange(
+          performance.now() - startedAt,
+        );
+        if (!templateJson) {
+          // The language server reports the reasons as diagnostics.
+          callbacksRef.current.onCompilationStatusChange("failed");
+          return;
+        }
+
+        callbacksRef.current.onJsonChange(templateJson);
+        callbacksRef.current.onCompilationStatusChange("upToDate");
+      } catch (error) {
+        if (cancelled) {
+          return;
+        }
+
+        callbacksRef.current.onCompilationDurationChange(
+          performance.now() - startedAt,
+        );
+        callbacksRef.current.onCompilationError(
+          error instanceof Error ? error.message : "Bicep compilation failed.",
+        );
+        callbacksRef.current.onCompilationStatusChange("failed");
+      }
+    }, compilationDebounceMs);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+    // Recompile whenever any workspace file changes, since the entry point may reference it.
+  }, [languageServer, entryPoint, files, contentRevision]);
 
   return (
     <CodeEditor
       ref={ref}
       options={editorOptions}
-      initialContent={initialContent}
-      contentRevision={contentRevision}
-      onContentChange={handleContentChange}
+      initialContent=""
+      model={models.get(activeFile)}
     />
   );
 });
+
+/**
+ * Keeps one Monaco model per workspace file. Monaco's LSP client opens each model on the language
+ * server, so files that reference each other are analyzed together, and edits made by language
+ * features (such as rename) in inactive files are reported through `onFileChange`.
+ */
+function useWorkspaceModels(
+  languageServer: LanguageServerConnection,
+  files: FileWorkspace,
+  contentRevision: number,
+  onFileChange: (path: string, content: string) => void,
+) {
+  const modelsRef = useRef(new Map<string, editor.ITextModel>());
+  const revisionRef = useRef<number>(undefined);
+  const syncedFilesRef = useRef<FileWorkspace>(undefined);
+  const onFileChangeRef = useRef(onFileChange);
+  onFileChangeRef.current = onFileChange;
+  const [models, setModels] = useState<ReadonlyMap<string, editor.ITextModel>>(
+    () => new Map(),
+  );
+
+  useLayoutEffect(() => {
+    const currentModels = modelsRef.current;
+    const reset = revisionRef.current !== contentRevision;
+    revisionRef.current = contentRevision;
+
+    let changed = false;
+    for (const [path, model] of currentModels) {
+      if (reset || !(path in files)) {
+        model.dispose();
+        currentModels.delete(path);
+        changed = true;
+      }
+    }
+
+    // Close removed documents before mirroring their deletion, because the language server ignores
+    // file system changes to open documents. Mirror the remaining workspace before opening new models
+    // so that references between files resolve on the first compilation. Bicep documents are
+    // synchronized through their models, so only additions, removals, and other files' content changes
+    // need to be mirrored again.
+    if (reset || hasMirroredChanges(syncedFilesRef.current, files)) {
+      languageServer.setWorkspaceFiles(files);
+      syncedFilesRef.current = files;
+    }
+
+    for (const [path, content] of Object.entries(files)) {
+      const model = currentModels.get(path);
+      if (model) {
+        if (model.getValue() !== content) {
+          model.setValue(content);
+        }
+        continue;
+      }
+
+      const newModel = editor.createModel(
+        content,
+        getLanguageId(path),
+        getWorkspaceUri(path),
+      );
+      newModel.onDidChangeContent(() =>
+        onFileChangeRef.current(path, newModel.getValue()),
+      );
+      currentModels.set(path, newModel);
+      changed = true;
+    }
+
+    if (changed) {
+      setModels(new Map(currentModels));
+    }
+  }, [languageServer, files, contentRevision]);
+
+  useEffect(() => {
+    const currentModels = modelsRef.current;
+
+    return () => {
+      for (const model of currentModels.values()) {
+        model.dispose();
+      }
+      currentModels.clear();
+    };
+  }, []);
+
+  return models;
+}
+
+function hasMirroredChanges(
+  previous: FileWorkspace | undefined,
+  next: FileWorkspace,
+) {
+  if (!previous) {
+    return true;
+  }
+
+  const previousPaths = Object.keys(previous);
+  const nextPaths = Object.keys(next);
+
+  return (
+    previousPaths.length !== nextPaths.length ||
+    nextPaths.some(
+      (path) =>
+        !(path in previous) ||
+        (getLanguageId(path) !== "bicep" &&
+          getLanguageId(path) !== "bicep-params" &&
+          previous[path] !== next[path]),
+    )
+  );
+}
+
+function getWorkspaceDiagnostics(): FileDiagnostic[] {
+  return editor
+    .getModelMarkers({ owner: languageServerMarkerOwner })
+    .flatMap((marker) => {
+      const filePath = getWorkspacePath(marker.resource);
+      // Monaco keeps markers for file models after they are disposed.
+      return filePath === undefined || !editor.getModel(marker.resource)
+        ? []
+        : [{ ...marker, filePath }];
+    })
+    .sort((left, right) =>
+      left.filePath < right.filePath
+        ? -1
+        : left.filePath > right.filePath
+          ? 1
+          : 0,
+    );
+}

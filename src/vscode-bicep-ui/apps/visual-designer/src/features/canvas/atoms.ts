@@ -2,56 +2,31 @@
 // Licensed under the MIT License.
 
 import type { Point } from "@/lib/math";
-import type { ResourceTypeReference } from "./types";
 
 import { atom } from "jotai";
-import { atomFamily } from "jotai-family";
 
-export interface PendingResource {
-  operationId: string;
-  resourceType: ResourceTypeReference;
-  origin: Point;
-  expectedNodeId?: string;
+export type NavigationMode = "select" | "hand";
+
+const navigationModeAtom = atom<NavigationMode>("select");
+
+/** Whether Space is held, which switches to the hand tool until it is released. */
+const isSpaceHeldAtom = atom(false);
+
+/** Whether the hand tool is in effect: chosen in the dock, or held with Space. */
+export const isHandModeAtom = atom((get) => get(navigationModeAtom) === "hand" || get(isSpaceHeldAtom));
+
+export const setSpaceHeldAtom = atom(null, (_get, set, held: boolean) => {
+  set(isSpaceHeldAtom, held);
+});
+
+export const setNavigationModeAtom = atom(null, (_get, set, mode: NavigationMode) => {
+  set(navigationModeAtom, mode);
+});
+
+/** The open node context menu: the node it acts on, and where it opens, in client coordinates. */
+export interface NodeMenu {
+  nodeId: string;
+  clientPoint: Point;
 }
 
-export const pendingResourcesAtom = atom<PendingResource[]>([]);
-export const resourceCreationErrorAtom = atom<string | null>(null);
-export const resourceNodeIsCommittingAtomFamily = atomFamily((_nodeId: string) => atom(false));
-
-/**
- * The pending-resource lifecycle, as four transitions rather than array surgery at the call site.
- *
- * A resource is optimistically pending from the moment the user drops it, gains an `expectedNodeId`
- * once the host has prepared the edit, and is removed when the canonical node arrives — or when the
- * attempt fails.
- */
-
-export const beginResourceCreationAtom = atom(null, (_get, set, resource: PendingResource) => {
-  set(pendingResourcesAtom, (pending) => [...pending, resource]);
-  set(resourceCreationErrorAtom, null);
-});
-
-/** Correlate a pending resource with the canonical node the host says it will become. */
-export const bindExpectedNodeAtom = atom(
-  null,
-  (_get, set, { operationId, expectedNodeId }: { operationId: string; expectedNodeId: string }) => {
-    set(pendingResourcesAtom, (pending) =>
-      pending.map((resource) => (resource.operationId === operationId ? { ...resource, expectedNodeId } : resource)),
-    );
-  },
-);
-
-export const failResourceCreationAtom = atom(
-  null,
-  (_get, set, { operationId, message }: { operationId: string; message: string }) => {
-    set(pendingResourcesAtom, (pending) => pending.filter((resource) => resource.operationId !== operationId));
-    set(resourceCreationErrorAtom, message);
-  },
-);
-
-/** Drop the placeholders whose canonical nodes have now arrived. */
-export const commitPendingResourcesAtom = atom(null, (_get, set, committedNodeIds: ReadonlySet<string>) => {
-  set(pendingResourcesAtom, (pending) =>
-    pending.filter((resource) => !resource.expectedNodeId || !committedNodeIds.has(resource.expectedNodeId)),
-  );
-});
+export const nodeMenuAtom = atom<NodeMenu | null>(null);

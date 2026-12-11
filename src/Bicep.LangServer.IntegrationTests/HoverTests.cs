@@ -8,7 +8,6 @@ using Bicep.Core.Extensions;
 using Bicep.Core.Features;
 using Bicep.Core.Navigation;
 using Bicep.Core.Parsing;
-using Bicep.Core.Registry;
 using Bicep.Core.Samples;
 using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
@@ -39,6 +38,7 @@ namespace Bicep.LangServer.IntegrationTests
     public class HoverTests : TestBase
     {
         private static readonly SharedLanguageHelperManager DefaultServer = new();
+        private static readonly SharedLanguageHelperManager ServerWithFlowAnalysis = new();
         private static readonly SharedLanguageHelperManager ServerWithBuiltInTypes = new();
         private static readonly SharedLanguageHelperManager ServerWithTestNamespaceProvider = new();
 
@@ -46,6 +46,8 @@ namespace Bicep.LangServer.IntegrationTests
         public static void ClassInitialize(TestContext testContext)
         {
             DefaultServer.Initialize(async () => await MultiFileLanguageServerHelper.StartLanguageServer(testContext));
+            ServerWithFlowAnalysis.Initialize(async () => await MultiFileLanguageServerHelper.StartLanguageServer(testContext,
+                services => services.WithFeatureOverrides(new(ConditionalFlowAnalysisEnabled: true))));
             ServerWithBuiltInTypes.Initialize(async () => await MultiFileLanguageServerHelper.StartLanguageServer(testContext, services => services.WithNamespaceProvider(BuiltInTestTypes.Create())));
             ServerWithTestNamespaceProvider.Initialize(async () => await MultiFileLanguageServerHelper.StartLanguageServer(testContext));
         }
@@ -54,12 +56,13 @@ namespace Bicep.LangServer.IntegrationTests
         public static async Task ClassCleanup()
         {
             await DefaultServer.DisposeAsync();
+            await ServerWithFlowAnalysis.DisposeAsync();
             await ServerWithBuiltInTypes.DisposeAsync();
             await ServerWithTestNamespaceProvider.DisposeAsync();
         }
 
-        [DataTestMethod]
-        [DynamicData(nameof(GetData), DynamicDataSourceType.Method, DynamicDataDisplayNameDeclaringType = typeof(DataSet), DynamicDataDisplayName = nameof(DataSet.GetDisplayName))]
+        [TestMethod]
+        [DynamicData(nameof(GetData), DynamicDataDisplayNameDeclaringType = typeof(DataSet), DynamicDataDisplayName = nameof(DataSet.GetDisplayName))]
         public async Task HoveringOverSymbolReferencesAndDeclarationsShouldProduceHovers(DataSet dataSet)
         {
             var (compilation, _, fileUri) = await dataSet.SetupPrerequisitesAndCreateCompilation(TestContext);
@@ -140,8 +143,8 @@ namespace Bicep.LangServer.IntegrationTests
             }
         }
 
-        [DataTestMethod]
-        [DynamicData(nameof(GetData), DynamicDataSourceType.Method, DynamicDataDisplayNameDeclaringType = typeof(DataSet), DynamicDataDisplayName = nameof(DataSet.GetDisplayName))]
+        [TestMethod]
+        [DynamicData(nameof(GetData), DynamicDataDisplayNameDeclaringType = typeof(DataSet), DynamicDataDisplayName = nameof(DataSet.GetDisplayName))]
         public async Task HoveringOverNonHoverableElementsShouldProduceEmptyHovers(DataSet dataSet)
         {
             // local function
@@ -338,6 +341,112 @@ resource test|Output string = 'str'
         }
 
         [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task Hovers_show_narrowed_reference_types_without_changing_declaration_types(bool enabled)
+        {
+            var (file, cursors) = ParserHelper.GetFileWithCursors("""
+                param in|put int?
+                var val|ue = input
+                output guarded int = value != null ? val|ue : 0
+                output unguarded int? = val|ue
+                output guardedParam int = input == null ? 0 : in|put
+                func evaluate(arg int?) int => arg != null ? ar|g : 0
+                """, '|');
+            var bicepFile = new LanguageClientFile($"file:///{TestContext.TestName}/main.bicep", file);
+            var helper = await (enabled ? ServerWithFlowAnalysis : DefaultServer).GetAsync();
+            await helper.OpenFileOnceAsync(TestContext, file, bicepFile.Uri);
+
+            var hovers = await RequestHovers(helper.Client, bicepFile, cursors);
+
+            hovers.Should().SatisfyRespectively(
+                h => h!.Contents.MarkupContent!.Value.Should().Contain("param input: int | null"),
+                h => h!.Contents.MarkupContent!.Value.Should().Contain("var value: int | null"),
+                h => h!.Contents.MarkupContent!.Value.Should().Contain(enabled ? "var value: int\n" : "var value: int | null"),
+                h => h!.Contents.MarkupContent!.Value.Should().Contain("var value: int | null"),
+                h => h!.Contents.MarkupContent!.Value.Should().Contain(enabled ? "param input: int\n" : "param input: int | null"),
+                h => h!.Contents.MarkupContent!.Value.Should().Contain(enabled ? "arg: int\n" : "arg: int | null"));
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task Hovers_show_non_nullable_property_paths_only_in_guarded_branches(bool enabled)
+        {
+            var (file, cursors) = ParserHelper.GetFileWithCursors("""
+                param config { val|ue: int?, nested: { name: string? }, name: string? }
+                output guarded int = config.value != null ? config.val|ue : 0
+                output unguarded int? = config.val|ue
+                output nested string = config.nested.name == null ? '' : config.nested.na|me
+                output indexedGuard int = config['value'] != null ? config.val|ue : 0
+                output safe int? = config.?val|ue
+                output emptyGuard string = !empty(config.name) ? config.na|me : ''
+                """, '|');
+            var bicepFile = new LanguageClientFile($"file:///{TestContext.TestName}/main.bicep", file);
+            var helper = await (enabled ? ServerWithFlowAnalysis : DefaultServer).GetAsync();
+            await helper.OpenFileOnceAsync(TestContext, file, bicepFile.Uri);
+
+            var hovers = await RequestHovers(helper.Client, bicepFile, cursors);
+
+            hovers.Should().SatisfyRespectively(
+                h => h!.Contents.MarkupContent!.Value.Should().Contain("value: int | null"),
+                h => h!.Contents.MarkupContent!.Value.Should().Contain(enabled ? "value: int\n" : "value: int | null"),
+                h => h!.Contents.MarkupContent!.Value.Should().Contain("value: int | null"),
+                h => h!.Contents.MarkupContent!.Value.Should().Contain(enabled ? "name: string\n" : "name: null | string"),
+                h => h!.Contents.MarkupContent!.Value.Should().Contain(enabled ? "value: int\n" : "value: int | null"),
+                h => h!.Contents.MarkupContent!.Value.Should().Contain("value: int | null"),
+                h => h!.Contents.MarkupContent!.Value.Should().Contain(enabled ? "name: string\n" : "name: null | string"));
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task Hovers_show_literal_and_tagged_union_constraints(bool enabled)
+        {
+            var (file, cursors) = ParserHelper.GetFileWithCursors("""
+                @discriminator('kind')
+                type Item = { kind: 'text', value: string, textOnly: string } | { kind: 'number', value: int }
+                param item Item
+                param config { mode: 'prod' | 'dev' }
+                output mode string = config.mode == 'prod' ? config.moǂde : config.moǂde
+                output value string = item.kind == 'text' ? item.vaǂlue : ''
+                output unique string = item.kind == 'text' ? item.textOǂnly : ''
+                output discriminator string = item.kind == 'text' ? item.kiǂnd : ''
+                """, 'ǂ');
+            var bicepFile = new LanguageClientFile($"file:///{TestContext.TestName}/main.bicep", file);
+            var helper = await (enabled ? ServerWithFlowAnalysis : DefaultServer).GetAsync();
+            await helper.OpenFileOnceAsync(TestContext, file, bicepFile.Uri);
+            var hovers = await RequestHovers(helper.Client, bicepFile, cursors);
+
+            hovers.Should().SatisfyRespectively(
+                h => h!.Contents.MarkupContent!.Value.Should().Contain(enabled ? "mode: 'prod'" : "mode: 'dev' | 'prod'"),
+                h => h!.Contents.MarkupContent!.Value.Should().Contain(enabled ? "mode: 'dev'" : "mode: 'dev' | 'prod'"),
+                h =>
+                {
+                    if (enabled)
+                    {
+                        h!.Contents.MarkupContent!.Value.Should().Contain("value: string");
+                    }
+                    else
+                    {
+                        h.Should().BeNull();
+                    }
+                },
+                h =>
+                {
+                    if (enabled)
+                    {
+                        h!.Contents.MarkupContent!.Value.Should().Contain("textOnly: string");
+                    }
+                    else
+                    {
+                        h.Should().BeNull();
+                    }
+                },
+                h => h!.Contents.MarkupContent!.Value.Should().Contain(enabled ? "kind: 'text'" : "kind: 'number' | 'text'"));
+        }
+
+        [TestMethod]
         public async Task Hovers_include_type_modifications()
         {
             var (file, cursors) = ParserHelper.GetFileWithCursors(@"
@@ -454,7 +563,7 @@ output o1 string = mod|1.name
             );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow("json")]
         [DataRow("jsonc")]
         public async Task Hovers_are_displayed_on_description_metadata_in_json_module(string extension)
@@ -747,7 +856,7 @@ resource testRes 'Test.Rp/discriminatorTests@2020-01-01' = {
                 h => h!.Contents.MarkupContent!.Value.Should().Be("```bicep\nkind: 'BodyA' | 'BodyB'\n```  \n"));
         }
 
-        [DataTestMethod]
+        [TestMethod]
         //
         // DocumentationUri only, no description
         //

@@ -3,13 +3,14 @@
 
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using Bicep.Core.Artifacts;
+using Bicep.Core.Artifacts.References;
+using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Diagnostics;
-using Bicep.Core.Modules;
-using Bicep.Core.Registry;
-using Bicep.Core.Registry.Oci;
-using Bicep.Core.SourceGraph;
+using Bicep.Core.RegistryClients.Oci;
 using Bicep.Core.SourceLink;
 using Bicep.Core.Utils;
+using Bicep.IO.Abstraction;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using static Bicep.Core.Diagnostics.DiagnosticBuilder;
 
@@ -71,8 +72,8 @@ namespace Bicep.LanguageServer.Features.Language.DocumentLink
         public ExternalSourceReference(string? fullTitle, string fullyQualifiedModuleReference, string? requestedFile)
         {
             DiagnosticBuilderDelegate? error = null;
-            if (!fullyQualifiedModuleReference.StartsWith($"{OciArtifactReferenceFacts.Scheme}:", StringComparison.Ordinal) ||
-                !OciArtifactAddressComponents.TryParse(fullyQualifiedModuleReference[(OciArtifactReferenceFacts.Scheme.Length + 1)..]).IsSuccess(out var components, out error))
+            if (ArtifactAddress.Parse(fullyQualifiedModuleReference) is not ArtifactAddress.SchemeQualified { Scheme: ArtifactSchemes.Br, Body: var body } ||
+                !OciArtifactAddressComponents.TryParse(ArtifactSchemes.Br, body).IsSuccess(out var components, out error))
             {
                 string? innerMessage = null;
                 if (error is { })
@@ -139,24 +140,31 @@ namespace Bicep.LanguageServer.Features.Language.DocumentLink
             //
             var uri = new UriBuilder($"{LangServerConstants.ExternalSourceFileScheme}:{Uri.EscapeDataString(this.FullTitle)}")
             {
-                Query = Uri.EscapeDataString($"{OciArtifactReferenceFacts.Scheme}:{Components.ArtifactId}"),
+                Query = Uri.EscapeDataString($"{ArtifactSchemes.Br}:{Components.ArtifactId}"),
                 Fragment = this.RequestedFile is null ? null : Uri.EscapeDataString(this.RequestedFile),
             };
 
             return uri.Uri;
         }
 
-        public Result<OciArtifactReference, string> ToArtifactReference(BicepFile referencingFile)
+        public Result<OciArtifactReference, string> ToArtifactReference(OciArtifactContext context)
         {
-            if (OciArtifactAddressComponents.TryParse(Components.ArtifactId).IsSuccess(out var components, out var failureBuilder))
+            if (OciArtifactAddressComponents.TryParse(ArtifactSchemes.Br, Components.ArtifactId).IsSuccess(out var components, out var failureBuilder))
             { // No parent file template is available or needed because these are absolute references
-                return new(new OciArtifactReference(referencingFile.LoadFeatures(), referencingFile.LoadConfiguration(), ArtifactType.Module, components));
+                return new(new OciArtifactReference(context, ArtifactType.Module, components));
             }
             else
             {
                 return new(failureBuilder(DiagnosticBuilder.ForDocumentStart()).Message);
             }
         }
+
+        /// <summary>
+        /// Gets the context for the module references stored in external source URIs, which are always OCI references.
+        /// External source documents are not files, so they use the built-in configuration.
+        /// </summary>
+        public static OciArtifactContext GetOciArtifactContext(IRemoteArtifactContextFactory remoteArtifactContextFactory) =>
+            remoteArtifactContextFactory.GetOciArtifactContext(new IOUri(new IOUriScheme(LangServerConstants.ExternalSourceFileScheme), null, ""));
 
         private string GetVersion()
         {
@@ -169,7 +177,7 @@ namespace Bicep.LanguageServer.Features.Language.DocumentLink
             var repositoryBasePath = Path.GetDirectoryName(Components.Repository) ?? string.Empty;
 
             // Example: br:mockregistry.io/test/modules/module1:v1 -> localpath>main.bicep
-            var fullDocumentTitle = $"{OciArtifactReferenceFacts.Scheme}:{Components.Registry}/{Path.Join(repositoryBasePath, shortTitle).Replace('\\', '/')}";
+            var fullDocumentTitle = $"{ArtifactSchemes.Br}:{Components.Registry}/{Path.Join(repositoryBasePath, shortTitle).Replace('\\', '/')}";
 
             return fullDocumentTitle;
         }

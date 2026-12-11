@@ -20,6 +20,7 @@ using Bicep.Core.UnitTests.Features;
 using Bicep.Core.UnitTests.Utils;
 using Bicep.IO.Abstraction;
 using Bicep.IO.FileSystem;
+using Bicep.Testing.IO;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -110,6 +111,28 @@ param foo string
                   "value": "foo"
                 }
                 """);
+            });
+    }
+
+    [TestMethod]
+    public async Task Compile_returns_documentation_uri_for_linter_diagnostics()
+    {
+        var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData>
+        {
+            ["/main.bicep"] = """
+param foo string
+""",
+        });
+
+        await RunServerTest(
+            services => services.WithFileSystem(fileSystem),
+            async (client, token) =>
+            {
+                var response = await client.Compile(new("/main.bicep"), token);
+
+                response.Diagnostics.Should().ContainSingle().Which.Should().Match<DiagnosticDefinition>(diagnostic =>
+                    diagnostic.Code == "no-unused-params" &&
+                    diagnostic.DocumentationUri == "https://aka.ms/bicep/linter-diagnostics#no-unused-params");
             });
     }
 
@@ -679,6 +702,108 @@ kind: 'StorageV2'
             });
     }
 
+    [TestMethod]
+    public async Task Requests_with_config_path_use_explicit_configuration_instead_of_discovery()
+    {
+        var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData>
+        {
+            ["/main.bicep"] = """
+                param foo string
+                module mod 'modules/mod.bicep' = {
+                name: 'mod'
+                }
+                """,
+            ["/modules/mod.bicep"] = "param bar string = 'bar'",
+            ["/modules/bicepconfig.json"] = """{ "analyzers": { "core": { "rules": { "no-unused-params": { "level": "off" } } } } }""",
+            ["/eng/bicepconfig.ci.json"] = """
+                {
+                  "analyzers": { "core": { "rules": { "no-unused-params": { "level": "error" } } } },
+                  "formatting": { "indentSize": 4 }
+                }
+                """,
+        });
+
+        await RunServerTest(
+            services => services.WithFileSystem(fileSystem),
+            async (client, token) =>
+            {
+                var discovered = await client.Compile(new("/main.bicep"), token);
+                discovered.Diagnostics.Where(x => x.Code == "no-unused-params").Select(x => x.Level).Should().Equal("Warning");
+
+                var explicitResponse = await client.Compile(new("/main.bicep", "/eng/bicepconfig.ci.json"), token);
+                explicitResponse.Diagnostics.Where(x => x.Code == "no-unused-params").Select(x => x.Level).Should().Equal("Error", "Error");
+
+                var formatted = await client.Format(new("/main.bicep", "/eng/bicepconfig.ci.json"), token);
+                formatted.Contents.Should().Contain("\n    name: 'mod'\n");
+
+                var references = await client.GetFileReferences(new("/main.bicep", "/eng/bicepconfig.ci.json"), token);
+                references.FilePaths.Select(Path.GetFileName).Should().Contain("bicepconfig.ci.json").And.NotContain("bicepconfig.json");
+            });
+    }
+
+    [TestMethod]
+    public async Task Requests_with_missing_config_path_fail()
+    {
+        var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData>
+        {
+            ["/main.bicep"] = "param foo string",
+        });
+
+        await RunServerTest(
+            services => services.WithFileSystem(fileSystem),
+            async (client, token) =>
+            {
+                var request = () => client.Compile(new("/main.bicep", "/missing.json"), token);
+
+                (await request.Should().ThrowAsync<RemoteInvocationException>())
+                    .WithMessage("Could not find configuration file \"/missing.json\".");
+            });
+    }
+
+    [TestMethod]
+    public async Task Compile_AfterBicepConfigIsEdited_UsesNewConfiguration()
+    {
+        var fileSet = MockFileSystemTestFileSet.Create(
+            ("main.bicep", "param foo string"),
+            ("bicepconfig.json", """{ "analyzers": { "core": { "rules": { "no-unused-params": { "level": "off" } } } } }"""));
+        var mainPath = fileSet.GetUri("main.bicep").GetFilePath();
+
+        await RunServerTest(
+            services => services.WithFileSystem(fileSet.FileSystem),
+            async (client, token) =>
+            {
+                var before = await client.Compile(new(mainPath), token);
+                before.Diagnostics.Should().NotContain(x => x.Code == "no-unused-params");
+
+                // The server is long-running, so each request must see edits made since the last one.
+                fileSet.AddFile("bicepconfig.json", """{ "analyzers": { "core": { "rules": { "no-unused-params": { "level": "error" } } } } }""");
+
+                var after = await client.Compile(new(mainPath), token);
+                after.Diagnostics.Where(x => x.Code == "no-unused-params").Select(x => x.Level).Should().Equal("Error");
+            });
+    }
+
+    [TestMethod]
+    public async Task Compile_AfterLoadedFileIsEdited_UsesNewContent()
+    {
+        var fileSet = MockFileSystemTestFileSet.Create(
+            ("main.bicep", "output content string = loadTextContent('data.txt')"),
+            ("data.txt", "before"));
+        var mainPath = fileSet.GetUri("main.bicep").GetFilePath();
+
+        await RunServerTest(
+            services => services.WithFileSystem(fileSet.FileSystem),
+            async (client, token) =>
+            {
+                var before = await client.Compile(new(mainPath), token);
+                before.Contents.Should().Contain("\"before\"");
+
+                fileSet.AddFile("data.txt", "after");
+
+                var after = await client.Compile(new(mainPath), token);
+                after.Contents.Should().Contain("\"after\"");
+            });
+    }
     private sealed class CancellationObservingDocumentationGenerator : IBicepDocumentationGenerator
     {
         public bool BuildObserved { get; private set; }

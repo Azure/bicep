@@ -139,9 +139,9 @@ namespace Bicep.Core.Analyzers.Linter
         /// <summary>
         /// Create a diagnostic message for a span that has a customized string.
         /// </summary>
-        protected Diagnostic CreateDiagnostic(TextSpan span, string message) => new(
+        protected Diagnostic CreateDiagnostic(DiagnosticLevel level, TextSpan span, string message) => new(
             span,
-            DefaultDiagnosticLevel,
+            level,
             DiagnosticSource.CoreLinter,
             Code,
             message)
@@ -166,6 +166,7 @@ namespace Bicep.Core.Analyzers.Linter
                 LinterRuleCategory.ResourceLocationRules => DiagnosticLevel.Off,
                 LinterRuleCategory.Security => DiagnosticLevel.Warning,
                 LinterRuleCategory.Style => DiagnosticLevel.Warning,
+                LinterRuleCategory.VersionConstraintCompatibility => DiagnosticLevel.Warning,
 
                 // This is an exception to the "Warning" or "Off" only rule - these will cause actual deployment errors, so default level is Error
                 LinterRuleCategory.DeploymentError => DiagnosticLevel.Error,

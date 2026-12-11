@@ -2,12 +2,12 @@
 // Licensed under the MIT License.
 
 using System.Diagnostics;
-using Bicep.Core.Registry;
-using Bicep.Core.Registry.Oci;
-using Bicep.Core.SourceGraph;
+using Bicep.Core.Artifacts;
+using Bicep.Core.Artifacts.References;
+using Bicep.Core.Artifacts.Resolution;
+using Bicep.Core.Artifacts.Restore;
 using Bicep.Core.SourceLink;
 using Bicep.Core.Utils;
-using Bicep.LanguageServer.Extensions;
 using Bicep.LanguageServer.Features.Language.DocumentLink;
 using Newtonsoft.Json.Linq;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
@@ -21,13 +21,13 @@ namespace Bicep.LanguageServer.Features.Language.CodeLens
     {
         private static readonly Range DocumentStart = new(new Position(0, 0), new Position(0, 0));
 
-        public static IEnumerable<LspCodeLens> GetCodeLenses(IModuleDispatcher moduleDispatcher, ISourceFileFactory sourceFileFactory, CodeLensParams request, CancellationToken cancellationToken)
+        public static IEnumerable<LspCodeLens> GetCodeLenses(IRemoteArtifactRestorer restorer, IRemoteArtifactContextFactory remoteArtifactContextFactory, CodeLensParams request, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             if (request.TextDocument.Uri.Scheme == LangServerConstants.ExternalSourceFileScheme)
             {
-                if (request.TextDocument.Uri.Query.StartsWith("ts:", StringComparison.Ordinal))
+                if (request.TextDocument.Uri.Query.StartsWith($"{ArtifactSchemes.TemplateSpecs}:", StringComparison.Ordinal))
                 {
                     yield break;
                 }
@@ -49,9 +49,15 @@ namespace Bicep.LanguageServer.Features.Language.CodeLens
                     Debug.Assert(message is null);
 
                     var isDisplayingCompiledJson = externalReference.IsRequestingCompiledJson;
-                    if (externalReference.ToArtifactReference(sourceFileFactory.CreateDummyArtifactReferencingFile()).IsSuccess(out var artifactReference, out message))
+                    if (externalReference.ToArtifactReference(ExternalSourceReference.GetOciArtifactContext(remoteArtifactContextFactory)).IsSuccess(out var artifactReference, out message))
                     {
-                        var sourceArchiveResult = artifactReference.TryLoadSourceArchive();
+                        if (restorer.GetRestoreState(artifactReference) is not RemoteArtifactRestoreState.Restored { Artifact: ModuleArtifact artifact })
+                        {
+                            yield return CreateErrorLens($"The module '{artifactReference.FullyQualifiedReference}' has not been restored.");
+                            yield break;
+                        }
+
+                        var sourceArchiveResult = artifact.TryGetSources();
 
                         if (isDisplayingCompiledJson)
                         {
@@ -85,7 +91,7 @@ namespace Bicep.LanguageServer.Features.Language.CodeLens
                                 var artifactId = externalReference.Components.ArtifactId;
                                 yield return CreateCodeLens(
                                     DocumentStart,
-                                    $"Show the compiled JSON for module \"{moduleName}\" ({OciArtifactReferenceFacts.Scheme}:{artifactId})",
+                                    $"Show the compiled JSON for module \"{moduleName}\" ({ArtifactSchemes.Br}:{artifactId})",
                                     "bicep.internal.showModuleSourceFile",
                                     new ExternalSourceReference(request.TextDocument.Uri).WithRequestForCompiledJson().ToUri().ToString());
                             }

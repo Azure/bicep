@@ -38,13 +38,10 @@ public abstract class BicepToolTask : ToolTask
         // however startup errors simply write a message to StdErr
         if (singleLine.Contains(") : "))
         {
-            if (this.BicepTreatInfoAsWarnings &&
-                BicepDiagnosticParser.TryParseDiagnostic(singleLine) is { } parsed &&
-                string.Equals(parsed.Category, "Info", StringComparison.Ordinal))
+            if (this.BicepTreatInfoAsWarnings && BicepDiagnosticParser.TryParseDiagnostic(singleLine) is { } parsed)
             {
-                // we have an info diagnostic and the user requested info diagnostics to be promoted to warnings
-                var promoted = parsed with { Category = "Warning" };
-                singleLine = BicepDiagnosticParser.ReconstructDiagnostic(promoted);
+                // the user requested info diagnostics to be promoted to warnings
+                singleLine = BicepDiagnosticParser.ReconstructDiagnostic(parsed with { Category = BicepDiagnosticParser.GetEffectiveCategory(parsed.Category, treatInfoAsWarnings: true) });
             }
 
             // likely a canonical diagnostic

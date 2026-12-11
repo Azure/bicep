@@ -1,16 +1,34 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
-import type { editor } from "monaco-editor/editor/editor.api";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { version as bicepVersion } from "../package.json";
 import { DotnetInterop } from "./compiler/compiler-client";
+import type {
+  FileDiagnostic,
+  FileWorkspace,
+} from "./compiler/compiler-protocol";
 import type { CompilationStatus } from "./components/BicepEditor";
 import type { CodeEditorHandle } from "./components/CodeEditor";
 import { AppHeader } from "./components/AppHeader";
 import { EditorPane, StatusTone } from "./components/EditorPane";
 import { StatusBar } from "./components/StatusBar";
+import { AddFileForm, FileTabs } from "./components/FileTabs";
 import { getQuickstartsLink } from "./quickstarts/quickstarts";
-import { getShareLink, handleShareLink } from "./sharing/share-link";
+import {
+  getConsoleShareLink,
+  getShareLink,
+  getFilesShareLink,
+  hasFile,
+  parseFragment,
+  type Fragment,
+  type Workspace,
+} from "./sharing/share-link";
 import { PlaygroundTelemetry } from "./telemetry/playground-telemetry";
 import { setColorMode, useColorMode } from "./theme/color-mode";
 import "./styles/tokens.css";
@@ -29,6 +47,9 @@ const JsonEditor = React.lazy(async () => ({
 const ProblemsPanel = React.lazy(async () => ({
   default: (await import("./components/ProblemsPanel")).ProblemsPanel,
 }));
+const ConsolePanel = React.lazy(async () => ({
+  default: (await import("./components/ConsolePanel")).ConsolePanel,
+}));
 
 type Operation = {
   id: number;
@@ -40,18 +61,19 @@ type ActivePane = "bicep" | "arm";
 interface Props {
   insights: PlaygroundTelemetry;
   interop: DotnetInterop;
-  initialSharedContent: string | null;
 }
 
-export const App: React.FC<Props> = ({
-  insights,
-  interop,
-  initialSharedContent,
-}) => {
-  const initialBicepContent = initialSharedContent ?? "";
+export const App: React.FC<Props> = ({ insights, interop }) => {
+  const [initialFragment] = useState(() => parseFragment(window.location.hash));
+  const initialWorkspace =
+    initialFragment.kind === "editor"
+      ? initialFragment
+      : { files: { "main.bicep": "" }, entryPoint: "main.bicep" };
   const [jsonContent, setJsonContent] = useState("");
-  const [bicepContent, setBicepContent] = useState(initialBicepContent);
-  const [initialContent, setInitialContent] = useState(initialBicepContent);
+  const [files, setFiles] = useState<FileWorkspace>(initialWorkspace.files);
+  const [activeFile, setActiveFile] = useState(initialWorkspace.entryPoint);
+  const [addingFile, setAddingFile] = useState(false);
+  const [entryPoint, setEntryPoint] = useState(initialWorkspace.entryPoint);
   const [contentRevision, setContentRevision] = useState(0);
   const [sourcePath, setSourcePath] = useState<string>();
   const [sampleLoadingPath, setSampleLoadingPath] = useState<string>();
@@ -62,8 +84,18 @@ export const App: React.FC<Props> = ({
   const [compilationStatus, setCompilationStatus] =
     useState<CompilationStatus>("pending");
   const [compilationDurationMs, setCompilationDurationMs] = useState<number>();
-  const [diagnostics, setDiagnostics] = useState<editor.IMarkerData[]>([]);
+  const [diagnostics, setDiagnostics] = useState<FileDiagnostic[]>([]);
   const [problemsOpen, setProblemsOpen] = useState(false);
+  const [activeWorkspace, setActiveWorkspace] = useState<Workspace>(
+    initialFragment.workspace,
+  );
+  const [consoleOpened, setConsoleOpened] = useState(
+    initialFragment.workspace === "console",
+  );
+  const [consoleHistory, setConsoleHistory] = useState<readonly string[]>([]);
+  const [consoleBusy, setConsoleBusy] = useState(false);
+  const [sharedConsoleCommands, setSharedConsoleCommands] =
+    useState<readonly string[]>();
   const [activePane, setActivePane] = useState<ActivePane>("bicep");
   const [announcement, setAnnouncement] = useState("");
   const [editorReady, setEditorReady] = useState(false);
@@ -74,20 +106,34 @@ export const App: React.FC<Props> = ({
   const copiedTimeoutRef = useRef<number>(undefined);
   const operationIdRef = useRef(0);
   const sampleRequestRef = useRef<AbortController>(undefined);
-  const sourcePathRef = useRef(sourcePath);
-  sourcePathRef.current = sourcePath;
+
+  const applyWorkspace = useCallback((workspace: Workspace) => {
+    setActiveWorkspace(workspace);
+    if (workspace === "console") {
+      setConsoleOpened(true);
+    }
+  }, []);
+
+  const replaceFiles = useCallback(
+    (nextFiles: FileWorkspace, nextEntryPoint: string, samplePath?: string) => {
+      setFiles(nextFiles);
+      setActiveFile(nextEntryPoint);
+      setEntryPoint(nextEntryPoint);
+      setSourcePath(samplePath);
+      setAddingFile(false);
+      setContentRevision((revision) => revision + 1);
+    },
+    [],
+  );
 
   useEffect(() => {
     let disposed = false;
     let registration: { dispose(): void } | undefined;
     void import("./editor/monaco-environment")
-      .then(() => import("./components/CodeEditor"))
+      .then(() => import("./editor/bicep-language"))
       .then(({ registerBicep }) => {
         if (!disposed) {
-          registration = registerBicep(
-            interop,
-            () => sourcePathRef.current,
-          );
+          registration = registerBicep(interop.languageServer);
           setEditorReady(true);
         }
       })
@@ -109,26 +155,41 @@ export const App: React.FC<Props> = ({
   }, [interop]);
 
   useEffect(() => {
-    const handleHashChange = () =>
-      handleShareLink((content) => {
-        if (content !== null) {
+    const applyFragment = (fragment: Fragment) => {
+      switch (fragment.kind) {
+        case "console":
+          setSharedConsoleCommands(fragment.commands);
+          break;
+        case "editor":
           insights.trackEvent({ name: "openSharedLink" });
-          setSourcePath(undefined);
-          setInitialContent(content);
-          setContentRevision((revision) => revision + 1);
-        }
-      });
+          replaceFiles(fragment.files, fragment.entryPoint);
+          break;
+        case "invalid":
+          setOperationError(fragment.message);
+          break;
+      }
+      applyWorkspace(fragment.workspace);
+      if (fragment.kind !== "workspace" || !window.location.hash) {
+        history.replaceState(null, "", `#${fragment.workspace}`);
+      }
+    };
 
+    const handleHashChange = () =>
+      applyFragment(parseFragment(window.location.hash));
     window.addEventListener("hashchange", handleHashChange);
-
-    if (initialSharedContent !== null) {
-      insights.trackEvent({ name: "openSharedLink" });
-    }
+    applyFragment(initialFragment);
 
     return () => {
       window.removeEventListener("hashchange", handleHashChange);
     };
-  }, [initialSharedContent, insights]);
+  }, [applyWorkspace, initialFragment, insights, replaceFiles]);
+
+  useEffect(() => {
+    setCopied(false);
+    if (copiedTimeoutRef.current !== undefined) {
+      window.clearTimeout(copiedTimeoutRef.current);
+    }
+  }, [activeWorkspace, consoleHistory]);
 
   useEffect(() => {
     if (!compilationError && diagnostics.length === 0) {
@@ -145,6 +206,13 @@ export const App: React.FC<Props> = ({
       }
     };
   }, []);
+
+  function navigateWorkspace(workspace: Workspace) {
+    applyWorkspace(workspace);
+    if (window.location.hash !== `#${workspace}`) {
+      window.location.hash = workspace;
+    }
+  }
 
   async function runOperation(label: string, action: () => Promise<void>) {
     const id = ++operationIdRef.current;
@@ -189,14 +257,13 @@ export const App: React.FC<Props> = ({
       }
 
       const bicepText = await response.text();
+      const sampleFiles = await interop.loadSample(filePath, bicepText);
       if (controller.signal.aborted) {
         return;
       }
-
       insights.trackEvent({ name: "loadExample" }, { path: filePath });
-      setInitialContent(bicepText);
-      setContentRevision((revision) => revision + 1);
-      setSourcePath(filePath);
+      replaceFiles(sampleFiles, filePath, filePath);
+      navigateWorkspace("editor");
       setActivePane("bicep");
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
@@ -225,10 +292,28 @@ export const App: React.FC<Props> = ({
     setOperationError(undefined);
 
     try {
-      const shareLink = getShareLink(bicepContent);
+      let shareLink: string;
+      if (activeWorkspace === "console") {
+        if (!editorReady || consoleBusy) {
+          throw new Error(
+            "Wait for the console to finish before sharing its history.",
+          );
+        }
+        shareLink = getConsoleShareLink(consoleHistory);
+      } else {
+        shareLink =
+          Object.keys(files).length === 1 &&
+          activeFile === "main.bicep" &&
+          !sourcePath
+            ? getShareLink(files[activeFile])
+            : getFilesShareLink(files, entryPoint);
+      }
       await navigator.clipboard.writeText(shareLink);
 
-      insights.trackEvent({ name: "copySharedLink" });
+      insights.trackEvent({
+        name:
+          activeWorkspace === "console" ? "copyConsoleLink" : "copySharedLink",
+      });
       setCopied(true);
       setAnnouncement("Share link copied to the clipboard.");
 
@@ -261,16 +346,20 @@ export const App: React.FC<Props> = ({
       }
 
       const jsonContents = await file.text();
-      const { bicepFile, error } = await interop.decompile(jsonContents);
+      const { entrypoint, files, error } =
+        await interop.decompile(jsonContents);
 
-      if (bicepFile === null) {
+      if (
+        error !== null ||
+        entrypoint === null ||
+        files?.[entrypoint] === undefined
+      ) {
         throw new Error(error ?? "The ARM template could not be decompiled.");
       }
 
       insights.trackEvent({ name: "decompileJson" });
-      setSourcePath(undefined);
-      setInitialContent(bicepFile);
-      setContentRevision((revision) => revision + 1);
+      replaceFiles({ [entrypoint]: files[entrypoint], ...files }, entrypoint);
+      navigateWorkspace("editor");
       setActivePane("bicep");
     });
   }
@@ -308,13 +397,17 @@ export const App: React.FC<Props> = ({
     );
     const link = document.createElement("a");
     link.href = objectUrl;
-    link.download = "main.json";
+    link.download =
+      entryPoint
+        .split("/")
+        .pop()
+        ?.replace(/\.bicep$/, ".json") ?? "main.json";
     link.click();
     URL.revokeObjectURL(objectUrl);
     setAnnouncement("ARM template download started.");
   }
 
-  function handleDiagnosticsChange(nextDiagnostics: editor.IMarkerData[]) {
+  function handleDiagnosticsChange(nextDiagnostics: FileDiagnostic[]) {
     setDiagnostics(nextDiagnostics);
     if (nextDiagnostics.length > 0) {
       setProblemsOpen(true);
@@ -328,14 +421,69 @@ export const App: React.FC<Props> = ({
     }
   }
 
-  function focusDiagnostic(diagnostic: editor.IMarkerData) {
+  function focusDiagnostic(diagnostic: FileDiagnostic) {
+    navigateWorkspace("editor");
     setActivePane("bicep");
+    if (diagnostic.filePath && hasFile(files, diagnostic.filePath)) {
+      selectFile(diagnostic.filePath);
+    }
+
     window.requestAnimationFrame(() =>
       bicepEditorRef.current?.focusAt(
         diagnostic.startLineNumber,
         diagnostic.startColumn,
       ),
     );
+  }
+
+  function selectFile(path: string) {
+    setActiveFile(path);
+    if (path.endsWith(".bicep")) {
+      setEntryPoint(path);
+    }
+  }
+
+  function removeFile(path: string) {
+    const remaining = Object.keys(files).filter(
+      (candidate) => candidate !== path,
+    );
+    const nextCompilationFile = remaining.find((candidate) =>
+      candidate.endsWith(".bicep"),
+    );
+    if (!nextCompilationFile) {
+      setOperationError("Keep at least one Bicep file in the workspace.");
+      return;
+    }
+    const nextActiveFile =
+      activeFile === path
+        ? remaining[
+            Math.min(Object.keys(files).indexOf(path), remaining.length - 1)
+          ]
+        : activeFile;
+    setFiles(
+      Object.fromEntries(
+        Object.entries(files).filter(([candidate]) => candidate !== path),
+      ),
+    );
+    setActiveFile(nextActiveFile);
+    if (entryPoint === path) {
+      setEntryPoint(
+        nextActiveFile.endsWith(".bicep")
+          ? nextActiveFile
+          : nextCompilationFile,
+      );
+    }
+    setAnnouncement(`${path} removed from the workspace.`);
+    window.requestAnimationFrame(() => {
+      const tab = document.getElementById(
+        `file-tab-${encodeURIComponent(nextActiveFile)}`,
+      );
+      if (tab) {
+        tab.focus();
+      } else {
+        bicepEditorRef.current?.focus();
+      }
+    });
   }
 
   function closeProblems() {
@@ -386,16 +534,21 @@ export const App: React.FC<Props> = ({
   const hasProblems = diagnostics.length > 0 || compilationError !== undefined;
   const armOutputIsCurrent =
     compilationStatus === "upToDate" && jsonContent.length > 0;
-  const sourceName = sourcePath?.split("/").pop() ?? "main.bicep";
-  const sourceSubtitle = sourcePath ?? `Untitled / ${sourceName}`;
+  const sourceName = activeFile.split("/").pop() ?? activeFile;
+  const sourceSubtitle = sourcePath ? activeFile : `/${activeFile}`;
+  const filePaths = Object.keys(files);
   const armPaneStatus = getArmPaneStatus(compilationStatus);
 
   return (
     <div className="app-shell">
       <AppHeader
+        editorMode={activeWorkspace === "editor"}
         activeOperation={activeOperation?.label}
         colorMode={colorMode}
         copied={copied}
+        copyLinkDisabled={
+          activeWorkspace === "console" && (!editorReady || consoleBusy)
+        }
         sampleSelectRef={sampleSelectRef}
         selectedSample={sampleLoadingPath ?? sourcePath}
         uploadInputRef={uploadInputRef}
@@ -405,195 +558,317 @@ export const App: React.FC<Props> = ({
         onToggleColorMode={() =>
           setColorMode(colorMode === "dark" ? "light" : "dark")
         }
+        workspaceTabs={
+          <div
+            className="workspace-tabs"
+            role="tablist"
+            aria-label="Playground workspace"
+          >
+            {(["editor", "console"] as const).map((workspace) => (
+              <button
+                key={workspace}
+                id={`${workspace}-workspace-tab`}
+                className="button workspace-tab"
+                type="button"
+                role="tab"
+                aria-selected={activeWorkspace === workspace}
+                aria-controls={`${workspace}-workspace`}
+                onClick={() => {
+                  navigateWorkspace(workspace);
+                }}
+              >
+                {workspace === "editor" ? "Editor" : "Console"}
+              </button>
+            ))}
+          </div>
+        }
       />
 
-      <div className="mobile-tabs" role="tablist" aria-label="Editor panes">
-        <button
-          id="bicep-tab"
-          className="mobile-tab"
-          type="button"
-          role="tab"
-          aria-selected={activePane === "bicep"}
-          aria-controls="bicep-pane"
-          tabIndex={activePane === "bicep" ? 0 : -1}
-          onClick={() => setActivePane("bicep")}
-          onKeyDown={handlePaneTabKeyDown}
+      <main className="workspace-content" aria-label="Playground workspace">
+        <div
+          id="editor-workspace"
+          className="editor-workspace"
+          role="tabpanel"
+          aria-labelledby="editor-workspace-tab"
+          hidden={activeWorkspace !== "editor"}
         >
-          Bicep
-        </button>
-        <button
-          id="arm-tab"
-          className="mobile-tab"
-          type="button"
-          role="tab"
-          aria-selected={activePane === "arm"}
-          aria-controls="arm-pane"
-          tabIndex={activePane === "arm" ? 0 : -1}
-          onClick={() => setActivePane("arm")}
-          onKeyDown={handlePaneTabKeyDown}
-        >
-          ARM template
-        </button>
-      </div>
+          <div className="mobile-tabs" role="tablist" aria-label="Editor panes">
+            <button
+              id="bicep-tab"
+              className="mobile-tab"
+              type="button"
+              role="tab"
+              aria-selected={activePane === "bicep"}
+              aria-controls="bicep-pane"
+              tabIndex={activePane === "bicep" ? 0 : -1}
+              onClick={() => setActivePane("bicep")}
+              onKeyDown={handlePaneTabKeyDown}
+            >
+              Bicep
+            </button>
+            <button
+              id="arm-tab"
+              className="mobile-tab"
+              type="button"
+              role="tab"
+              aria-selected={activePane === "arm"}
+              aria-controls="arm-pane"
+              tabIndex={activePane === "arm" ? 0 : -1}
+              onClick={() => setActivePane("arm")}
+              onKeyDown={handlePaneTabKeyDown}
+            >
+              ARM template
+            </button>
+          </div>
 
-      <main
-        className="workspace"
-        data-active-pane={activePane}
-        data-problems-open={problemsOpen && hasProblems}
-        aria-label="Bicep compilation workspace"
-      >
-        <EditorPane
-          id="bicep-pane"
-          labelId="bicep-pane-title"
-          pane="bicep"
-          title="Bicep"
-          subtitle={sourceSubtitle}
-          ariaBusy={sampleLoadingPath !== undefined}
-          actions={
-            sourcePath ? (
-              <button
-                type="button"
-                className="pane-action"
-                disabled={activeOperation !== null}
-                aria-label="Reload selected sample"
-                title="Restore Bicep file from selected sample"
-                onClick={() => void loadExample(sourcePath, false)}
-              >
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-                  <path
-                    d="M19 12a7 7 0 0 1-11.8 5.1L5 15m0 4v-4h4M5 12A7 7 0 0 1 16.8 6.9L19 9m0-4v4h-4"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+          <div
+            className="workspace"
+            data-active-pane={activePane}
+            data-problems-open={problemsOpen && hasProblems}
+            aria-label="Bicep compilation workspace"
+          >
+            <EditorPane
+              id="bicep-pane"
+              labelId="bicep-pane-title"
+              pane="bicep"
+              title="Bicep"
+              subtitle={sourceSubtitle}
+              ariaBusy={sampleLoadingPath !== undefined}
+              tabs={
+                filePaths.length > 1 ? (
+                  <FileTabs
+                    paths={filePaths}
+                    activeFile={activeFile}
+                    onSelect={selectFile}
+                    onRemove={removeFile}
                   />
-                </svg>
-              </button>
-            ) : undefined
-          }
-        >
-          {editorReady ? (
-            <React.Suspense fallback={<EditorLoading />}>
-              <BicepEditor
-                ref={bicepEditorRef}
-                interop={interop}
-                onBicepChange={setBicepContent}
-                onJsonChange={setJsonContent}
-                onDiagnosticsChange={handleDiagnosticsChange}
-                onCompilationError={handleCompilationError}
-                onCompilationDurationChange={setCompilationDurationMs}
-                onCompilationStatusChange={setCompilationStatus}
-                initialContent={initialContent}
-                contentRevision={contentRevision}
-                sourcePath={sourcePath}
+                ) : undefined
+              }
+              actions={
+                <>
+                  <button
+                    type="button"
+                    className="pane-action"
+                    aria-label="Add file"
+                    title="Add file"
+                    onClick={() => setAddingFile(true)}
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                      <path
+                        d="M12 5v14M5 12h14"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </button>
+                  {sourcePath ? (
+                    <button
+                      type="button"
+                      className="pane-action"
+                      disabled={activeOperation !== null}
+                      aria-label="Reload selected sample"
+                      title="Restore Bicep file from selected sample"
+                      onClick={() => void loadExample(sourcePath, false)}
+                    >
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                        <path
+                          d="M19 12a7 7 0 0 1-11.8 5.1L5 15m0 4v-4h4M5 12A7 7 0 0 1 16.8 6.9L19 9m0-4v4h-4"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
+                  ) : undefined}
+                </>
+              }
+            >
+              {addingFile && (
+                <AddFileForm
+                  exists={(path) => hasFile(files, path)}
+                  onCancel={() => setAddingFile(false)}
+                  onAdd={(path) => {
+                    setFiles((current) => ({ ...current, [path]: "" }));
+                    selectFile(path);
+                    setAddingFile(false);
+                    window.requestAnimationFrame(() =>
+                      bicepEditorRef.current?.focus(),
+                    );
+                  }}
+                />
+              )}
+              <div
+                id="bicep-file-editor"
+                className="file-editor"
+                role={filePaths.length > 1 ? "tabpanel" : undefined}
+                aria-labelledby={
+                  filePaths.length > 1
+                    ? `file-tab-${encodeURIComponent(activeFile)}`
+                    : undefined
+                }
+              >
+                {editorReady ? (
+                  <React.Suspense fallback={<EditorLoading />}>
+                    <BicepEditor
+                      ref={bicepEditorRef}
+                      languageServer={interop.languageServer}
+                      onFileChange={(path, content) =>
+                        setFiles((current) =>
+                          current[path] === content
+                            ? current
+                            : { ...current, [path]: content },
+                        )
+                      }
+                      onJsonChange={setJsonContent}
+                      onDiagnosticsChange={handleDiagnosticsChange}
+                      onCompilationError={handleCompilationError}
+                      onCompilationDurationChange={setCompilationDurationMs}
+                      onCompilationStatusChange={setCompilationStatus}
+                      files={files}
+                      activeFile={activeFile}
+                      entryPoint={entryPoint}
+                      contentRevision={contentRevision}
+                    />
+                  </React.Suspense>
+                ) : (
+                  <EditorLoading />
+                )}
+              </div>
+            </EditorPane>
+
+            <EditorPane
+              id="arm-pane"
+              labelId="arm-pane-title"
+              pane="arm"
+              title="ARM template"
+              subtitle="Generated JSON"
+              status={armPaneStatus.label}
+              statusTone={armPaneStatus.tone}
+              isStale={compilationStatus !== "upToDate"}
+              ariaBusy={compilationStatus === "compiling"}
+              busyLabel={
+                compilationStatus === "compiling"
+                  ? "Compiling ARM template..."
+                  : undefined
+              }
+              actions={
+                <>
+                  <button
+                    type="button"
+                    className="pane-action"
+                    disabled={!armOutputIsCurrent}
+                    aria-label="Copy ARM template"
+                    title={
+                      armOutputIsCurrent
+                        ? "Copy ARM template"
+                        : "Compile the current source before copying"
+                    }
+                    onClick={() => void handleCopyArmTemplate()}
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                      <rect
+                        x="8"
+                        y="8"
+                        width="11"
+                        height="11"
+                        rx="2"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                      />
+                      <path
+                        d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                      />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    className="pane-action"
+                    disabled={!armOutputIsCurrent}
+                    aria-label="Download ARM template"
+                    title={
+                      armOutputIsCurrent
+                        ? "Download ARM template"
+                        : "Compile the current source before downloading"
+                    }
+                    onClick={handleDownloadArmTemplate}
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                      <path
+                        d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </>
+              }
+            >
+              {editorReady ? (
+                <React.Suspense fallback={<EditorLoading />}>
+                  <JsonEditor content={jsonContent} />
+                </React.Suspense>
+              ) : (
+                <EditorLoading />
+              )}
+            </EditorPane>
+
+            {activeOperation && (
+              <div
+                className="operation-overlay"
+                role="status"
+                aria-live="polite"
+              >
+                <span className="spinner" aria-hidden="true" />
+                <span>{activeOperation.label}...</span>
+              </div>
+            )}
+          </div>
+
+          {problemsOpen && hasProblems && (
+            <React.Suspense fallback={null}>
+              <ProblemsPanel
+                compilationError={compilationError}
+                diagnostics={diagnostics}
+                sourceName={sourceName}
+                onClose={closeProblems}
+                onSelect={focusDiagnostic}
               />
             </React.Suspense>
-          ) : (
-            <EditorLoading />
           )}
-        </EditorPane>
-
-        <EditorPane
-          id="arm-pane"
-          labelId="arm-pane-title"
-          pane="arm"
-          title="ARM template"
-          subtitle="Generated JSON"
-          status={armPaneStatus.label}
-          statusTone={armPaneStatus.tone}
-          isStale={compilationStatus !== "upToDate"}
-          ariaBusy={compilationStatus === "compiling"}
-          busyLabel={
-            compilationStatus === "compiling"
-              ? "Compiling ARM template..."
-              : undefined
-          }
-          actions={
-            <>
-              <button
-                type="button"
-                className="pane-action"
-                disabled={!armOutputIsCurrent}
-                aria-label="Copy ARM template"
-                title={
-                  armOutputIsCurrent
-                    ? "Copy ARM template"
-                    : "Compile the current source before copying"
-                }
-                onClick={() => void handleCopyArmTemplate()}
-              >
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-                  <rect
-                    x="8"
-                    y="8"
-                    width="11"
-                    height="11"
-                    rx="2"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                  />
-                  <path
-                    d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                  />
-                </svg>
-              </button>
-              <button
-                type="button"
-                className="pane-action"
-                disabled={!armOutputIsCurrent}
-                aria-label="Download ARM template"
-                title={
-                  armOutputIsCurrent
-                    ? "Download ARM template"
-                    : "Compile the current source before downloading"
-                }
-                onClick={handleDownloadArmTemplate}
-              >
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-                  <path
-                    d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
-            </>
-          }
+        </div>
+        <div
+          id="console-workspace"
+          className="console-workspace"
+          role="tabpanel"
+          aria-labelledby="console-workspace-tab"
+          hidden={activeWorkspace !== "console"}
         >
-          {editorReady ? (
-            <React.Suspense fallback={<EditorLoading />}>
-              <JsonEditor content={jsonContent} />
+          {consoleOpened && editorReady && (
+            <React.Suspense
+              fallback={<div role="status">Loading console...</div>}
+            >
+              <ConsolePanel
+                interop={interop}
+                open={activeWorkspace === "console"}
+                initialCommands={sharedConsoleCommands}
+                history={consoleHistory}
+                setHistory={setConsoleHistory}
+                busy={consoleBusy}
+                setBusy={setConsoleBusy}
+              />
             </React.Suspense>
-          ) : (
-            <EditorLoading />
           )}
-        </EditorPane>
-
-        {activeOperation && (
-          <div className="operation-overlay" role="status" aria-live="polite">
-            <span className="spinner" aria-hidden="true" />
-            <span>{activeOperation.label}...</span>
-          </div>
-        )}
+        </div>
       </main>
 
-      {problemsOpen && hasProblems && (
-        <React.Suspense fallback={null}>
-          <ProblemsPanel
-            compilationError={compilationError}
-            diagnostics={diagnostics}
-            sourceName={sourceName}
-            onClose={closeProblems}
-            onSelect={focusDiagnostic}
-          />
-        </React.Suspense>
-      )}
-
       <StatusBar
+        editorMode={activeWorkspace === "editor"}
         compilationStatus={compilationStatus}
         durationMs={compilationDurationMs}
         errorCount={errorCount}
@@ -601,7 +876,10 @@ export const App: React.FC<Props> = ({
         problemsOpen={problemsOpen}
         version={bicepVersion}
         warningCount={warningCount}
-        onToggleProblems={() => setProblemsOpen((open) => !open)}
+        onToggleProblems={() => {
+          navigateWorkspace("editor");
+          setProblemsOpen((open) => !open);
+        }}
       />
 
       {operationError && (

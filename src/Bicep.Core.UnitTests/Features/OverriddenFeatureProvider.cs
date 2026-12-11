@@ -53,4 +53,8 @@ public class OverriddenFeatureProvider : IFeatureProvider
 
     public bool AzExtensionConfigEnabled => overrides.AzExtensionConfigEnabled ?? features.AzExtensionConfigEnabled;
 
+    public bool ArtifactAliasesAndRedirectsEnabled => overrides.ArtifactAliasesAndRedirectsEnabled ?? features.ArtifactAliasesAndRedirectsEnabled;
+
+    public bool ConditionalFlowAnalysisEnabled => overrides.ConditionalFlowAnalysisEnabled ?? features.ConditionalFlowAnalysisEnabled;
+
 }

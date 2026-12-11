@@ -10,7 +10,8 @@ using Bicep.Core.Tracing;
 namespace Bicep.Core.AzureApi;
 
 public class ArmClientProvider(
-    ITokenCredentialFactory credentialFactory
+    ITokenCredentialFactory credentialFactory,
+    CloudConfigurationTrustPolicy cloudTrustPolicy
 ) : IArmClientProvider
 {
     public ArmClient CreateArmClient(TokenCredential credential, string? defaultSubscriptionId, ArmClientOptions options)
@@ -18,13 +19,15 @@ public class ArmClientProvider(
         return new ArmClient(credential, defaultSubscriptionId, options);
     }
 
-    public ArmClient CreateArmClient(IBicepConfiguration configuration, string? defaultSubscriptionId)
+    public ArmClient CreateArmClient(IBicepCloudConfiguration cloud, string? defaultSubscriptionId)
     {
+        cloudTrustPolicy.ThrowIfCloudIsUntrusted(cloud);
+
         var options = new ArmClientOptions();
         options.Diagnostics.ApplySharedResourceManagerSettings();
-        options.Environment = new ArmEnvironment(configuration.Cloud.ResourceManagerEndpointUri, configuration.Cloud.AuthenticationScope);
+        options.Environment = new ArmEnvironment(cloud.ResourceManagerEndpointUri, cloud.AuthenticationScope);
 
-        var credential = credentialFactory.CreateChain(configuration.Cloud.CredentialPrecedence, configuration.Cloud.CredentialOptions, configuration.Cloud.ActiveDirectoryAuthorityUri);
+        var credential = credentialFactory.CreateChain(cloud.CredentialPrecedence, cloud.CredentialOptions, cloud.ActiveDirectoryAuthorityUri);
         return CreateArmClient(credential, defaultSubscriptionId, options);
     }
 }

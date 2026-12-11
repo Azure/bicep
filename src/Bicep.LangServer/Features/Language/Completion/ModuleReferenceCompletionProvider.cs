@@ -8,12 +8,13 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.RegularExpressions;
 using Bicep.Core;
+using Bicep.Core.Artifacts;
+using Bicep.Core.Artifacts.Catalog;
+using Bicep.Core.Artifacts.References;
 using Bicep.Core.Configuration;
+using Bicep.Core.Extensions;
 using Bicep.Core.Parsing;
-using Bicep.Core.Registry;
-using Bicep.Core.Registry.Catalog;
-using Bicep.Core.Registry.Catalog.Implementation;
-using Bicep.Core.Registry.Oci;
+using Bicep.Core.RegistryClients.Oci;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
 using Bicep.LanguageServer.Settings;
@@ -266,7 +267,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             }
 
             // Top-level Bicep registry completions
-            AddCompletionItem(OciArtifactReferenceFacts.SchemeWithColon, null, "Bicep registry", ModuleCompletionPriority.FullPath, "module registry completion");
+            AddCompletionItem($"{ArtifactSchemes.Br}:", null, "Bicep registry", ModuleCompletionPriority.FullPath, "module registry completion");
             if (!bicepModuleAliases.IsEmpty)
             {
                 // br/<alias>
@@ -340,16 +341,18 @@ namespace Bicep.LanguageServer.Features.Language.Completion
 
             List<CompletionItem> completions = new();
 
-            if (await registryModuleCatalog.GetProviderForRegistry((CloudConfiguration)rootConfiguration.Cloud, parts.ResolvedRegistry)
+            if (await registryModuleCatalog.GetProviderForRegistry((CloudConfiguration)rootConfiguration.Cloud, parts.ResolvedRegistry, rootConfiguration.ExperimentalFeaturesEnabled.OciEnabled)
                 .TryGetModuleAsync($"{parts.ResolvedModulePath}") is { } module)
             {
                 var versions = (await module.TryGetVersionsAsync())
                     .Where(v => v.IsBicepModule != false)
+                    .OrderByRegistryTag(v => v.Version)
+                    .Reverse()
                     .ToArray();
 
                 for (int i = 0; i < versions.Length; ++i)
                 {
-                    var version = versions[versions.Length - 1 - i].Version; // Show versions from most recent to oldest
+                    var version = versions[i].Version;
                     var insertText = $"'{trimmedText}{version}'$0";
 
                     // Module version is last completion, no follow-up completions triggered
@@ -358,7 +361,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
                         .WithFilterText(insertText)
                         .WithSortText(GetSortText(i))
                         // Description and documentation will be resolved later as needed
-                        .WithResolveData(ModuleVersionResolutionKey, new { Registry = parts.ResolvedRegistry, Module = parts.ResolvedModulePath, Version = version })
+                        .WithResolveData(ModuleVersionResolutionKey, new { Registry = parts.ResolvedRegistry, Module = parts.ResolvedModulePath, Version = version, OciEnabled = rootConfiguration.ExperimentalFeaturesEnabled.OciEnabled })
                         .Build();
 
                     completions.Add(completionItem);
@@ -438,7 +441,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
                        .WithSnippetEdit(context.ReplacementRange, insertText)
                        .WithFilterText(insertText)
                        .WithSortText(GetSortText(modulePath))
-                       .WithResolveData(ModuleResolutionKey, new { Registry = parts.ResolvedRegistry, Module = modulePath })
+                       .WithResolveData(ModuleResolutionKey, new { Registry = parts.ResolvedRegistry, Module = modulePath, OciEnabled = rootConfiguration.ExperimentalFeaturesEnabled.OciEnabled })
                        .WithFollowupCompletion("module path completion")
                        .Build();
                     completions.Add(completionItem);
@@ -471,7 +474,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             List<CompletionItem> completions = new();
 
             var modules = await registryModuleCatalog
-                .GetProviderForRegistry((CloudConfiguration)rootConfiguration.Cloud, parts.ResolvedRegistry)
+                .GetProviderForRegistry((CloudConfiguration)rootConfiguration.Cloud, parts.ResolvedRegistry, rootConfiguration.ExperimentalFeaturesEnabled.OciEnabled)
                 .TryGetModulesAsync();
             foreach (var module in modules)
             {
@@ -496,7 +499,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
                         .WithSortText(GetSortText(moduleName))
                         .WithResolveData(
                             ModuleResolutionKey,
-                            new { Registry = module.Registry, Module = moduleName })
+                            new { Registry = module.Registry, Module = moduleName, OciEnabled = rootConfiguration.ExperimentalFeaturesEnabled.OciEnabled })
                         .WithFollowupCompletion("module version completion")
                         .Build();
 
@@ -607,7 +610,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
 
                 if (registry != null && modulePath != null && version != null)
                 {
-                    return await ResolveVersionCompletionItem(completionItem, registry, modulePath, version);
+                    return await ResolveVersionCompletionItem(completionItem, registry, modulePath, version, versionData["OciEnabled"]?.Value<bool>() ?? false);
                 }
             }
             else if (completionItem.Data != null && completionItem.Data[ModuleResolutionKey] is JObject moduleVersion)
@@ -617,16 +620,16 @@ namespace Bicep.LanguageServer.Features.Language.Completion
 
                 if (registry != null && modulePath != null)
                 {
-                    return await ResolveModuleCompletionItem(completionItem, registry, modulePath);
+                    return await ResolveModuleCompletionItem(completionItem, registry, modulePath, moduleVersion["OciEnabled"]?.Value<bool>() ?? false);
                 }
             }
 
             return completionItem;
         }
 
-        private async Task<CompletionItem> ResolveVersionCompletionItem(CompletionItem completionItem, string registry, string modulePath, string version)
+        private async Task<CompletionItem> ResolveVersionCompletionItem(CompletionItem completionItem, string registry, string modulePath, string version, bool useOrasSdk)
         {
-            if (registryModuleCatalog.TryGetCachedRegistry(registry) is IRegistryModuleMetadataProvider cachedRegistry
+            if (registryModuleCatalog.TryGetCachedRegistry(registry, useOrasSdk) is IRegistryModuleMetadataProvider cachedRegistry
                 && await cachedRegistry.TryGetModuleAsync(modulePath) is { } module
                 && await module.TryGetVersionsAsync() is { } versions
                 && versions.FirstOrDefault(v => v.Version.Equals(version, StringComparison.Ordinal)) is RegistryModuleVersionMetadata metadata)
@@ -641,9 +644,9 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             return completionItem;
         }
 
-        private async Task<CompletionItem> ResolveModuleCompletionItem(CompletionItem completionItem, string registry, string modulePath)
+        private async Task<CompletionItem> ResolveModuleCompletionItem(CompletionItem completionItem, string registry, string modulePath, bool useOrasSdk)
         {
-            if (registryModuleCatalog.TryGetCachedRegistry(registry) is IRegistryModuleMetadataProvider cachedRegistry
+            if (registryModuleCatalog.TryGetCachedRegistry(registry, useOrasSdk) is IRegistryModuleMetadataProvider cachedRegistry
                 && await cachedRegistry.TryGetModuleAsync(modulePath) is { } module
                 && await module.TryGetDetailsAsync() is { } details
                 )

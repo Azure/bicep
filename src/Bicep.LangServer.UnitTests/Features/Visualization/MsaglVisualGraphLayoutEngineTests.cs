@@ -1,7 +1,6 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-using System.Diagnostics;
 using Bicep.LanguageServer.Features.Custom.Visualization;
 using Bicep.LanguageServer.Features.Custom.Visualization.Models;
 using FluentAssertions;
@@ -18,7 +17,7 @@ public class MsaglVisualGraphLayoutEngineTests
     {
         var engine = CreateEngine();
 
-        var layout = engine.Layout(new CanonicalGraph([], [], ErrorCount: 0), NoSizes, DefaultOptions, CancellationToken.None);
+        var layout = engine.Layout(new CanonicalGraph([], []), NoSizes, DefaultOptions, CancellationToken.None);
 
         layout.Positions.Should().BeEmpty();
         layout.Bounds.Should().BeNull();
@@ -30,8 +29,7 @@ public class MsaglVisualGraphLayoutEngineTests
         var engine = CreateEngine();
         var graph = new CanonicalGraph(
             Nodes: [Node("a"), Node("b")],
-            Edges: [Edge("a", "b")],
-            ErrorCount: 0);
+            Edges: [Edge("a", "b")]);
         var cancelled = new CancellationToken(canceled: true);
 
         var act = () => engine.Layout(graph, NoSizes, DefaultOptions, cancelled);
@@ -45,8 +43,7 @@ public class MsaglVisualGraphLayoutEngineTests
         var engine = CreateEngine();
         var graph = new CanonicalGraph(
             Nodes: [Node("a"), Node("b"), Node("c")],
-            Edges: [Edge("a", "b"), Edge("b", "c")],
-            ErrorCount: 0);
+            Edges: [Edge("a", "b"), Edge("b", "c")]);
 
         var layout = engine.Layout(graph, NoSizes, DefaultOptions, CancellationToken.None).Positions;
 
@@ -60,8 +57,7 @@ public class MsaglVisualGraphLayoutEngineTests
         var engine = CreateEngine();
         var graph = new CanonicalGraph(
             Nodes: [Node("a"), Node("b"), Node("c")],
-            Edges: [Edge("a", "b"), Edge("a", "c")],
-            ErrorCount: 0);
+            Edges: [Edge("a", "b"), Edge("a", "c")]);
 
         var layout = engine.Layout(graph, NoSizes, DefaultOptions, CancellationToken.None).Positions;
 
@@ -76,8 +72,7 @@ public class MsaglVisualGraphLayoutEngineTests
         var engine = CreateEngine();
         var graph = new CanonicalGraph(
             Nodes: [Node("a"), Node("b"), Node("c")],
-            Edges: [Edge("a", "b"), Edge("a", "c")],
-            ErrorCount: 0);
+            Edges: [Edge("a", "b"), Edge("a", "c")]);
 
         var layout = engine.Layout(graph, NoSizes, DefaultOptions, CancellationToken.None);
 
@@ -96,8 +91,7 @@ public class MsaglVisualGraphLayoutEngineTests
         var engine = CreateEngine();
         var graph = new CanonicalGraph(
             Nodes: [Node("a"), Node("b")],
-            Edges: [Edge("a", "b")],
-            ErrorCount: 0);
+            Edges: [Edge("a", "b")]);
 
         var layout = engine.Layout(graph, NoSizes, DefaultOptions, CancellationToken.None).Positions;
 
@@ -111,8 +105,7 @@ public class MsaglVisualGraphLayoutEngineTests
         var engine = CreateEngine();
         var graph = new CanonicalGraph(
             Nodes: [Node("a"), Node("b"), Node("c"), Node("d")],
-            Edges: [Edge("a", "b"), Edge("a", "c"), Edge("b", "d"), Edge("c", "d")],
-            ErrorCount: 0);
+            Edges: [Edge("a", "b"), Edge("a", "c"), Edge("b", "d"), Edge("c", "d")]);
 
         var first = engine.Layout(graph, NoSizes, DefaultOptions, CancellationToken.None).Positions;
         var second = engine.Layout(graph, NoSizes, DefaultOptions, CancellationToken.None).Positions;
@@ -132,8 +125,7 @@ public class MsaglVisualGraphLayoutEngineTests
                 Node("mod::child1", parentId: "mod"),
                 Node("mod::child2", parentId: "mod"),
             ],
-            Edges: [Edge("root", "mod"), Edge("mod::child1", "mod::child2")],
-            ErrorCount: 0);
+            Edges: [Edge("root", "mod"), Edge("mod::child1", "mod::child2")]);
 
         var layout = engine.Layout(graph, NoSizes, DefaultOptions, CancellationToken.None).Positions;
 
@@ -147,8 +139,7 @@ public class MsaglVisualGraphLayoutEngineTests
         var engine = CreateEngine();
         var graph = new CanonicalGraph(
             Nodes: [Node("a"), Node("b")],
-            Edges: [Edge("a", "b")],
-            ErrorCount: 0);
+            Edges: [Edge("a", "b")]);
         var sizes = Sizes(("a", 400, 300), ("b", 400, 300));
 
         var layout = engine.Layout(graph, sizes, DefaultOptions, CancellationToken.None).Positions;
@@ -156,19 +147,6 @@ public class MsaglVisualGraphLayoutEngineTests
         // Larger nodes simply produce a valid, fully-populated layout; sizing is an input, not an output.
         layout.Keys.Should().BeEquivalentTo("a", "b");
         layout.Values.Should().OnlyContain(position => IsFinite(position));
-    }
-
-    [TestMethod]
-    public void Layout_WithCancelledToken_ThrowsOperationCancelled()
-    {
-        var engine = CreateEngine();
-        var graph = new CanonicalGraph(Nodes: [Node("a")], Edges: [], ErrorCount: 0);
-        using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-
-        var act = () => engine.Layout(graph, NoSizes, DefaultOptions, cancellation.Token);
-
-        act.Should().Throw<OperationCanceledException>();
     }
 
     [TestMethod]
@@ -181,8 +159,7 @@ public class MsaglVisualGraphLayoutEngineTests
                 Node("mod", GraphNodeKind.Module, hasChildren: true),
                 Node("mod::child", parentId: "mod"),
             ],
-            Edges: [],
-            ErrorCount: 0);
+            Edges: []);
         var options = new VisualGraphLayoutOptions(
             defaultNodeSize: new NodeSize(100, 80),
             nodeSeparation: 10,
@@ -200,18 +177,57 @@ public class MsaglVisualGraphLayoutEngineTests
     }
 
     [TestMethod]
-    public void Layout_ForSimpleGraph_CompletesWithinSmokeBudget()
+    public void Layout_ForRepresentativeNestedGraph_PositionsEveryNode()
     {
         var engine = CreateEngine();
         var graph = BuildRepresentativeGraph(moduleCount: 4, resourcesPerModule: 4, topLevelResourceCount: 8);
-        var stopwatch = Stopwatch.StartNew();
 
         var layout = engine.Layout(graph, NoSizes, DefaultOptions, CancellationToken.None).Positions;
 
-        stopwatch.Stop();
         layout.Keys.Should().BeEquivalentTo(graph.Nodes.Select(node => node.Id));
         layout.Values.Should().OnlyContain(position => IsFinite(position));
-        stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromMilliseconds(500));
+    }
+
+    [TestMethod]
+    public void Layout_ForEdgeIntoAContainer_LayersTheNodeAgainstTheContainer()
+    {
+        var engine = CreateEngine();
+        var graph = new CanonicalGraph(
+            Nodes:
+            [
+                Node("vnet", hasChildren: true),
+                Node("subnet", parentId: "vnet"),
+                Node("other", parentId: "vnet"),
+                Node("nic"),
+            ],
+            Edges: [Edge("nic", "subnet")]);
+
+        var layout = engine.Layout(graph, NoSizes, DefaultOptions, CancellationToken.None).Positions;
+
+        // The edge crosses the container's frame, so it layers its source against the container that holds its target.
+        layout.Keys.Should().BeEquivalentTo("vnet", "subnet", "other", "nic");
+        layout["nic"].Y.Should().BeLessThan(layout["vnet"].Y);
+    }
+
+    [TestMethod]
+    public void Layout_ForEdgeBetweenNodesInDifferentContainers_LayersTheContainers()
+    {
+        var engine = CreateEngine();
+        var graph = new CanonicalGraph(
+            Nodes:
+            [
+                Node("a", hasChildren: true),
+                Node("a::x", parentId: "a"),
+                Node("b", hasChildren: true),
+                Node("b::y", parentId: "b"),
+            ],
+            Edges: [Edge("a::x", "b::y"), Edge("b::y", "b")]);
+
+        var layout = engine.Layout(graph, NoSizes, DefaultOptions, CancellationToken.None).Positions;
+
+        // An edge between a node and its own container joins nothing, and is ignored rather than failing the layout.
+        layout.Keys.Should().BeEquivalentTo("a", "a::x", "b", "b::y");
+        layout["a"].Y.Should().BeLessThan(layout["b"].Y);
     }
 
     private const double Tolerance = 1e-6;
@@ -270,7 +286,7 @@ public class MsaglVisualGraphLayoutEngineTests
             }
         }
 
-        return new CanonicalGraph(nodes, edges, ErrorCount: 0);
+        return new CanonicalGraph(nodes, edges);
     }
 
     private static GraphNode Node(

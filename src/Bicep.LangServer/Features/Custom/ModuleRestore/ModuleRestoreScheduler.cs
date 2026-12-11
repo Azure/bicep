@@ -2,36 +2,38 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
-using System.Diagnostics;
-using Bicep.Core.Registry;
-using Bicep.Core.SourceGraph;
+using System.Threading.Channels;
+using Bicep.Core.Artifacts.References;
+using Bicep.Core.Artifacts.Restore;
 using Bicep.LanguageServer.Compilation;
+using Microsoft.Extensions.Logging;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 
 namespace Bicep.LanguageServer.Features.Custom.ModuleRestore
 {
+    /// <summary>
+    /// Restores modules in the background. The scheduler waits for requests asynchronously rather than blocking a thread,
+    /// so that it also works in the single-threaded browser runtime.
+    /// </summary>
     public sealed class ModuleRestoreScheduler : IModuleRestoreScheduler, IAsyncDisposable
     {
-        private record QueueItem(ICompilationManager CompilationManager, DocumentUri Uri, ImmutableArray<ArtifactReference> ModuleReferences);
+        private record QueueItem(ICompilationManager CompilationManager, DocumentUri Uri, ImmutableArray<RemoteArtifactReference> ModuleReferences);
 
-        private record CompletionNotification(ICompilationManager CompilationManager, DocumentUri Uri);
-
-        private readonly IModuleDispatcher moduleDispatcher;
-
-        private readonly Queue<QueueItem> queue = new();
+        private readonly Channel<QueueItem> queue = Channel.CreateUnbounded<QueueItem>(new() { SingleReader = true });
 
         private readonly CancellationTokenSource cancellationTokenSource = new();
 
-        // block on initial wait until signaled
-        // wait times are expected to be long, so we are intentionally not using the Slim variant
-        private readonly ManualResetEvent manualResetEvent = new(false);
+        private readonly IRemoteArtifactRestorer restorer;
+
+        private readonly ILogger<ModuleRestoreScheduler> logger;
 
         private bool disposed = false;
         private Task? consumerTask;
 
-        public ModuleRestoreScheduler(IModuleDispatcher moduleDispatcher)
+        public ModuleRestoreScheduler(IRemoteArtifactRestorer restorer, ILogger<ModuleRestoreScheduler> logger)
         {
-            this.moduleDispatcher = moduleDispatcher;
+            this.restorer = restorer;
+            this.logger = logger;
         }
 
         /// <summary>
@@ -41,24 +43,17 @@ namespace Bicep.LanguageServer.Features.Custom.ModuleRestore
         /// <param name="compilationManager"></param>
         /// <param name="artifacts">The artifacts</param>
         /// <param name="documentUri">The document URI that needs to be recompiled once restore completes asynchronously</param>
-        public void RequestModuleRestore(ICompilationManager compilationManager, DocumentUri documentUri, IEnumerable<ArtifactReference> artifacts)
+        public void RequestModuleRestore(ICompilationManager compilationManager, DocumentUri documentUri, IEnumerable<RemoteArtifactReference> artifacts)
         {
             this.CheckDisposed();
 
-            var item = new QueueItem(compilationManager, documentUri, artifacts.ToImmutableArray());
-            lock (this.queue)
-            {
-                this.queue.Enqueue(item);
-
-                // notify consumer about new items
-                this.manualResetEvent.Set();
-            }
+            this.queue.Writer.TryWrite(new(compilationManager, documentUri, [.. artifacts]));
         }
 
         public void Start()
         {
             this.CheckDisposed();
-            this.consumerTask = Task.Run(this.ProcessQueueItemsAsync, this.cancellationTokenSource.Token);
+            this.consumerTask ??= Task.Run(this.ProcessQueueItemsAsync);
         }
 
         public async ValueTask DisposeAsync()
@@ -67,80 +62,47 @@ namespace Bicep.LanguageServer.Features.Custom.ModuleRestore
             if (!this.disposed)
             {
                 this.disposed = true;
+                this.queue.Writer.TryComplete();
+                await this.cancellationTokenSource.CancelAsync();
+
                 if (this.consumerTask is not null)
                 {
-                    // signal cancellation first
-                    await this.cancellationTokenSource.CancelAsync();
-
-                    lock (this.queue)
-                    {
-                        // unblock the background task
-                        // this MUST happen after cancellation is signaled so the task immediately cancels
-                        this.manualResetEvent.Set();
-                    }
-
-                    try
-                    {
-                        await this.consumerTask;
-                    }
-                    catch
-                    {
-                        // the task never completes and can only be canceled
-                        // which is signaled to us by an exception
-                    }
-
+                    await this.consumerTask;
                     this.consumerTask = null;
                 }
+
+                this.cancellationTokenSource.Dispose();
             }
         }
 
         private async Task ProcessQueueItemsAsync()
         {
             var token = this.cancellationTokenSource.Token;
-            while (true)
+            try
             {
-                // the non-slim MRE doesn't support a cancellation token,
-                // so DisposeAsync will signal the task AFTER cancellation to release it
-                this.manualResetEvent.WaitOne();
-                token.ThrowIfCancellationRequested();
-
-                var items = new List<QueueItem>();
-                lock (this.queue)
+                await foreach (var item in this.queue.Reader.ReadAllAsync(token))
                 {
-                    this.UnsafeCollectQueueItems(items);
-                    Debug.Assert(this.queue.Count == 0, "this.queue.Count == 0");
-
-                    // queue has been consumed - next iteration should block until more items have been added
-                    this.manualResetEvent.Reset();
-                }
-
-                // this blocks until restore is completed
-                // the dispatcher stores the results internally and manages their lifecycle
-                foreach (var item in items)
-                {
-                    token.ThrowIfCancellationRequested();
-                    if (!await this.moduleDispatcher.RestoreArtifacts(item.ModuleReferences, forceRestore: false))
+                    try
                     {
-                        // nothing needed to be restored
-                        // no need to notify about completion
-                        continue;
+                        // the restorer stores the results internally and manages their lifecycle
+                        if (await this.restorer.RestoreAsync(item.ModuleReferences, RestoreMode.IfMissing))
+                        {
+                            // notify compilation manager that restore is completed
+                            // to recompile the affected modules
+                            token.ThrowIfCancellationRequested();
+                            item.CompilationManager.RefreshCompilation(item.Uri);
+                        }
                     }
-
-                    // notify compilation manager that restore is completed
-                    // to recompile the affected modules
-                    token.ThrowIfCancellationRequested();
-                    item.CompilationManager.RefreshCompilation(item.Uri);
+                    catch (Exception exception) when (!token.IsCancellationRequested)
+                    {
+                        // keep processing later requests
+                        this.logger.LogError(exception, "Restoring modules for {Uri} failed.", item.Uri);
+                    }
                 }
-
-                this.moduleDispatcher.PruneRestoreStatuses();
             }
-        }
-
-        private void UnsafeCollectQueueItems(List<QueueItem> items)
-        {
-            while (this.queue.TryDequeue(out var item))
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                items.Add(item);
+                // the scheduler was disposed
             }
         }
 
