@@ -585,18 +585,18 @@ namespace Bicep.Core {
         /// <summary>
         ///   Looks up a localized string similar to A file loaded with a load*() function should not be the default build output of the Bicep file that loads it..
         /// </summary>
-        internal static string NoLoadOfBuildOutputRule_Description {
+        internal static string NoBuildOutputAsCompileTimeInputRule_Description {
             get {
-                return ResourceManager.GetString("NoLoadOfBuildOutputRule_Description", resourceCulture);
+                return ResourceManager.GetString("NoBuildOutputAsCompileTimeInputRule_Description", resourceCulture);
             }
         }
         
         /// <summary>
         ///   Looks up a localized string similar to The file &apos;{0}&apos; has the same name as this Bicep file, so building this file with the default output location would overwrite it. Rename one of the files or build with --outfile..
         /// </summary>
-        internal static string NoLoadOfBuildOutputRule_MessageFormat {
+        internal static string NoBuildOutputAsCompileTimeInputRule_MessageFormat {
             get {
-                return ResourceManager.GetString("NoLoadOfBuildOutputRule_MessageFormat", resourceCulture);
+                return ResourceManager.GetString("NoBuildOutputAsCompileTimeInputRule_MessageFormat", resourceCulture);
             }
         }
         

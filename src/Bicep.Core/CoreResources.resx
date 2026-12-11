@@ -563,10 +563,10 @@
   <data name="NoIncompatibleEntrypointVersionRule_MessageFormat" xml:space="preserve">
     <value>The entrypoint's 'bicep.version' constraint ({0}) allows versions that do not satisfy the constraint '{1}' required by referenced file '{2}'. Tools that select a Bicep version using only the entrypoint's constraint may select an incompatible version.</value>
   </data>
-  <data name="NoLoadOfBuildOutputRule_Description" xml:space="preserve">
+  <data name="NoBuildOutputAsCompileTimeInputRule_Description" xml:space="preserve">
     <value>A Bicep file should not load its own `bicep build` output.</value>
   </data>
-  <data name="NoLoadOfBuildOutputRule_MessageFormat" xml:space="preserve">
+  <data name="NoBuildOutputAsCompileTimeInputRule_MessageFormat" xml:space="preserve">
     <value>'{0}' is the default build output of this file and will be overwritten by `bicep build`. Rename the file to avoid reading stale or overwritten content.</value>
   </data>
   <data name="ExperimentalFeatureNames_Asserts" xml:space="preserve">
