@@ -47,6 +47,6 @@
     "eslint-plugin-react-hooks": {
       "eslint": "$eslint"
     },
-    "@testing-library/jest-dom": "7.0.1"
+    "@testing-library/jest-dom": "8.0.0"
   }
 }
