@@ -20,8 +20,8 @@ PRs that change user-visible behavior are marked **(behavior change)**. Everythi
 |---|---|---|---|---|
 | 1 | Config errors become diagnostics; correct cache invalidation | ~9 + ~11 | – | Merged (#20561) |
 | 2 | Loader pipeline: parse cache, one merge that records the declaring file, per-file diagnostics | ~13 + ~7 | 1 | Merged (#20582) |
-| 3 | The declaring file is used everywhere: `bicep.version`, aliases, mocks, relative paths | ~12 + ~8 | 2 | Planned |
-| 4 | `BICEP_ARTIFACT_CACHE_DIR`; `cacheRootDirectory` deprecated | ~5 + ~5 | 2 | Planned |
+| 3 | The declaring file is used everywhere: `bicep.version`, aliases, mocks, relative paths | ~12 + ~8 | 2 | Merged (#20653) |
+| 4 | `BICEP_ARTIFACT_CACHE_DIR`; `cacheRootDirectory` deprecated | ~5 + ~5 | 2 | In review (#20679) |
 | 5 | Sections and `BicepConfiguration` become records; one source of defaults | ~18 + ~6 | 3 | Planned |
 | 6 | Typed analyzer settings, with warnings for unknown rules and ignored values | ~9 + ~10 | 5 | Planned |
 | 7 | Experimental features as a set; warnings for unknown settings and `null` | ~12 + ~8 | 5 | Planned |
@@ -30,7 +30,7 @@ PRs that change user-visible behavior are marked **(behavior change)**. Everythi
 | 10 | One configuration snapshot per file | – | – | Handed off to the source graph redesign |
 | 11 | Explicit config path passed in; `ExplicitConfigurationContext` removed | – | – | Handed off to the source graph redesign |
 | 12 | *(later release)* Remove the `cacheRootDirectory` property | ~3 + ~3 | 4 | Later |
-| 13 | `bicep jsonrpc` and the MCP server clear cached configuration per request; `load*()` files aren't cached outside the language server | ~5 + ~2 | 1 | In review (#20604) |
+| 13 | `bicep jsonrpc` and the MCP server clear cached configuration per request; `load*()` files aren't cached outside the language server | ~5 + ~2 | 1 | Merged (#20604) |
 
 File counts are estimates from today's call sites. PR 5 is larger, but most of its edits are the same change repeated (noted in the PR).
 
@@ -186,10 +186,10 @@ One code per category, with the message saying what's wrong and where:
 
 | Category | Level | Code | Covers | Result |
 |---|---|---|---|---|
-| Invalid configuration | Error | BCP273 (reworded) | A value that prevents a section from binding: wrong type for a section, invalid cloud profile, invalid `bicep.version` range, invalid docs path | The section falls back to the built-in default (PR 9) |
+| Invalid configuration | Error | BCP273 (reworded) | A value that prevents a section from binding: wrong type for a section, invalid cloud profile, invalid `bicep.version` range, invalid docs path, an absolute path (PR 3) | The section falls back to the built-in default (PR 9) |
 | Unknown setting | Warning | new | An unknown top-level property, experimental feature name, analyzer namespace or rule name | Ignored |
 | Ignored setting | Warning | new | `null`, an invalid rule `level`, a rule option of the wrong JSON type | Ignored; the inherited or default value stays |
-| Deprecated setting | Warning | new | `cacheRootDirectory`, and experimental features that have graduated or been removed | Still honored until removed (a removed feature does nothing) |
+| Deprecated setting | Warning | new (BCP468, PR 4) | `cacheRootDirectory`, and experimental features that have graduated or been removed | Still honored until removed (a removed feature does nothing) |
 | Chain errors | Error | BCP271, BCP272, BCP453–BCP455 (existing) | Unreadable or unparsable file, absolute `extends`, cycle, depth; plus a non-string `extends` (new message under BCP453) | The whole built-in config is used |
 
 BCP273's new wording applies to values as well as JSON parsing: `"The Bicep configuration file "{uri}" is invalid: {message}."`
@@ -290,38 +290,43 @@ Tests:
 - A merge table: objects, arrays, `null`, `extends` removed, `$schema` ignored, and the declaring file recorded for each.
 - An invalid `currentProfile` in a base config is reported against the base file, including in the language server; so is an invalid profile whose name contains a dot.
 
-### PR 3 – The declaring file is used everywhere **(behavior change: relative paths resolve against the file that declares them)**
+### PR 3 – The declaring file is used everywhere **(behavior change: relative paths resolve against the file that declares them; absolute paths are errors)**
 
 Fixes B2 and the rest of B3.
 
-1. `bicep.version` (BCP456 in `SemanticModel`), mock paths (`ModuleAliasMockRule`) and module alias errors read the declaring file from the provenance. Delete `FindDeclaringUrisByKey`, `FindCompilerVersionDeclaringUri`, `CompilerConfiguration.WithDeclaringUri`, `ModuleAliasesMockConfiguration.WithDeclaringUris` and `OciArtifactModuleAliasMock.DeclaringConfigUri`.
-2. Alias errors name the file that declared the alias. A missing alias still names the leaf, because that's where it would be added.
-3. Relative paths are resolved when binding, against the file that declared them:
-   - `extensions` local paths
-   - `documentation.template.file` and `includeRoot`
+`BicepConfiguration.Bind` takes the provenance and gives each section binder a `ConfigurationBindingContext` (the leaf URI plus the provenance), so the declaring file is recorded **when binding**. A path value carries the file that declared it, as `FileArtifactAlias` from `artifacts.aliases` (#20585) already does; PR 8 turns extension entries into absolute `ExtensionSource.LocalFile` URIs. A value from the built-in configuration is attributed to the leaf.
+
+1. `bicep.version` (`CompilerConfiguration.DeclaringConfigUri`, used by BCP456 in `SemanticModel`), mock paths (`OciArtifactModuleAliasMock.DeclaringConfigUri`, used by `ModuleAliasMockRule`) and module alias errors are set from the provenance when binding. Delete `AnnotateDeclaringFiles` in the manager, `CompilerConfiguration.WithDeclaringUri`, `ModuleAliasesMockConfiguration.WithDeclaringUris` and `ArtifactsConfiguration.WithProvenance`. (`FindDeclaringUrisByKey` and `FindCompilerVersionDeclaringUri` were already removed in PR 2.)
+2. Alias errors (`moduleAliases`, `moduleAliasesMock`) name the file that declared the alias, and BCP398 (an extension configured as `builtin:` that isn't one) names the file that declared the entry. A missing alias, or an `implicitExtensions` name missing from `extensions` (BCP397), still names the leaf, because that's where it would be added. BCP462 names the leaf even when it has no `artifacts` section (before, it named the built-in configuration).
+3. Relative paths are resolved against the file that declared them:
+   - `extensions` local paths (`ExtensionConfigEntry.DeclaringConfigUri`)
+   - `documentation.template.file` and `includeRoot` (`DocumentationTemplate.FileDeclaringConfigUri`, `IncludeRootDeclaringConfigUri`)
    - `moduleAliasesMock.br.*.mapToFilePath`
-4. `ArtifactReferenceText`, `SourceFileGroupingBuilder.GetImplicitExtension` and `DocsGenerationOptionsResolver` use those absolute URIs and stop using `ConfigFileUri`. `extension foo` and `implicitExtensions: ["foo"]` share one helper, so they can't disagree again.
+4. `ArtifactReferenceText`, `SourceFileGroupingBuilder.GetImplicitExtension`, `ModuleAliasMockRule` and `DocsGenerationOptionsResolver` use the declaring file and stop using `ConfigFileUri`. `extension foo` and `implicitExtensions: ["foo"]` share `ArtifactReferenceText.TryGetConfiguredExtensionReferenceText`, so they can't disagree again. A local extension path in a configuration that wasn't loaded from a file is used as written instead of throwing.
+5. **Absolute paths are rejected** (decision 7). An absolute `extensions` local path, `documentation.template.file`, `documentation.template.includeRoot` or `moduleAliasesMock.br.*.mapToFilePath` is an "invalid configuration" error (BCP273) on the file that declared it. Unix (`/x`), Windows (`C:\x`, `C:x`, `\x`) and UNC paths are rejected on every platform (`FilePathFacts.IsAbsoluteOnAnyPlatform`). Before, all four were accepted (`implicitExtensions` only after the shared helper in item 4). The absolute-path branches in `DocsGenerationOptionsResolver` and `ModuleAliasMockRule` are removed, and with them BCP451, whose code stays reserved. `file:` extension paths and `artifacts.aliases` file paths were already relative-only. `extends` was too, but only by the current platform's rules (`IOUri.IsAbsoluteFilePath`), so `C:\base.json` passed on Linux; it now uses the same check.
 
 Tests:
 
-- An extension and a docs template declared in a base config, with relative paths, used from a child folder.
-- An implicit local extension used from a subfolder of the folder that holds `bicepconfig.json`, with and without `extends`. Flip `ArtifactReferenceResolutionTests.Implicit_extension_with_a_bare_path_is_resolved_relative_to_the_referencing_file`, which pins today's behavior.
-- Regression tests for mock paths and `bicep.version`, which already use the declaring file.
-- A CLI test in `ConfigurationInheritanceTests`.
+- An extension (bare and `file:` paths, through `extension foo` and `implicitExtensions`) declared in a base config, used from a child folder (`ArtifactReferenceResolutionTests`).
+- Docs template paths declared in different files of a chain (`BicepConfigurationManagerTests`), and `bicep docs generate` with a template inherited from a base config (`DocsCommandTests`).
+- An implicit local extension used from a subfolder of the folder that holds `bicepconfig.json`: `ArtifactReferenceResolutionTests.Implicit_extension_with_a_bare_path_is_resolved_relative_to_the_referencing_file`, which pinned the old behavior, is flipped to `ImplicitExtension_BarePath_ResolvesRelativeToConfiguration`.
+- Module alias errors for aliases declared in a base config name the base; a missing alias names the leaf.
+- Absolute paths in each of the four settings, in Unix, Windows and UNC forms, report BCP273 on the declaring file; relative paths, registry references and `<alias>::` values are accepted. `DocsCommandTests.Config_AbsoluteTemplatePathIsSupported`, which pinned the old behavior, is flipped to `Config_AbsoluteTemplatePathIsRejected`.
+- The existing mock-path and `bicep.version` tests (`ConfigurationInheritanceTests`, `BicepConfigurationManagerTests`, `CompilerVersionValidatorEndToEndTests`) cover the move from post-bind annotation to binding.
 
-This is the only PR where a relative path can resolve to a different file than before: an inherited one, or an `extensions` entry used through `implicitExtensions` from a subfolder. Mention it in the release notes. For anyone who copied files into the child folder to work around the bug, the declaring config's path now wins.
+This is the only PR where a relative path can resolve to a different file than before: an inherited one, or an `extensions` entry used through `implicitExtensions` from a subfolder. It also turns absolute paths in those settings into errors. Mention both in the release notes. For anyone who copied files into the child folder to work around the bug, the declaring config's path now wins.
 
 ### PR 4 – `BICEP_ARTIFACT_CACHE_DIR` **(behavior change: deprecation warning)**
 
 The cache root is a machine-wide choice, not a per-project one. Keeping it in `bicepconfig.json` means two projects on the same machine can silently use different caches, and a relative value depends on the working directory, which is unpredictable for the language server.
 
 1. Add `BicepEnvironmentVariables.ArtifactCacheDir = "BICEP_ARTIFACT_CACHE_DIR"`. The name follows the "artifact cache" vocabulary in `rep-0022-implementation-plan.md`; `~/.bicep` holds only artifact cache entries (OCI, Template Spec and local extension).
-2. Accepted values: an absolute path, or a path starting with `~`, expanded to the user profile. A relative value is ignored with a warning (like BCP459 for `BICEP_TRUSTED_CLOUDS`), and the default is used.
+2. Accepted values: an absolute path. Any other value is an error (BCP469), and the cache root falls back as if the variable weren't set. The variable is read through `BicepEnvironmentSettings` (`ArtifactCacheDirectory`), a class built from `IEnvironment` that will hold every parsed Bicep environment variable (see the follow-ups); the configuration manager adds its error to every chain.
 3. `FeatureProvider.CacheRootDirectory` precedence: the environment variable, then the deprecated `cacheRootDirectory` config value, then `~/.bicep`.
-4. A `cacheRootDirectory` value in any config file gives a "deprecated setting" warning (3.4) that names the file and points to the variable. The schema marks the property `deprecated`. Relative config values keep today's behavior until PR 12 removes the property.
-5. The `~` expansion moves out of the `BicepConfiguration` constructor into a helper shared with the variable.
+4. A `cacheRootDirectory` value in any config file gives a "deprecated setting" warning (BCP468, 3.4) on that file, naming the variable. Every file that sets it is reported, not only the one whose value wins. The schema marks the property `deprecated`. Relative config values keep today's behavior until PR 12 removes the property.
+5. Each source resolves its own path, so `FeatureProvider` only applies the precedence. `IEnvironment` gets a `HomeDirectory` (a plain string, like `CurrentDirectory`, so fakes can set it), and a single `IEnvironment.ExpandPath` extension expands a leading `~`. The deprecated config value is stored as written: binding only resolves paths against the declaring file (3.5) and doesn't depend on the process, so `FeatureProvider`, which gets `IEnvironment` from `FeatureProviderFactory`, expands it, along with the `~/.bicep` default.
 
-Tests: precedence; `~` expansion; relative values rejected; the deprecation warning names the declaring file.
+Tests: precedence; `~` expansion of the config value; non-absolute variable values rejected; the deprecation warning names the declaring file; the CLI fails with BCP469. Tests that used `cacheRootDirectory` as a generic inheritance example use other settings, and the CLI tests (`UseRecentModuleVersionsIntegrationTests`, the live `restore` e2e test) set the variable instead.
 
 ### PR 5 – Sections and `BicepConfiguration` become records; one source of defaults
 
@@ -387,6 +392,8 @@ Done by the source graph redesign: the graph build takes the explicit config pat
 
 At least one release after PR 4. Remove the property from `BicepConfiguration`, the binder and the schema. A leftover key then gets the "unknown setting" warning.
 
+With the property gone, the cache root no longer depends on the configuration, so it moves off `IFeatureProvider`: the consumers (`OciArtifactContext`, `TemplateSpecArtifactContext`, `SourceFileGroupingBuilder`, `SourceArchive`) get it from a process-wide service built from `BicepEnvironmentSettings` (the variable, or `~/.bicep` expanded with `IEnvironment.ExpandPath`). Tests that override `FeatureProviderOverrides.CacheRootDirectory` set the variable through `FakeEnvironment` instead.
+
 ### PR 13 – Request-scoped caches for `bicep jsonrpc` and the MCP server **(behavior change: they see config and `load*()` edits)**
 
 Fixes B6 (3.2).
@@ -411,6 +418,16 @@ Tests:
   - **One diagnostic per destination.** A config error is shown in two places: on the config file in the editor, and on every `.bicep` file that uses it. The `.bicep` copy is the only one the CLI, JSON-RPC and MCP report (it fails the build), and the only one the editor shows when the config file isn't open. A diagnostic has a single span, so the two can't share one object: the config file gets the positioned diagnostic, and each `.bicep` file gets one at its start that names the config file and property (as BCP273 already does). `ConfigurationDiagnostic` carries the config-file position next to `File`.
   - **Diagnostics by file.** With line starts on both sides, source files and config files can share one small "URI + line starts" abstraction. The source graph redesign's `FileDiagnostics` (an ordered list of per-file records) replaces `GetAllDiagnosticsByBicepFile()`'s dictionary, because no caller looks diagnostics up by file and the dictionary enumerates in hash order. Replace `DiagnosticsPerFile` with the same kind of list.
 - **Remove `IBicepCloudConfiguration` and `IBicepConfiguration`.** Rename-only changes over 51 and 58 files. Only worth doing if the extra names cause confusion.
+- **Every Bicep environment variable through `BicepEnvironmentSettings`.** PR 4 adds the class with only `ArtifactCacheDirectory`. Move the rest so each variable is parsed and validated in one place, with a typed property that returns its own diagnostic (the caller decides when to report it; BCP459, for example, only appears when a custom cloud is selected):
+  - `BICEP_TRUSTED_CLOUDS` and `BICEP_TRUSTED_REGISTRIES`: `CloudConfigurationTrustPolicy` and `RegistryConfiguration` take the parsed values instead of raw strings, and their registration lambdas in `AddBicepCore` go away. An invalid `BICEP_TRUSTED_CLOUDS` then means "no custom clouds trusted" instead of a `JsonException` thrown from `IsTrusted`, which today only the configuration manager catches (`TryGetIsTrusted`); the other callers are only safe because the manager falls back to the built-in cloud first. `RegistryConfiguration` becomes `RegistryTrustPolicy`, since it's a trust policy, not configuration.
+  - `BICEP_PARAMETERS_OVERRIDES` (`BuildParamsCommand`).
+  - `BICEP_TRACING_ENABLED` and `BICEP_TRACING_VERBOSITY`: `FeatureProvider` reads them into static fields with `System.Environment`; check where they're read before DI is set up.
+  - `Bicep.MSBuild` and `Bicep.Local.Extension` don't use Bicep.Core's services and keep reading directly.
+- **Environment types in the right namespaces.** A rename-only PR:
+  - Rename `Bicep.Core.Utils.Environment` to `BicepEnvironment`, because the old name clashes with `System.Environment` wherever `Bicep.Core.Utils` is imported (hence `new Utils.Environment()` and the fully qualified `System.Environment` calls in `FeatureProvider`), and rename `BicepEnvironmentVariables` to `BicepEnvironmentVariableNames`, because it holds names while `BicepEnvironmentSettings` holds the values.
+  - Move `BicepEnvironmentVariableNames` and `BicepEnvironmentSettings` into `Bicep.Core.Configuration`: they're Bicep's process-wide settings, the counterpart of `bicepconfig.json`, and their users (the configuration manager, `CloudConfigurationTrustPolicy`) are there.
+  - Move `IEnvironment`, `BicepEnvironment` and `IEnvironmentExtensions` out of `Bicep.Core.Utils` into `Bicep.Core`. They're access to the process (any variable, directories, platform, version), not utilities and not configuration: most callers (`readEnvironmentVariable()`, the CLI version output, `DockerCredentialProvider`) have nothing to do with configuration.
+  - Drop the `System.Environment` qualifications the old class name forced.
 
 ---
 
@@ -418,10 +435,12 @@ Tests:
 
 1. **`null`**: not allowed anywhere; it gives an "ignored setting" warning and the inherited value stays (3.3).
 2. **Fallback**: per section, with cloud kept strict (PR 9).
-3. **Cache root**: moves to `BICEP_ARTIFACT_CACHE_DIR`, which accepts an absolute path or `~`. The config property is deprecated with a warning (PR 4) and removed a release later (PR 12).
+3. **Cache root**: moves to `BICEP_ARTIFACT_CACHE_DIR`, which accepts only an absolute path. The config property is deprecated with a warning (PR 4) and removed a release later (PR 12).
 4. **Diagnostic codes**: one code per category (3.4).
 5. **Unknown rule names**: checked in every analyzer namespace, and unknown namespaces are reported too (PR 6).
 6. **Cache freshness**: caches get explicit lifetimes instead of checking file versions. Until the source graph redesign, `bicep jsonrpc` and the MCP server clear configuration per request and don't cache `load*()` files (PR 13); the language server keeps PR 1's `InvalidateFile`. In the redesign, the graph builder owns both caches for one build (3.2).
+7. **No absolute paths in `bicepconfig.json`**: every path is relative to the file that declares it, so a configuration works wherever it's checked out and on every machine. Absolute paths are errors right away, without a deprecation period (PR 3). The cache root, which is machine-specific by nature, moves out of the configuration into `BICEP_ARTIFACT_CACHE_DIR` (PRs 4 and 12).
+8. **Each setting has one source**: settings that belong to the project are in `bicepconfig.json`; settings that are specific to the machine or grant trust are environment variables, parsed only in `BicepEnvironmentSettings`. No setting is read from both, except `cacheRootDirectory` while it's deprecated. Where both inputs are involved they play different roles, and one policy type combines the typed values: `bicepconfig.json` selects a cloud, `BICEP_TRUSTED_CLOUDS` approves it, so a cloned repository can't grant itself trust.
 
 ### Still open
 
@@ -434,6 +453,7 @@ Tests:
 | Risk | Mitigation |
 |---|---|
 | PR 3 changes which file a relative path points to | Release notes; a test for each kind of path value; only inherited values and implicit extensions used from subfolders change, and both currently point to the wrong file |
+| PR 3 makes absolute paths errors without a deprecation period, and until PR 9 the whole configuration falls back to the built-in one | Release notes; the error names the file and property; the fix is to make the path relative |
 | New warnings (PRs 4, 6, 7) break CI pipelines that treat warnings as errors | Warnings only; JSON paths in messages; release notes |
 | Per-section fallback (PR 9) could restore artifacts with the built-in cloud when the user's cloud config is invalid | Cloud stays strict: an invalid or untrusted cloud is an error, and restore doesn't run while it's present |
 | Removing `cacheRootDirectory` (PR 12) moves caches for users who set it | At least one release with a deprecation warning naming the variable; the variable takes precedence as soon as PR 4 ships |

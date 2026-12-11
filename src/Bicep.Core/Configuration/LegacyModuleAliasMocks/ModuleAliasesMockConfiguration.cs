@@ -23,9 +23,8 @@ namespace Bicep.Core.Configuration.LegacyModuleAliasMocks
         public string? MapToFilePath { get; init; }
 
         /// <summary>
-        /// The URI of the configuration file that declared this alias's <see cref="MapToFilePath"/>.
-        /// Set by <see cref="ModuleAliasesMockConfiguration.WithDeclaringUris"/> during chain building
-        /// so that relative paths are resolved from the declaring file's directory, not the leaf's.
+        /// The configuration file that declared this alias's <see cref="MapToFilePath"/>, which a relative path is resolved against.
+        /// Null for a configuration that wasn't loaded from a file.
         /// </summary>
         [JsonIgnore]
         public IOUri? DeclaringConfigUri { get; init; }
@@ -43,7 +42,24 @@ namespace Bicep.Core.Configuration.LegacyModuleAliasMocks
             this.configFileUri = configFileUri;
         }
 
-        public static ModuleAliasesMockConfiguration Bind(JsonElement element, IOUri? configFileUri) => new(element.ToNonNullObject<ModuleAliasesMock>(), configFileUri);
+        public static ModuleAliasesMockConfiguration Bind(JsonElement element, ConfigurationBindingContext context)
+        {
+            var data = element.ToNonNullObject<ModuleAliasesMock>();
+
+            var aliases = ImmutableSortedDictionary.CreateBuilder<string, OciArtifactModuleAliasMock>();
+            foreach (var (aliasName, alias) in data.OciArtifactModuleAliasesMock)
+            {
+                var propertyPath = ConfigurationPropertyPath.Create("br", aliasName, "mapToFilePath");
+                var declaringConfigUri = alias.MapToFilePath is { } mapToFilePath
+                    ? context.GetDeclaringFileOfRelativePath(mapToFilePath, BicepConfiguration.ModuleAliasesMockKey, propertyPath)
+                    // Used to name the file that declared the alias in errors.
+                    : context.GetDeclaringFile(ConfigurationPropertyPath.Create(BicepConfiguration.ModuleAliasesMockKey).Append(propertyPath));
+
+                aliases[aliasName] = alias with { DeclaringConfigUri = declaringConfigUri };
+            }
+
+            return new(data with { OciArtifactModuleAliasesMock = aliases.ToImmutable() }, context.ConfigFileUri);
+        }
 
         public ImmutableSortedDictionary<string, OciArtifactModuleAliasMock> GetOciArtifactModuleAliasesMock()
         {
@@ -59,33 +75,16 @@ namespace Bicep.Core.Configuration.LegacyModuleAliasMocks
 
             if (!this.Data.OciArtifactModuleAliasesMock.TryGetValue(aliasName, out var alias))
             {
+                // Names the leaf configuration file, because that's where the alias would be added.
                 return new(x => x.OciArtifactModuleAliasNameDoesNotExistInConfiguration(aliasName, configFileUri));
             }
 
             if (alias.MapToFilePath is null)
             {
-                return new(x => x.InvalidOciArtifactModuleAliasRegistryNullOrUndefined(aliasName, configFileUri));
+                return new(x => x.InvalidOciArtifactModuleAliasRegistryNullOrUndefined(aliasName, alias.DeclaringConfigUri));
             }
 
             return new(alias);
-        }
-
-        /// <summary>
-        /// Returns a new <see cref="ModuleAliasesMockConfiguration"/> with each alias annotated with its
-        /// declaring config file URI. Aliases not present in <paramref name="declaringUris"/> are unchanged.
-        /// </summary>
-        public ModuleAliasesMockConfiguration WithDeclaringUris(ImmutableDictionary<string, IOUri> declaringUris)
-        {
-            var annotated = this.Data.OciArtifactModuleAliasesMock
-                .ToImmutableSortedDictionary(
-                    kvp => kvp.Key,
-                    kvp => declaringUris.TryGetValue(kvp.Key, out var uri)
-                        ? kvp.Value with { DeclaringConfigUri = uri }
-                        : kvp.Value);
-
-            return new ModuleAliasesMockConfiguration(
-                this.Data with { OciArtifactModuleAliasesMock = annotated },
-                this.configFileUri);
         }
 
         private static bool ValidateAliasName(string aliasName, [NotNullWhen(false)] out DiagnosticBuilderDelegate? errorBuilder)
