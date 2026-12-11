@@ -2125,6 +2125,14 @@ namespace Bicep.Core.Diagnostics
             public Diagnostic ArtifactReferenceNotSupportedForFileLoad(string reference) => CoreError(
                 "BCP466",
                 $"The reference \"{reference}\" names a registry artifact, so a load function can't read it. Use a relative path, a \"{ArtifactSchemes.File}:\" path, or a file alias.");
+
+            public Diagnostic DeprecatedBicepConfigSetting(string propertyPath, IOUri configFileUri, string guidance) => CoreWarning(
+                "BCP468",
+                $"The \"{propertyPath}\" property in the Bicep configuration file \"{configFileUri}\" is deprecated. {guidance}");
+
+            public Diagnostic InvalidArtifactCacheDirEnvironmentVariable(string value) => CoreError(
+                "BCP469",
+                $"The {BicepEnvironmentVariables.ArtifactCacheDir} environment variable value \"{value}\" is not valid. Set it to an absolute path.");
         }
 
         public static DiagnosticBuilderInternal ForPosition(TextSpan span)
