@@ -30,16 +30,16 @@ public class BicepCoreServiceCollectionExtensionsTests : TestBase
     [TestMethod]
     public void Artifact_services_can_be_overridden_independently()
     {
-        var resolver = StrictMock.Of<IArtifactReferenceResolver>().Object;
+        var referenceFactory = StrictMock.Of<IArtifactReferenceFactory>().Object;
         var restorer = StrictMock.Of<IRemoteArtifactRestorer>().Object;
 
-        using var resolverServices = new ServiceCollection().AddSingleton(resolver).AddBicepCore().BuildServiceProvider();
-        resolverServices.GetRequiredService<IArtifactReferenceResolver>().Should().BeSameAs(resolver);
+        using var resolverServices = new ServiceCollection().AddSingleton(referenceFactory).AddBicepCore().BuildServiceProvider();
+        resolverServices.GetRequiredService<IArtifactReferenceFactory>().Should().BeSameAs(referenceFactory);
         resolverServices.GetRequiredService<IRemoteArtifactRestorer>().Should().BeOfType<RemoteArtifactRestorer>();
 
         using var restorerServices = new ServiceCollection().AddSingleton(restorer).AddBicepCore().BuildServiceProvider();
         restorerServices.GetRequiredService<IRemoteArtifactRestorer>().Should().BeSameAs(restorer);
-        restorerServices.GetRequiredService<IArtifactReferenceResolver>().Should().BeOfType<ArtifactReferenceResolver>();
+        restorerServices.GetRequiredService<IArtifactReferenceFactory>().Should().BeOfType<ArtifactReferenceFactory>();
     }
 
     [TestMethod]

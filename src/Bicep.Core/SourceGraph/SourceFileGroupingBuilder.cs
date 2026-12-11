@@ -4,7 +4,7 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Bicep.Core.Artifacts;
-using Bicep.Core.Artifacts.Redirects;
+using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Artifacts.References;
 using Bicep.Core.Artifacts.Restore;
 using Bicep.Core.Configuration;
@@ -23,7 +23,7 @@ namespace Bicep.Core.SourceGraph
     public class SourceFileGroupingBuilder
     {
         private readonly IFileExplorer fileExplorer;
-        private readonly RedirectingArtifactResolver referenceResolver;
+        private readonly ArtifactDependencyResolver dependencyResolver;
         private readonly IRemoteArtifactRestorer restorer;
         private readonly IActiveSourceFileLookup workspace;
         private readonly ISourceFileFactory sourceFileFactory;
@@ -35,14 +35,14 @@ namespace Bicep.Core.SourceGraph
 
         private SourceFileGroupingBuilder(
             IFileExplorer fileExplorer,
-            RedirectingArtifactResolver referenceResolver,
+            ArtifactDependencyResolver dependencyResolver,
             IRemoteArtifactRestorer restorer,
             IActiveSourceFileLookup workspace,
             ISourceFileFactory sourceFileFactory,
             bool forceModulesRestore = false)
         {
             this.fileExplorer = fileExplorer;
-            this.referenceResolver = referenceResolver;
+            this.dependencyResolver = dependencyResolver;
             this.restorer = restorer;
             this.workspace = workspace;
             this.sourceFileFactory = sourceFileFactory;
@@ -54,7 +54,7 @@ namespace Bicep.Core.SourceGraph
 
         private SourceFileGroupingBuilder(
             IFileExplorer fileExplorer,
-            RedirectingArtifactResolver referenceResolver,
+            ArtifactDependencyResolver dependencyResolver,
             IRemoteArtifactRestorer restorer,
             IActiveSourceFileLookup workspace,
             ISourceFileFactory sourceFileFactory,
@@ -62,7 +62,7 @@ namespace Bicep.Core.SourceGraph
             bool forceArtifactRestore = false)
         {
             this.fileExplorer = fileExplorer;
-            this.referenceResolver = referenceResolver;
+            this.dependencyResolver = dependencyResolver;
             this.restorer = restorer;
             this.workspace = workspace;
             this.sourceFileFactory = sourceFileFactory;
@@ -72,16 +72,16 @@ namespace Bicep.Core.SourceGraph
             this.forceRestore = forceArtifactRestore;
         }
 
-        public static SourceFileGrouping Build(IFileExplorer fileExplorer, RedirectingArtifactResolver referenceResolver, IRemoteArtifactRestorer restorer, IActiveSourceFileLookup workspace, ISourceFileFactory sourceFileFactory, IOUri entryFileUri, bool forceModulesRestore = false)
+        public static SourceFileGrouping Build(IFileExplorer fileExplorer, ArtifactDependencyResolver dependencyResolver, IRemoteArtifactRestorer restorer, IActiveSourceFileLookup workspace, ISourceFileFactory sourceFileFactory, IOUri entryFileUri, bool forceModulesRestore = false)
         {
-            var builder = new SourceFileGroupingBuilder(fileExplorer, referenceResolver, restorer, workspace, sourceFileFactory, forceModulesRestore);
+            var builder = new SourceFileGroupingBuilder(fileExplorer, dependencyResolver, restorer, workspace, sourceFileFactory, forceModulesRestore);
 
             return builder.Build(entryFileUri);
         }
 
-        public static SourceFileGrouping Rebuild(IFileExplorer fileExplorer, RedirectingArtifactResolver referenceResolver, IRemoteArtifactRestorer restorer, IActiveSourceFileLookup workspace, ISourceFileFactory sourceFileFactory, SourceFileGrouping current)
+        public static SourceFileGrouping Rebuild(IFileExplorer fileExplorer, ArtifactDependencyResolver dependencyResolver, IRemoteArtifactRestorer restorer, IActiveSourceFileLookup workspace, ISourceFileFactory sourceFileFactory, SourceFileGrouping current)
         {
-            var builder = new SourceFileGroupingBuilder(fileExplorer, referenceResolver, restorer, workspace, sourceFileFactory, current);
+            var builder = new SourceFileGroupingBuilder(fileExplorer, dependencyResolver, restorer, workspace, sourceFileFactory, current);
 
             var sourceFilesRequiringRestore = new HashSet<ISourceFile>();
             foreach (var (syntax, dependency) in current.ArtifactLookup.Where(x => SourceFileGrouping.ShouldRestore(x.Value)))
@@ -251,7 +251,7 @@ namespace Bicep.Core.SourceGraph
             }
 
             if (!ArtifactReferenceText.TryGetConfiguredExtensionReferenceText(referencingFile, extensionEntry).IsSuccess(out var referenceText, out errorBuilder) ||
-                !referenceResolver.TryResolve(referencingFile.FileHandle.Uri, ArtifactType.Extension, referenceText).IsSuccess(out var artifactReference, out errorBuilder))
+                !dependencyResolver.TryResolveExtension(referencingFile.FileHandle.Uri, referenceText).IsSuccess(out var artifactReference, out errorBuilder))
             {
                 // reference is not valid
                 return new(extensionName, new ArtifactDependency.Failed(referencingFile, null, null, errorBuilder));
@@ -263,7 +263,7 @@ namespace Bicep.Core.SourceGraph
         private ArtifactDependency GetArtifactDependency(BicepSourceFile referencingFile, IArtifactReferenceSyntax referenceSyntax)
         {
             if (!ArtifactReferenceText.TryGet(referencingFile, referenceSyntax).IsSuccess(out var referenceText, out var errorBuilder) ||
-                !referenceResolver.TryResolve(referencingFile.FileHandle.Uri, referenceSyntax.GetArtifactType(), referenceText).IsSuccess(out var artifactReference, out errorBuilder))
+                !TryResolveDeclaration(referencingFile, referenceSyntax, referenceText).IsSuccess(out var artifactReference, out errorBuilder))
             {
                 // artifact reference is not valid
                 return new ArtifactDependency.Failed(referencingFile, referenceSyntax, null, errorBuilder);
@@ -271,6 +271,13 @@ namespace Bicep.Core.SourceGraph
 
             return GetArtifactDependency(referencingFile, referenceSyntax, artifactReference);
         }
+
+        private ResultWithDiagnosticBuilder<ArtifactReference> TryResolveDeclaration(BicepSourceFile referencingFile, IArtifactReferenceSyntax referenceSyntax, string referenceText) => referenceSyntax.GetArtifactType() switch
+        {
+            ArtifactType.Module => dependencyResolver.TryResolveModule(referencingFile.FileHandle.Uri, referenceText),
+            ArtifactType.Extension => dependencyResolver.TryResolveExtension(referencingFile.FileHandle.Uri, referenceText),
+            var artifactType => throw new InvalidOperationException($"Unexpected artifact type '{artifactType}' for a declaration."),
+        };
 
         private ArtifactDependency GetArtifactDependency(BicepSourceFile referencingFile, IArtifactReferenceSyntax? referenceSyntax, ArtifactReference artifactReference) => artifactReference switch
         {

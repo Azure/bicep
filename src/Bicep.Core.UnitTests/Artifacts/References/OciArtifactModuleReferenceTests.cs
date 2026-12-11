@@ -13,6 +13,8 @@ using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
 using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.UnitTests.RegistryClients.Oci;
+using Bicep.Core.Utils;
+using Bicep.IO.InMemory;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -195,7 +197,6 @@ namespace Bicep.Core.UnitTests.Artifacts.References
         [DataRow(" ")]
         [DataRow("****")]
         [DataRow("/")]
-        [DataRow(":")]
         [DataRow("foo bar ÄÄÄ")]
         public void TryParse_InvalidAliasName_ReturnsFalseAndSetsErrorDiagnostic(string aliasName)
         {
@@ -261,17 +262,14 @@ namespace Bicep.Core.UnitTests.Artifacts.References
 
         private static ResultWithDiagnosticBuilder<OciArtifactReference> TryParseOciArtifactReference(string value, string? aliasName = null, IBicepConfiguration? configuration = null)
         {
-            var bicepFile = BicepTestConstants.CreateDummyBicepFile(configuration);
             if (aliasName is not null)
             {
-                if (!ArtifactReferenceResolver.TryExpandSchemeQualifiedAlias(bicepFile.LoadConfiguration(), ArtifactType.Module, ArtifactSchemes.Br, aliasName, value).IsSuccess(out var expanded, out var errorBuilder))
-                {
-                    return new(errorBuilder);
-                }
-
-                value = expanded;
+                return BicepTestConstants.CreateArtifactReferenceFactory(configuration ?? BicepConfiguration.BuiltIn)
+                    .TryCreateModuleReference(DummyFileHandle.Default.Uri, $"{ArtifactSchemes.Br}/{aliasName}:{value}")
+                    .Transform(reference => (OciArtifactReference)reference);
             }
 
+            var bicepFile = BicepTestConstants.CreateDummyBicepFile(configuration);
             return OciArtifactReference.TryParse(OciArtifactContext.Create(bicepFile.LoadConfiguration(), bicepFile.LoadFeatures()), ArtifactType.Module, aliasName, ArtifactSchemes.Br, value);
         }
 

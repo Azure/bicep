@@ -10,7 +10,6 @@ using Bicep.Core.Analyzers.Linter.ApiVersions;
 using Bicep.Core.Artifacts.Catalog;
 using Bicep.Core.Artifacts.Catalog.Brm;
 using Bicep.Core.Artifacts.Catalog.PrivateRegistries;
-using Bicep.Core.Artifacts.Redirects;
 using Bicep.Core.Artifacts.Registries;
 using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Artifacts.Restore;
@@ -56,10 +55,10 @@ public static class BicepCoreServiceCollectionExtensions
         services.TryAddSingleton<ITemplateSpecClientFactory, TemplateSpecClientFactory>();
         services.TryAddSingleton<IArmClientProvider, ArmClientProvider>();
         services.TryAddSingleton<IRemoteArtifactContextFactory, RemoteArtifactContextFactory>();
-        services.TryAddSingleton<FileArtifactAliasExpander>();
-        services.TryAddSingleton<IArtifactReferenceResolver, ArtifactReferenceResolver>();
-        services.TryAddSingleton(sp => RedirectingArtifactResolver.Create(
-            sp.GetRequiredService<IArtifactReferenceResolver>(),
+        services.TryAddSingleton<LocalPathResolver>();
+        services.TryAddSingleton<IArtifactReferenceFactory, ArtifactReferenceFactory>();
+        services.TryAddSingleton(sp => ArtifactDependencyResolver.Create(
+            sp.GetRequiredService<IArtifactReferenceFactory>(),
             sp.GetRequiredService<IFileExplorer>(),
             sp.GetRequiredService<IBicepConfigurationManager>()));
         services.TryAddSingleton<IRemoteArtifactRestorer, RemoteArtifactRestorer>();
@@ -87,7 +86,6 @@ public static class BicepCoreServiceCollectionExtensions
         services.TryAddSingleton<IEnvironment, Environment>();
         services.AddBicepFileSystem();
         services.TryAddSingleton<IAuxiliaryFileCache, AuxiliaryFileCache>();
-        services.TryAddSingleton<DataFileReferenceResolver>();
         services.TryAddSingleton<ExplicitConfigurationContext>();
         services.TryAddSingleton<BicepConfigurationManager>();
         services.TryAddSingleton<IBicepConfigurationManager>(sp => sp.GetRequiredService<BicepConfigurationManager>());

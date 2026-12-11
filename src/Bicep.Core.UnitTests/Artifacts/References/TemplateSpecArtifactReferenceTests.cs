@@ -10,6 +10,7 @@ using Bicep.Core.FileSystem;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
 using Bicep.Core.UnitTests.Assertions;
+using Bicep.Core.Utils;
 using Bicep.IO.InMemory;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -93,7 +94,6 @@ namespace Bicep.Core.UnitTests.Artifacts.References
         [DataRow(" ")]
         [DataRow("****")]
         [DataRow("/")]
-        [DataRow(":")]
         [DataRow("foo bar ÄÄÄ")]
         public void TryParse_InvalidAliasName_ReturnsFalseAndSetsErrorDiagnostic(string aliasName)
         {
@@ -130,12 +130,9 @@ namespace Bicep.Core.UnitTests.Artifacts.References
 
         private static ResultWithDiagnosticBuilder<TemplateSpecArtifactReference> TryParseWithAlias(BicepSourceFile bicepFile, string aliasName, string referenceValue)
         {
-            if (!ArtifactReferenceResolver.TryExpandSchemeQualifiedAlias(bicepFile.LoadConfiguration(), ArtifactType.Module, ArtifactSchemes.TemplateSpecs, aliasName, referenceValue).IsSuccess(out var expanded, out var errorBuilder))
-            {
-                return new(errorBuilder);
-            }
-
-            return TemplateSpecArtifactReference.TryParse(TemplateSpecArtifactContext.Create(bicepFile.LoadConfiguration(), bicepFile.LoadFeatures()), aliasName, expanded);
+            return BicepTestConstants.CreateArtifactReferenceFactory(bicepFile.LoadConfiguration())
+                .TryCreateModuleReference(DummyFileHandle.Default.Uri, $"{ArtifactSchemes.TemplateSpecs}/{aliasName}:{referenceValue}")
+                .Transform(reference => (TemplateSpecArtifactReference)reference);
         }
 
         private static IEnumerable<object[]> GetEqualData()

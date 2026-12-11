@@ -2,7 +2,7 @@
 // Licensed under the MIT License.
 using System.Collections.Immutable;
 using Bicep.Core.Analyzers.Interfaces;
-using Bicep.Core.Artifacts.Redirects;
+using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Artifacts.Restore;
 using Bicep.Core.Configuration;
 using Bicep.Core.Semantics;
@@ -26,7 +26,7 @@ namespace Bicep.LanguageServer.Compilation
         private readonly IEnvironment environment;
         private readonly INamespaceProvider namespaceProvider;
         private readonly IFileExplorer fileExplorer;
-        private readonly RedirectingArtifactResolver referenceResolver;
+        private readonly ArtifactDependencyResolver dependencyResolver;
         private readonly IRemoteArtifactRestorer restorer;
         private readonly ISourceFileFactory sourceFileFactory;
         private readonly CompilerVersionCheckOptions compilerVersionCheckOptions;
@@ -35,7 +35,7 @@ namespace Bicep.LanguageServer.Compilation
             IEnvironment environment,
             INamespaceProvider namespaceProvider,
             IFileExplorer fileExplorer,
-            RedirectingArtifactResolver referenceResolver,
+            ArtifactDependencyResolver dependencyResolver,
             IRemoteArtifactRestorer restorer,
             IBicepAnalyzer bicepAnalyzer,
             ISourceFileFactory sourceFileFactory,
@@ -44,7 +44,7 @@ namespace Bicep.LanguageServer.Compilation
             this.environment = environment;
             this.namespaceProvider = namespaceProvider;
             this.fileExplorer = fileExplorer;
-            this.referenceResolver = referenceResolver;
+            this.dependencyResolver = dependencyResolver;
             this.restorer = restorer;
             this.bicepAnalyzer = bicepAnalyzer;
             this.sourceFileFactory = sourceFileFactory;
@@ -58,7 +58,7 @@ namespace Bicep.LanguageServer.Compilation
         {
             var sourceFileGrouping = SourceFileGroupingBuilder.Build(
                 fileExplorer,
-                referenceResolver,
+                dependencyResolver,
                 restorer,
                 workspace,
                 sourceFileFactory,
@@ -73,7 +73,7 @@ namespace Bicep.LanguageServer.Compilation
         {
             var sourceFileGrouping = SourceFileGroupingBuilder.Rebuild(
                 fileExplorer,
-                referenceResolver,
+                dependencyResolver,
                 restorer,
                 workspace,
                 sourceFileFactory,

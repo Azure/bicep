@@ -150,11 +150,11 @@ public static class RegistryHelper
             .WithFeatureProviderFactory(featureProviderFactory);
 
         var services = serviceBuilder.Build();
-        var resolver = services.Construct<IArtifactReferenceResolver>();
+        var referenceFactory = services.Construct<IArtifactReferenceFactory>();
         var ociRegistry = services.Construct<OciArtifactRegistry>();
         var referencingUri = PathHelper.FilePathToFileUrl(fileSystem.Path.GetFullPath("main.bicep")).ToIOUri();
 
-        var targetReference = resolver.TryResolve(referencingUri, ArtifactType.Module, module.PublishTarget).IsSuccess(out var @ref) && @ref is OciArtifactReference ociReference ? ociReference
+        var targetReference = referenceFactory.TryCreateModuleReference(referencingUri, module.PublishTarget).IsSuccess(out var @ref) && @ref is OciArtifactReference ociReference ? ociReference
             : throw new InvalidOperationException($"Module '{module.ModuleName}' has an invalid target reference '{module.PublishTarget}'. Specify a reference to an OCI artifact.");
 
         var result = await CompilationHelper.RestoreAndCompile(serviceBuilder, module.BicepSource);
@@ -263,12 +263,12 @@ public static class RegistryHelper
         => await PublishExtensionToRegistryAsync(services, target, new ExtensionArtifactPackage(tgzData, []), bicepFileUri);
 
     public static Task PublishExtensionToRegistryAsync(IDependencyHelper services, string target, ExtensionArtifactPackage package, Uri? bicepFileUri = null)
-        => PublishExtensionToRegistryAsync(services.Construct<IArtifactReferenceResolver>(), services.Construct<OciArtifactRegistry>(), target, package, bicepFileUri);
+        => PublishExtensionToRegistryAsync(services.Construct<IArtifactReferenceFactory>(), services.Construct<OciArtifactRegistry>(), target, package, bicepFileUri);
 
     public static Task PublishExtensionToRegistryAsync(IServiceProvider services, string target, ExtensionArtifactPackage package, Uri? bicepFileUri = null)
-        => PublishExtensionToRegistryAsync(services.GetRequiredService<IArtifactReferenceResolver>(), services.GetRequiredService<OciArtifactRegistry>(), target, package, bicepFileUri);
+        => PublishExtensionToRegistryAsync(services.GetRequiredService<IArtifactReferenceFactory>(), services.GetRequiredService<OciArtifactRegistry>(), target, package, bicepFileUri);
 
-    private static async Task PublishExtensionToRegistryAsync(IArtifactReferenceResolver resolver, OciArtifactRegistry ociRegistry, string target, ExtensionArtifactPackage package, Uri? bicepFileUri = null)
+    private static async Task PublishExtensionToRegistryAsync(IArtifactReferenceFactory referenceFactory, OciArtifactRegistry ociRegistry, string target, ExtensionArtifactPackage package, Uri? bicepFileUri = null)
     {
         if (!target.StartsWith("br:"))
         {
@@ -279,7 +279,7 @@ public static class RegistryHelper
 
         var referencingUri = bicepFileUri?.ToIOUri() ?? BicepTestConstants.DummyBicepFile.FileHandle.Uri;
 
-        if (!resolver.TryResolve(referencingUri, ArtifactType.Extension, target).IsSuccess(out var targetReference, out var errorBuilder))
+        if (!referenceFactory.TryCreateExtensionReference(referencingUri, target).IsSuccess(out var targetReference, out var errorBuilder))
         {
             throw new InvalidOperationException($"Failed to get reference '{errorBuilder(DiagnosticBuilder.ForDocumentStart()).Message}'.");
         }
