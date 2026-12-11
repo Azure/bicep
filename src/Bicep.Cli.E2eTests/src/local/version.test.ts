@@ -18,8 +18,10 @@ describe("bicep --version", () => {
     ["--version", "Bicep CLI version"],
     ["--help", "Bicep CLI"],
   ])("should support %s when downloaded to a hidden executable", (option, expectedOutput) => {
-    const executablePath = path.join(path.dirname(bicepCli), `.bicep-download-${randomUUID()}`);
-    copyFileSync(bicepCli, executablePath);
+    const extension = process.platform === "win32" ? ".exe" : "";
+    const sourcePath = extension && !bicepCli.toLowerCase().endsWith(extension) ? `${bicepCli}${extension}` : bicepCli;
+    const executablePath = path.join(path.dirname(bicepCli), `.bicep-download-${randomUUID()}${extension}`);
+    copyFileSync(sourcePath, executablePath);
 
     try {
       const result = spawnSync(executablePath, [option], { encoding: "utf-8" });
