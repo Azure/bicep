@@ -1,55 +1,57 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
-import { editor, languages } from "monaco-editor/editor/editor.api";
+import type { editor } from "monaco-editor/editor/editor.api";
 
-export type CompileResult = {
-  template: string;
-  diagnostics: editor.IMarkerData[];
-  error: string | null;
-};
+export type FileWorkspace = Record<string, string>;
+export type FileDiagnostic = editor.IMarkerData & { filePath?: string | null };
 
 export type DecompileResult = {
-  bicepFile: string | null;
   error: string | null;
+  entrypoint: string | null;
+  files: Record<string, string> | null;
+};
+
+export type ConsoleResult = {
+  output: string | null;
+  diagnostics: { code: string; level: string; message: string }[];
 };
 
 export type CompilerRequest =
   | {
-      type: "initialize";
-      frameworkUrl: string;
-      quickstartsBaseUrl: string;
+      type: "request";
+      requestId: number;
+      operation: "resetConsole";
     }
   | {
       type: "request";
       requestId: number;
-      operation: "compile";
+      operation: "evaluateConsole";
       content: string;
-      sourcePath?: string;
+      sessionId: string;
+    }
+  | {
+      type: "initialize";
+      frameworkUrl: string;
+      quickstartsBaseUrl: string;
+      // Carries unframed JSON-RPC messages between Monaco's LSP client and the language server.
+      languageServerPort: MessagePort;
+    }
+  | {
+      type: "request";
+      requestId: number;
+      operation: "loadSample";
+      path: string;
+      content: string;
     }
   | {
       type: "request";
       requestId: number;
       operation: "decompile";
       content: string;
-    }
-  | {
-      type: "request";
-      requestId: number;
-      operation: "getSemanticTokensLegend";
-    }
-  | {
-      type: "request";
-      requestId: number;
-      operation: "getSemanticTokens";
-      content: string;
-      sourcePath?: string;
     };
 
 export type CompilerResult =
-  | CompileResult
-  | DecompileResult
-  | languages.SemanticTokensLegend
-  | languages.SemanticTokens;
+  string | ConsoleResult | DecompileResult | FileWorkspace;
 
 export type CompilerResponse =
   | {
@@ -63,6 +65,5 @@ export type CompilerResponse =
   | {
       type: "error";
       requestId?: number;
-      code?: "requestSuperseded";
       message: string;
     };

@@ -2,9 +2,9 @@
 // Licensed under the MIT License.
 using System.Collections.Immutable;
 using Bicep.Core.Analyzers.Interfaces;
+using Bicep.Core.Artifacts.Redirects;
+using Bicep.Core.Artifacts.Restore;
 using Bicep.Core.Configuration;
-using Bicep.Core.Features;
-using Bicep.Core.Registry;
 using Bicep.Core.Semantics;
 using Bicep.Core.Semantics.Namespaces;
 using Bicep.Core.SourceGraph;
@@ -26,23 +26,29 @@ namespace Bicep.LanguageServer.Compilation
         private readonly IEnvironment environment;
         private readonly INamespaceProvider namespaceProvider;
         private readonly IFileExplorer fileExplorer;
-        private readonly IModuleDispatcher moduleDispatcher;
+        private readonly RedirectingArtifactResolver referenceResolver;
+        private readonly IRemoteArtifactRestorer restorer;
         private readonly ISourceFileFactory sourceFileFactory;
+        private readonly CompilerVersionCheckOptions compilerVersionCheckOptions;
 
         public BicepCompilationProvider(
             IEnvironment environment,
             INamespaceProvider namespaceProvider,
             IFileExplorer fileExplorer,
-            IModuleDispatcher moduleDispatcher,
+            RedirectingArtifactResolver referenceResolver,
+            IRemoteArtifactRestorer restorer,
             IBicepAnalyzer bicepAnalyzer,
-            ISourceFileFactory sourceFileFactory)
+            ISourceFileFactory sourceFileFactory,
+            CompilerVersionCheckOptions compilerVersionCheckOptions)
         {
             this.environment = environment;
             this.namespaceProvider = namespaceProvider;
             this.fileExplorer = fileExplorer;
-            this.moduleDispatcher = moduleDispatcher;
+            this.referenceResolver = referenceResolver;
+            this.restorer = restorer;
             this.bicepAnalyzer = bicepAnalyzer;
             this.sourceFileFactory = sourceFileFactory;
+            this.compilerVersionCheckOptions = compilerVersionCheckOptions;
         }
 
         public CompilationContext Create(
@@ -52,7 +58,8 @@ namespace Bicep.LanguageServer.Compilation
         {
             var sourceFileGrouping = SourceFileGroupingBuilder.Build(
                 fileExplorer,
-                moduleDispatcher,
+                referenceResolver,
+                restorer,
                 workspace,
                 sourceFileFactory,
                 documentUri.ToIOUri());
@@ -66,7 +73,8 @@ namespace Bicep.LanguageServer.Compilation
         {
             var sourceFileGrouping = SourceFileGroupingBuilder.Rebuild(
                 fileExplorer,
-                moduleDispatcher,
+                referenceResolver,
+                restorer,
                 workspace,
                 sourceFileFactory,
                 current.Compilation.SourceFileGrouping);
@@ -82,9 +90,9 @@ namespace Bicep.LanguageServer.Compilation
                 namespaceProvider,
                 syntaxTreeGrouping,
                 bicepAnalyzer,
-                moduleDispatcher,
                 sourceFileFactory,
-                modelLookup);
+                modelLookup,
+                compilerVersionCheckOptions);
 
             return new(compilation);
         }

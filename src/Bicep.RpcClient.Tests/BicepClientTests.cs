@@ -5,7 +5,6 @@ using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Bicep.Core.FileSystem;
-using Bicep.Core.Registry.Oci;
 using Bicep.Core.UnitTests.Utils;
 using Bicep.RpcClient.Helpers;
 using FluentAssertions;
@@ -36,10 +35,11 @@ public class BicepClientTests
     public void TestCleanup()
     {
         Bicep.Dispose();
-        if (Directory.Exists(TestContext.TestResultsDirectory))
+        var testOutputRootPath = FileHelper.GetTestOutputRootPath(TestContext);
+        if (Directory.Exists(testOutputRootPath))
         {
             // This test creates a new Bicep CLI install for each test run, so we need to clean it up afterwards
-            Directory.Delete(TestContext.TestResultsDirectory, true);
+            Directory.Delete(testOutputRootPath, true);
         }
     }
 

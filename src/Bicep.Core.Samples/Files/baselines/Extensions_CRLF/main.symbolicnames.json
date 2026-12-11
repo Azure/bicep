@@ -10,7 +10,7 @@
     "_generator": {
       "name": "bicep",
       "version": "dev",
-      "templateHash": "15445664915710728987"
+      "templateHash": "1115927788877892528"
     }
   },
   "parameters": {
@@ -31,7 +31,7 @@
   "extensions": {
     "az": {
       "name": "AzureResourceManager",
-      "version": "0.2.923"
+      "version": "0.2.985"
     },
     "k8s": {
       "name": "Kubernetes",

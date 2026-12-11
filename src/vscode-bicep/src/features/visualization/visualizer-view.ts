@@ -1,5 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
+import type { SourceStepReference } from "./source-edit-history";
+
 import crypto from "crypto";
 import path from "path";
 import {
@@ -21,25 +23,21 @@ import { LanguageClient } from "vscode-languageclient/node";
 import { parseError } from "../../infrastructure/errors";
 import { Disposable } from "../../infrastructure/lifecycle";
 import { getLogger } from "../../infrastructure/logging";
-import { debounce } from "../../infrastructure/timing";
+import { isColorThemeMatched } from "./color-theme-setting";
 import { getVisualizerMotionPolicy } from "./motion-policy";
 import {
-  prepareVisualResourceRequestType,
-  PrepareVisualResourceResult,
   visualGraphLayoutRequestType,
   VisualGraphLayoutResult,
   visualGraphNodeSourceRequestType,
-  VisualGraphRendered,
-  visualGraphUpdateRequestType,
-  VisualGraphUpdateResult,
-  VisualResourceTypeCatalogItem,
-  visualResourceTypeNamespacesRequestType,
-  VisualResourceTypeReference,
+  visualGraphRequestType,
+  visualGraphRestoreModuleRequestType,
+  VisualGraphResult,
+  VisualizerSettings,
   visualResourceTypesRequestType,
+  visualResourceTypeVersionsRequestType,
 } from "./protocol";
-import { getApplyEditFailureCode, hasDocumentChanged } from "./resource-creation";
-import { isResourceCreationEnabled } from "./resource-creation-setting";
-import { buildResourceTypeCatalog } from "./resource-palette";
+import { ResourceEditing } from "./resource-editing";
+import { isResourceEditingEnabled } from "./resource-editing-setting";
 
 export class BicepVisualizerView extends Disposable {
   public static viewType = "bicep.visualizer";
@@ -50,6 +48,7 @@ export class BicepVisualizerView extends Disposable {
   private resolveReady!: () => void;
 
   private readyToRender = false;
+  private readonly resourceEditing: ResourceEditing;
 
   private constructor(
     private readonly languageClient: LanguageClient,
@@ -59,6 +58,11 @@ export class BicepVisualizerView extends Disposable {
   ) {
     super();
 
+    this.resourceEditing = new ResourceEditing(languageClient, documentUri, {
+      postResponse: (id, result) => this.postResponse(id, result),
+      postErrorResponse: (id, error) => this.postErrorResponse(id, error),
+      isDisposed: () => this.isDisposed,
+    });
     this.onDidDisposeEmitter = new EventEmitter<void>();
     this.onDidChangeViewStateEmitter = this.register(new EventEmitter<WebviewPanelOnDidChangeViewStateEvent>());
     this.ready = new Promise((resolve) => (this.resolveReady = resolve));
@@ -118,29 +122,19 @@ export class BicepVisualizerView extends Disposable {
     }
   }
 
-  public notifyMotionPolicyDidChange(): void {
-    if (this.isDisposed) {
+  /** Send the settings the webview depends on. Sent when it becomes ready and whenever one of them changes. */
+  public notifySettingsDidChange(): void {
+    if (this.isDisposed || !this.readyToRender) {
       return;
     }
 
+    const settings: VisualizerSettings = {
+      motionPolicy: getVisualizerMotionPolicy(),
+      isResourceEditingEnabled: isResourceEditingEnabled(),
+      isColorThemeMatched: isColorThemeMatched(),
+    };
     void this.webviewPanel.webview
-      .postMessage({
-        method: "motionPolicy/didChange",
-        params: getVisualizerMotionPolicy(),
-      })
-      .then(undefined, (error: unknown) => getLogger().debug(parseError(error).message));
-  }
-
-  public notifyResourceCreationEnablementDidChange(): void {
-    if (this.isDisposed) {
-      return;
-    }
-
-    void this.webviewPanel.webview
-      .postMessage({
-        method: "resourceCreation/enablementDidChange",
-        params: isResourceCreationEnabled(),
-      })
+      .postMessage({ method: "settings/didChange", params: settings })
       .then(undefined, (error: unknown) => getLogger().debug(parseError(error).message));
   }
 
@@ -155,8 +149,13 @@ export class BicepVisualizerView extends Disposable {
     this.onDidDisposeEmitter.dispose();
   }
 
-  // Do "fire and forget" since there's no need to wait on rendering.
-  public render = debounce(() => this.doRender());
+  /**
+   * Tell the webview the document may have changed. Not debounced: the webview withdraws anything derived from the
+   * previous content, such as which designer steps can be replayed, as soon as it hears, and paces its own graph updates.
+   */
+  public render(): void {
+    void this.doRender();
+  }
 
   private async doRender() {
     if (this.isDisposed || !this.readyToRender) {
@@ -180,7 +179,7 @@ export class BicepVisualizerView extends Disposable {
   private async notifyDocumentDidChange(): Promise<void> {
     try {
       await this.webviewPanel.webview.postMessage({
-        method: "documentDidChange",
+        method: "document/didChange",
         params: { documentUri: this.documentUri.fsPath },
       });
     } catch (error) {
@@ -189,9 +188,9 @@ export class BicepVisualizerView extends Disposable {
     }
   }
 
-  private async handleGetGraphUpdate(id: string, params: unknown): Promise<void> {
-    const current = (params as { current?: VisualGraphRendered | null })?.current ?? null;
-    let result: VisualGraphUpdateResult = { patches: [] };
+  private async handleGetGraph(id: string, params: unknown): Promise<void> {
+    let result: VisualGraphResult = { graph: null, targetScope: null, errorCount: 0 };
+    let replayableSourceSteps: SourceStepReference[] | null = null;
 
     try {
       const document = await workspace.openTextDocument(this.documentUri);
@@ -200,13 +199,19 @@ export class BicepVisualizerView extends Disposable {
         return;
       }
 
-      result = await this.languageClient.sendRequest(visualGraphUpdateRequestType, {
+      result = await this.languageClient.sendRequest(visualGraphRequestType, {
         textDocument: this.languageClient.code2ProtocolConverter.asTextDocumentIdentifier(document),
-        current,
       });
+
+      // Computed with every graph update, so the designer only enables Undo and Redo for creations that can be
+      // replayed exactly in the document it is showing.
+      replayableSourceSteps = await this.resourceEditing.getReplayableSourceSteps(
+        document,
+        (params as { sourceSteps?: unknown })?.sourceSteps,
+      );
     } catch (error) {
-      // Keep the webview responsive: an empty delta means "nothing changed", so it keeps what it has.
-      getLogger().error(`Visual graph update request failed: ${parseError(error).message}`);
+      // Keep the webview responsive: a null graph means "unknown", so it keeps what it has.
+      getLogger().error(`Visual graph request failed: ${parseError(error).message}`);
     }
 
     if (this.isDisposed) {
@@ -214,17 +219,17 @@ export class BicepVisualizerView extends Disposable {
     }
 
     try {
-      await this.webviewPanel.webview.postMessage({ id, result });
+      await this.webviewPanel.webview.postMessage({ id, result: { ...result, replayableSourceSteps } });
     } catch (error) {
       getLogger().debug((error as Error).message ?? error);
     }
   }
 
-  private async handleGetGraphLayout(id: string, params: unknown): Promise<void> {
-    const current = (params as { current?: VisualGraphRendered })?.current;
-    let result: VisualGraphLayoutResult = { status: "layoutFailed", patches: [] };
+  private async handleLayoutGraph(id: string, params: unknown): Promise<void> {
+    const { graph, revision } = (params as { graph?: unknown; revision?: unknown }) ?? {};
+    let result: VisualGraphLayoutResult = { status: "layoutFailed", positions: [], bounds: null };
 
-    if (!current) {
+    if (!graph) {
       await this.webviewPanel.webview.postMessage({ id, result });
       return;
     }
@@ -238,7 +243,8 @@ export class BicepVisualizerView extends Disposable {
 
       result = await this.languageClient.sendRequest(visualGraphLayoutRequestType, {
         textDocument: this.languageClient.code2ProtocolConverter.asTextDocumentIdentifier(document),
-        current,
+        graph,
+        revision: typeof revision === "string" ? revision : null,
       });
     } catch (error) {
       getLogger().error(`Visual graph layout request failed: ${parseError(error).message}`);
@@ -255,144 +261,77 @@ export class BicepVisualizerView extends Disposable {
     }
   }
 
-  private async handleCreateResource(id: string, params: unknown): Promise<void> {
-    const request = params as {
-      version?: number;
-      operationId?: string;
-      resourceType?: VisualResourceTypeReference;
-    };
+  /** Restore the registry module behind a module node the user is expanding. The webview then fetches the graph. */
+  private async handleRestoreModule(id: string, params: unknown): Promise<void> {
+    const nodeId = (params as { nodeId?: unknown } | undefined)?.nodeId;
 
-    if (
-      request.version !== 1 ||
-      !request.operationId ||
-      !request.resourceType?.fullyQualifiedType ||
-      !request.resourceType.apiVersion
-    ) {
-      await this.postErrorResponse(id, {
-        version: 1,
-        operationId: request.operationId,
-        code: request.version === 1 ? "invalidResourceType" : "unsupportedContract",
-        message:
-          request.version === 1
-            ? "The resource type selection is invalid."
-            : "The resource creation contract version is not supported.",
-        retryable: false,
-      });
+    if (typeof nodeId !== "string") {
+      await this.postErrorResponse(id, { message: "A module node is required." });
       return;
     }
 
     try {
       const document = await workspace.openTextDocument(this.documentUri);
-      const requestedVersion = document.version;
-      const result: PrepareVisualResourceResult = await this.languageClient.sendRequest(
-        prepareVisualResourceRequestType,
-        {
-          textDocument: this.languageClient.code2ProtocolConverter.asVersionedTextDocumentIdentifier(document),
-          operationId: request.operationId,
-          resourceType: request.resourceType,
-        },
-      );
-      const edit = await this.languageClient.protocol2CodeConverter.asWorkspaceEdit(result.edit);
 
-      if (hasDocumentChanged(requestedVersion, document.version, document.isClosed)) {
-        await this.postErrorResponse(id, {
-          version: 1,
-          operationId: request.operationId,
-          code: "documentChanged",
-          message: "The Bicep file changed before the generated resource declaration could be applied.",
-          retryable: true,
-        });
+      if (this.isDisposed) {
         return;
       }
 
-      const applied = await workspace.applyEdit(edit);
-
-      if (!applied) {
-        await this.postErrorResponse(id, {
-          version: 1,
-          operationId: request.operationId,
-          code: getApplyEditFailureCode(requestedVersion, document.version, document.isClosed),
-          message: "VS Code could not apply the generated resource declaration.",
-          retryable: true,
-        });
-        return;
-      }
-
-      await this.postResponse(id, {
-        version: 1,
-        operationId: result.operationId,
-        expectedNodeId: result.expectedNodeId,
-        symbolicName: result.symbolicName,
-        unresolvedRequiredProperties: result.unresolvedRequiredProperties,
+      const result = await this.languageClient.sendRequest(visualGraphRestoreModuleRequestType, {
+        textDocument: this.languageClient.code2ProtocolConverter.asTextDocumentIdentifier(document),
+        nodeId,
       });
+
+      await this.postResponse(id, { restored: result.restored });
     } catch (error) {
-      getLogger().error(`Visual resource creation request failed: ${parseError(error).message}`);
-      await this.postErrorResponse(id, {
-        version: 1,
-        operationId: request.operationId,
-        code: "generationFailed",
-        message: "Failed to create the resource declaration.",
-        retryable: true,
-      });
+      getLogger().error(`Module restore request failed: ${parseError(error).message}`);
+      await this.postErrorResponse(id, { message: "Failed to restore the module." });
     }
   }
 
-  private async handleGetResourceTypeNamespaces(id: string): Promise<void> {
+  private async handleListResourceTypes(id: string, params: unknown): Promise<void> {
+    const knownCatalogId = (params as { knownCatalogId?: unknown } | undefined)?.knownCatalogId;
+
     try {
       const document = await workspace.openTextDocument(this.documentUri);
-      const result = await this.languageClient.sendRequest(visualResourceTypeNamespacesRequestType, {
+      const { catalogId, resourceTypes } = await this.languageClient.sendRequest(visualResourceTypesRequestType, {
         textDocument: this.languageClient.code2ProtocolConverter.asTextDocumentIdentifier(document),
-        includePreview: false,
+        knownCatalogId: typeof knownCatalogId === "string" ? knownCatalogId : undefined,
+      });
+
+      await this.postResponse(id, {
+        catalogId,
+        resourceTypes:
+          resourceTypes?.map(({ fullyQualifiedType, apiVersion }) => ({ fullyQualifiedType, apiVersion })) ?? null,
+      });
+    } catch (error) {
+      getLogger().error(`Resource type catalog request failed: ${parseError(error).message}`);
+      await this.postErrorResponse(id, { message: "Failed to load resource types for this Bicep file." });
+    }
+  }
+  private async handleGetResourceTypeVersions(id: string, params: unknown): Promise<void> {
+    if (
+      typeof params !== "object" ||
+      params === null ||
+      !("fullyQualifiedType" in params) ||
+      typeof params.fullyQualifiedType !== "string" ||
+      !params.fullyQualifiedType.trim()
+    ) {
+      await this.postErrorResponse(id, { message: "A resource type is required." });
+      return;
+    }
+
+    try {
+      const document = await workspace.openTextDocument(this.documentUri);
+      const result = await this.languageClient.sendRequest(visualResourceTypeVersionsRequestType, {
+        textDocument: this.languageClient.code2ProtocolConverter.asTextDocumentIdentifier(document),
+        fullyQualifiedType: params.fullyQualifiedType.trim(),
       });
 
       await this.postResponse(id, result);
     } catch (error) {
-      getLogger().error(`Resource type namespace request failed: ${parseError(error).message}`);
-      await this.postErrorResponse(id, { message: "Failed to load resource provider namespaces." });
-    }
-  }
-
-  private async handleGetResourceTypeCatalog(id: string, params: unknown): Promise<void> {
-    const request = params as { providerNamespace?: unknown; query?: unknown; loadAll?: unknown };
-    const providerNamespace =
-      typeof request.providerNamespace === "string" && request.providerNamespace.trim()
-        ? request.providerNamespace.trim()
-        : undefined;
-    const query = typeof request.query === "string" && request.query.trim() ? request.query.trim() : undefined;
-    const loadAll = request.loadAll === true;
-
-    if (!providerNamespace && !query && !loadAll) {
-      await this.postErrorResponse(id, { message: "A provider namespace or search query is required." });
-      return;
-    }
-
-    try {
-      const document = await workspace.openTextDocument(this.documentUri);
-      const items: VisualResourceTypeCatalogItem[] = [];
-      let catalogId: string | undefined;
-      let continuationToken: string | undefined;
-
-      do {
-        const response = await this.languageClient.sendRequest(visualResourceTypesRequestType, {
-          textDocument: this.languageClient.code2ProtocolConverter.asTextDocumentIdentifier(document),
-          providerNamespace,
-          query,
-          includePreview: false,
-          pageSize: 200,
-          continuationToken,
-        });
-        catalogId ??= response.catalogId;
-        if (catalogId !== response.catalogId) {
-          throw new Error("The resource type catalog changed while it was being loaded.");
-        }
-        items.push(...response.items);
-        continuationToken = response.continuationToken;
-      } while (continuationToken);
-
-      await this.postResponse(id, { catalogId, groups: buildResourceTypeCatalog(items) });
-    } catch (error) {
-      getLogger().error(`Resource type catalog request failed: ${parseError(error).message}`);
-      await this.postErrorResponse(id, { message: "Failed to load resource types for this Bicep file." });
+      getLogger().error(`Resource type API versions request failed: ${parseError(error).message}`);
+      await this.postErrorResponse(id, { message: "Failed to load API versions for this resource type." });
     }
   }
 
@@ -430,20 +369,21 @@ export class BicepVisualizerView extends Disposable {
       const notification = message as { method: string; params?: unknown };
 
       switch (notification.method) {
-        case "ready":
+        case "webview/ready":
           getLogger().debug(`Visualizer for ${this.documentUri.fsPath} is ready.`);
           this.readyToRender = true;
           this.resolveReady();
+          this.notifySettingsDidChange();
           this.render();
           return;
 
-        case "revealNodeSource": {
+        case "document/revealNode": {
           const payload = notification.params as { nodeId: string };
-          void this.handleRevealNodeSource(payload.nodeId);
+          void this.handleRevealNode(payload.nodeId);
           return;
         }
 
-        case "showProblemsPanel":
+        case "problems/show":
           commands.executeCommand("workbench.actions.view.problems");
           return;
       }
@@ -454,32 +394,32 @@ export class BicepVisualizerView extends Disposable {
       const request = message as { id: string; method: string; params?: unknown };
 
       switch (request.method) {
-        case "getGraphUpdate":
-          void this.handleGetGraphUpdate(request.id, request.params);
+        case "graph/get":
+          void this.handleGetGraph(request.id, request.params);
           return;
 
-        case "getGraphLayout":
-          void this.handleGetGraphLayout(request.id, request.params);
+        case "graph/layout":
+          void this.handleLayoutGraph(request.id, request.params);
+          return;
+
+        case "module/restore":
+          void this.handleRestoreModule(request.id, request.params);
           return;
 
         case "resources/create":
-          void this.handleCreateResource(request.id, request.params);
+          void this.resourceEditing.createResource(request.id, request.params);
           return;
 
-        case "resourceTypeCatalog/load":
-          void this.handleGetResourceTypeCatalog(request.id, request.params);
+        case "history/replaySourceStep":
+          void this.resourceEditing.replaySourceStep(request.id, request.params);
           return;
 
-        case "resourceTypeCatalog/namespaces":
-          void this.handleGetResourceTypeNamespaces(request.id);
+        case "resourceTypes/list":
+          void this.handleListResourceTypes(request.id, request.params);
           return;
 
-        case "motionPolicy/get":
-          void this.postResponse(request.id, getVisualizerMotionPolicy());
-          return;
-
-        case "resourceCreation/isEnabled":
-          void this.postResponse(request.id, isResourceCreationEnabled());
+        case "resourceTypes/versions":
+          void this.handleGetResourceTypeVersions(request.id, request.params);
           return;
       }
 
@@ -487,7 +427,7 @@ export class BicepVisualizerView extends Disposable {
     }
   }
 
-  private async handleRevealNodeSource(nodeId: string): Promise<void> {
+  private async handleRevealNode(nodeId: string): Promise<void> {
     try {
       const document = await workspace.openTextDocument(this.documentUri);
 
@@ -500,22 +440,28 @@ export class BicepVisualizerView extends Disposable {
         nodeId,
       });
 
-      if (this.isDisposed || !result.found || !result.filePath || !result.range) {
+      if (this.isDisposed || !result.uri || !result.range) {
         return;
       }
 
-      this.revealFileRange(result.filePath, this.languageClient.protocol2CodeConverter.asRange(result.range));
+      this.revealRange(Uri.parse(result.uri), this.languageClient.protocol2CodeConverter.asRange(result.range));
     } catch (error) {
       getLogger().error(`Visual graph node source request failed: ${parseError(error).message}`);
     }
   }
 
-  private revealFileRange(filePath: string, range: Range) {
+  /** Reveal `range` in a file or in a registry module's published source (a `bicep-extsrc:` document). */
+  private revealRange(uri: Uri, range: Range) {
+    const isTarget = (documentUri: Uri) =>
+      uri.scheme === "file"
+        ? documentUri.scheme === "file" && documentUri.fsPath === uri.fsPath
+        : documentUri.toString() === uri.toString();
+
     for (const visibleEditor of window.visibleTextEditors) {
-      if (visibleEditor.document.uri.fsPath === filePath) {
+      if (isTarget(visibleEditor.document.uri)) {
         window.showTextDocument(visibleEditor.document, visibleEditor.viewColumn).then(
           (editor) => this.revealEditorRange(editor, range),
-          (err) => window.showErrorMessage(`Could not reveal file range in "${filePath}": ${parseError(err).message}`),
+          (err) => getLogger().error(`Could not reveal a range in "${uri.toString()}": ${parseError(err).message}`),
         );
         return;
       }
@@ -524,11 +470,11 @@ export class BicepVisualizerView extends Disposable {
     const targetColumn = this.getTextEditorViewColumn() ?? ViewColumn.Beside;
 
     workspace
-      .openTextDocument(filePath)
+      .openTextDocument(uri)
       .then((doc) => window.showTextDocument(doc, targetColumn))
       .then(
         (editor) => this.revealEditorRange(editor, range),
-        (err) => window.showErrorMessage(`Could not open "${filePath}": ${parseError(err).message}`),
+        (err) => getLogger().error(`Could not open "${uri.toString()}": ${parseError(err).message}`),
       );
   }
 

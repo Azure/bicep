@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Pipelines;
 using System.IO.Pipes;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Bicep.RpcClient;
@@ -16,6 +17,8 @@ namespace Bicep.RpcClient;
 
 internal class BicepClient : IBicepClient
 {
+    private const string ConfigPathMinimumVersion = "0.48.0";
+
     private readonly Process? cliProcess;
     private readonly IJsonRpcClient jsonRpcClient;
     private readonly Task backgroundTask;
@@ -44,19 +47,28 @@ internal class BicepClient : IBicepClient
     /// <summary>
     /// Initializes the Bicep CLI by starting the process and establishing a JSON-RPC connection using a named pipe transport.
     /// </summary>
-    public static Task<IBicepClient> InitializeWithNamedPipe(string bicepCliPath, TimeSpan connectionTimeout, CancellationToken cancellationToken)
+    public static async Task<IBicepClient> InitializeWithNamedPipe(string bicepCliPath, TimeSpan connectionTimeout, CancellationToken cancellationToken)
     {
         var pipeName = Guid.NewGuid().ToString();
         var pipeStream = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous);
 
-        return InitializeWithArgs(bicepCliPath, $"jsonrpc --pipe {pipeName}", cancellationToken, async (process, combinedCancellationToken) =>
+        try
         {
-            await WaitForPipeConnection(pipeStream, connectionTimeout, combinedCancellationToken).ConfigureAwait(false);
+            return await InitializeWithArgs(bicepCliPath, $"jsonrpc --pipe {pipeName}", cancellationToken, async (process, combinedCancellationToken) =>
+            {
+                await WaitForPipeConnection(pipeStream, connectionTimeout, combinedCancellationToken).ConfigureAwait(false);
 
-            var client = new JsonRpcClient(PipeReader.Create(pipeStream), PipeWriter.Create(pipeStream));
+                var client = new JsonRpcClient(PipeReader.Create(pipeStream), PipeWriter.Create(pipeStream));
 
-            return new BicepClient(pipeStream.Dispose, process, client);
-        });
+                // the client owns the pipe from here on, and disposes it when the connection completes
+                return new BicepClient(pipeStream.Dispose, process, client);
+            }).ConfigureAwait(false);
+        }
+        catch
+        {
+            pipeStream.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -75,9 +87,6 @@ internal class BicepClient : IBicepClient
 
     private static async Task<IBicepClient> InitializeWithArgs(string bicepCliPath, string arguments, CancellationToken cancellationToken, Func<Process, CancellationToken, Task<BicepClient>> initializeFunc)
     {
-        var pipeName = Guid.NewGuid().ToString();
-        var pipeStream = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous);
-
         var process = new Process
         {
             StartInfo = new()
@@ -96,11 +105,26 @@ internal class BicepClient : IBicepClient
         process.EnableRaisingEvents = true;
         process.Exited += (sender, args) => combinedCts.Cancel();
 
+        // stderr must be read continuously; otherwise the process blocks once the pipe buffer fills (e.g. with BICEP_TRACING_ENABLED).
+        process.ErrorDataReceived += (sender, args) =>
+        {
+            if (args.Data is { } line)
+            {
+                Trace.WriteLine(line);
+            }
+        };
+
         process.Start();
+        process.BeginErrorReadLine();
 
         try
         {
             return await initializeFunc(process, combinedCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && process.HasExited)
+        {
+            // e.g. the CLI version does not support the requested JSON-RPC transport
+            throw new InvalidOperationException($"The Bicep CLI process exited with code {process.ExitCode} before a connection was established.");
         }
         catch
         {
@@ -125,43 +149,48 @@ internal class BicepClient : IBicepClient
 
     /// <inheritdoc/>
     public Task<CompileResponse> Compile(CompileRequest request, CancellationToken cancellationToken)
-        => jsonRpcClient.SendRequest<CompileRequest, CompileResponse>("bicep/compile", request, cancellationToken);
+        => SendRequest<CompileRequest, CompileResponse>("bicep/compile", request, request.ConfigPath, cancellationToken);
 
     /// <inheritdoc/>
     public Task<CompileParamsResponse> CompileParams(CompileParamsRequest request, CancellationToken cancellationToken)
-        => jsonRpcClient.SendRequest<CompileParamsRequest, CompileParamsResponse>("bicep/compileParams", request, cancellationToken);
+        => SendRequest<CompileParamsRequest, CompileParamsResponse>("bicep/compileParams", request, request.ConfigPath, cancellationToken);
 
     /// <inheritdoc/>
     public async Task<FormatResponse> Format(FormatRequest request, CancellationToken cancellationToken)
     {
         await EnsureMinimumVersion("0.37.1", nameof(Format), cancellationToken).ConfigureAwait(false);
-        return await jsonRpcClient.SendRequest<FormatRequest, FormatResponse>("bicep/format", request, cancellationToken).ConfigureAwait(false);
+        return await SendRequest<FormatRequest, FormatResponse>("bicep/format", request, request.ConfigPath, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
     public async Task<GenerateDocsResponse> GenerateDocs(GenerateDocsRequest request, CancellationToken cancellationToken)
     {
         await EnsureMinimumVersion("0.47.0", nameof(GenerateDocs), cancellationToken).ConfigureAwait(false);
-        return await jsonRpcClient.SendRequest<GenerateDocsRequest, GenerateDocsResponse>("bicep/generateDocs", request, cancellationToken).ConfigureAwait(false);
+        return await SendRequest<GenerateDocsRequest, GenerateDocsResponse>("bicep/generateDocs", request, request.ConfigPath, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
     public Task<GetDeploymentGraphResponse> GetDeploymentGraph(GetDeploymentGraphRequest request, CancellationToken cancellationToken)
-        => jsonRpcClient.SendRequest<GetDeploymentGraphRequest, GetDeploymentGraphResponse>("bicep/getDeploymentGraph", request, cancellationToken);
+        => SendRequest<GetDeploymentGraphRequest, GetDeploymentGraphResponse>("bicep/getDeploymentGraph", request, request.ConfigPath, cancellationToken);
 
     /// <inheritdoc/>
     public Task<GetFileReferencesResponse> GetFileReferences(GetFileReferencesRequest request, CancellationToken cancellationToken)
-        => jsonRpcClient.SendRequest<GetFileReferencesRequest, GetFileReferencesResponse>("bicep/getFileReferences", request, cancellationToken);
+        => SendRequest<GetFileReferencesRequest, GetFileReferencesResponse>("bicep/getFileReferences", request, request.ConfigPath, cancellationToken);
 
     /// <inheritdoc/>
     public Task<GetMetadataResponse> GetMetadata(GetMetadataRequest request, CancellationToken cancellationToken)
-        => jsonRpcClient.SendRequest<GetMetadataRequest, GetMetadataResponse>("bicep/getMetadata", request, cancellationToken);
+        => SendRequest<GetMetadataRequest, GetMetadataResponse>("bicep/getMetadata", request, request.ConfigPath, cancellationToken);
 
     /// <inheritdoc/>
     public async Task<GetSnapshotResponse> GetSnapshot(GetSnapshotRequest request, CancellationToken cancellationToken)
     {
         await EnsureMinimumVersion("0.36.1", nameof(GetSnapshot), cancellationToken).ConfigureAwait(false);
-        return await jsonRpcClient.SendRequest<GetSnapshotRequest, GetSnapshotResponse>("bicep/getSnapshot", request, cancellationToken).ConfigureAwait(false);
+        if (request.Metadata.ManagementGroupId is not null)
+        {
+            await EnsureMinimumVersion("0.47.16", $"{nameof(GetSnapshot)} with ManagementGroupId", cancellationToken).ConfigureAwait(false);
+        }
+
+        return await SendRequest<GetSnapshotRequest, GetSnapshotResponse>("bicep/getSnapshot", request, request.ConfigPath, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
@@ -178,10 +207,21 @@ internal class BicepClient : IBicepClient
         return cachedVersion;
     }
 
+    private async Task<TResponse> SendRequest<TRequest, TResponse>(string method, TRequest request, string? configPath, CancellationToken cancellationToken, [CallerMemberName] string operationName = "")
+    {
+        // Older CLI versions silently ignore unknown fields, which would compile with the wrong configuration.
+        if (configPath is not null)
+        {
+            await EnsureMinimumVersion(ConfigPathMinimumVersion, $"{operationName} with ConfigPath", cancellationToken).ConfigureAwait(false);
+        }
+
+        return await jsonRpcClient.SendRequest<TRequest, TResponse>(method, request, cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task EnsureMinimumVersion(string requiredVersion, string operationName, CancellationToken cancellationToken)
     {
         var actualVersion = await GetVersion(cancellationToken).ConfigureAwait(false);
-        if (Version.Parse(actualVersion) < Version.Parse(requiredVersion))
+        if (!Version.TryParse(actualVersion.Split('+')[0], out var parsedVersion) || parsedVersion < Version.Parse(requiredVersion))
         {
             throw new InvalidOperationException($"Operation '{operationName}' requires Bicep CLI version '{requiredVersion}' or later, whereas '{actualVersion}' is currently installed.");
         }

@@ -27,7 +27,9 @@ public record FeatureProviderOverrides(
     bool? DeployCommandsEnabled = default,
     bool? PatchEnabled = default,
     bool? RuntimeValuesInTagsAndSkuEnabled = default,
-    bool? AzExtensionConfigEnabled = default)
+    bool? AzExtensionConfigEnabled = default,
+    bool? ArtifactAliasesAndRedirectsEnabled = default,
+    bool? ConditionalFlowAnalysisEnabled = default)
 {
     public FeatureProviderOverrides(
         TestContext testContext,
@@ -49,7 +51,9 @@ public record FeatureProviderOverrides(
         bool? DeployCommandsEnabled = default,
         bool? PatchEnabled = default,
         bool? RuntimeValuesInTagsAndSkuEnabled = default,
-        bool? AzExtensionConfigEnabled = default) : this(
+        bool? AzExtensionConfigEnabled = default,
+        bool? ArtifactAliasesAndRedirectsEnabled = default,
+        bool? ConditionalFlowAnalysisEnabled = default) : this(
             FileHelper.GetCacheRootDirectory(testContext),
             RegistryEnabled,
             OciEnabled,
@@ -69,6 +73,8 @@ public record FeatureProviderOverrides(
             DeployCommandsEnabled,
             PatchEnabled,
             RuntimeValuesInTagsAndSkuEnabled,
-            AzExtensionConfigEnabled)
+            AzExtensionConfigEnabled,
+            ArtifactAliasesAndRedirectsEnabled,
+            ConditionalFlowAnalysisEnabled)
     { }
 }

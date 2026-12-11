@@ -63,13 +63,6 @@ public class DocsCommandRunner(
             return new DocsRenderResult.Failed(inputUri, compilation);
         }
 
-        if (shouldLogExperimentalWarning)
-        {
-            logger.LogWarning(string.Format(
-                CliResources.ExperimentalFeaturesDisclaimerMessage,
-                "docs"));
-        }
-
         var configuration = compilation.GetEntrypointSemanticModel().Configuration;
         var options = optionsResolver.Resolve(configuration, customValues);
         return new DocsRenderResult.Succeeded(

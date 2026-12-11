@@ -1819,7 +1819,7 @@ name: 'Premium_LRS'
               }
             }",
             PasteContext.String,
-            DisplayName = "resources: inside resource property value"
+            DisplayName = "resources: inside resource location property value"
         )]
         public async Task DontPasteIntoStrings(string editorContentsWithCursor, PasteContext expectedPasteContext)
         {

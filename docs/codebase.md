@@ -25,6 +25,19 @@ After binding is complete, Bicep uses the semantic model ([SemanticModel.cs](../
 
 The type manager ([TypeManager.cs](../src/TypeSystem/TypeManager.cs)) is able to answer queries about the type of a particular node in the syntax tree. While performing this type analysis, it also checks for any invalid type assignments using the type assignment visitor [TypeAssignmentVisitor.cs](../src/Bicep.Core/TypeSystem/TypeAssignmentVisitor.cs), and collects type assignment errors or warnings that will eventually be displayed to the user.
 
+##### Conditional flow analysis
+
+Conditional flow analysis is an experimental feature, enabled with `experimentalFeaturesEnabled.conditionalFlowAnalysis`. For what it supports, see [`conditionalFlowAnalysis`](./experimental-features.md#conditionalflowanalysis).
+
+[FlowAnalyzer.cs](../src/Bicep.Core/TypeSystem/FlowAnalyzer.cs) derives facts for a syntax node from the conditions that guard it: conditional resource/module bodies, ternary branches, and the right operands of `&&` and `||`. Facts are computed lazily by walking up to the node's parents, cached per node, and keyed on bound symbols and literal property paths, so they don't depend on type-query order or leak between sibling branches or shadowed identifiers. [FlowState.cs](../src/Bicep.Core/TypeSystem/FlowState.cs) holds two kinds of fact:
+
+- **Value constraints:** the literal values each reference is known to equal or not equal. Exact `==`/`!=` comparisons, bare Boolean references (as `== true`), null checks, and `!empty()` guards record these; a non-null reference is recorded as "not equal to `null`".
+- **Predicate values:** other conditions, recorded by identity so an identical condition can be recognized: `empty()` calls, case-insensitive comparisons, and compound conditions that can't be split into their operands (a true `||` or a false `&&`).
+
+The analyzer collects these facts and evaluates conditions against them. [FlowConditionResolver.cs](../src/Bicep.Core/TypeSystem/FlowConditionResolver.cs) resolves condition syntax into references, equality checks, and predicates, and [FlowTypeNarrower.cs](../src/Bicep.Core/TypeSystem/FlowTypeNarrower.cs) narrows a type to the values its constraints still allow.
+
+`SemanticModel.FlowAnalyzer` is null when the feature is disabled, so consumers handle the disabled case with a null check. The type checker ([TypeAssignmentVisitor.cs](../src/Bicep.Core/TypeSystem/TypeAssignmentVisitor.cs)) uses the analyzer in two places: narrowing the types of references and property accesses, and deciding whether a conditional resource or module is known to be deployed at an access. Hover and completions use the same narrowed types. Declared types are never changed, so emitted templates are unaffected.
+
 #### Linters
 
 Bicep has a built-in linting framework, allowing Bicep's semantic analysis checks to be extended with more specific 'best practice' or code style checks. Linters configuration can be customized by the Bicep configuration file. All linter rules extend a common base class - [LinterRuleBase.cs](../src/Bicep.Core/Analyzers/Linter/LinterRuleBase.cs), and will raise diagnostics if they detect any of the specific patterns they are looking for.

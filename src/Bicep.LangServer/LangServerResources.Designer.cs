@@ -29,7 +29,7 @@ namespace Bicep.LanguageServer {
         private static global::System.Globalization.CultureInfo resourceCulture;
         
         [global::System.Diagnostics.CodeAnalysis.SuppressMessageAttribute("Microsoft.Performance", "CA1811:AvoidUncalledPrivateCode")]
-        internal LangServerResources() {
+        public LangServerResources() {
         }
         
         /// <summary>
@@ -138,6 +138,15 @@ namespace Bicep.LanguageServer {
         public static string DisableDiagnosticForThisLine {
             get {
                 return ResourceManager.GetString("DisableDiagnosticForThisLine", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Fix all occurrences of {0} in this file.
+        /// </summary>
+        public static string FixAllOccurrencesOfRule {
+            get {
+                return ResourceManager.GetString("FixAllOccurrencesOfRule", resourceCulture);
             }
         }
         

@@ -8,7 +8,8 @@ using Bicep.Cli.Models;
 using Bicep.Cli.UnitTests.Assertions;
 using Bicep.Core;
 using Bicep.Core.Configuration;
-using Bicep.Core.Registry;
+using Bicep.Core.RegistryClients.Oci.AzureSdk;
+using Bicep.Core.RegistryClients.TemplateSpecs;
 using Bicep.Core.Samples;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Assertions;
@@ -353,7 +354,7 @@ namespace Bicep.Cli.IntegrationTests
                 """,
                 rootDir);
 
-            var environment = TestEnvironment.Default.WithVariables(("BICEP_PARAMETERS_OVERRIDES", new
+            var environment = TestEnvironment.Default.WithVariables((BicepEnvironmentVariables.ParametersOverrides, new
             {
                 rgName = "override-rg"
             }.ToJson()));
@@ -474,7 +475,7 @@ namespace Bicep.Cli.IntegrationTests
                 """,
                 rootDir);
 
-            var environment = TestEnvironment.Default.WithVariables(("BICEP_PARAMETERS_OVERRIDES", new
+            var environment = TestEnvironment.Default.WithVariables((BicepEnvironmentVariables.ParametersOverrides, new
             {
                 namePrefix = "wrong"
             }.ToJson()));
@@ -518,7 +519,7 @@ namespace Bicep.Cli.IntegrationTests
 
             var result = await Bicep(CreateDefaultSettings(), "build-params", mainParamsFile, "--stdout");
 
-            result.Should().Fail().And.HaveStderrMatch("*Error BCP033: Expected a value of type \"string\" but the provided value is of type \"42\".*");
+            result.Should().Fail().And.HaveStderrMatch("*Error BCP033: The value inherited for parameter \"rgName\" from \"shared.bicepparam\": Expected a value of type \"string\" but the provided value is of type \"42\".*");
         }
 
         [TestMethod]
@@ -1189,7 +1190,7 @@ namespace Bicep.Cli.IntegrationTests
             var settings = CreateDefaultSettings() with
             {
                 Environment = TestEnvironment.Default.WithVariables(
-                    ("BICEP_PARAMETERS_OVERRIDES", paramsOverrides)
+                    (BicepEnvironmentVariables.ParametersOverrides, paramsOverrides)
                 )
             };
 
@@ -1233,7 +1234,7 @@ output foo string = foo
 """,
                 Path.GetDirectoryName(bicepparamsPath));
 
-            var environment = TestEnvironment.Default.WithVariables(("BICEP_PARAMETERS_OVERRIDES", new
+            var environment = TestEnvironment.Default.WithVariables((BicepEnvironmentVariables.ParametersOverrides, new
             {
                 foo = "bar"
             }.ToJson()));
@@ -1277,7 +1278,7 @@ output foo string = foo
 """,
                 Path.GetDirectoryName(bicepparamsPath));
 
-            var environment = TestEnvironment.Default.WithVariables(("BICEP_PARAMETERS_OVERRIDES", new
+            var environment = TestEnvironment.Default.WithVariables((BicepEnvironmentVariables.ParametersOverrides, new
             {
                 wrongName = "bar"
             }.ToJson()));
@@ -1316,7 +1317,7 @@ output foo string = foo
             var settings = CreateDefaultSettings() with
             {
                 Environment = TestEnvironment.Default.WithVariables(
-                    ("BICEP_PARAMETERS_OVERRIDES", paramsOverrides)
+                    (BicepEnvironmentVariables.ParametersOverrides, paramsOverrides)
                 )
             };
 
@@ -1582,9 +1583,9 @@ param objParam object
                 .Setup(m => m.CreateAuthenticatedBlobClient(It.IsAny<CloudConfiguration>(), new Uri("https://mockregistry.io"), "parameters/basic"))
                 .Returns(client.Object);
 
-            var templateSpecRepositoryFactory = StrictMock.Of<ITemplateSpecRepositoryFactory>();
+            var templateSpecClientFactory = StrictMock.Of<ITemplateSpecClientFactory>();
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory.Object, templateSpecRepositoryFactory.Object);
+            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory.Object, templateSpecClientFactory.Object);
             var result = await Bicep(settings, "build-params", baselineFolder.EntryFile.OutputFilePath, "--stdout");
 
             result.Should().Fail().And.NotHaveStdout();
@@ -1920,6 +1921,7 @@ param objParam object
             result.ExitCode.Should().Be(0);
         }
 
+        [TestMethod]
         public async Task BuildParams_Extends_InvalidType_ThrowsError()
         {
             var outputPath = FileHelper.GetUniqueTestOutputPath(TestContext);
@@ -1943,7 +1945,7 @@ param objParam object
             File.Exists(expectedOutputFile).Should().BeFalse();
 
             output.Should().BeEmpty();
-            error.Should().Contain("Error BCP033: Expected a value of type \"string\" but the provided value is of type \"42\".");
+            error.Should().Contain("Error BCP033: The value inherited for parameter \"tag\" from \"base.bicepparam\": Expected a value of type \"string\" but the provided value is of type \"42\".");
             result.Should().Be(1);
         }
 
@@ -1975,9 +1977,9 @@ param objParam object
             File.Exists(expectedOutputFile).Should().BeFalse();
 
             output.Should().BeEmpty();
-            error.Should().Contain("Error BCP033: Expected a value of type \"int\" but the provided value is of type \"'42'\".");
-            error.Should().Contain("Error BCP033: Expected a value of type \"string\" but the provided value is of type \"object\".");
-            error.Should().Contain("Error BCP033: Expected a value of type \"bool\" but the provided value is of type \"<empty array>\".");
+            error.Should().Contain("Error BCP033: The value inherited for parameter \"myInt\" from \"base.bicepparam\": Expected a value of type \"int\" but the provided value is of type \"'42'\".");
+            error.Should().Contain("Error BCP033: The value inherited for parameter \"myString\" from \"base.bicepparam\": Expected a value of type \"string\" but the provided value is of type \"object\".");
+            error.Should().Contain("Error BCP033: The value inherited for parameter \"myBool\" from \"base.bicepparam\": Expected a value of type \"bool\" but the provided value is of type \"<empty array>\".");
             result.Should().Be(1);
         }
 

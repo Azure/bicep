@@ -12,8 +12,10 @@ import type { DefaultTheme } from "styled-components";
  *  - 8px spacing grid, modern system font stack
  *  - Transitions kept to 150–200ms ease for understated motion
  *
- * We intentionally avoid --vscode-* color variables because editor-UI
- * colors are not tuned for a node/edge canvas.
+ * By default we avoid --vscode-* color variables because editor-UI colors are
+ * not tuned for a node/edge canvas. The optional "match color theme" mode
+ * derives a theme from them (see color-theme.ts) and falls back to these
+ * palettes wherever a theme color is missing or lacks contrast.
  */
 
 export const lightTheme: DefaultTheme = {
@@ -25,11 +27,12 @@ export const lightTheme: DefaultTheme = {
   node: {
     background: "#ffffff",
     compoundBackground: "#f9fafb",
-    border: "rgba(0, 0, 0, 0.10)",
+    // Opaque, so a border looks the same on the canvas and on the frame of a container.
+    border: "#cdd0d6",
     borderWidth: "1px",
     errorBorderWidth: "1.5px",
     shadow: "0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04)",
-    hoverBorder: "rgba(0, 0, 0, 0.18)",
+    hoverBorder: "#a9aeb6",
     hoverShadow: "0 2px 8px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.06)",
     hoverErrorShadow: "0 2px 8px rgba(220, 38, 38, 0.14), 0 1px 3px rgba(220, 38, 38, 0.08)",
     focusBorder: "#0078d4",
@@ -49,15 +52,26 @@ export const lightTheme: DefaultTheme = {
   panel: {
     background: "rgba(255, 255, 255, 0.92)",
     border: "rgba(0, 0, 0, 0.08)",
+    popoverBackground: "rgba(244, 245, 247, 0.5)",
+    popoverBackdropFilter: "blur(16px) saturate(180%)",
+    popoverShadow: "0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 12px -2px rgba(0, 0, 0, 0.1)",
   },
   iconButton: {
     color: "#4b5563",
     hoverBackground: "rgba(0, 0, 0, 0.05)",
     activeBackground: "rgba(0, 0, 0, 0.09)",
   },
+  scrollbar: {
+    thumb: "rgba(0, 0, 0, 0.18)",
+    thumbActive: "rgba(0, 0, 0, 0.32)",
+  },
   focusBorder: "#0078d4",
   error: "#dc2626",
   success: "#16a34a",
+  marquee: {
+    border: "#0078d4",
+    background: "rgba(0, 120, 212, 0.08)",
+  },
   grabCursor: {
     background: "rgba(0, 0, 0, 0.20)",
     blur: 3,
@@ -73,11 +87,11 @@ export const darkTheme: DefaultTheme = {
   node: {
     background: "#262626",
     compoundBackground: "#222222",
-    border: "rgba(255, 255, 255, 0.08)",
+    border: "#474747",
     borderWidth: "1px",
     errorBorderWidth: "1.5px",
     shadow: "0 1px 3px rgba(0, 0, 0, 0.24), 0 1px 2px rgba(0, 0, 0, 0.16)",
-    hoverBorder: "rgba(255, 255, 255, 0.16)",
+    hoverBorder: "#606060",
     hoverShadow: "0 2px 8px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.20)",
     hoverErrorShadow: "0 2px 8px rgba(248, 113, 113, 0.18), 0 1px 3px rgba(248, 113, 113, 0.10)",
     focusBorder: "#4da6ff",
@@ -97,15 +111,26 @@ export const darkTheme: DefaultTheme = {
   panel: {
     background: "rgba(38, 38, 38, 0.92)",
     border: "rgba(255, 255, 255, 0.08)",
+    popoverBackground: "rgba(38, 38, 38, 0.6)",
+    popoverBackdropFilter: "blur(16px) saturate(180%)",
+    popoverShadow: "0 1px 2px rgba(0, 0, 0, 0.24), 0 4px 12px -2px rgba(0, 0, 0, 0.36)",
   },
   iconButton: {
     color: "#a1a1aa",
     hoverBackground: "rgba(255, 255, 255, 0.06)",
     activeBackground: "rgba(255, 255, 255, 0.10)",
   },
+  scrollbar: {
+    thumb: "rgba(255, 255, 255, 0.2)",
+    thumbActive: "rgba(255, 255, 255, 0.36)",
+  },
   focusBorder: "#4da6ff",
   error: "#f87171",
   success: "#4ade80",
+  marquee: {
+    border: "#4da6ff",
+    background: "rgba(77, 166, 255, 0.12)",
+  },
   grabCursor: {
     background: "rgba(255, 255, 255, 0.20)",
     blur: 3,
@@ -145,15 +170,26 @@ export const highContrastTheme: DefaultTheme = {
   panel: {
     background: "#000000",
     border: "#ffd700",
+    popoverBackground: "#000000",
+    popoverBackdropFilter: "none",
+    popoverShadow: "none",
   },
   iconButton: {
     color: "#ffffff",
     hoverBackground: "rgba(255, 215, 0, 0.2)",
     activeBackground: "rgba(255, 215, 0, 0.3)",
   },
+  scrollbar: {
+    thumb: "rgba(255, 215, 0, 0.6)",
+    thumbActive: "#ffd700",
+  },
   focusBorder: "#ffd700",
   error: "#ff00ff",
   success: "#00ffff",
+  marquee: {
+    border: "#ffd700",
+    background: "rgba(255, 215, 0, 0.12)",
+  },
   grabCursor: {
     background: "rgba(255, 255, 255, 0.75)",
     blur: 3,
@@ -193,35 +229,48 @@ export const highContrastLightTheme: DefaultTheme = {
   panel: {
     background: "#ffffff",
     border: "#000000",
+    popoverBackground: "#ffffff",
+    popoverBackdropFilter: "none",
+    popoverShadow: "none",
   },
   iconButton: {
     color: "#000000",
     hoverBackground: "rgba(0, 0, 0, 0.1)",
     activeBackground: "rgba(0, 0, 0, 0.2)",
   },
+  scrollbar: {
+    thumb: "rgba(0, 0, 0, 0.6)",
+    thumbActive: "#000000",
+  },
   focusBorder: "#0000cd",
   error: "#ff0000",
   success: "#008000",
+  marquee: {
+    border: "#0000cd",
+    background: "rgba(0, 0, 205, 0.08)",
+  },
   grabCursor: {
     background: "rgba(0, 0, 0, 0.75)",
     blur: 3,
   },
 };
 
-export function getThemeFromBody(): DefaultTheme {
+export type ThemeName = DefaultTheme["name"];
+
+export function getThemeNameFromBody(): ThemeName {
   switch (document.body.dataset.vscodeThemeKind) {
     case "vscode-dark":
-      return darkTheme;
+      return "dark";
     case "vscode-high-contrast":
-      return highContrastTheme;
+      return "high-contrast";
     case "vscode-high-contrast-light":
-      return highContrastLightTheme;
+      return "high-contrast-light";
     default:
-      return lightTheme;
+      return "light";
   }
 }
 
-export function getThemeByName(name: DefaultTheme["name"]): DefaultTheme {
+export function getThemeByName(name: ThemeName): DefaultTheme {
   switch (name) {
     case "dark":
       return darkTheme;

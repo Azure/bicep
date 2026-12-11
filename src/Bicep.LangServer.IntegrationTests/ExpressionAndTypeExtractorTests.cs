@@ -753,7 +753,7 @@ public class ExpressionAndTypeExtractorTests : CodeActionTestBase
             """,
         null,
         null,
-        DisplayName = "strings concatenated")]
+        DisplayName = "string literal containing braces")]
     [DataRow(
         """
             var p = <<[ 1, 2, 3 ]>>
@@ -2044,7 +2044,7 @@ public class ExpressionAndTypeExtractorTests : CodeActionTestBase
 
             var v = newParameter
             """,
-        DisplayName = "Existing params and vars at top of file -> param and var inserted after their corresponding existing declarations")]
+        DisplayName = "Existing params and vars with leading comments at top of file -> param and var inserted after their corresponding existing declarations")]
     [DataRow(
         """
             param location string

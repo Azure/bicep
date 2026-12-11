@@ -41,6 +41,10 @@ namespace Bicep.Core.UnitTests.Configuration
         "cloud": {
           "currentProfile": "AzureCloud",
           "profiles": {
+            "AzureBleuCloud": {
+              "resourceManagerEndpoint": "https://management.sovcloud-api.fr",
+              "activeDirectoryAuthority": "https://login.sovcloud-identity.fr"
+            },
             "AzureChinaCloud": {
               "resourceManagerEndpoint": "https://management.chinacloudapi.cn",
               "activeDirectoryAuthority": "https://login.chinacloudapi.cn"
@@ -121,7 +125,9 @@ namespace Bicep.Core.UnitTests.Configuration
           "deployCommands": false,
           "patch": false,
           "runtimeValuesInTagsAndSku": false,
-          "azExtensionConfig": false
+          "azExtensionConfig": false,
+          "artifactAliasesAndRedirects": false,
+          "conditionalFlowAnalysis": false
         },
         "formatting": {
           "indentKind": "Space",
@@ -174,6 +180,10 @@ namespace Bicep.Core.UnitTests.Configuration
         "cloud": {
           "currentProfile": "AzureCloud",
           "profiles": {
+            "AzureBleuCloud": {
+              "resourceManagerEndpoint": "https://management.sovcloud-api.fr",
+              "activeDirectoryAuthority": "https://login.sovcloud-identity.fr"
+            },
             "AzureChinaCloud": {
               "resourceManagerEndpoint": "https://management.chinacloudapi.cn",
               "activeDirectoryAuthority": "https://login.chinacloudapi.cn"
@@ -229,7 +239,9 @@ namespace Bicep.Core.UnitTests.Configuration
           "deployCommands": false,
           "patch": false,
           "runtimeValuesInTagsAndSku": false,
-          "azExtensionConfig": false
+          "azExtensionConfig": false,
+          "artifactAliasesAndRedirects": false,
+          "conditionalFlowAnalysis": false
         },
         "formatting": {
           "indentKind": "Space",
@@ -274,6 +286,10 @@ namespace Bicep.Core.UnitTests.Configuration
         "cloud": {
           "currentProfile": "AzureCloud",
           "profiles": {
+            "AzureBleuCloud": {
+              "resourceManagerEndpoint": "https://management.sovcloud-api.fr",
+              "activeDirectoryAuthority": "https://login.sovcloud-identity.fr"
+            },
             "AzureChinaCloud": {
               "resourceManagerEndpoint": "https://management.chinacloudapi.cn",
               "activeDirectoryAuthority": "https://login.chinacloudapi.cn"
@@ -359,7 +375,9 @@ namespace Bicep.Core.UnitTests.Configuration
           "deployCommands": false,
           "patch": false,
           "runtimeValuesInTagsAndSku": false,
-          "azExtensionConfig": false
+          "azExtensionConfig": false,
+          "artifactAliasesAndRedirects": false,
+          "conditionalFlowAnalysis": false
         },
         "formatting": {
           "indentKind": "Space",
@@ -397,7 +415,7 @@ namespace Bicep.Core.UnitTests.Configuration
         {
             // Arrange.
             var fileExplorer = new InMemoryFileExplorer();
-            var sut = new BicepConfigurationManager(fileExplorer);
+            var sut = new BicepConfigurationManager(fileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
             var sourceFileUri = TestFileUri.FromInMemoryPath("path/to/nonexistent/main.bicep");
 
             // Act.
@@ -412,7 +430,7 @@ namespace Bicep.Core.UnitTests.Configuration
         {
             // Arrange.
             var fileSet = InMemoryTestFileSet.Create(("bicepconfig.json", ""));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer);
+            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
 
             // Act & Assert.
             var diagnostics = sut.GetEffectiveConfiguration(fileSet.GetUri("main.bicep")).GetDiagnostics().ToImmutableArray();
@@ -436,7 +454,7 @@ namespace Bicep.Core.UnitTests.Configuration
             });
 
             var fileSet = new MockFileSystemTestFileSet(fileSystem);
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer);
+            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
 
             // Act & Assert.
             var diagnostics = sut.GetEffectiveConfiguration(mainFileUri).GetDiagnostics().ToImmutableArray();
@@ -467,13 +485,19 @@ namespace Bicep.Core.UnitTests.Configuration
                 DeployCommands: false,
                 Patch: false,
                 RuntimeValuesInTagsAndSku: false,
-                AzExtensionConfig: false);
+                AzExtensionConfig: false,
+                ArtifactAliasesAndRedirects: false,
+                ConditionalFlowAnalysis: false);
 
             configuration.WithExperimentalFeaturesEnabled(experimentalFeaturesEnabled).Should().HaveContents(/*lang=json,strict*/ """
             {
             "cloud": {
                 "currentProfile": "AzureCloud",
                 "profiles": {
+                "AzureBleuCloud": {
+                    "resourceManagerEndpoint": "https://management.sovcloud-api.fr",
+                    "activeDirectoryAuthority": "https://login.sovcloud-identity.fr"
+                },
                 "AzureChinaCloud": {
                     "resourceManagerEndpoint": "https://management.chinacloudapi.cn",
                     "activeDirectoryAuthority": "https://login.chinacloudapi.cn"
@@ -556,7 +580,9 @@ namespace Bicep.Core.UnitTests.Configuration
                 "deployCommands": false,
                 "patch": false,
                 "runtimeValuesInTagsAndSku": false,
-                "azExtensionConfig": false
+                "azExtensionConfig": false,
+                "artifactAliasesAndRedirects": false,
+                "conditionalFlowAnalysis": false
             },
             "formatting": {
                 "indentKind": "Space",
@@ -603,7 +629,7 @@ namespace Bicep.Core.UnitTests.Configuration
             fileSystemMock.Setup(x => x.File.Exists(It.IsAny<string>())).Throws(new IOException("Oops."));
 
             var fileExplorer = new FileSystemFileExplorer(fileSystemMock.Object);
-            var sut = new BicepConfigurationManager(fileExplorer);
+            var sut = new BicepConfigurationManager(fileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
             var configuration = sut.GetEffectiveConfiguration(new IOUri(IOUriScheme.File, "", "/foo/bar/main.bicep"));
 
             // Act & Assert.
@@ -621,7 +647,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 "currentProfile": "MyCloud"
               }
             }
-            """, @"The cloud profile ""MyCloud"" does not exist. Available profiles include ""AzureChinaCloud"", ""AzureCloud"", ""AzureUSGovernment"".")]
+            """, @"The cloud profile ""MyCloud"" does not exist. Available profiles include ""AzureBleuCloud"", ""AzureChinaCloud"", ""AzureCloud"", ""AzureUSGovernment"".")]
         [DataRow("""
             {
               "cloud": {
@@ -674,13 +700,13 @@ namespace Bicep.Core.UnitTests.Configuration
         {
             // Arrange.
             var fileSet = InMemoryTestFileSet.Create(("bicepconfig.json", configurationContents));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer);
+            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
 
             // Act & Assert.
             var diagnostics = sut.GetEffectiveConfiguration(fileSet.GetUri("main.bicep")).GetDiagnostics().ToImmutableArray();
             diagnostics.Length.Should().Be(1);
             diagnostics[0].Level.Should().Be(DiagnosticLevel.Error);
-            diagnostics[0].Message.Should().Be($"Failed to parse the contents of the Bicep configuration file \"{fileSet.GetUri("bicepconfig.json")}\": {expectedExceptionMessage}");
+            diagnostics[0].Message.Should().Be($"The Bicep configuration file \"{fileSet.GetUri("bicepconfig.json")}\" is invalid: {expectedExceptionMessage}");
         }
 
         [TestMethod]
@@ -736,7 +762,7 @@ namespace Bicep.Core.UnitTests.Configuration
         {
             // Arrange.
             var fileSet = InMemoryTestFileSet.Create(("bicepconfig.json", configurationContents));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer);
+            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
 
 
             // Act.
@@ -745,7 +771,7 @@ namespace Bicep.Core.UnitTests.Configuration
             // Assert.
             diagnostics.Length.Should().Be(1);
             diagnostics[0].Level.Should().Be(DiagnosticLevel.Error);
-            diagnostics[0].Message.Should().Be($"Failed to parse the contents of the Bicep configuration file \"{fileSet.GetUri("bicepconfig.json")}\": {expectedExceptionMessage}");
+            diagnostics[0].Message.Should().Be($"The Bicep configuration file \"{fileSet.GetUri("bicepconfig.json")}\" is invalid: {expectedExceptionMessage}");
         }
 
         [TestMethod]
@@ -825,7 +851,13 @@ namespace Bicep.Core.UnitTests.Configuration
                       }
                     }
                     """));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer);
+            var trustPolicy = CloudConfigurationTrustPolicy.FromEnvironmentValue("""
+                [{
+                  "resourceManagerEndpoint": "https://bicep.example.com",
+                  "activeDirectoryAuthority": "https://login.bicep.example.com"
+                }]
+                """);
+            var sut = new BicepConfigurationManager(fileSet.FileExplorer, trustPolicy);
 
             // Act.
             var configuration = sut.GetEffectiveConfiguration(fileSet.GetUri("modules/vnet.bicep"));
@@ -836,6 +868,10 @@ namespace Bicep.Core.UnitTests.Configuration
                   "cloud": {
                     "currentProfile": "MyCloud",
                     "profiles": {
+                      "AzureBleuCloud": {
+                        "resourceManagerEndpoint": "https://management.sovcloud-api.fr",
+                        "activeDirectoryAuthority": "https://login.sovcloud-identity.fr"
+                      },
                       "AzureChinaCloud": {
                         "resourceManagerEndpoint": "https://management.chinacloudapi.cn",
                         "activeDirectoryAuthority": "https://login.chinacloudapi.cn"
@@ -934,7 +970,9 @@ namespace Bicep.Core.UnitTests.Configuration
                     "deployCommands": false,
                     "patch": false,
                     "runtimeValuesInTagsAndSku": false,
-                    "azExtensionConfig": false
+                    "azExtensionConfig": false,
+                    "artifactAliasesAndRedirects": false,
+                    "conditionalFlowAnalysis": false
                   },
                   "formatting": {
                     "indentKind": "Space",
@@ -991,7 +1029,7 @@ namespace Bicep.Core.UnitTests.Configuration
                     }
                     """));
 
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer);
+            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
 
             // Act.
             var configuration = sut.GetEffectiveConfiguration(fileSet.GetUri("repo/modules/bicepconfig.json"));
@@ -1019,7 +1057,7 @@ namespace Bicep.Core.UnitTests.Configuration
                   }
                 }
                 """));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer);
+            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
 
             // Act.
             var configuration = sut.GetEffectiveConfiguration(fileSet.GetUri("main.bicep"));
@@ -1052,7 +1090,7 @@ namespace Bicep.Core.UnitTests.Configuration
                   }
                 }
                 """));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer);
+            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
 
             // Act.
             var configuration = sut.GetEffectiveConfiguration(fileSet.GetUri("main.bicep"));

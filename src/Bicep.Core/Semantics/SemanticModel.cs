@@ -13,7 +13,6 @@ using Bicep.Core.Emit;
 using Bicep.Core.Emit.CompileTimeImports;
 using Bicep.Core.Extensions;
 using Bicep.Core.Features;
-using Bicep.Core.Registry;
 using Bicep.Core.Semantics.Metadata;
 using Bicep.Core.Semantics.Namespaces;
 using Bicep.Core.SourceGraph;
@@ -58,13 +57,13 @@ namespace Bicep.Core.Semantics
         private readonly Lazy<ImmutableArray<DeclaredResourceMetadata>> declaredResourcesLazy;
         private readonly Lazy<ImmutableArray<IDiagnostic>> allDiagnostics;
 
-        public SemanticModel(IBicepAnalyzer linterAnalyzer, INamespaceProvider namespaceProvider, IArtifactReferenceFactory artifactReferenceFactory, ISemanticModelLookup modelLookup, SourceFileGrouping sourceFileGrouping, IEnvironment environment, BicepSourceFile sourceFile)
+        public SemanticModel(IBicepAnalyzer linterAnalyzer, INamespaceProvider namespaceProvider, ISemanticModelLookup modelLookup, SourceFileGrouping sourceFileGrouping, IEnvironment environment, BicepSourceFile sourceFile, CompilerVersionCheckOptions compilerVersionCheckOptions)
         {
-            this.ArtifactReferenceFactory = artifactReferenceFactory;
             this.ModelLookup = modelLookup;
             this.SourceFileGrouping = sourceFileGrouping;
             this.SourceFile = sourceFile;
             this.Environment = environment;
+            this.CompilerVersionCheckOptions = compilerVersionCheckOptions;
             this.Features = sourceFile.LoadFeatures();
             this.Configuration = sourceFile.LoadConfiguration();
             TraceBuildOperation(sourceFile, Features, Configuration);
@@ -72,7 +71,7 @@ namespace Bicep.Core.Semantics
             // create this in locked mode by default
             // this blocks accidental type or binding queries until binding is done
             // (if a type check is done too early, unbound symbol references would cause incorrect type check results)
-            var symbolContext = new SymbolContext(this, sourceFileGrouping, modelLookup, artifactReferenceFactory, sourceFile);
+            var symbolContext = new SymbolContext(this, sourceFileGrouping, modelLookup, sourceFile);
             // Because import cycles would have been detected and blocked earlier in the compilation, it's fine to allow
             // access to *other* models in the compilation while the symbol context is locked.
             // This allows the binder to create the right kind of symbol for compile-time imports.
@@ -81,6 +80,7 @@ namespace Bicep.Core.Semantics
             this.Binder = new Binder(namespaceProvider, sourceFileGrouping, cycleBlockingModelLookup, sourceFile, this.SymbolContext);
 
             this.TypeManager = new TypeManager(this, this.Binder);
+            this.FlowAnalyzer = this.Features.ConditionalFlowAnalysisEnabled ? new FlowAnalyzer(this.Binder, this.TypeManager) : null;
 
             // name binding is done
             // allow type queries now
@@ -234,6 +234,8 @@ namespace Bicep.Core.Semantics
 
         public IEnvironment Environment { get; }
 
+        public CompilerVersionCheckOptions CompilerVersionCheckOptions { get; }
+
         public BicepSourceFileKind SourceFileKind => this.SourceFile.FileKind;
 
         public IBicepConfiguration Configuration { get; }
@@ -244,13 +246,16 @@ namespace Bicep.Core.Semantics
 
         public ISymbolContext SymbolContext { get; }
 
-        public IArtifactReferenceFactory ArtifactReferenceFactory { get; }
-
         public ISemanticModelLookup ModelLookup { get; }
 
         public SourceFileGrouping SourceFileGrouping { get; }
 
         public ITypeManager TypeManager { get; }
+
+        /// <summary>
+        /// The conditional flow analyzer, or null if the conditionalFlowAnalysis experimental feature is disabled.
+        /// </summary>
+        public FlowAnalyzer? FlowAnalyzer { get; }
 
         public EmitterSettings EmitterSettings => emitterSettingsLazy.Value;
 
@@ -343,7 +348,7 @@ namespace Bicep.Core.Semantics
             // chain), falling back to the leaf config's URI defensively if that couldn't be determined.
             var configFileUri = this.Configuration.Compiler.DeclaringConfigUri ?? this.Configuration.ConfigFileUri;
 
-            if (CompilerVersionValidator.Validate(this.Configuration.Compiler.Version, this.Environment.CurrentVersion.Version, configFileUri) is { } diagnostic)
+            if (CompilerVersionValidator.Validate(this.Configuration.Compiler.Version, this.Environment.CurrentVersion.Version, configFileUri, this.CompilerVersionCheckOptions.ConstraintViolationLevel) is { } diagnostic)
             {
                 return [diagnostic];
             }
@@ -720,6 +725,8 @@ namespace Bicep.Core.Semantics
 
         private IEnumerable<IDiagnostic> GatherTypeMismatchDiagnostics()
         {
+            var extendsPath = SourceFile.ProgramSyntax.Declarations.OfType<ExtendsDeclarationSyntax>().FirstOrDefault()?.Path;
+
             foreach (var assignmentSymbol in Root.ParameterAssignments)
             {
                 var isFromSameFile = assignmentSymbol.Context.SourceFile == Root.Context.SourceFile;
@@ -747,7 +754,14 @@ namespace Bicep.Core.Semantics
 
                     foreach (var diagnostic in diagnostics.GetDiagnostics())
                     {
-                        yield return diagnostic;
+                        yield return !isFromSameFile && extendsPath is not null && diagnostic is Diagnostic concreteDiagnostic
+                            ? concreteDiagnostic with
+                            {
+                                Span = extendsPath.Span,
+                                Message = $"The value inherited for parameter \"{assignmentSymbol.Name}\" from \"{assignmentSymbol.Context.SourceFile.GetFileName()}\": {concreteDiagnostic.Message}",
+                                Fixes = [],
+                            }
+                            : diagnostic;
                     }
                 }
             }

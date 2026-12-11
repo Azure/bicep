@@ -1,35 +1,24 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
-import { languages } from "monaco-editor/editor/editor.api";
+import { LanguageServerConnection } from "../language-server/language-server-connection";
 import { getQuickstartsLink } from "../quickstarts/quickstarts";
 import {
-  CompileResult,
+  ConsoleResult,
   CompilerRequest,
   CompilerResponse,
   CompilerResult,
   DecompileResult,
+  FileWorkspace,
 } from "./compiler-protocol";
 
 const interopInitializationTimeoutMs = 30_000;
 const maximumAutomaticWorkerRestarts = 1;
 
-export class CompilerRequestSupersededError extends Error {
-  public constructor() {
-    super("A newer compiler request superseded this request.");
-    this.name = "CompilerRequestSupersededError";
-  }
-}
-
 export interface DotnetInterop {
-  getSemanticTokensLegend(): languages.SemanticTokensLegend;
-  getSemanticTokens(
-    content: string,
-    sourcePath?: string,
-  ): Promise<languages.SemanticTokens>;
-  compileAndEmitDiagnostics(
-    content: string,
-    sourcePath?: string,
-  ): Promise<CompileResult>;
+  resetConsole(): Promise<string>;
+  evaluateConsole(content: string, sessionId: string): Promise<ConsoleResult>;
+  readonly languageServer: LanguageServerConnection;
+  loadSample(path: string, content: string): Promise<FileWorkspace>;
   decompile(jsonContent: string): Promise<DecompileResult>;
   dispose(): void;
 }
@@ -67,10 +56,10 @@ export async function initializeInterop(
 }
 
 class CompilerWorkerClient implements DotnetInterop {
+  public readonly languageServer = new LanguageServerConnection();
   private readonly pendingRequests = new Map<number, PendingRequest>();
   private nextRequestId = 0;
   private initialization: Initialization | undefined;
-  private semanticTokensLegend: languages.SemanticTokensLegend | undefined;
   private worker: Worker | undefined;
   private ready: Promise<void> | undefined;
   private automaticRestartCount = 0;
@@ -95,6 +84,8 @@ class CompilerWorkerClient implements DotnetInterop {
     worker.addEventListener("message", this.handleMessage);
     worker.addEventListener("error", this.handleWorkerError);
     worker.addEventListener("messageerror", this.handleMessageError);
+    const languageServerChannel = new MessageChannel();
+    this.languageServer.connect(languageServerChannel.port1);
 
     await new Promise<void>((resolve, reject) => {
       const timeout = window.setTimeout(() => {
@@ -120,43 +111,26 @@ class CompilerWorkerClient implements DotnetInterop {
         },
       };
 
-      this.postMessage({
-        type: "initialize",
-        frameworkUrl: new URL(
-          "_framework/dotnet.js",
-          document.baseURI,
-        ).toString(),
-        quickstartsBaseUrl: getQuickstartsLink(""),
-      });
-    });
-
-    this.semanticTokensLegend =
-      await this.sendRequestNow<languages.SemanticTokensLegend>({
-        operation: "getSemanticTokensLegend",
-      });
-  }
-
-  public getSemanticTokensLegend() {
-    if (!this.semanticTokensLegend) {
-      throw new Error("The Bicep compiler worker is not initialized.");
-    }
-
-    return this.semanticTokensLegend;
-  }
-
-  public getSemanticTokens(content: string, sourcePath?: string) {
-    return this.sendRequest<languages.SemanticTokens>({
-      operation: "getSemanticTokens",
-      content,
-      sourcePath,
+      this.postMessage(
+        {
+          type: "initialize",
+          frameworkUrl: new URL(
+            "_framework/dotnet.js",
+            document.baseURI,
+          ).toString(),
+          quickstartsBaseUrl: getQuickstartsLink(""),
+          languageServerPort: languageServerChannel.port2,
+        },
+        [languageServerChannel.port2],
+      );
     });
   }
 
-  public compileAndEmitDiagnostics(content: string, sourcePath?: string) {
-    return this.sendRequest<CompileResult>({
-      operation: "compile",
+  public loadSample(path: string, content: string) {
+    return this.sendRequest<FileWorkspace>({
+      operation: "loadSample",
+      path,
       content,
-      sourcePath,
     });
   }
 
@@ -167,6 +141,18 @@ class CompilerWorkerClient implements DotnetInterop {
     });
   }
 
+  public resetConsole() {
+    return this.sendRequest<string>({ operation: "resetConsole" });
+  }
+
+  public evaluateConsole(content: string, sessionId: string) {
+    return this.sendRequest<ConsoleResult>({
+      operation: "evaluateConsole",
+      content,
+      sessionId,
+    });
+  }
+
   public dispose() {
     if (this.disposed) {
       return;
@@ -174,6 +160,7 @@ class CompilerWorkerClient implements DotnetInterop {
 
     this.disposed = true;
     this.disposeWorker();
+    this.languageServer.dispose();
 
     const error = new Error("The Bicep compiler worker was disposed.");
     this.initialization?.reject(error);
@@ -226,11 +213,7 @@ class CompilerWorkerClient implements DotnetInterop {
       }
 
       this.pendingRequests.delete(response.requestId);
-      pending.reject(
-        response.code === "requestSuperseded"
-          ? new CompilerRequestSupersededError()
-          : new Error(response.message),
-      );
+      pending.reject(new Error(response.message));
       return;
     }
 
@@ -290,7 +273,7 @@ class CompilerWorkerClient implements DotnetInterop {
     this.pendingRequests.clear();
   }
 
-  private postMessage(message: CompilerRequest) {
+  private postMessage(message: CompilerRequest, transfer: Transferable[] = []) {
     if (this.disposed) {
       throw new Error("The Bicep compiler worker is disposed.");
     }
@@ -299,7 +282,7 @@ class CompilerWorkerClient implements DotnetInterop {
       throw new Error("The Bicep compiler worker is not available.");
     }
 
-    this.worker.postMessage(message);
+    this.worker.postMessage(message, transfer);
   }
 
   private disposeWorker(worker = this.worker) {
@@ -314,6 +297,9 @@ class CompilerWorkerClient implements DotnetInterop {
 
     if (this.worker === worker) {
       this.worker = undefined;
+      this.languageServer.disconnect(
+        new Error("The Bicep compiler worker stopped."),
+      );
     }
   }
 }
