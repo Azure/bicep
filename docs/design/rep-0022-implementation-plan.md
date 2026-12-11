@@ -127,21 +127,20 @@ public sealed record ArtifactResolution(ArtifactReference Reference, ArtifactRed
 
 Tests mirror the product folders under `Bicep.Core.UnitTests/Artifacts/` and `Bicep.Core.UnitTests/RegistryClients/`.
 
-### 3.4 Permanent and deletable reference formats
+### 3.4 Preferred, legacy and deprecated reference formats
 
-Every reference syntax customers have written is supported permanently. Only `moduleAliasesMock` is deletable.
+Every reference syntax customers have written is supported forever. Only `moduleAliasesMock` may be removed. The REP uses three terms:
 
 | Format or feature | Status |
 |---|---|
-| `br:<registry>/<repo>:<tag>` | Permanent; another spelling of `oci:`. |
-| `ts:<sub>/<rg>/<name>:<version>` | Permanent. |
-| `br/public:`, `br/<alias>:`, `ts/<alias>:` with `moduleAliases` | Permanent: scheme-qualified aliases. |
-| `oci:`, `file:`, `<alias>::`, `artifacts.*` | Permanent: new in REP 0022. |
-| Relative paths; `extensions` values | Permanent. |
-| `moduleAliasesMock` | Deletable; superseded by `artifacts.redirects`. |
+| `oci:`, `ts:<sub>/<rg>/<name>:<version>`, `file:`, `<alias>::`, `artifacts.*` | Preferred: what docs, samples and completions lead with. |
+| `br:<registry>/<repo>:<tag>` | Legacy, supported forever; another spelling of `oci:`. |
+| `br/public:`, `br/<alias>:`, `ts/<alias>:` with `moduleAliases` | Legacy, supported forever: scheme-qualified aliases. |
+| Relative paths; `extensions` values | Supported forever. |
+| `moduleAliasesMock` | Deprecated; superseded by `artifacts.redirects`, may be removed. |
 | `br-mock:` | Removed; still rejected (BCP449). |
 
-The permanent forms are never called "legacy"; the `Legacy` prefix marks only the mock's code (`LegacyModuleAliasMocks`). The two alias namespaces stay independent: scheme-qualified aliases resolve through `moduleAliases`; artifact aliases (`<alias>::`) through `artifacts.aliases` and the predefined `mar`/`avm`. The resolver never falls back from one to the other.
+"Legacy" means older but permanent: legacy forms never produce migration or deprecation warnings. A future REP can deprecate the `moduleAliases` configuration, but not the reference syntax. The two alias namespaces stay independent: scheme-qualified aliases resolve through `moduleAliases`; artifact aliases (`<alias>::`) through `artifacts.aliases` and the predefined `mar`/`avm`. The resolver never falls back from one to the other.
 
 `ModuleAliasMockRule` owns all mock behavior, and `ModuleAliasMockIsolationTests` enforces where it's referenced. The deletion checklist is in a comment on `ModuleAliasMockRule`.
 
@@ -268,4 +267,4 @@ To add in PR 4, with the next free codes:
 7. **Registry references in auxiliary-file loads** *(decided)*: an error (BCP466). Redirecting a registry identity used in a `load*()` call is out of scope.
 8. **Alias names equal to scheme names** *(decided)*: `br`, `oci`, `ts`, `file` and `br-mock` are reserved, compared case-insensitively (BCP465), because `br::x` is almost certainly a mistyped `br:x`.
 9. **Diagnostic display:** in existing restore-failure messages for `oci:` and alias references, show the source spelling or the fully qualified `br:` reference?
-10. **REP wording:** the REP's "Future deprecation of `moduleAliases`" section could state that `br/<alias>:`, `ts/<alias>:` and `br/public:` are permanent and only `moduleAliasesMock` may be deprecated.
+10. **Legacy reference forms** *(decided)*: `br:`, `br/public:`, `br/<alias>:` and `ts/<alias>:` are called legacy and supported forever; only `moduleAliasesMock` may be removed. The REP states this in its backward compatibility guarantees and its "Future deprecation of `moduleAliases`" section.
