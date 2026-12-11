@@ -133,11 +133,15 @@ public class LinterRuleTestsBase
         return diagnostic.Code.StartsWith("BCP");
     }
 
-    protected static void AssertCodeFix(string expectedCode, string expectedFixTitle, string inputFile, string resultFile, (string FilePath, TestFileData FileData)[]? supportingFiles = null)
+    protected static void AssertCodeFix(string expectedCode, string expectedFixTitle, string inputFile, string resultFile, (string FilePath, TestFileData FileData)[]? supportingFiles = null, FeatureProviderOverrides? featureOverrides = null)
     {
         supportingFiles ??= [];
         var (file, cursor) = ParserHelper.GetFileWithSingleCursor(inputFile, '|');
-        var result = TestCompiler.ForInMemoryCompilation().CompileWithoutRestore([.. supportingFiles, ("main.bicep", file)]);
+        var compiler = TestCompiler.ForInMemoryCompilation();
+        compiler = featureOverrides is not null
+            ? compiler.WithFeatureOverrides<FeatureProviderOverrides, OverriddenFeatureProviderFactory>(featureOverrides)
+            : compiler;
+        var result = compiler.CompileWithoutRestore([.. supportingFiles, ("main.bicep", file)]);
 
         using (new AssertionScope().WithVisualCursor(result.EntryPointFile, cursor))
         {

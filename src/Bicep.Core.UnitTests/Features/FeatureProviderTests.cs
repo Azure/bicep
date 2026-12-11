@@ -7,8 +7,10 @@ using System.IO.Abstractions.TestingHelpers;
 using Bicep.Core.Configuration;
 using Bicep.Core.Features;
 using Bicep.Core.UnitTests.Assertions;
+using Bicep.IO.Abstraction;
 using Bicep.IO.FileSystem;
 using Bicep.Testing;
+using Bicep.Testing.Fakes;
 using Bicep.Testing.IO;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -68,4 +70,58 @@ public class FeatureProviderTests
         subDirFeatures.SymbolicNameCodegenEnabled.Should().BeTrue();
     }
 
+    [TestMethod]
+    [DataRow(true, true, "env")]
+    [DataRow(false, true, "config")]
+    [DataRow(true, false, "env")]
+    [DataRow(false, false, "default")]
+    public void CacheRootDirectory_EnvironmentVariableAndConfigValue_UsesExpectedPrecedence(bool environmentVariableSet, bool configValueSet, string expected)
+    {
+        var environmentPath = Path.Combine(Path.GetTempPath(), "env-cache");
+        var configPath = Path.Combine(Path.GetTempPath(), "config-cache");
+        var configuration = BicepTestConstants.BuiltInConfiguration.With(cacheRootDirectory: configValueSet ? configPath : null);
+
+        var sut = CreateFeatureProvider(configuration, environmentVariableSet ? environmentPath : null);
+
+        var expectedPath = expected switch
+        {
+            "env" => environmentPath,
+            "config" => configPath,
+            _ => $"{FakeHomeDirectory}/.bicep",
+        };
+        sut.CacheRootDirectory.Uri.Should().Be(GetDirectoryUri(expectedPath));
+    }
+
+    [TestMethod]
+    public void CacheRootDirectory_InvalidEnvironmentVariable_UsesConfigValue()
+    {
+        var configPath = Path.Combine(Path.GetTempPath(), "config-cache");
+        var configuration = BicepTestConstants.BuiltInConfiguration.With(cacheRootDirectory: configPath);
+
+        var sut = CreateFeatureProvider(configuration, "relative/cache");
+
+        sut.CacheRootDirectory.Uri.Should().Be(GetDirectoryUri(configPath));
+    }
+
+    [TestMethod]
+    public void CacheRootDirectory_ConfigValueWithLeadingTilde_ExpandsToHomeDirectory()
+    {
+        var configuration = BicepTestConstants.BuiltInConfiguration.With(cacheRootDirectory: "~/config-cache");
+
+        var sut = CreateFeatureProvider(configuration, artifactCacheDir: null);
+
+        sut.CacheRootDirectory.Uri.Should().Be(GetDirectoryUri($"{FakeHomeDirectory}/config-cache"));
+    }
+
+    private static readonly string FakeHomeDirectory = Path.Combine(Path.GetTempPath(), "fake-home");
+
+    private static FeatureProvider CreateFeatureProvider(IBicepConfiguration configuration, string? artifactCacheDir)
+    {
+        var environment = (FakeEnvironment.Default with { HomeDirectory = FakeHomeDirectory })
+            .WithVariables((BicepEnvironmentVariables.ArtifactCacheDir, artifactCacheDir));
+
+        return new FeatureProvider(configuration, BicepTestConstants.FileExplorer, environment, BicepEnvironmentSettings.FromEnvironment(environment));
+    }
+
+    private static IOUri GetDirectoryUri(string path) => BicepTestConstants.FileExplorer.GetDirectory(IOUri.FromFilePath(path)).Uri;
 }

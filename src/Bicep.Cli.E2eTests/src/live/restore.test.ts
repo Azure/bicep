@@ -16,14 +16,10 @@ import {
   readFileSync,
   writeTempFile,
 } from "../utils/fs";
-import { getEnvironment } from "../utils/liveTestEnvironments";
+import { EnvironmentOverrides, getEnvironment } from "../utils/liveTestEnvironments";
 
-function writeTempBicepConfigFile(testArea: string, bicepConfigContents: string) {
-  const bicepConfigJson = JSON.parse(bicepConfigContents);
-  bicepConfigJson.cacheRootDirectory = pathToTempFile(testArea, ".bicep");
-  bicepConfigContents = JSON.stringify(bicepConfigJson, null, 2);
-
-  return writeTempFile(testArea, "bicepconfig.json", bicepConfigContents);
+function withArtifactCacheDir(environmentOverrides: EnvironmentOverrides, cacheRootDir: string): EnvironmentOverrides {
+  return { ...environmentOverrides, BICEP_ARTIFACT_CACHE_DIR: cacheRootDir };
 }
 
 describe("bicep restore", () => {
@@ -60,10 +56,10 @@ module webAppModuleV1 'ts/test-specs:webAppSpec-${environment.resourceSuffix}:1.
 
     const bicepPath = writeTempFile("restore-ts", "main.bicep", bicep);
     const exampleConfig = readFileSync(pathToExampleFile("modules" + environment.suffix, "bicepconfig.json"));
-    writeTempBicepConfigFile("restore-ts", exampleConfig);
+    writeTempFile("restore-ts", "bicepconfig.json", exampleConfig);
 
     invokingBicepCommand("restore", bicepPath)
-      .withEnvironmentOverrides(environment.environmentOverrides)
+      .withEnvironmentOverrides(withArtifactCacheDir(environment.environmentOverrides, cacheRootDir))
       .shouldSucceed()
       .withEmptyStdout();
 
@@ -162,10 +158,10 @@ output blobEndpoint string = storage.outputs.blobEndpoint
     const bicepPath = writeTempFile("restore-br", "main.bicep", bicep);
 
     const exampleConfig = readFileSync(pathToExampleFile("modules" + environment.suffix, "bicepconfig.json"));
-    writeTempBicepConfigFile("restore-br", exampleConfig);
+    writeTempFile("restore-br", "bicepconfig.json", exampleConfig);
 
     invokingBicepCommand("restore", bicepPath)
-      .withEnvironmentOverrides(environment.environmentOverrides)
+      .withEnvironmentOverrides(withArtifactCacheDir(environment.environmentOverrides, cacheRootDir))
       .shouldSucceed()
       .withEmptyStdout();
 
@@ -184,10 +180,10 @@ output blobEndpoint string = storage.outputs.blobEndpoint
     const bicepPath = writeTempFile("restore-graph-extension", "main.bicep", bicep);
 
     const exampleConfig = readFileSync(pathToExampleFile("extensions" + environment.suffix, "bicepconfig.json"));
-    writeTempBicepConfigFile("restore-graph-extension", exampleConfig);
+    writeTempFile("restore-graph-extension", "bicepconfig.json", exampleConfig);
 
     invokingBicepCommand("restore", bicepPath)
-      .withEnvironmentOverrides(environment.environmentOverrides)
+      .withEnvironmentOverrides(withArtifactCacheDir(environment.environmentOverrides, cacheRootDir))
       .shouldSucceed()
       .withEmptyStdout();
 

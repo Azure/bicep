@@ -460,6 +460,31 @@ test.describe("Bicep file tabs", () => {
     await expect(childTab).toBeVisible();
   });
 
+  test("provides language features in files with uppercase names", async ({
+    page,
+    playground,
+  }) => {
+    await playground.addFile(
+      "Storage.bicep",
+      "param location string = resourceGroup().location",
+    );
+    // Monaco requests the hover only once, so wait until the language server has analyzed the pasted text.
+    await expect(
+      page
+        .getByRole("region", { name: "Problems" })
+        .locator(".problem-location"),
+    ).toContainText("Storage.bicep:1:7");
+
+    await playground.bicepEditor
+      .locator(".view-line")
+      .first()
+      .getByText("resourceGroup")
+      .hover();
+    await expect(page.locator(".monaco-hover-content").first()).toContainText(
+      "function resourceGroup()",
+    );
+  });
+
   test("opens all decompiled Bicep files", async ({ page, playground }) => {
     const template = await readFile(
       "../Bicep.Wasm.UnitTests/Files/create-vm.json",
@@ -493,8 +518,13 @@ test.describe("Bicep file tabs", () => {
       "assert check = true\noutput text string = loadTextContent('./message.txt')";
     await playground.replaceEditorText(playground.bicepEditor, main);
     await playground.addFile("message.txt", "original text");
-    await playground.addFile(
-      "bicepconfig.json",
+    await playground.addFile("bicepconfig.json");
+    const configErrors = page
+      .getByRole("region", { name: "Problems" })
+      .getByText("BCP271", { exact: true });
+    await expect(configErrors.first()).toBeVisible();
+    await playground.replaceEditorText(
+      playground.bicepEditor,
       '{"experimentalFeaturesEnabled":{"assertions":true}}',
     );
     await expect
@@ -503,6 +533,7 @@ test.describe("Bicep file tabs", () => {
     await expect
       .poll(() => playground.readEditorText(playground.armTemplate))
       .toContain('"asserts"');
+    await expect(configErrors).toHaveCount(0);
     await page.getByRole("tab", { name: "message.txt", exact: true }).click();
     await playground.replaceEditorText(playground.bicepEditor, "updated text");
     await expect

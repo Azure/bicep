@@ -39,6 +39,19 @@ namespace Bicep.IO.Abstraction
             filePath.StartsWith("//?/", StringComparison.Ordinal) ||
             filePath.StartsWith("//./", StringComparison.Ordinal);
 
+        /// <summary>
+        /// Returns true if <paramref name="path"/> is absolute on any platform: a Unix-style path (<c>/x</c>), or a Windows-style
+        /// one (<c>C:\x</c>, <c>C:x</c>, <c>\x</c>, a UNC or DOS device path). Unlike <see cref="IOUri.IsAbsoluteFilePath"/>, the
+        /// result doesn't depend on the current platform, so a path that's checked into a file is judged the same everywhere.
+        /// </summary>
+        /// <remarks>
+        /// A drive letter must be followed by a single ':', so that an artifact alias with a one-letter name (<c>a::x</c>) isn't matched.
+        /// </remarks>
+        public static bool IsAbsoluteOnAnyPlatform(string path) =>
+            path.StartsWith('/') ||
+            path.StartsWith('\\') ||
+            (path.Length >= 2 && char.IsAsciiLetter(path[0]) && path[1] == ':' && (path.Length == 2 || path[2] != ':'));
+
         public static bool ContainsWindowsReservedFileName(string path)
         {
             var pathSpan = path.AsSpan();
