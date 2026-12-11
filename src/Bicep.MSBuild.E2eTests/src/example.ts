@@ -3,7 +3,7 @@
 import * as fs from "fs";
 import { SpawnSyncReturns } from "node:child_process";
 import * as path from "path";
-import * as spawn from "cross-spawn";
+import { spawnSync } from "cross-spawn";
 import { expect } from "vitest";
 
 export class Example {
@@ -17,7 +17,7 @@ export class Example {
   }
 
   public cleanProjectDir(): void {
-    const result = spawn.sync("git", ["clean", "-dfx", "--", this.projectDir], {
+    const result = spawnSync("git", ["clean", "-dfx", "--", this.projectDir], {
       cwd: this.projectDir,
       stdio: "pipe",
       encoding: "utf-8",
@@ -78,7 +78,7 @@ export class Example {
         "Please set the RuntimeSuffix environment variable to a .net runtime ID to run these tests. Possible values: win-x64, linux-x64, osx-x64",
       );
     }
-    const result = spawn.sync(
+    const result = spawnSync(
       "dotnet",
       [
         verb,
