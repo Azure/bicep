@@ -61,7 +61,8 @@ namespace Bicep.Core.UnitTests.Artifacts.Registries
                 BicepTestConstants.FileExplorer,
                 BicepTestConstants.BuiltInOnlyConfigurationManager,
                 featureProviderFactory,
-                new RemoteArtifactContextFactory(BicepTestConstants.BuiltInOnlyConfigurationManager, featureProviderFactory));
+                new RemoteArtifactContextFactory(BicepTestConstants.BuiltInOnlyConfigurationManager, featureProviderFactory),
+                new FileArtifactAliasExpander(BicepTestConstants.FileExplorer));
 
             var result = resolver.TryResolve(referencingFile.FileHandle.Uri, ArtifactType.Module, "br:ghcr.io/contoso/app:v1");
 
@@ -784,6 +785,7 @@ namespace Bicep.Core.UnitTests.Artifacts.Registries
                 BicepTestConstants.ConfigurationManager,
                 featureProviderFactoryMock.Object,
                 BicepTestConstants.AuxiliaryFileCache,
+                BicepTestConstants.DataFileResolver,
                 EmptyDiagnosticLookup.Instance,
                 EmptyDiagnosticLookup.Instance);
 
