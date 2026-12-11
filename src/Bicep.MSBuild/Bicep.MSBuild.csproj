@@ -18,6 +18,8 @@
     <Description>Bicep MSBuild tasks</Description>
     <!-- we only compile against the netstandard2.0 MSBuild reference assemblies, which are supported by every MSBuild version we load into -->
     <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+    <!-- when packing without a build (NoBuild), resolve the RPC client reference without building it, which fails with NETSDK1085 -->
+    <BuildProjectReferences Condition=" '$(NoBuild)' == 'true' ">false</BuildProjectReferences>
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);IncludeTaskDependenciesInPackage</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
 
