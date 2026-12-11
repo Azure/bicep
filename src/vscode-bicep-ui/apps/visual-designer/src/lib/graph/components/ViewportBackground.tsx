@@ -5,17 +5,32 @@ import { usePanZoomTransformListener } from "@vscode-bicep-ui/components";
 import { useRef } from "react";
 import { styled } from "styled-components";
 
+const defaultSpacing = 16;
+const defaultDotRadius = 1;
+const minScale = 0.95;
+
+/**
+ * How far the background reaches past each edge of the viewport, in pixels. Panning shifts it by less
+ * than one dot spacing, which stays below this at every zoom, so it always covers the viewport.
+ */
+const overscan = 128;
+
+/*
+ * Panning moves the background with a transform on its own compositor layer, as it does the graph, so the
+ * dots are drawn again only when the zoom changes their spacing.
+ */
 const $Svg = styled.svg`
   overflow: visible;
   background-color: ${({ theme }) => theme.viewport.background};
   color: ${({ theme }) => theme.viewport.dotColor};
   position: absolute;
+  left: -${overscan}px;
+  top: -${overscan}px;
+  width: calc(100% + ${overscan * 2}px);
+  height: calc(100% + ${overscan * 2}px);
   pointer-events: none;
+  will-change: transform;
 `;
-
-const defaultSpacing = 16;
-const defaultDotRadius = 1;
-const minScale = 0.95;
 
 function getEffectiveScale(actualScale: number): number {
   // This creates the looping effect where dots get dense, then suddenly sparse again
@@ -28,46 +43,54 @@ function getEffectiveScale(actualScale: number): number {
 }
 
 export function ViewportBackground() {
+  const svgRef = useRef<SVGSVGElement | null>(null);
   const patternRef = useRef<SVGPatternElement | null>(null);
   const circleRef = useRef<SVGCircleElement | null>(null);
+  const spacingRef = useRef(defaultSpacing);
 
   usePanZoomTransformListener((x, y, scale) => {
-    if (!patternRef.current || !circleRef.current) {
+    if (!svgRef.current || !patternRef.current || !circleRef.current) {
       return;
     }
 
     const effectiveScale = getEffectiveScale(scale);
     const spacing = defaultSpacing * effectiveScale;
 
-    const patternX = (x % spacing).toString();
-    const patternY = (y % spacing).toString();
-    patternRef.current.setAttribute("x", patternX);
-    patternRef.current.setAttribute("y", patternY);
+    if (spacing !== spacingRef.current) {
+      spacingRef.current = spacing;
 
-    const width = spacing.toString();
-    const height = width;
-    patternRef.current.setAttribute("width", width);
-    patternRef.current.setAttribute("height", height);
+      // The SVG starts `overscan` pixels before the viewport: offset the tiles so they still line up with it.
+      const origin = (overscan % spacing).toString();
+      patternRef.current.setAttribute("x", origin);
+      patternRef.current.setAttribute("y", origin);
 
-    const offset = (-spacing / 2).toString();
-    const patternTransform = `translate(${offset},${offset})`;
-    patternRef.current.setAttribute("patternTransform", patternTransform);
+      const width = spacing.toString();
+      const height = width;
+      patternRef.current.setAttribute("width", width);
+      patternRef.current.setAttribute("height", height);
 
-    const dotRadius = defaultDotRadius * effectiveScale;
-    const clampedDotRadius = Math.max(dotRadius, 0.5).toString();
-    circleRef.current.setAttribute("cx", clampedDotRadius);
-    circleRef.current.setAttribute("cy", clampedDotRadius);
-    circleRef.current.setAttribute("r", clampedDotRadius);
+      const offset = (-spacing / 2).toString();
+      const patternTransform = `translate(${offset},${offset})`;
+      patternRef.current.setAttribute("patternTransform", patternTransform);
+
+      const dotRadius = defaultDotRadius * effectiveScale;
+      const clampedDotRadius = Math.max(dotRadius, 0.5).toString();
+      circleRef.current.setAttribute("cx", clampedDotRadius);
+      circleRef.current.setAttribute("cy", clampedDotRadius);
+      circleRef.current.setAttribute("r", clampedDotRadius);
+    }
+
+    svgRef.current.style.transform = `translate(${x % spacing}px, ${y % spacing}px)`;
   });
 
   return (
-    <$Svg width="100%" height="100%">
+    <$Svg ref={svgRef}>
       <defs>
         <pattern
           ref={patternRef}
           id="figma-like-dots"
-          x={0}
-          y={0}
+          x={overscan % defaultSpacing}
+          y={overscan % defaultSpacing}
           width={defaultSpacing}
           height={defaultSpacing}
           patternUnits="userSpaceOnUse"

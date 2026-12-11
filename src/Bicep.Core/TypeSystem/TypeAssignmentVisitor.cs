@@ -222,40 +222,15 @@ namespace Bicep.Core.TypeSystem
             var parent => throw new InvalidOperationException($"{syntax.GetType().Name} at {syntax.Span} has an unexpected parent of type {parent?.GetType().Name}"),
         };
 
-        // Walks the ancestor chain looking for a ternary operator that reaches the starting node through one of its
-        // branches (as opposed to its condition). This is used as a heuristic proxy for "the operator is arguably
-        // null-guarded"; note it does NOT verify that the ternary's condition actually null-checks the operand, so
-        // e.g. `unrelatedFlag ? input + 1 : 0` also returns true. A precise check requires flow-sensitive typing
-        // (tracked by https://github.com/Azure/bicep/issues/12121).
-        private bool IsInsideTernaryBranch(SyntaxBase syntax)
-            => GetEnclosingTernaryBranches(syntax).Any();
-
-        private bool IsInDeadTernaryBranch(SyntaxBase syntax)
-            => GetEnclosingTernaryBranches(syntax).Any(pair =>
-                typeManager.GetTypeInfo(pair.ternary.ConditionExpression) is BooleanLiteralType condition &&
-                ReferenceEquals(pair.branch, condition.Value ? pair.ternary.FalseExpression : pair.ternary.TrueExpression));
-
-        private IEnumerable<(TernaryOperationSyntax ternary, SyntaxBase branch)> GetEnclosingTernaryBranches(SyntaxBase syntax)
-        {
-            var current = syntax;
-            while (binder.GetParent(current) is { } parent)
-            {
-                if (parent is TernaryOperationSyntax ternary &&
-                    (ReferenceEquals(current, ternary.TrueExpression) || ReferenceEquals(current, ternary.FalseExpression)))
-                {
-                    yield return (ternary, current);
-                }
-                current = parent;
-            }
-        }
-
         private static bool ShouldWarnForSafeAccess(AccessExpressionSyntax syntax, TypeSymbol baseType)
             => syntax.IsSafeAccess &&
                 TypeHelper.SatisfiesCondition(baseType, x => x is not ModuleType);
 
         private bool ShouldWarnForDeadBranchPropertyAccess(SyntaxBase syntax, TypeSymbol baseType)
             => baseType is not ResourceType and not ModuleType and not NamespaceType &&
-                IsInDeadTernaryBranch(syntax);
+                binder.GetEnclosingTernaryBranches(syntax).Any(pair =>
+                    typeManager.GetTypeInfo(pair.ternary.ConditionExpression) is BooleanLiteralType condition &&
+                    ReferenceEquals(pair.branch, condition.Value ? pair.ternary.FalseExpression : pair.ternary.TrueExpression));
 
         public override void VisitTypedLocalVariableSyntax(TypedLocalVariableSyntax syntax)
             => AssignTypeWithDiagnostics(syntax, diagnostics =>
@@ -1712,7 +1687,7 @@ namespace Bicep.Core.TypeSystem
                 var nonNullableOperand1 = TypeHelper.TryRemoveNullability(operandType1);
                 var nonNullableOperand2 = TypeHelper.TryRemoveNullability(operandType2);
                 if ((nonNullableOperand1 is not null || nonNullableOperand2 is not null) &&
-                    IsInsideTernaryBranch(syntax) &&
+                    binder.IsWithinTernaryBranch(syntax) &&
                     OperationReturnTypeEvaluator.TryFoldBinaryExpression(syntax, nonNullableOperand1 ?? operandType1, nonNullableOperand2 ?? operandType2, diagnostics) is { } nullableResult)
                 {
                     if (nonNullableOperand1 is not null)
@@ -1769,7 +1744,7 @@ namespace Bicep.Core.TypeSystem
                 // ternary branch (a rough proxy for "the user has some form of null-guard"); outside a ternary we still
                 // hard-fail with BCP044 rather than silently succeed against a possibly-null runtime value.
                 if (TypeHelper.TryRemoveNullability(operandType) is { } nonNullableOperand &&
-                    IsInsideTernaryBranch(syntax) &&
+                    binder.IsWithinTernaryBranch(syntax) &&
                     OperationReturnTypeEvaluator.TryFoldUnaryExpression(syntax.Operator, nonNullableOperand, diagnostics) is { } nullableResult)
                 {
                     diagnostics.Write(DiagnosticBuilder.ForPosition(syntax)
@@ -1849,7 +1824,7 @@ namespace Bicep.Core.TypeSystem
 
                     return GetArrayItemType(syntax, diagnostics, nonNullableBaseType, baseSymbol, indexType);
 
-                case TypeSymbol when IsPotentiallyDisabledResourceOrModule(baseSymbol):
+                case TypeSymbol when IsPotentiallyDisabledResourceOrModule(baseSymbol, syntax):
                     diagnostics.Write(DiagnosticBuilder.ForPosition(TextSpan.Between(syntax.OpenSquare, syntax.CloseSquare))
                         .DereferenceOfPossiblyNullReference(TypeHelper.CreateTypeUnion(baseType, LanguageConstants.Null).Name, syntax));
 
@@ -2004,14 +1979,7 @@ namespace Bicep.Core.TypeSystem
             => AssignTypeWithDiagnostics(syntax, diagnostics => GetAccessedType(syntax, diagnostics));
 
         private static (SyntaxBase unwrapped, bool nonNullAsserted) UnwrapParenthesesAndAssertions(SyntaxBase syntax)
-            => syntax switch
-            {
-                NonNullAssertionSyntax nonNullAssertion
-                    => (UnwrapParenthesesAndAssertions(nonNullAssertion.BaseExpression).unwrapped, true),
-                ParenthesizedExpressionSyntax parenthesized
-                    => UnwrapParenthesesAndAssertions(parenthesized.Expression),
-                _ => (syntax, false),
-            };
+            => (SyntaxHelper.UnwrapParenthesesAndNonNullAssertions(syntax), SyntaxHelper.UnwrapParentheses(syntax) is NonNullAssertionSyntax);
 
         private TypeSymbol GetAccessedType(AccessExpressionSyntax syntax, IDiagnosticWriter diagnostics)
         {
@@ -2024,6 +1992,7 @@ namespace Bicep.Core.TypeSystem
             Symbol? prevBaseSymbol = null;
             while (chainedAccesses.TryPop(out var nextAccess))
             {
+                baseType = NarrowTypeByFlow(nextAccess.BaseExpression, baseType);
                 var (unwrappedBase, nonNullAsserted) = UnwrapParenthesesAndAssertions(nextAccess.BaseExpression);
                 var baseSymbol = nonNullAsserted ? null : binder.GetSymbolInfo(unwrappedBase);
 
@@ -2043,9 +2012,9 @@ namespace Bicep.Core.TypeSystem
                     }
                     else if (nextAccess.IsSafeAccess && (
                         // this access expression is a safe dereference of a resource or module property (`res.?properties` or `mod.?outputs`)
-                        IsPotentiallyDisabledResourceOrModule(baseSymbol) ||
+                        IsPotentiallyDisabledResourceOrModule(baseSymbol, syntax) ||
                         // this access expression is a safe dereference of a property of an element of a resource or module collection (`res[0].?properties` or `mod[0].?outputs`)
-                        (IsPotentiallyDisabledResourceOrModule(prevBaseSymbol) && prevAccess is ArrayAccessSyntax)))
+                        (IsPotentiallyDisabledResourceOrModule(prevBaseSymbol, syntax) && prevAccess is ArrayAccessSyntax)))
                     {
                         nullVariantRemoved = true;
                         baseSymbol = null;
@@ -2081,10 +2050,14 @@ namespace Bicep.Core.TypeSystem
                 prevBaseSymbol = baseSymbol;
             }
 
-            return nullVariantRemoved
+            var result = nullVariantRemoved
                 ? TypeHelper.CreateTypeUnion(baseType, LanguageConstants.Null)
                 : baseType;
+            return NarrowTypeByFlow(syntax, result);
         }
+
+        private TypeSymbol NarrowTypeByFlow(SyntaxBase syntax, TypeSymbol type)
+            => model.FlowAnalyzer?.NarrowType(syntax, type) ?? type;
 
         private TypeSymbol GetNamedPropertyType(PropertyAccessSyntax syntax, TypeSymbol baseType, Symbol? baseSymbol, IDiagnosticWriter diagnostics)
             => UnwrapType(baseType) switch
@@ -2096,7 +2069,7 @@ namespace Bicep.Core.TypeSystem
                 TypeSymbol original when TypeHelper.TryRemoveNullability(original) is TypeSymbol nonNullable
                     => EmitNullablePropertyAccessDiagnosticAndEraseNullability(syntax, original, nonNullable, diagnostics),
 
-                TypeSymbol original when IsPotentiallyDisabledResourceOrModule(baseSymbol) && !IsResourceInfoProperty(baseSymbol, syntax.PropertyName.IdentifierName)
+                TypeSymbol original when IsPotentiallyDisabledResourceOrModule(baseSymbol, syntax) && !IsResourceInfoProperty(baseSymbol, syntax.PropertyName.IdentifierName)
                     => EmitNullablePropertyAccessDiagnosticAndEraseNullability(syntax, TypeHelper.CreateTypeUnion(original, LanguageConstants.Null), baseType, diagnostics),
 
                 // the property is not valid
@@ -2141,52 +2114,8 @@ namespace Bicep.Core.TypeSystem
             return GetNamedPropertyType(syntax, nonNullableBaseType, baseSymbol: null, diagnostics);
         }
 
-        private bool IsPotentiallyDisabledResourceOrModule(Symbol? symbol) => symbol switch
-        {
-            ResourceSymbol resourceSymbol => IsResourceEnabled(resourceSymbol) is not true,
-            ModuleSymbol moduleSymbol => moduleSymbol.DeclaringModule.TryGetCondition() is { } condition &&
-                GetTypeInfo(condition) is not BooleanLiteralType { Value: true },
-            _ => false,
-        };
-
-        private bool? IsResourceEnabled(ResourceSymbol resource)
-        {
-            // Resources with @nullIfNotFound() decorator may not exist at deployment time
-            if (resource.DeclaringResource.IsExistingResource() &&
-                SemanticModelHelper.TryGetDecoratorInNamespace(model, resource.DeclaringResource, SystemNamespaceType.BuiltInName, LanguageConstants.NullIfNotFoundDecoratorName) is not null)
-            {
-                return null;
-            }
-
-            if (resource.DeclaringResource.TryGetCondition() is { } condition)
-            {
-                switch (GetTypeInfo(condition))
-                {
-                    case BooleanLiteralType { Value: false }:
-                        // if the resource condition is false, that's definitive
-                        return false;
-                    case BooleanType:
-                        // we can't resolve the resource condition at compile time
-                        return null;
-                }
-            }
-
-            if (TryGetEnclosingResource(resource.DeclaringResource) is ResourceSymbol syntacticAncestor)
-            {
-                // nested resource conditions stack. This resource either doesn't have a condition or has a condition
-                // that is definitely `true`, so check its parent
-                return IsResourceEnabled(syntacticAncestor);
-            }
-
-            return true;
-        }
-
-        private ResourceSymbol? TryGetEnclosingResource(SyntaxBase syntax) => binder.GetParent(syntax) switch
-        {
-            ResourceDeclarationSyntax rds => binder.GetSymbolInfo(rds) as ResourceSymbol,
-            SyntaxBase otherwise => TryGetEnclosingResource(otherwise),
-            _ => null,
-        };
+        private bool IsPotentiallyDisabledResourceOrModule(Symbol? symbol, SyntaxBase context)
+            => SemanticModelHelper.IsPotentiallyDisabledResourceOrModule(model, symbol, context);
 
         private bool IsResourceInfoProperty(Symbol? symbol, string propertyName) => symbol switch
         {
@@ -2372,7 +2301,7 @@ namespace Bicep.Core.TypeSystem
                 var (unwrapped, nonNullAsserted) = UnwrapParenthesesAndAssertions(syntax.BaseExpression);
 
                 if (!nonNullAsserted &&
-                    IsPotentiallyDisabledResourceOrModule(binder.GetSymbolInfo(unwrapped)))
+                    IsPotentiallyDisabledResourceOrModule(binder.GetSymbolInfo(unwrapped), syntax))
                 {
                     diagnostics.Write(DiagnosticBuilder.ForPosition(syntax.Name)
                         .InstanceFunctionCallOnPossiblyNullBase(TypeHelper.CreateTypeUnion(baseType, LanguageConstants.Null), syntax.Name));
@@ -2503,7 +2432,7 @@ namespace Bicep.Core.TypeSystem
                 return ErrorType.Create(DiagnosticBuilder.ForPosition(syntax).ReferencedSymbolHasErrors(syntax.Name.IdentifierName));
             }
 
-            return declaringType;
+            return NarrowTypeByFlow(syntax, declaringType);
         }
 
         public override void VisitVariableAccessSyntax(VariableAccessSyntax syntax)

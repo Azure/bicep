@@ -48,7 +48,8 @@ namespace Bicep.LanguageServer.Features.Language.Hover
         {
             // ResolveSymbol returns null over a resource type string; fall back to show the resource hover there.
             var result = this.symbolResolver.ResolveSymbol(request.TextDocument.Uri, request.Position)
-                ?? TryResolveResourceTypeSymbol(request);
+                ?? TryResolveResourceTypeSymbol(request)
+                ?? TryResolveFlowPropertySymbol(request);
             if (result == null)
             {
                 return null;
@@ -94,6 +95,35 @@ namespace Bicep.LanguageServer.Features.Language.Hover
             return new SymbolResolutionResult(typeString, resource, context);
         }
 
+        private SymbolResolutionResult? TryResolveFlowPropertySymbol(HoverParams request)
+        {
+            var context = compilationManager.GetCompilation(request.TextDocument.Uri);
+            if (context is null || context.Compilation.GetEntrypointSemanticModel().FlowAnalyzer is null)
+            {
+                return null;
+            }
+
+            var offset = PositionHelper.GetOffset(context.LineStarts, request.Position);
+            if (context.ProgramSyntax.TryFindMostSpecificNodeInclusive(offset, node => node is not IdentifierSyntax and not Token)
+                is not PropertyAccessSyntax { PropertyName.IsValid: true } access)
+            {
+                return null;
+            }
+
+            var model = context.Compilation.GetEntrypointSemanticModel();
+            if (model.GetTypeInfo(access) is AnyType or ErrorType)
+            {
+                return null;
+            }
+
+            var description = model.GetTypeInfo(access.BaseExpression) is ObjectType objectType &&
+                objectType.Properties.TryGetValue(access.PropertyName.IdentifierName, out var property)
+                    ? property.Description
+                    : null;
+            return new SymbolResolutionResult(access,
+                new PropertySymbol(access.PropertyName.IdentifierName, description, model.GetTypeInfo(access)), context);
+        }
+
         private static string? TryGetDescription(SymbolResolutionResult result, DeclaredSymbol symbol)
         {
             if (symbol.DeclaringSyntax is DecorableSyntax decorableSyntax)
@@ -125,8 +155,9 @@ namespace Bicep.LanguageServer.Features.Language.Hover
                         $"metadata {metadata.Name}: {metadata.Type}", TryGetDescription(result, metadata)));
 
                 case ParameterSymbol parameter:
+                    var parameterType = GetTypeAtOrigin(result, parameter.Type);
                     return AsMarkdown(MarkdownHelper.CodeBlockWithDescription(
-                        WithTypeModifiers($"param {parameter.Name}: {parameter.Type}", parameter.Type), TryGetDescription(result, parameter)));
+                        WithTypeModifiers($"param {parameter.Name}: {parameterType}", parameterType), TryGetDescription(result, parameter)));
 
                 case TypeAliasSymbol declaredType:
                     return AsMarkdown(MarkdownHelper.CodeBlockWithDescription(
@@ -144,7 +175,7 @@ namespace Bicep.LanguageServer.Features.Language.Hover
                     return AsMarkdown(MarkdownHelper.CodeBlock(WithTypeModifiers($"type {ambientType.Name}: {ambientType.Type}", ambientType.Type)));
 
                 case VariableSymbol variable:
-                    return AsMarkdown(MarkdownHelper.CodeBlockWithDescription($"var {variable.Name}: {variable.Type}", TryGetDescription(result, variable)));
+                    return AsMarkdown(MarkdownHelper.CodeBlockWithDescription($"var {variable.Name}: {GetTypeAtOrigin(result, variable.Type)}", TryGetDescription(result, variable)));
 
                 case ResourceSymbol resource:
                     var docsSuffix = TryGetTypeDocumentationLink(resource) is { } typeDocsLink ? MarkdownHelper.GetDocumentationLink(typeDocsLink) : "";
@@ -184,10 +215,11 @@ namespace Bicep.LanguageServer.Features.Language.Hover
                     return AsMarkdown(GetFunctionOverloadMarkdown(importedFunction.Overload));
 
                 case PropertySymbol property:
-                    return AsMarkdown(MarkdownHelper.CodeBlockWithDescription(WithTypeModifiers($"{property.Name}: {property.Type}", property.Type), property.Description));
+                    var propertyType = GetTypeAtOrigin(result, property.Type);
+                    return AsMarkdown(MarkdownHelper.CodeBlockWithDescription(WithTypeModifiers($"{property.Name}: {propertyType}", propertyType), property.Description));
 
                 case LocalVariableSymbol local:
-                    return AsMarkdown(MarkdownHelper.CodeBlock($"{local.Name}: {local.Type}"));
+                    return AsMarkdown(MarkdownHelper.CodeBlock($"{local.Name}: {GetTypeAtOrigin(result, local.Type)}"));
 
                 case ParameterAssignmentSymbol parameterAssignment:
                     if (GetBicepFileSemanticModelOrDefault(parameterAssignment)?.Parameters.TryGetValue(parameterAssignment.Name, out var declaredParamMetadata) is not true)
@@ -309,6 +341,21 @@ namespace Bicep.LanguageServer.Features.Language.Hover
             contentBuilder.Append(coreContent);
 
             return contentBuilder.ToString();
+        }
+
+        private static TypeSymbol GetTypeAtOrigin(SymbolResolutionResult result, TypeSymbol declaredType)
+        {
+            var model = result.Context.Compilation.GetEntrypointSemanticModel();
+            if (model.FlowAnalyzer is null)
+            {
+                return declaredType;
+            }
+
+            // The assigned type at a reference already includes flow narrowing.
+            return result.Origin is VariableAccessSyntax or AccessExpressionSyntax &&
+                model.GetTypeInfo(result.Origin) is not (AnyType or ErrorType) and var assignedType
+                    ? assignedType
+                    : declaredType;
         }
 
         private static TypeSymbol UnwrapType(TypeSymbol type) => type switch

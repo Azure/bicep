@@ -64,6 +64,8 @@ namespace Bicep.LangServer.IntegrationTests.Completions
 
         private static readonly SharedLanguageHelperManager ServerWithResourceTypedParamsEnabled = new();
 
+        private static readonly SharedLanguageHelperManager ServerWithFlowAnalysis = new();
+
         [NotNull]
         public TestContext? TestContext { get; set; }
 
@@ -89,6 +91,8 @@ namespace Bicep.LangServer.IntegrationTests.Completions
                     services => services.AddSingleton<ISettingsProvider>(settingsProvider.Object)));
 
             DefaultServer.Initialize(async () => await MultiFileLanguageServerHelper.StartLanguageServer(testContext));
+            ServerWithFlowAnalysis.Initialize(async () => await MultiFileLanguageServerHelper.StartLanguageServer(testContext,
+                services => services.WithFeatureOverrides(new(ConditionalFlowAnalysisEnabled: true))));
 
             ServerWithBuiltInTypes.Initialize(
                 async () => await MultiFileLanguageServerHelper.StartLanguageServer(
@@ -110,6 +114,7 @@ namespace Bicep.LangServer.IntegrationTests.Completions
             await DefaultServer.DisposeAsync();
             await ServerWithBuiltInTypes.DisposeAsync();
             await ServerWithResourceTypedParamsEnabled.DisposeAsync();
+            await ServerWithFlowAnalysis.DisposeAsync();
         }
 
         [TestMethod]
@@ -913,6 +918,46 @@ var quux = foos[?0].bar.baz.ǂ
                         d => d.Single().Label.Should().Be("bar"),
                         d => d.Single().Label.Should().Be("baz"),
                         d => d.Single().Label.Should().Be("quux")),
+                'ǂ');
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task Tagged_union_property_completions_follow_flow_constraints(bool enabled)
+        {
+            var source = """
+                @discriminator('kind')
+                type Item = { kind: 'text', value: string, textOnly: string }
+                  | { kind: 'number', value: int, numberOnly: int }
+                  | { kind: 'flag', value: bool }
+                param item Item
+                param config { item: Item }
+                var text = item.kind == 'text' ? item.ǂ : {}
+                var remaining = item.kind == 'text' ? {} : item.ǂ
+                var exclusions = item.kind != 'number' && item.kind != 'flag' ? item.ǂ : {}
+                var nested = config.item.kind == 'number' ? config.item.ǂ : {}
+                var unguarded = item.ǂ
+                var indexed = item.kind == 'text' ? item[ǂ] : {}
+                """;
+            string[] textProperties = enabled ? ["kind", "textOnly", "value"] : ["kind"];
+            string[] numberProperties = enabled ? ["kind", "numberOnly", "value"] : ["kind"];
+            string[] indexProperties = enabled ? ["'kind'", "'textOnly'", "'value'"] : ["'kind'"];
+
+            await RunCompletionScenarioTest(TestContext, enabled ? ServerWithFlowAnalysis : DefaultServer, source,
+                completions => completions.Should().SatisfyRespectively(
+                    items => items.Where(i => i.Kind == CompletionItemKind.Property).Select(i => i.Label).Should()
+                        .BeEquivalentTo(textProperties),
+                    items => items.Where(i => i.Kind == CompletionItemKind.Property).Select(i => i.Label).Should()
+                        .BeEquivalentTo(["kind"]),
+                    items => items.Where(i => i.Kind == CompletionItemKind.Property).Select(i => i.Label).Should()
+                        .BeEquivalentTo(textProperties),
+                    items => items.Where(i => i.Kind == CompletionItemKind.Property).Select(i => i.Label).Should()
+                        .BeEquivalentTo(numberProperties),
+                    items => items.Where(i => i.Kind == CompletionItemKind.Property).Select(i => i.Label).Should()
+                        .BeEquivalentTo(["kind"]),
+                    items => items.Where(i => i.Kind == CompletionItemKind.Property).Select(i => i.Label).Should()
+                        .BeEquivalentTo(indexProperties)),
                 'ǂ');
         }
 

@@ -4,7 +4,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Text.Json;
-using Bicep.Core.Configuration.LegacyModuleAliasMocks;
 using Bicep.Core.Diagnostics;
 using Bicep.IO.Abstraction;
 
@@ -168,7 +167,7 @@ public class BicepConfigurationManager : IBicepConfigurationManager
         IBicepConfiguration configuration;
         try
         {
-            configuration = BicepConfiguration.Bind(merged.Root, leafUri);
+            configuration = BicepConfiguration.Bind(merged.Root, leafUri, merged.Provenance);
         }
         catch (ConfigurationException exception)
         {
@@ -197,7 +196,7 @@ public class BicepConfigurationManager : IBicepConfigurationManager
             return GetBuiltInChain(fileUris, [new(selectingFileUri, ConfigDiagnosticBuilder.UntrustedCloudProfile(selectingFileUri, profileName))]);
         }
 
-        return new BicepConfigurationChain(AnnotateDeclaringFiles(configuration, merged.Provenance), fileUris, []);
+        return new BicepConfigurationChain(configuration, fileUris, []);
     }
 
     private ResultWithDiagnostic<ConfigurationFile>? TryReadFile(IOUri fileUri)
@@ -211,37 +210,6 @@ public class BicepConfigurationManager : IBicepConfigurationManager
 
         // A base file shared by several chains is read once.
         return this.parsedFileCache.GetOrAdd(fileUri, _ => ConfigurationFileReader.Read(fileHandle));
-    }
-
-    /// <summary>
-    /// Records which file declared values whose relative paths, or error messages, depend on it.
-    /// </summary>
-    private static IBicepConfiguration AnnotateDeclaringFiles(IBicepConfiguration configuration, ConfigurationProvenance provenance)
-    {
-        var mockDeclaringUris = ImmutableDictionary.CreateBuilder<string, IOUri>(StringComparer.Ordinal);
-        foreach (var aliasName in configuration.ModuleAliasesMock.GetOciArtifactModuleAliasesMock().Keys)
-        {
-            if (provenance.GetDeclaringFile(ConfigurationPropertyPath.Create(BicepConfiguration.ModuleAliasesMockKey, "br", aliasName, "mapToFilePath")) is { } declaringUri)
-            {
-                mockDeclaringUris[aliasName] = declaringUri;
-            }
-        }
-
-        if (mockDeclaringUris.Count > 0)
-        {
-            var annotatedMock = ((ModuleAliasesMockConfiguration)configuration.ModuleAliasesMock).WithDeclaringUris(mockDeclaringUris.ToImmutable());
-            configuration = configuration.With(moduleAliasesMock: annotatedMock);
-        }
-
-        // Version-constraint diagnostics point users at the file that declared "bicep.version".
-        if (configuration.Compiler.Version is not null &&
-            provenance.GetDeclaringFile(ConfigurationPropertyPath.Create(BicepConfiguration.CompilerKey, "version")) is { } compilerVersionDeclaringUri)
-        {
-            var annotatedCompiler = ((CompilerConfiguration)configuration.Compiler).WithDeclaringUri(compilerVersionDeclaringUri);
-            configuration = configuration.With(compiler: annotatedCompiler);
-        }
-
-        return configuration;
     }
 
     private ResultWithDiagnostic<IFileHandle?> LookupConfigurationFile(IDirectoryHandle? directoryToLookup)
