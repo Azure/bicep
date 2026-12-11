@@ -21,6 +21,8 @@ namespace Bicep.Core.Configuration
 
         IBicepModuleAliasesMockConfiguration ModuleAliasesMock { get; }
 
+        IBicepArtifactsConfiguration Artifacts { get; }
+
         IBicepExtensionsConfiguration Extensions { get; }
 
         IBicepImplicitExtensionsConfiguration ImplicitExtensions { get; }
@@ -51,8 +53,9 @@ namespace Bicep.Core.Configuration
         bool IsBuiltIn { get; }
 
         /// <summary>
-        /// Returns the errors that prevented the configuration from loading, in which case the built-in defaults are in effect.
-        /// Each diagnostic's message names the configuration file that caused it.
+        /// Returns the configuration diagnostics. An error means the configuration couldn't be loaded, and the built-in defaults are in effect;
+        /// warnings (such as deprecated settings) don't change the configuration. Each diagnostic's message names the configuration file
+        /// or environment variable that caused it.
         /// </summary>
         IEnumerable<IDiagnostic> GetDiagnostics();
     }

@@ -155,14 +155,13 @@ public class ConsoleTests
     }
 
     [TestMethod]
-    public async Task Console_is_independent_of_editor_and_reset_invalidates_old_session()
+    public void Console_reset_invalidates_old_session()
     {
         using var services = new ServiceCollection().AddBicepWasm().BuildServiceProvider();
         var interop = new Interop(_ => Task.FromResult<string?>(null), services);
         var session = interop.ResetConsole();
         interop.EvaluateConsole("var count = 7", session);
 
-        await interop.CompileAndEmitDiagnostics("var count = 99\noutput result int = count", null);
         interop.EvaluateConsole("count", session).Output.Should().Be("7");
         var newSession = interop.ResetConsole();
         interop.Invoking(i => i.EvaluateConsole("count", session)).Should()

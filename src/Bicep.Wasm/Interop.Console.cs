@@ -55,10 +55,7 @@ public partial class Interop
         var compiler = scope.ServiceProvider.GetRequiredService<BicepCompiler>();
         var explorer = scope.ServiceProvider.GetRequiredService<IFileExplorer>();
         var uri = IOUri.FromFilePath("/console/session.biceprepl");
-        var file = compiler.SourceFileFactory.CreateBicepReplFile(
-            explorer.GetFile(uri),
-            explorer.GetDirectory(IOUri.FromFilePath("/console")),
-            content);
+        var file = compiler.SourceFileFactory.CreateBicepReplFile(explorer.GetFile(uri), content);
         var workspace = new ActiveSourceFileSet();
         workspace.UpsertSourceFile(file);
         return compiler.CreateCompilationWithoutRestore(uri, workspace);

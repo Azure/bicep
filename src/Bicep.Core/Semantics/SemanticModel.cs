@@ -80,6 +80,7 @@ namespace Bicep.Core.Semantics
             this.Binder = new Binder(namespaceProvider, sourceFileGrouping, cycleBlockingModelLookup, sourceFile, this.SymbolContext);
 
             this.TypeManager = new TypeManager(this, this.Binder);
+            this.FlowAnalyzer = this.Features.ConditionalFlowAnalysisEnabled ? new FlowAnalyzer(this.Binder, this.TypeManager) : null;
 
             // name binding is done
             // allow type queries now
@@ -250,6 +251,11 @@ namespace Bicep.Core.Semantics
         public SourceFileGrouping SourceFileGrouping { get; }
 
         public ITypeManager TypeManager { get; }
+
+        /// <summary>
+        /// The conditional flow analyzer, or null if the conditionalFlowAnalysis experimental feature is disabled.
+        /// </summary>
+        public FlowAnalyzer? FlowAnalyzer { get; }
 
         public EmitterSettings EmitterSettings => emitterSettingsLazy.Value;
 

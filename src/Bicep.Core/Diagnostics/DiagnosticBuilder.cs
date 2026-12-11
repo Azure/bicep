@@ -1622,6 +1622,10 @@ namespace Bicep.Core.Diagnostics
                 "BCP340",
                 $"Unable to parse literal YAML value. Please ensure that it is well-formed.");
 
+            public Diagnostic MultiDocumentYamlNotSupported() => CoreError(
+                "BCP467",
+                "Unable to parse literal YAML value. Multi-document YAML (documents separated by \"---\") is not supported; provide a single YAML document.");
+
             public Diagnostic RuntimeValueNotAllowedInFunctionDeclaration(string? accessedSymbolName, IEnumerable<string>? accessiblePropertyNames, IEnumerable<string>? variableDependencyChain)
             {
                 var variableDependencyChainClause = BuildVariableDependencyChainClause(variableDependencyChain);
@@ -2057,10 +2061,6 @@ namespace Bicep.Core.Diagnostics
                 "BCP450",
                 $"Configuration file is not found. Feature \"{featureName}\" requires a configuration file.");
 
-            public Diagnostic InvalidOciArtifactModuleAliasMapToFilePath(string? aliasName, string path, string reason) => CoreError(
-                "BCP451",
-                $"The OCI artifact module alias{(aliasName is not null ? $" \"{aliasName}\"" : "")} has an invalid \"mapToFilePath\" path \"{path}\": {reason}");
-
             public Diagnostic ImportedSymbolDependsOnDeploymentContextFunctions(string symbolName, IEnumerable<string> functionNames) => CoreError(
                 "BCP452",
                 @$"The imported symbol ""{symbolName}"" cannot be used in a {LanguageConstants.ParamsFileExtension} file because it depends on deployment-context functions: {ToQuotedString(functionNames)}. Imported declarations may only use functions that can be evaluated while building the parameters file.");
@@ -2096,11 +2096,43 @@ namespace Bicep.Core.Diagnostics
 
             public Diagnostic SchemeQualifiedAliasNotSupported(string scheme) => CoreError(
                 "BCP460",
-                $"The \"{scheme}\" scheme does not support aliases. Aliases in the form \"<scheme>/<alias>:\" are only supported for the \"{ArtifactSchemes.Br}\" and \"{ArtifactSchemes.TemplateSpecs}\" schemes.");
+                $"The \"{scheme}\" scheme does not support aliases in the form \"<scheme>/<alias>:\", which only the \"{ArtifactSchemes.Br}\" and \"{ArtifactSchemes.TemplateSpecs}\" schemes support. To use an alias defined in \"{BicepConfiguration.ArtifactsKey}.{ArtifactsConfiguration.AliasesKey}\", write \"<alias>::\".");
 
             public Diagnostic LocalModuleFileExtensionNotSupported(string reference) => CoreError(
                 "BCP461",
-                $"The reference \"{reference}\" is not valid. A file referenced with the \"{ArtifactSchemes.File}\" scheme must be a Bicep file (\"{LanguageConstants.LanguageFileExtension}\" or \"{LanguageConstants.ParamsFileExtension}\") or an ARM template (\"{LanguageConstants.JsonFileExtension}\", \"{LanguageConstants.JsoncFileExtension}\" or \"{LanguageConstants.ArmTemplateFileExtension}\").");
+                $"The reference \"{reference}\" is not valid. A module referenced with the \"{ArtifactSchemes.File}\" scheme or a file alias must be a Bicep file (\"{LanguageConstants.LanguageFileExtension}\" or \"{LanguageConstants.ParamsFileExtension}\") or an ARM template (\"{LanguageConstants.JsonFileExtension}\", \"{LanguageConstants.JsoncFileExtension}\" or \"{LanguageConstants.ArmTemplateFileExtension}\").");
+
+            public Diagnostic ArtifactAliasNotFound(string aliasName, IOUri? configFileUri) => CoreError(
+                "BCP462",
+                $"The artifact alias \"{aliasName}\" does not exist in the {BuildBicepConfigurationClause(configFileUri)}. Define it in \"{BicepConfiguration.ArtifactsKey}.{ArtifactsConfiguration.AliasesKey}\".");
+
+            /// <param name="propertyPath">The invalid property, as a dotted path such as <c>artifacts.aliases.contoso</c>.</param>
+            public Diagnostic InvalidArtifactAlias(string propertyPath, IOUri? configFileUri, string reason) => CoreError(
+                "BCP463",
+                $"The \"{propertyPath}\" property in the {BuildBicepConfigurationClause(configFileUri)} is invalid. {reason}");
+
+            /// <param name="versionOnly">True if the reference names only a tag or digest after the alias, but the alias doesn't name a complete repository.</param>
+            public Diagnostic ArtifactAliasPathMissing(string reference, string aliasName, bool versionOnly) => CoreError(
+                "BCP464",
+                versionOnly
+                    ? $"The reference \"{reference}\" is not valid. A tag or digest can only follow \"{aliasName}::\" directly if the alias sets \"repositoryPrefix\" to a complete repository."
+                    : $"The reference \"{reference}\" is not valid. Specify an artifact path after \"{aliasName}::\".");
+
+            public Diagnostic ReservedArtifactAliasName(string aliasName) => CoreError(
+                "BCP465",
+                $"\"{aliasName}\" can't be used as an artifact alias because the name is reserved for a scheme. A fully qualified reference has a single \":\" after the scheme, as in \"{ArtifactSchemes.Oci}:<registry>/<repository>:<tag>\".");
+
+            public Diagnostic ArtifactReferenceNotSupportedForFileLoad(string reference) => CoreError(
+                "BCP466",
+                $"The reference \"{reference}\" names a registry artifact, so a load function can't read it. Use a relative path, a \"{ArtifactSchemes.File}:\" path, or a file alias.");
+
+            public Diagnostic DeprecatedBicepConfigSetting(string propertyPath, IOUri configFileUri, string guidance) => CoreWarning(
+                "BCP468",
+                $"The \"{propertyPath}\" property in the Bicep configuration file \"{configFileUri}\" is deprecated. {guidance}");
+
+            public Diagnostic InvalidArtifactCacheDirEnvironmentVariable(string value) => CoreError(
+                "BCP469",
+                $"The {BicepEnvironmentVariables.ArtifactCacheDir} environment variable value \"{value}\" is not valid. Set it to an absolute path.");
         }
 
         public static DiagnosticBuilderInternal ForPosition(TextSpan span)

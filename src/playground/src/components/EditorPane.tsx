@@ -13,6 +13,7 @@ interface Props {
   subtitle: string;
   title: string;
   actions?: ReactNode;
+  tabs?: ReactNode;
   ariaBusy?: boolean;
   busyLabel?: string;
   isStale?: boolean;
@@ -28,6 +29,7 @@ export const EditorPane: React.FC<Props> = ({
   subtitle,
   title,
   actions,
+  tabs,
   ariaBusy,
   busyLabel,
   isStale,
@@ -35,7 +37,7 @@ export const EditorPane: React.FC<Props> = ({
 }) => (
   <section
     id={id}
-    className={`editor-pane${isStale ? " is-stale" : ""}`}
+    className={`editor-pane${isStale ? " is-stale" : ""}${tabs ? " has-file-tabs" : ""}`}
     data-pane={pane}
     role="tabpanel"
     aria-busy={ariaBusy}
@@ -60,6 +62,7 @@ export const EditorPane: React.FC<Props> = ({
         {actions}
       </div>
     </header>
+    {tabs}
     <div className="editor-surface">
       {children}
       {busyLabel && (

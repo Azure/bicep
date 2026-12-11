@@ -9,6 +9,7 @@ using Azure.Containers.ContainerRegistry;
 using Azure.Identity;
 using Bicep.Cli.UnitTests;
 using Bicep.Cli.UnitTests.Assertions;
+using Bicep.Core;
 using Bicep.Core.Analyzers.Linter.Rules;
 using Bicep.Core.Artifacts.Catalog.Brm;
 using Bicep.Core.Configuration;
@@ -40,6 +41,8 @@ public class UseRecentModuleVersionsIntegrationTests : TestBase
         private IBrmIndexHttpClient? _metadataClient = null;
         private string? _config = null;
 
+        public string CacheRoot { get; } = CacheRoot;
+
         public string Bicep { get; init; } = "/* bicep contents */";
         public (string module, string[] versions)[] ModulesMetadata { get; init; } = [];
         public string[] PublishedModules { get; init; } = [];
@@ -54,7 +57,6 @@ public class UseRecentModuleVersionsIntegrationTests : TestBase
             {
                 return _config ?? """
                   {
-                    "cacheRootDirectory": "{CACHEROOT}",
                     "analyzers": {
                       "core": {
                         "rules": {
@@ -65,8 +67,7 @@ public class UseRecentModuleVersionsIntegrationTests : TestBase
                       }
                     }
                   }
-                  """.Replace("{DiagnosticLevel}", this.DiagnosticLevel)
-                  .Replace("{CACHEROOT}", CacheRoot.Replace("\\", "\\\\"));
+                  """.Replace("{DiagnosticLevel}", this.DiagnosticLevel);
             }
         }
 
@@ -86,7 +87,7 @@ public class UseRecentModuleVersionsIntegrationTests : TestBase
 
     }
 
-    private async Task<CliResult> Test(Options options)
+    private async Task<CliResult> Test(Options options, string command = "lint", bool restoreFirst = false)
     {
         string testOutputPath = FileHelper.GetUniqueTestOutputPath(TestContext);
 
@@ -103,9 +104,39 @@ public class UseRecentModuleVersionsIntegrationTests : TestBase
         var settings = new InvocationSettings()
         {
             ModuleMetadataClient = options.MetadataClient,
-            ClientFactory = clientFactory
+            ClientFactory = clientFactory,
+            Environment = TestEnvironment.Default.WithVariables((BicepEnvironmentVariables.ArtifactCacheDir, options.CacheRoot)),
         };
-        return await Bicep(settings, "lint", mainFile, options.NoRestore ? "--no-restore" : null);
+        if (restoreFirst)
+        {
+            var restoreResult = await Bicep(settings, "restore", mainFile);
+            restoreResult.Should().Succeed();
+        }
+
+        return await Bicep(settings, command, mainFile, options.NoRestore ? "--no-restore" : null);
+    }
+
+    [TestMethod]
+    [DataRow("build")]
+    [DataRow("lint")]
+    public async Task IfModulesAreAlreadyCached_ShouldCheckModuleVersions(string command)
+    {
+        var result = await Test(new Options(CacheRoot)
+        {
+            Bicep = $$"""
+                module m1 '{{PREFIX}}/fake/avm/res/app/container-app:0.2.0' = {
+                  name: 'm1'
+                }
+                """,
+            DiagnosticLevel = "Error",
+            PublishedModules = [$"{PREFIX}/fake/avm/res/app/container-app:0.2.0"],
+            ModulesMetadata = [("fake/avm/res/app/container-app", ["0.2.0", "0.3.0"])],
+        }, command, restoreFirst: true);
+
+        result.Should().HaveStdout("");
+        result.Should().Fail();
+        result.Should().HaveStderrMatch("*Error use-recent-module-versions: Use a more recent version of module 'fake/avm/res/app/container-app'. The most recent version is 0.3.0.*");
+        result.Should().NotHaveStderrMatch("*Available module versions have not yet been downloaded*");
     }
 
     [TestMethod]
