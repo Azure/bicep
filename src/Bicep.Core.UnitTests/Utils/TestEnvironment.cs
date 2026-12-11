@@ -9,10 +9,14 @@ namespace Bicep.Core.UnitTests.Utils;
 public record TestEnvironment(
     ImmutableDictionary<string, string?> Variables,
     string CurrentDirectory,
+    string HomeDirectory,
     IEnvironment.BicepVersionInfo? VersionOverride = null
 ) : IEnvironment
 {
-    public static TestEnvironment Default = new([], System.Environment.CurrentDirectory);
+    public static TestEnvironment Default = new(
+        [],
+        System.Environment.CurrentDirectory,
+        System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile));
 
     private readonly IEnvironment realEnvironment = new Core.Utils.Environment();
 
