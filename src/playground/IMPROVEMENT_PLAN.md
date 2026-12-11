@@ -21,8 +21,8 @@ risk of changing the existing shared-link compression format.
 ## Current Architecture
 
 - The .NET runtime and Bicep compiler run in a module Web Worker.
-- Compilation and semantic-token requests are serialized and superseded work is
-  discarded.
+- The Bicep language server runs in the same worker and drives editor features,
+  diagnostics, and template generation through Monaco's LSP client.
 - Monaco starts from `editor.api`; required contributions, languages, and
   workers are imported explicitly.
 - Application Insights loads after the application renders and shared-link

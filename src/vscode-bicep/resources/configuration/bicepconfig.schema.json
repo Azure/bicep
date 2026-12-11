@@ -198,14 +198,15 @@
       "properties": {
         "mapToFilePath": {
           "title": "Map To File Path",
-          "description": "The path relative to bicepconfig.json used to emulate a registry alias",
+          "description": "The path relative to the bicepconfig.json that declares it, used to emulate a registry alias. Absolute paths are not allowed.",
           "type": "string",
           "minLength": 1
         }
       }
     },
     "extensionConfig": {
-      "type": "string"
+      "type": "string",
+      "description": "\"builtin:\", a registry reference, or a local path relative to the bicepconfig.json that declares it. Absolute paths are not allowed."
     },
     "builtInConfig": {
       "type": "object",
@@ -660,6 +661,16 @@
                     }
                   ]
                 },
+                "no-redundant-null-checks": {
+                  "allOf": [
+                    {
+                      "description": "Remove null checks, non-null assertions (!), safe access operators (.?) and null-coalescing operators (??) that are redundant because the value can never be null. Only runs when the 'conditionalFlowAnalysis' experimental feature is enabled. Defaults to 'Warning'. See https://aka.ms/bicep/linter-diagnostics#no-redundant-null-checks"
+                    },
+                    {
+                      "$ref": "#/definitions/rule-def-level-warning"
+                    }
+                  ]
+                },
                 "nested-deployment-template-scoping": {
                   "allOf": [
                     {
@@ -1063,7 +1074,8 @@
     },
     "cacheRootDirectory": {
       "type": "string",
-      "description": "The directory in which Bicep may cache templates downloaded from remote registries"
+      "description": "Deprecated. Set the BICEP_ARTIFACT_CACHE_DIR environment variable to an absolute path instead, which takes precedence over this setting. The directory in which Bicep caches artifacts restored from registries.",
+      "deprecated": true
     },
     "experimentalFeaturesWarning": {
       "type": "boolean",
@@ -1208,12 +1220,12 @@
           "additionalProperties": false,
           "properties": {
             "file": {
-              "description": "The Scriban template file path.",
+              "description": "The Scriban template file path, relative to the bicepconfig.json that declares it. Absolute paths are not allowed.",
               "type": "string",
               "minLength": 1
             },
             "includeRoot": {
-              "description": "The root directory for Scriban includes.",
+              "description": "The root directory for Scriban includes, relative to the bicepconfig.json that declares it. Absolute paths are not allowed.",
               "type": "string",
               "minLength": 1
             }

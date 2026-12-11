@@ -20,8 +20,8 @@ public class DocsGenerationOptionsResolver(
         var settings = configuration.Documentation.Data;
 
         return new(
-            ResolveTemplateFile(configuration, settings.Template.File),
-            ResolveTemplateRoot(configuration, settings.Template.IncludeRoot),
+            ResolveTemplateFile(settings.Template.File, settings.Template.FileDeclaringConfigUri),
+            ResolveTemplateRoot(settings.Template.IncludeRoot, settings.Template.IncludeRootDeclaringConfigUri),
             customValues)
         {
             Examples = settings.Examples,
@@ -29,23 +29,22 @@ public class DocsGenerationOptionsResolver(
     }
 
     private IOUri? ResolveTemplateFile(
-        IBicepConfiguration configuration,
-        string? configuredPath) =>
+        string? configuredPath,
+        IOUri? declaringConfigUri) =>
         configuredPath is not null
-            ? argumentsResolver.PathToUri(ResolveConfiguredPath(configuration, configuredPath, "template.file"))
+            ? argumentsResolver.PathToUri(ResolveConfiguredPath(configuredPath, declaringConfigUri, "template.file"))
             : null;
 
     private IOUri? ResolveTemplateRoot(
-        IBicepConfiguration configuration,
-        string? configuredPath)
+        string? configuredPath,
+        IOUri? declaringConfigUri)
     {
-        var fullPath = configuredPath is not null
-            ? ResolveConfiguredPath(configuration, configuredPath, "template.includeRoot")
-            : null;
-        if (fullPath is null)
+        if (configuredPath is null)
         {
             return null;
         }
+
+        var fullPath = ResolveConfiguredPath(configuredPath, declaringConfigUri, "template.includeRoot");
 
         if (!fileSystem.Directory.Exists(fullPath))
         {
@@ -57,23 +56,21 @@ public class DocsGenerationOptionsResolver(
             .Resolve(".");
     }
 
+    /// <summary>
+    /// Resolves a path against the configuration file that declared it. Binding rejects absolute paths.
+    /// </summary>
     private string ResolveConfiguredPath(
-        IBicepConfiguration configuration,
         string configuredPath,
+        IOUri? declaringConfigUri,
         string propertyName)
     {
-        if (fileSystem.Path.IsPathRooted(configuredPath))
-        {
-            return argumentsResolver.GetFullPath(configuredPath);
-        }
-
-        if (configuration.ConfigFileUri is not { } configFileUri)
+        if (declaringConfigUri is null)
         {
             throw new CommandLineException(
                 $"The documentation {propertyName} path \"{configuredPath}\" is relative, but no bicepconfig.json file was resolved.");
         }
 
         return argumentsResolver.GetFullPath(
-            fileSystem.Path.Combine(configFileUri.Resolve(".").GetFilePath(), configuredPath));
+            fileSystem.Path.Combine(declaringConfigUri.Resolve(".").GetFilePath(), configuredPath));
     }
 }
