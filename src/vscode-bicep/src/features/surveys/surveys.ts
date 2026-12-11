@@ -2,7 +2,10 @@
 // Licensed under the MIT License.
 
 import assert from "assert";
+import { mkdir, readFile, writeFile } from "fs/promises";
 import https from "https";
+import os from "os";
+import path from "path";
 import { commands, Memento, MessageItem, Uri, window, WorkspaceConfiguration } from "vscode";
 import { getBicepConfiguration } from "../../infrastructure/configuration";
 import { runWithErrorHandling } from "../../infrastructure/errors";
@@ -10,6 +13,7 @@ import { daysToMs, monthsToDays } from "../../infrastructure/timing";
 import { annualSurveyStateKey, GlobalState } from "./survey-state";
 
 const enableSurveysSetting = "enableSurveys";
+const sharedSurveyStateFileName = "bicep_survey.json";
 
 // ======================================================
 // DEBUGGING
@@ -22,7 +26,8 @@ const enableSurveysSetting = "enableSurveys";
 //
 // To reset global state for surveys, add this:
 //   "bicep.debug.surveys.clearState": true
-// The global state will be cleared the next time the extension is activated (i.e., do a reload)
+// The global state will be cleared the next time the extension is activated (i.e., do a reload),
+// and any cooldown in ~/.azure/bicep_survey.json will be ignored while this setting is true.
 // You'll need to manually set it back to false if you don't want it to keep clearing on each startup
 // ======================================================
 
@@ -98,6 +103,12 @@ export interface IPersistedSurveyState {
   postponedUntilMs?: number;
 }
 
+export interface ISharedSurveyState {
+  last_prompt_time?: string;
+  next_prompt_time?: string;
+  [key: string]: unknown;
+}
+
 export class Survey {
   public constructor(
     private readonly globalState: Memento,
@@ -107,11 +118,15 @@ export class Survey {
       getIsSurveyAvailable: typeof Survey.getIsSurveyAvailable;
       launchSurvey: typeof Survey.launchSurvey;
       provideBicepConfiguration: () => Pick<WorkspaceConfiguration, "get">;
+      readSharedSurveyState: () => Promise<ISharedSurveyState | undefined>;
+      writeSharedSurveyState: (state: ISharedSurveyState) => Promise<void>;
     } = {
       showInformationMessage: async (message, ...items) => await window.showInformationMessage(message, ...items),
       getIsSurveyAvailable: Survey.getIsSurveyAvailable,
       launchSurvey: Survey.launchSurvey,
       provideBicepConfiguration: getBicepConfiguration,
+      readSharedSurveyState: () => Survey.readSharedSurveyState(),
+      writeSharedSurveyState: (state) => Survey.writeSharedSurveyState(state),
     },
   ) {
     // noop
@@ -155,6 +170,15 @@ export class Survey {
         const okayToAskAgainMs = state.lastTaken.valueOf() + daysToMs(this.surveyInfo.postponeAfterTakenInDays);
         if (okayToAskAgainMs > now.valueOf()) {
           return "alreadyTaken";
+        }
+      }
+
+      if (!this.isDebugClearStateEnabled()) {
+        const sharedState = await this.tryReadSharedSurveyState();
+        const sharedNextPromptMs =
+          typeof sharedState?.next_prompt_time === "string" ? Date.parse(sharedState.next_prompt_time) : NaN;
+        if (!isNaN(sharedNextPromptMs) && sharedNextPromptMs > now.valueOf()) {
+          return "postponed";
         }
       }
 
@@ -229,16 +253,20 @@ export class Survey {
       (await this.inject?.showInformationMessage(this.surveyInfo.surveyPrompt, yes, later, dontAskAgain)) ?? dismissed;
     if (response.id === dontAskAgain.id) {
       await this.postponeSurvey(state, now, 180);
+      await this.updateSharedSurveyState(now, 180);
     } else if (response.id === later.id) {
       await this.postponeSurvey(state, now, this.surveyInfo.postponeForLaterInDays);
+      await this.updateSharedSurveyState(now, this.surveyInfo.postponeForLaterInDays);
     } else if (response.id === yes.id) {
       state.lastTaken = now;
       state.postponedUntil = undefined;
+      await this.updateSharedSurveyState(now, this.surveyInfo.postponeAfterTakenInDays);
       await this.inject.launchSurvey(this.surveyInfo);
     } else {
       // Dismissed/ignored - treat same as "later"
       assert(response.id === dismissed.id, `Unexpected response: ${response.id}`);
       await this.postponeSurvey(state, now, this.surveyInfo.postponeForLaterInDays);
+      await this.updateSharedSurveyState(now, this.surveyInfo.postponeForLaterInDays);
     }
   }
 
@@ -281,6 +309,82 @@ export class Survey {
     } catch {
       return false;
     }
+  }
+
+  public static getSharedSurveyStatePath(this: void): string {
+    return path.join(process.env.AZURE_CONFIG_DIR || path.join(os.homedir(), ".azure"), sharedSurveyStateFileName);
+  }
+
+  public static async readSharedSurveyState(
+    this: void,
+    filePath: string = Survey.getSharedSurveyStatePath(),
+  ): Promise<ISharedSurveyState | undefined> {
+    try {
+      const raw = await readFile(filePath, "utf8");
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed as ISharedSurveyState;
+      }
+
+      return undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  public static async writeSharedSurveyState(
+    this: void,
+    state: ISharedSurveyState,
+    filePath: string = Survey.getSharedSurveyStatePath(),
+  ): Promise<void> {
+    try {
+      await mkdir(path.dirname(filePath), { recursive: true });
+      await writeFile(filePath, `${JSON.stringify(state, null, 2)}\n`, "utf8");
+    } catch {
+      // Ignore filesystem errors and fall back to VS Code globalState
+    }
+  }
+
+  private async tryReadSharedSurveyState(): Promise<ISharedSurveyState | undefined> {
+    try {
+      const state = await this.inject.readSharedSurveyState();
+      if (state && typeof state === "object" && !Array.isArray(state)) {
+        return state;
+      }
+
+      return undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async updateSharedSurveyState(now: Date, postponeDays: number): Promise<void> {
+    assert(postponeDays > 0, "updateSharedSurveyState: postponeDays must be positive");
+
+    const existingState = (await this.tryReadSharedSurveyState()) ?? {};
+    let nextPromptMs = now.valueOf() + daysToMs(postponeDays);
+
+    const existingNextPromptMs =
+      typeof existingState.next_prompt_time === "string" ? Date.parse(existingState.next_prompt_time) : NaN;
+    if (!isNaN(existingNextPromptMs)) {
+      nextPromptMs = Math.max(existingNextPromptMs, nextPromptMs);
+    }
+
+    const updatedState: ISharedSurveyState = {
+      ...existingState,
+      last_prompt_time: now.toISOString(),
+      next_prompt_time: new Date(nextPromptMs).toISOString(),
+    };
+
+    try {
+      await this.inject.writeSharedSurveyState(updatedState);
+    } catch {
+      // Ignore errors writing shared survey state and fall back to VS Code globalState
+    }
+  }
+
+  private isDebugClearStateEnabled(): boolean {
+    return this.inject.provideBicepConfiguration().get<boolean>(debugClearStateKey, false);
   }
 
   public areSurveysEnabled(): boolean {
