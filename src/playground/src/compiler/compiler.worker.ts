@@ -9,11 +9,10 @@ import {
 type WorkerMethods = {
   ResetConsole(): string;
   EvaluateConsole(content: string, sessionId: string): string;
-  CompileAndEmitDiagnostics(workspaceJson: string): Promise<string>;
   LoadSample(path: string, content: string): Promise<string>;
   Decompile(content: string): Promise<string>;
-  GetSemanticTokensLegend(): string;
-  GetSemanticTokens(workspaceJson: string): Promise<string>;
+  StartLanguageServer(): Promise<void>;
+  SendLanguageServerMessage(message: string): void;
 };
 
 type AssemblyExports = {
@@ -48,7 +47,11 @@ self.addEventListener("message", (event: MessageEvent<CompilerRequest>) => {
 
 function handleMessage(request: CompilerRequest) {
   if (request.type === "initialize") {
-    void initialize(request.frameworkUrl, request.quickstartsBaseUrl);
+    void initialize(
+      request.frameworkUrl,
+      request.quickstartsBaseUrl,
+      request.languageServerPort,
+    );
     return;
   }
 
@@ -58,28 +61,6 @@ function handleMessage(request: CompilerRequest) {
 function enqueueRequest(
   request: Extract<CompilerRequest, { type: "request" }>,
 ) {
-  if (
-    request.operation === "compile" ||
-    request.operation === "getSemanticTokens"
-  ) {
-    const supersededRequestIndex = requestQueue.findIndex(
-      (queuedRequest) => queuedRequest.operation === request.operation,
-    );
-
-    if (supersededRequestIndex !== -1) {
-      const [supersededRequest] = requestQueue.splice(
-        supersededRequestIndex,
-        1,
-      );
-      postResponse({
-        type: "error",
-        requestId: supersededRequest.requestId,
-        code: "requestSuperseded",
-        message: "A newer compiler request superseded this request.",
-      });
-    }
-  }
-
   requestQueue.push(request);
   void processRequestQueue();
 }
@@ -126,13 +107,6 @@ async function processRequest(
           workerMethods.EvaluateConsole(request.content, request.sessionId),
         ) as CompilerResult;
         break;
-      case "compile":
-        result = JSON.parse(
-          await workerMethods.CompileAndEmitDiagnostics(
-            JSON.stringify(request.workspace),
-          ),
-        ) as CompilerResult;
-        break;
       case "loadSample":
         result = JSON.parse(
           await workerMethods.LoadSample(request.path, request.content),
@@ -141,18 +115,6 @@ async function processRequest(
       case "decompile":
         result = JSON.parse(
           await workerMethods.Decompile(request.content),
-        ) as CompilerResult;
-        break;
-      case "getSemanticTokensLegend":
-        result = JSON.parse(
-          workerMethods.GetSemanticTokensLegend(),
-        ) as CompilerResult;
-        break;
-      case "getSemanticTokens":
-        result = JSON.parse(
-          await workerMethods.GetSemanticTokens(
-            JSON.stringify(request.workspace),
-          ),
         ) as CompilerResult;
         break;
     }
@@ -172,7 +134,11 @@ async function processRequest(
   }
 }
 
-async function initialize(frameworkUrl: string, quickstartsBaseUrl: string) {
+async function initialize(
+  frameworkUrl: string,
+  quickstartsBaseUrl: string,
+  languageServerPort: MessagePort,
+) {
   try {
     const { dotnet } = (await import(
       /* @vite-ignore */ frameworkUrl
@@ -185,11 +151,28 @@ async function initialize(frameworkUrl: string, quickstartsBaseUrl: string) {
 
         return response.ok ? await response.text() : null;
       },
+      sendLanguageServerMessage: (message: string) => {
+        languageServerPort.postMessage(JSON.parse(message));
+      },
     });
 
     const config = runtime.getConfig();
     const exports = await runtime.getAssemblyExports(config.mainAssemblyName);
-    workerMethods = exports.Bicep.Wasm.WorkerInterop;
+    const methods = exports.Bicep.Wasm.WorkerInterop;
+    workerMethods = methods;
+
+    methods.StartLanguageServer().catch((error: unknown) => {
+      // Surface the failure as a worker error so that the client restarts the worker.
+      setTimeout(() => {
+        throw error instanceof Error
+          ? error
+          : new Error("The Bicep language server stopped unexpectedly.");
+      });
+    });
+    languageServerPort.addEventListener("message", (event: MessageEvent) => {
+      methods.SendLanguageServerMessage(JSON.stringify(event.data));
+    });
+    languageServerPort.start();
 
     postResponse({ type: "ready" });
   } catch (error) {

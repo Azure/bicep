@@ -4,7 +4,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Text.Json;
-using Bicep.Core.Configuration.LegacyModuleAliasMocks;
 using Bicep.Core.Diagnostics;
 using Bicep.IO.Abstraction;
 
@@ -30,16 +29,23 @@ public class BicepConfigurationManager : IBicepConfigurationManager
     private readonly CloudConfigurationTrustPolicy cloudTrustPolicy;
     private readonly ExplicitConfigurationContext explicitConfigurationContext;
 
+    private readonly ImmutableArray<ConfigurationDiagnostic> environmentDiagnostics;
+
     public BicepConfigurationManager(IFileExplorer fileExplorer, CloudConfigurationTrustPolicy cloudTrustPolicy)
-        : this(fileExplorer, cloudTrustPolicy, new ExplicitConfigurationContext())
+        : this(fileExplorer, cloudTrustPolicy, new ExplicitConfigurationContext(), BicepEnvironmentSettings.Empty)
     {
     }
 
-    public BicepConfigurationManager(IFileExplorer fileExplorer, CloudConfigurationTrustPolicy cloudTrustPolicy, ExplicitConfigurationContext explicitConfigurationContext)
+    public BicepConfigurationManager(
+        IFileExplorer fileExplorer,
+        CloudConfigurationTrustPolicy cloudTrustPolicy,
+        ExplicitConfigurationContext explicitConfigurationContext,
+        BicepEnvironmentSettings environmentSettings)
     {
         this.fileExplorer = fileExplorer;
         this.cloudTrustPolicy = cloudTrustPolicy;
         this.explicitConfigurationContext = explicitConfigurationContext;
+        this.environmentDiagnostics = environmentSettings.ArtifactCacheDirectory.IsSuccess(out _, out var diagnostic) ? [] : [new(null, diagnostic)];
     }
 
     public IBicepConfigurationChain GetConfigurationChain(IOUri sourceFileUri) =>
@@ -127,8 +133,11 @@ public class BicepConfigurationManager : IBicepConfigurationManager
     }
 
     /// <param name="configFileUris">The files that were read before loading stopped, so their diagnostics can be published (or cleared).</param>
-    private static IBicepConfigurationChain GetBuiltInChain(ImmutableArray<IOUri> configFileUris, ImmutableArray<ConfigurationDiagnostic> diagnostics) =>
-        new BicepConfigurationChain(BicepConfiguration.BuiltIn, configFileUris, diagnostics);
+    private IBicepConfigurationChain GetBuiltInChain(ImmutableArray<IOUri> configFileUris, ImmutableArray<ConfigurationDiagnostic> diagnostics) =>
+        CreateChain(BicepConfiguration.BuiltIn, configFileUris, diagnostics);
+
+    private IBicepConfigurationChain CreateChain(IBicepConfiguration configuration, ImmutableArray<IOUri> configFileUris, ImmutableArray<ConfigurationDiagnostic> diagnostics) =>
+        new BicepConfigurationChain(configuration, configFileUris, [.. diagnostics, .. this.environmentDiagnostics]);
 
     private ChainCacheEntry LoadChain(IFileHandle leafFileHandle)
     {
@@ -163,27 +172,29 @@ public class BicepConfigurationManager : IBicepConfigurationManager
             return GetBuiltInChain(fileUris, [chainError]);
         }
 
+        // Warnings that don't change the configuration are reported however loading ends.
+        var warnings = GetDeprecatedSettingWarnings(resolution.Files);
         var merged = ConfigurationMerger.Merge(BicepConfiguration.BuiltInConfigurationElement, resolution.Files);
 
         IBicepConfiguration configuration;
         try
         {
-            configuration = BicepConfiguration.Bind(merged.Root, leafUri);
+            configuration = BicepConfiguration.Bind(merged.Root, leafUri, merged.Provenance);
         }
         catch (ConfigurationException exception)
         {
             var declaringFileUri = merged.Provenance.GetDeclaringFile(exception.PropertyPath) ?? leafUri;
 
-            return GetBuiltInChain(fileUris, [new(declaringFileUri, ConfigDiagnosticBuilder.InvalidBicepConfigFile(declaringFileUri, exception.Message))]);
+            return GetBuiltInChain(fileUris, [new(declaringFileUri, ConfigDiagnosticBuilder.InvalidBicepConfigFile(declaringFileUri, exception.Message)), .. warnings]);
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
-            return GetBuiltInChain(fileUris, [new(leafUri, ConfigDiagnosticBuilder.InvalidBicepConfigFile(leafUri, exception.Message))]);
+            return GetBuiltInChain(fileUris, [new(leafUri, ConfigDiagnosticBuilder.InvalidBicepConfigFile(leafUri, exception.Message)), .. warnings]);
         }
 
         if (!cloudTrustPolicy.TryGetIsTrusted(configuration.Cloud).IsSuccess(out var isTrusted, out var trustPolicyDiagnostic))
         {
-            return GetBuiltInChain(fileUris, [new(null, trustPolicyDiagnostic)]);
+            return GetBuiltInChain(fileUris, [new(null, trustPolicyDiagnostic), .. warnings]);
         }
 
         if (!isTrusted)
@@ -194,10 +205,30 @@ public class BicepConfigurationManager : IBicepConfigurationManager
                 merged.Provenance.GetDeclaringFile(ConfigurationPropertyPath.Create(BicepConfiguration.CloudKey, "profiles", profileName)) ??
                 leafUri;
 
-            return GetBuiltInChain(fileUris, [new(selectingFileUri, ConfigDiagnosticBuilder.UntrustedCloudProfile(selectingFileUri, profileName))]);
+            return GetBuiltInChain(fileUris, [new(selectingFileUri, ConfigDiagnosticBuilder.UntrustedCloudProfile(selectingFileUri, profileName)), .. warnings]);
         }
 
-        return new BicepConfigurationChain(AnnotateDeclaringFiles(configuration, merged.Provenance), fileUris, []);
+        return CreateChain(configuration, fileUris, warnings);
+    }
+
+    private static ImmutableArray<ConfigurationDiagnostic> GetDeprecatedSettingWarnings(ImmutableArray<ConfigurationFile> files)
+    {
+        // Every file that sets a deprecated setting is reported, not only the one whose value wins, so that every copy gets removed.
+        var warnings = ImmutableArray.CreateBuilder<ConfigurationDiagnostic>();
+
+        foreach (var file in files)
+        {
+            if (file.Root.TryGetProperty(BicepConfiguration.CacheRootDirectoryKey, out var cacheRootDirectory) &&
+                cacheRootDirectory.ValueKind != JsonValueKind.Null)
+            {
+                warnings.Add(new(file.Uri, ConfigDiagnosticBuilder.DeprecatedBicepConfigSetting(
+                    BicepConfiguration.CacheRootDirectoryKey,
+                    file.Uri,
+                    $"Set the {BicepEnvironmentVariables.ArtifactCacheDir} environment variable instead.")));
+            }
+        }
+
+        return warnings.ToImmutable();
     }
 
     private ResultWithDiagnostic<ConfigurationFile>? TryReadFile(IOUri fileUri)
@@ -211,43 +242,6 @@ public class BicepConfigurationManager : IBicepConfigurationManager
 
         // A base file shared by several chains is read once.
         return this.parsedFileCache.GetOrAdd(fileUri, _ => ConfigurationFileReader.Read(fileHandle));
-    }
-
-    /// <summary>
-    /// Records which file declared values whose relative paths, or error messages, depend on it.
-    /// </summary>
-    private static IBicepConfiguration AnnotateDeclaringFiles(IBicepConfiguration configuration, ConfigurationProvenance provenance)
-    {
-        var mockDeclaringUris = ImmutableDictionary.CreateBuilder<string, IOUri>(StringComparer.Ordinal);
-        foreach (var aliasName in configuration.ModuleAliasesMock.GetOciArtifactModuleAliasesMock().Keys)
-        {
-            if (provenance.GetDeclaringFile(ConfigurationPropertyPath.Create(BicepConfiguration.ModuleAliasesMockKey, "br", aliasName, "mapToFilePath")) is { } declaringUri)
-            {
-                mockDeclaringUris[aliasName] = declaringUri;
-            }
-        }
-
-        if (mockDeclaringUris.Count > 0)
-        {
-            var annotatedMock = ((ModuleAliasesMockConfiguration)configuration.ModuleAliasesMock).WithDeclaringUris(mockDeclaringUris.ToImmutable());
-            configuration = configuration.With(moduleAliasesMock: annotatedMock);
-        }
-
-        // Version-constraint diagnostics point users at the file that declared "bicep.version".
-        if (configuration.Compiler.Version is not null &&
-            provenance.GetDeclaringFile(ConfigurationPropertyPath.Create(BicepConfiguration.CompilerKey, "version")) is { } compilerVersionDeclaringUri)
-        {
-            var annotatedCompiler = ((CompilerConfiguration)configuration.Compiler).WithDeclaringUri(compilerVersionDeclaringUri);
-            configuration = configuration.With(compiler: annotatedCompiler);
-        }
-
-        // File alias paths are relative to the file that declared them, and alias errors name it.
-        if (configuration.Artifacts is ArtifactsConfiguration { IsDeclared: true } artifacts)
-        {
-            configuration = configuration.With(artifacts: artifacts.WithProvenance(provenance));
-        }
-
-        return configuration;
     }
 
     private ResultWithDiagnostic<IFileHandle?> LookupConfigurationFile(IDirectoryHandle? directoryToLookup)
