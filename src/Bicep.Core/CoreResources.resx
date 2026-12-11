@@ -599,6 +599,33 @@
   <data name="NoSymbolicReferencesInInnerScopedDeploymentResourcesMessageFormat" xml:space="preserve">
     <value>The symbol "{0}" is declared in the context of the outer deployment and cannot be accessed by expressions within a nested deployment template that uses inner scoping for expression evaluation.</value>
   </data>
+  <data name="NoRedundantNullChecksRule_CoalesceFix" xml:space="preserve">
+    <value>Remove the null-coalescing operator (??)</value>
+  </data>
+  <data name="NoRedundantNullChecksRule_CoalesceMessage" xml:space="preserve">
+    <value>The null-coalescing operator (??) is redundant because the left operand can never be null here.</value>
+  </data>
+  <data name="NoRedundantNullChecksRule_ComparisonFix" xml:space="preserve">
+    <value>Simplify the conditional expression</value>
+  </data>
+  <data name="NoRedundantNullChecksRule_ComparisonMessageFormat" xml:space="preserve">
+    <value>This null check is redundant because it always evaluates to '{0}' here.</value>
+  </data>
+  <data name="NoRedundantNullChecksRule_Description" xml:space="preserve">
+    <value>Remove null checks, non-null assertions (!), safe access operators (.?) and null-coalescing operators (??) that are redundant because the value can never be null.</value>
+  </data>
+  <data name="NoRedundantNullChecksRule_NonNullAssertionFix" xml:space="preserve">
+    <value>Remove the non-null assertion operator (!)</value>
+  </data>
+  <data name="NoRedundantNullChecksRule_NonNullAssertionMessage" xml:space="preserve">
+    <value>The non-null assertion operator (!) is redundant because the expression can never be null here.</value>
+  </data>
+  <data name="NoRedundantNullChecksRule_SafeAccessFix" xml:space="preserve">
+    <value>Remove the safe access operator (?)</value>
+  </data>
+  <data name="NoRedundantNullChecksRule_SafeAccessMessage" xml:space="preserve">
+    <value>The safe access operator (.?) is redundant because the accessed value can never be null here.</value>
+  </data>
   <data name="UseSafeAccessRule_Description" xml:space="preserve">
     <value>Use the safe access (.?) operator.</value>
   </data>
