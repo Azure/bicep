@@ -824,7 +824,7 @@ public class ExpressionBuilder
 
             case InstanceFunctionCallSyntax instanceFunction:
                 var (baseSyntax, indexExpression) = SyntaxHelper.UnwrapArrayAccessSyntax(
-                    UnwrapInstanceFunctionBase(instanceFunction.BaseExpression));
+                    SyntaxHelper.UnwrapParenthesesAndNonNullAssertions(instanceFunction.BaseExpression));
                 var baseSymbol = Context.SemanticModel.GetSymbolInfo(baseSyntax);
 
                 if (baseSymbol is INamespaceSymbol namespaceSymbol)
@@ -877,7 +877,7 @@ public class ExpressionBuilder
 
     private (ResourceMetadata resource, SyntaxBase? indexExpression, IndexReplacementContext? indexContext)? TryGetResourceMethodReference(SyntaxBase expression, SyntaxBase newContext)
     {
-        var (baseSyntax, indexExpression) = SyntaxHelper.UnwrapArrayAccessSyntax(UnwrapInstanceFunctionBase(expression));
+        var (baseSyntax, indexExpression) = SyntaxHelper.UnwrapArrayAccessSyntax(SyntaxHelper.UnwrapParenthesesAndNonNullAssertions(expression));
         if (Context.SemanticModel.ResourceMetadata.TryLookup(baseSyntax) is { } resource)
         {
             var indexContext = resource switch
@@ -898,16 +898,6 @@ public class ExpressionBuilder
         }
 
         return null;
-    }
-
-    private static SyntaxBase UnwrapInstanceFunctionBase(SyntaxBase syntax)
-    {
-        var unwrapped = SyntaxHelper.UnwrapNonNullAssertion(syntax);
-        return unwrapped switch
-        {
-            ParenthesizedExpressionSyntax parenthesized => UnwrapInstanceFunctionBase(parenthesized.Expression),
-            _ => unwrapped,
-        };
     }
 
     private Expression ConvertFunction(FunctionCallSyntaxBase functionCall)
@@ -1006,29 +996,13 @@ public class ExpressionBuilder
             flags |= AccessExpressionFlags.FromEnd;
         }
 
-        if (IsAccessExpressionSyntax(accessExpression.BaseExpression))
+        if (SemanticModelHelper.IsChainedAccessBase(Context.SemanticModel, accessExpression.BaseExpression))
         {
             flags |= AccessExpressionFlags.Chained;
         }
 
         return flags;
     }
-
-    private bool IsAccessExpressionSyntax(SyntaxBase syntax) => syntax switch
-    {
-        AccessExpressionSyntax => true,
-
-        // type transformations with no runtime representation should be unwrapped and inspected
-        NonNullAssertionSyntax nonNullAssertion => IsAccessExpressionSyntax(nonNullAssertion.BaseExpression),
-        _ when SemanticModelHelper.TryGetFunctionInNamespace(
-                Context.SemanticModel,
-                SystemNamespaceType.BuiltInName,
-                syntax) is { } functionCall &&
-            functionCall.NameEquals(LanguageConstants.AnyFunction) &&
-            functionCall.Arguments.Length == 1 => IsAccessExpressionSyntax(functionCall.Arguments[0].Expression),
-
-        _ => false,
-    };
 
     private Expression ConvertResourcePropertyAccess(PropertyAccessSyntax sourceSyntax, ResourceMetadata resource, IndexReplacementContext? indexContext, string propertyName, AccessExpressionFlags flags)
         => ExpressionFactory.CreateResourcePropertyAccess(resource, indexContext, propertyName, sourceSyntax, flags);

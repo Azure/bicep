@@ -249,7 +249,7 @@ namespace Bicep.LangServer.UnitTests.Configuration
                 BicepCompilationManagerHelper.CreateEmptyCompilationProvider(configurationManager),
                 workspace,
                 BicepCompilationManagerHelper.CreateMockScheduler().Object,
-                new SourceFileFactory(configurationManager, BicepTestConstants.FeatureProviderFactory, BicepTestConstants.AuxiliaryFileCache, BicepTestConstants.FileExplorer),
+                new SourceFileFactory(configurationManager, BicepTestConstants.FeatureProviderFactory, BicepTestConstants.AuxiliaryFileCache, BicepTestConstants.FileExplorer, BicepTestConstants.DataFileResolver),
                 BicepTestConstants.AuxiliaryFileCache);
 
             var lifecycleManager = new BicepConfigLifecycleManager(
@@ -316,7 +316,7 @@ namespace Bicep.LangServer.UnitTests.Configuration
             var fileExplorer = new FileSystemFileExplorer(mockFileSystem);
             var bicepConfigManager = new BicepConfigurationManager(fileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
             var configurationManager = bicepConfigManager;
-            var sourceFileFactory = new SourceFileFactory(configurationManager, BicepTestConstants.FeatureProviderFactory, BicepTestConstants.AuxiliaryFileCache, BicepTestConstants.FileExplorer);
+            var sourceFileFactory = new SourceFileFactory(configurationManager, BicepTestConstants.FeatureProviderFactory, BicepTestConstants.AuxiliaryFileCache, BicepTestConstants.FileExplorer, BicepTestConstants.DataFileResolver);
             var bicepCompilationManager = new BicepCompilationManager(
                 server,
                 BicepCompilationManagerHelper.CreateEmptyCompilationProvider(configurationManager),
