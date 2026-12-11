@@ -8,7 +8,7 @@
  */
 
 import path from "path";
-import spawn from "cross-spawn";
+import { spawnSync } from "cross-spawn";
 import { expect } from "vitest";
 import { invokingBicepCommand } from "./command";
 
@@ -16,7 +16,7 @@ const mockExtensionExeName = "bicep-ext-mock";
 const mockExtensionProjPath = path.resolve(__dirname, "../../../Bicep.Local.Extension.Mock");
 
 function execDotnet(args: string[], envOverrides?: NodeJS.ProcessEnv) {
-  const result = spawn.sync("dotnet", args, {
+  const result = spawnSync("dotnet", args, {
     encoding: "utf-8",
     stdio: "inherit",
     env: {
