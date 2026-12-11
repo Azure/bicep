@@ -9,6 +9,7 @@ using Azure.Containers.ContainerRegistry;
 using Azure.Identity;
 using Bicep.Cli.UnitTests;
 using Bicep.Cli.UnitTests.Assertions;
+using Bicep.Core;
 using Bicep.Core.Analyzers.Linter.Rules;
 using Bicep.Core.Artifacts.Catalog.Brm;
 using Bicep.Core.Configuration;
@@ -40,6 +41,8 @@ public class UseRecentModuleVersionsIntegrationTests : TestBase
         private IBrmIndexHttpClient? _metadataClient = null;
         private string? _config = null;
 
+        public string CacheRoot { get; } = CacheRoot;
+
         public string Bicep { get; init; } = "/* bicep contents */";
         public (string module, string[] versions)[] ModulesMetadata { get; init; } = [];
         public string[] PublishedModules { get; init; } = [];
@@ -54,7 +57,6 @@ public class UseRecentModuleVersionsIntegrationTests : TestBase
             {
                 return _config ?? """
                   {
-                    "cacheRootDirectory": "{CACHEROOT}",
                     "analyzers": {
                       "core": {
                         "rules": {
@@ -65,8 +67,7 @@ public class UseRecentModuleVersionsIntegrationTests : TestBase
                       }
                     }
                   }
-                  """.Replace("{DiagnosticLevel}", this.DiagnosticLevel)
-                  .Replace("{CACHEROOT}", CacheRoot.Replace("\\", "\\\\"));
+                  """.Replace("{DiagnosticLevel}", this.DiagnosticLevel);
             }
         }
 
@@ -103,7 +104,8 @@ public class UseRecentModuleVersionsIntegrationTests : TestBase
         var settings = new InvocationSettings()
         {
             ModuleMetadataClient = options.MetadataClient,
-            ClientFactory = clientFactory
+            ClientFactory = clientFactory,
+            Environment = TestEnvironment.Default.WithVariables((BicepEnvironmentVariables.ArtifactCacheDir, options.CacheRoot)),
         };
         if (restoreFirst)
         {
