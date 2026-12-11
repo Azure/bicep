@@ -4,7 +4,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@ianvs/prettier-plugin-sort-imports": "^4.7.1",
-    "@types/cross-spawn": "^6.0.6",
+    "@types/node": "^25.5.0",
     "@vitest/eslint-plugin": "^1.6.28",
     "cross-spawn": "^8.0.0",
     "eslint": "^10.16.0",

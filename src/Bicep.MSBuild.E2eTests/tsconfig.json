@@ -5,6 +5,7 @@
     "moduleResolution": "bundler",
     "outDir": "out",
     "lib": ["ES2020"],
+    "types": ["node"],
     "sourceMap": true,
     "skipLibCheck": true,
     "strict": true,
