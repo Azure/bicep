@@ -66,11 +66,7 @@ namespace Bicep.LanguageServer.Features.Language.CodeAction
             var diagnostics = semanticModel.GetAllDiagnostics();
 
             var quickFixes = diagnostics
-                .Where(fixable =>
-                    fixable.Span.ContainsInclusive(requestStartOffset) ||
-                    fixable.Span.ContainsInclusive(requestEndOffset) ||
-                    (requestStartOffset <= fixable.Span.Position && fixable.GetEndPosition() <= requestEndOffset))
-                .OfType<IFixable>()
+                .Where(diagnostic => OverlapsOrTouchesRequestRange(diagnostic, requestStartOffset, requestEndOffset))
                 .SelectMany(fixable => fixable.Fixes.Select(fix => CreateCodeActionFromFix(request.TextDocument.Uri, compilationContext, fix)));
 
             List<CommandOrCodeAction> commandOrCodeActions = new();
@@ -84,10 +80,7 @@ namespace Bicep.LanguageServer.Features.Language.CodeAction
             var coreCompilerErrors = diagnostics
                 .Where(diagnostic => !diagnostic.CanBeSuppressed());
             var diagnosticsThatCanBeSuppressed = diagnostics
-                .Where(diagnostic =>
-                      diagnostic.Span.ContainsInclusive(requestStartOffset) ||
-                      diagnostic.Span.ContainsInclusive(requestEndOffset) ||
-                      (requestStartOffset <= diagnostic.Span.Position && diagnostic.GetEndPosition() <= requestEndOffset))
+                .Where(diagnostic => OverlapsOrTouchesRequestRange(diagnostic, requestStartOffset, requestEndOffset))
                 .Except(coreCompilerErrors);
 
             HashSet<string> diagnosticCodesToSuppressInline = new();
@@ -109,10 +102,7 @@ namespace Bicep.LanguageServer.Features.Language.CodeAction
             {
                 // Add "Edit <rule> in bicepconfig.json" for all linter failures
                 var editLinterRuleActions = diagnostics
-                    .Where(analyzerDiagnostic =>
-                        analyzerDiagnostic.Span.ContainsInclusive(requestStartOffset) ||
-                        analyzerDiagnostic.Span.ContainsInclusive(requestEndOffset) ||
-                        (requestStartOffset <= analyzerDiagnostic.Span.Position && analyzerDiagnostic.GetEndPosition() <= requestEndOffset))
+                    .Where(diagnostic => OverlapsOrTouchesRequestRange(diagnostic, requestStartOffset, requestEndOffset))
                     .Where(x => x.Source == DiagnosticSource.CoreLinter)
                     .Select(analyzerDiagnostic => CreateEditLinterRuleAction(documentUri, analyzerDiagnostic.Code, semanticModel.Configuration.ConfigFileUri));
                 commandOrCodeActions.AddRange(editLinterRuleActions);
@@ -125,32 +115,33 @@ namespace Bicep.LanguageServer.Features.Language.CodeAction
             return new(commandOrCodeActions);
         }
 
+        private static bool OverlapsOrTouchesRequestRange(IDiagnostic diagnostic, int requestStartOffset, int requestEndOffset)
+            => diagnostic.Span.ContainsInclusive(requestStartOffset) ||
+                diagnostic.Span.ContainsInclusive(requestEndOffset) ||
+                (requestStartOffset <= diagnostic.Span.Position && diagnostic.GetEndPosition() <= requestEndOffset);
+
         // Offers one "fix all" action per linter rule that has an unambiguous quick fix on at least two
         // diagnostics in the file, as long as the request range touches one of them.
         private static IEnumerable<CodeFix> CreateFixAllActions(IEnumerable<IDiagnostic> diagnostics, int requestStartOffset, int requestEndOffset)
         {
             var singleFixDiagnostics = diagnostics
-                .Where(diagnostic => diagnostic.Source == DiagnosticSource.CoreLinter && diagnostic.Code is { Length: > 0 })
-                .OfType<IFixable>()
-                .Select(fixable => (Diagnostic: (IDiagnostic)fixable, Fixes: fixable.Fixes.ToArray()))
-                .Where(x => x.Fixes.Length == 1 && x.Fixes[0].Kind == CodeFixKind.QuickFix && x.Fixes[0].IsPreferred)
+                .Where(diagnostic => diagnostic.Source == DiagnosticSource.CoreLinter)
+                .Where(diagnostic => diagnostic.Fixes.Count() == 1)
                 .ToArray();
 
-            foreach (var group in singleFixDiagnostics.GroupBy(x => x.Diagnostic.Code))
+            foreach (var group in singleFixDiagnostics.GroupBy(diagnostic => diagnostic.Code))
             {
-                var members = group.ToArray();
-                var touchesRequest = members.Any(x =>
-                    x.Diagnostic.Span.ContainsInclusive(requestStartOffset) ||
-                    x.Diagnostic.Span.ContainsInclusive(requestEndOffset) ||
-                    (requestStartOffset <= x.Diagnostic.Span.Position && x.Diagnostic.GetEndPosition() <= requestEndOffset));
-
-                if (members.Length < 2 || !touchesRequest)
+                var members = group
+                    .Where(diagnostic => diagnostic.Fixes.Single() is { Kind: CodeFixKind.QuickFix, IsPreferred: true })
+                    .ToArray();
+                if (members.Length < 2 ||
+                    !members.Any(diagnostic => OverlapsOrTouchesRequestRange(diagnostic, requestStartOffset, requestEndOffset)))
                 {
                     continue;
                 }
 
                 var replacements = members
-                    .SelectMany(x => x.Fixes[0].Replacements)
+                    .SelectMany(diagnostic => diagnostic.Fixes.Single().Replacements)
                     .OrderBy(replacement => replacement.Span.Position)
                     .ToArray();
 
