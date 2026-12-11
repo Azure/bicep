@@ -451,4 +451,71 @@ public class BicepDecompilerTests : TestBase
         bicepOutput.Should().Contain("scope: tenant()");
         bicepOutput.Should().NotContain("parent: p4_res1");
     }
+
+    [TestMethod]
+    public async Task Decompiler_handles_nested_template_with_parameters_and_omitted_eval_options_and_param_copy()
+    {
+        var fileExplorer = new InMemoryFileExplorer();
+        var bicepUri = IOUri.FromFilePath("/main.bicep");
+        var decompiler = BicepDecompiler.Create(s => s.AddSingleton<IFileExplorer>(fileExplorer));
+
+        var result = await decompiler.Decompile(bicepUri, """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "items": {
+              "type": "array",
+              "defaultValue": ["a", "b"]
+            }
+          },
+          "resources": {
+            "myDeploy": {
+              "type": "Microsoft.Resources/deployments",
+              "apiVersion": "2021-04-01",
+              "name": "nestedDeploy",
+              "properties": {
+                "mode": "Incremental",
+                "parameters": {
+                  "mappedItems": {
+                    "copy": [
+                      {
+                        "name": "value",
+                        "count": "[length(parameters('items'))]",
+                        "input": "[concat('prefix-', parameters('items')[copyIndex('value')])]"
+                      }
+                    ]
+                  }
+                },
+                "template": {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "contentVersion": "1.0.0.0",
+                  "parameters": {
+                    "mappedItems": {
+                      "type": "array"
+                    }
+                  },
+                  "resources": []
+                }
+              }
+            }
+          }
+        }
+        """);
+
+        var bicepOutput = result.FilesToSave[result.EntrypointUri];
+        bicepOutput.Should().Contain("module myDeploy './nested_myDeploy.bicep' = {");
+        bicepOutput.Should().Contain("mappedItems: [for item in items: 'prefix-${item}']");
+    }
+
+    [TestMethod]
+    public void TryRequestResourceName_truncates_overly_long_generated_identifiers()
+    {
+        var resolver = new UniqueNamingResolver();
+        var longName = new string('a', 300);
+        var assigned = resolver.TryRequestResourceName("Microsoft.Storage/storageAccounts", new Azure.Deployments.Expression.Expressions.JTokenExpression(longName));
+        assigned.Should().NotBeNull();
+        assigned!.Length.Should().BeLessThanOrEqualTo(255);
+    }
 }

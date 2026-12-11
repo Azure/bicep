@@ -54,6 +54,18 @@ namespace Bicep.Decompiler
             return value;
         }
 
+        private static string TruncateGeneratedIdentifier(string identifier)
+        {
+            const int maxGeneratedLength = LanguageConstants.MaxIdentifierLength - 32;
+            if (identifier.Length <= maxGeneratedLength)
+            {
+                return identifier;
+            }
+
+            var truncated = identifier[..maxGeneratedLength].TrimEnd('_');
+            return truncated.Length > 0 ? truncated : "_";
+        }
+
         public string? TryLookupName(NameType nameType, string desiredName)
         {
             Debug.Assert(nameType != NameType.Resource, $"Use {nameof(TryLookupResourceName)} for resources");
@@ -162,7 +174,7 @@ namespace Bicep.Decompiler
             typeString = typeString.TrimEnd('/');
 
             var assignedResourceKey = GetResourceNameKey(typeString, nameExpression);
-            var nameString = GetNameRecursive(nameExpression);
+            var nameString = TruncateGeneratedIdentifier(GetNameRecursive(nameExpression));
 
             nameString = RemoveTrailingNameFromResourceName(nameString);
 
@@ -175,7 +187,7 @@ namespace Bicep.Decompiler
                 return unqualifiedName;
             }
 
-            var qualifiedName = TryRequestNameCore(NameType.Resource, $"{typeString}_{nameString}", isGenerated: true);
+            var qualifiedName = TryRequestNameCore(NameType.Resource, TruncateGeneratedIdentifier($"{typeString}_{nameString}"), isGenerated: true);
             if (qualifiedName != null)
             {
                 assignedResourceNames[assignedResourceKey] = qualifiedName;

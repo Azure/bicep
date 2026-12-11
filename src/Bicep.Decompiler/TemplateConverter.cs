@@ -1822,10 +1822,14 @@ namespace Bicep.Decompiler
                 }
 
                 var expressionEvaluationScope = TemplateHelpers.GetNestedProperty(resource, "properties", "expressionEvaluationOptions", "scope")?.ToString();
-                if (!StringComparer.OrdinalIgnoreCase.Equals(expressionEvaluationScope, "inner"))
+                var existingParameters = TemplateHelpers.GetNestedProperty(nestedTemplateObject, "parameters");
+                var hasNestedParameters = existingParameters is not null && existingParameters.Children().Any();
+                var isInnerScope = StringComparer.OrdinalIgnoreCase.Equals(expressionEvaluationScope, "inner") ||
+                    (expressionEvaluationScope is null && hasNestedParameters);
+
+                if (!isInnerScope)
                 {
-                    if (TemplateHelpers.GetNestedProperty(nestedTemplateObject, "parameters") is { } existingParameters &&
-                        existingParameters.Children().Any())
+                    if (existingParameters is not null && existingParameters.Children().Any())
                     {
                         throw new ConversionFailedException($"Outer-scoped nested templates cannot contain parameters", existingParameters);
                     }
@@ -1965,12 +1969,27 @@ namespace Bicep.Decompiler
             var paramProperties = new List<ObjectPropertySyntax>();
             foreach (var param in parameters)
             {
-                if (ExpectObject(param.Value)["reference"] is { } referenceValue)
+                var paramObj = ExpectObject(param.Value);
+                if (paramObj["reference"] is { } referenceValue)
                 {
                     throw new ConversionFailedException($"Failed to convert parameter \"{param.Name}\": KeyVault secret references are not currently supported by the decompiler.", referenceValue);
                 }
 
-                paramProperties.Add(SyntaxFactory.CreateObjectProperty(param.Name, ParseJToken(param.Value["value"])));
+                SyntaxBase paramValueSyntax;
+                if (TemplateHelpers.GetProperty(paramObj, LanguageConstants.CopyLoopIdentifier)?.Value is JArray copyArray &&
+                    copyArray.OfType<JObject>().FirstOrDefault(x => StringComparer.OrdinalIgnoreCase.Equals(TemplateHelpers.GetProperty(x, "name")?.Value.ToString(), "value")) is { } copyEntry)
+                {
+                    var copyName = TemplateHelpers.AssertRequiredProperty(copyEntry, "name", "The copy object is missing a \"name\" property").ToString();
+                    var count = TemplateHelpers.AssertRequiredProperty(copyEntry, "count", "The copy object is missing a \"count\" property");
+                    var input = TemplateHelpers.AssertRequiredProperty(copyEntry, "input", "The copy object is missing a \"input\" property");
+                    paramValueSyntax = ProcessNamedCopySyntax(input, PropertyCopyLoopIndexVar, input => ParseJToken(input), count, copyName);
+                }
+                else
+                {
+                    paramValueSyntax = ParseJToken(paramObj["value"]);
+                }
+
+                paramProperties.Add(SyntaxFactory.CreateObjectProperty(param.Name, paramValueSyntax));
             }
 
             var properties = new List<ObjectPropertySyntax>();
