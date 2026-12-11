@@ -124,24 +124,22 @@ namespace Bicep.LanguageServer.Features.Language.CodeAction
         // diagnostics in the file, as long as the request range touches one of them.
         private static IEnumerable<CodeFix> CreateFixAllActions(IEnumerable<IDiagnostic> diagnostics, int requestStartOffset, int requestEndOffset)
         {
-            var singleFixDiagnostics = diagnostics
+            var diagnosticGroups = diagnostics
                 .Where(diagnostic => diagnostic.Source == DiagnosticSource.CoreLinter)
-                .Where(diagnostic => diagnostic.Fixes.Count() == 1)
-                .ToArray();
+                .Where(diagnostic => diagnostic.Fixes.Count == 1)
+                .Where(diagnostic => diagnostic.Fixes[0] is { Kind: CodeFixKind.QuickFix, IsPreferred: true })
+                .GroupBy(diagnostic => diagnostic.Code);
 
-            foreach (var group in singleFixDiagnostics.GroupBy(diagnostic => diagnostic.Code))
+            foreach (var group in diagnosticGroups)
             {
-                var members = group
-                    .Where(diagnostic => diagnostic.Fixes.Single() is { Kind: CodeFixKind.QuickFix, IsPreferred: true })
-                    .ToArray();
-                if (members.Length < 2 ||
-                    !members.Any(diagnostic => OverlapsOrTouchesRequestRange(diagnostic, requestStartOffset, requestEndOffset)))
+                if (group.Count() < 2 ||
+                    !group.Any(diagnostic => OverlapsOrTouchesRequestRange(diagnostic, requestStartOffset, requestEndOffset)))
                 {
                     continue;
                 }
 
-                var replacements = members
-                    .SelectMany(diagnostic => diagnostic.Fixes.Single().Replacements)
+                var replacements = group
+                    .SelectMany(diagnostic => diagnostic.Fixes[0].Replacements)
                     .OrderBy(replacement => replacement.Span.Position)
                     .ToArray();
 
