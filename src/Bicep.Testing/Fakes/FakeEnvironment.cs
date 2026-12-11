@@ -7,9 +7,12 @@ using Bicep.Core.Utils;
 
 namespace Bicep.Testing.Fakes;
 
-public record FakeEnvironment(ImmutableDictionary<string, string?> Variables, string CurrentDirectory) : IEnvironment
+public record FakeEnvironment(ImmutableDictionary<string, string?> Variables, string CurrentDirectory, string HomeDirectory) : IEnvironment
 {
-    public static readonly FakeEnvironment Default = new([], System.Environment.CurrentDirectory);
+    public static readonly FakeEnvironment Default = new(
+        [],
+        System.Environment.CurrentDirectory,
+        System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile));
 
     private readonly IEnvironment realEnvironment = new Core.Utils.Environment();
 

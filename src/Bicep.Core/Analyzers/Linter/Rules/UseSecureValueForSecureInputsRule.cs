@@ -67,9 +67,8 @@ public sealed class UseSecureValueForSecureInputsRule : LinterRuleBase
         {
             foreach (var mismatch in SecureAssignmentChecker.EnumerateInsecureValuesForSecureParameters(model, assignment))
             {
-                var diagnostic = CreateDiagnostic(mismatch.Syntax.Span,
-                    string.Format(CoreResources.UseSecureValueForSecureInputsRule_ModuleParameterMessageFormat, mismatch.Path)) with
-                { Level = diagnosticLevel };
+                var diagnostic = CreateDiagnostic(diagnosticLevel, mismatch.Syntax.Span,
+                    string.Format(CoreResources.UseSecureValueForSecureInputsRule_ModuleParameterMessageFormat, mismatch.Path));
                 yield return ReferenceEquals(mismatch.Syntax, assignment.Value)
                     ? WithSecureParameterFix(model, assignment.Value, diagnostic)
                     : diagnostic;

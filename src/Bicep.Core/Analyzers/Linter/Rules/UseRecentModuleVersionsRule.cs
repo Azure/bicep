@@ -66,6 +66,25 @@ namespace Bicep.Core.Analyzers.Linter.Rules
                         .Select(f => CreateFixableDiagnosticForSpan(diagnosticLevel, f.Span, f.Fixes, f.Message, f.AcceptableVersions));
         }
 
+        internal bool RequiresMetadata(ArtifactDependency dependency)
+        {
+            // Only tagged module references under mcr.microsoft.com/bicep/ use the public version index.
+            // Other artifact kinds, registries, and digest references aren't checked by this rule.
+            if (dependency.Syntax is not ModuleDeclarationSyntax
+                || dependency.Reference is not IOciArtifactReference { Tag: not null } reference
+                || !reference.Registry.Equals(LanguageConstants.BicepPublicMcrRegistry, StringComparison.Ordinal)
+                || TryRemoveBicepModuleNamePrefix(reference) is null)
+            {
+                return false;
+            }
+
+            // Nested modules can have different settings, so use the referencing file's configuration.
+            // Neither a disabled linter nor a disabled rule needs metadata.
+            var configuration = dependency.ReferencingFile.LoadConfiguration().Analyzers;
+            return configuration.GetValue(LinterAnalyzer.LinterEnabledSetting, false)
+                && GetDiagnosticLevel(configuration) != DiagnosticLevel.Off;
+        }
+
         private static IEnumerable<Failure> GetFailures(SemanticModel model, IServiceProvider serviceProvider, DiagnosticLevel diagnosticLevel)
         {
             var publicModuleMetadataProvider = serviceProvider.GetRequiredService<IBrmMetadataProvider>();
@@ -120,7 +139,7 @@ namespace Bicep.Core.Analyzers.Linter.Rules
         private static IEnumerable<Failure> AnalyzeBicepModule(IBrmMetadataProvider publicModuleMetadataProvider, ModuleDeclarationSyntax moduleSyntax, TextSpan errorSpan, string tag, string publicModulePath)
         {
             // NOTE: We don't want linter tests to download anything during analysis.  So metadata is loaded
-            //   and cached during module restore.  So don't use the Get*Async methods of IBrmMetadataProvider,
+            //   and cached during module restore or analyzer preparation.  So don't use the Get*Async methods of IBrmMetadataProvider,
             //   just the GetCached* methods
             var fullModuleName = $"{LanguageConstants.BicepPublicMcrPathPrefix}{publicModulePath}";
             var availableVersions = publicModuleMetadataProvider.GetCachedModules()
