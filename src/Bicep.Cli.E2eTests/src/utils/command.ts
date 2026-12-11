@@ -2,7 +2,7 @@
 // Licensed under the MIT License.
 
 import { stripVTControlCharacters } from "node:util";
-import spawn from "cross-spawn";
+import { spawnSync } from "cross-spawn";
 import { expect } from "vitest";
 import { bicepCli } from "./fs";
 import { EnvironmentOverrides } from "./liveTestEnvironments";
@@ -92,7 +92,7 @@ class BicepCommandTestRunner {
   }
 
   private runCommand() {
-    const result = spawn.sync(bicepCli, this.args, {
+    const result = spawnSync(bicepCli, this.args, {
       stdio: "pipe",
       encoding: "utf-8",
       cwd: this.cwd,
