@@ -14,12 +14,12 @@ public class BicepReplFile : BicepSourceFile
 {
     public BicepReplFile(
         IFileHandle fileHandle,
-        IDirectoryHandle auxiliaryDirectoryHandle,
         ImmutableArray<int> lineStarts,
         ProgramSyntax programSyntax,
         IBicepConfigurationManager configurationManager,
         IFeatureProviderFactory featureProviderFactory,
         IAuxiliaryFileCache auxiliaryFileCache,
+        DataFileReferenceResolver dataFileResolver,
         IDiagnosticLookup lexingErrorLookup,
         IDiagnosticLookup parsingErrorLookup)
         : base(
@@ -29,22 +29,17 @@ public class BicepReplFile : BicepSourceFile
             configurationManager,
             featureProviderFactory,
             auxiliaryFileCache,
+            dataFileResolver,
             lexingErrorLookup,
             parsingErrorLookup)
     {
-        AuxiliaryDirectoryHandle = auxiliaryDirectoryHandle;
     }
 
     private BicepReplFile(BicepReplFile original) : base(original)
     {
-        AuxiliaryDirectoryHandle = original.AuxiliaryDirectoryHandle;
     }
 
     public override BicepSourceFileKind FileKind => BicepSourceFileKind.ReplFile;
 
-    public IDirectoryHandle AuxiliaryDirectoryHandle { get; }
-
     public override BicepSourceFile ShallowClone() => new BicepReplFile(this);
-
-    protected override IDirectoryHandle GetDirectoryHandle() => this.AuxiliaryDirectoryHandle;
 }

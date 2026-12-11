@@ -44,6 +44,23 @@ public class ConfigurationInheritanceTests
     private static void WriteFile(InMemoryFileExplorer fileExplorer, string path, string content)
         => fileExplorer.GetFile(BicepUri(path)).WriteAllText(content);
 
+    // ── Errors name the declaring file ────────────────────────────────────────
+
+    [TestMethod]
+    public void Compiler_InvalidBuiltInExtensionInheritedFromBase_ErrorNamesBase()
+    {
+        var (compiler, fileExplorer) = CreateCompiler();
+        WriteFile(fileExplorer, "/main.bicep", "extension foo");
+        WriteFile(fileExplorer, "/bicepconfig.json", """{ "extends": "./base/bicepconfig.base.json" }""");
+        WriteFile(fileExplorer, "/base/bicepconfig.base.json", """{ "extensions": { "foo": "builtin:" } }""");
+
+        var compilation = compiler.CreateCompilationWithoutRestore(BicepUri("/main.bicep"));
+        var diagnostics = compilation.GetEntrypointSemanticModel().GetAllDiagnostics();
+
+        diagnostics.Should().ContainSingle(d => d.Code == "BCP398")
+            .Which.Message.Should().Contain($"\"{BicepUri("/base/bicepconfig.base.json")}\"");
+    }
+
     // ── Baseline: no inheritance ──────────────────────────────────────────────
 
     [TestMethod]
@@ -233,7 +250,7 @@ public class ConfigurationInheritanceTests
         """);
         WriteFile(fileExplorer, "/base/bicepconfig.base.json", """
         {
-          "cacheRootDirectory": "/tmp/cache"
+          "formatting": { "width": 100 }
         }
         """);
 
@@ -256,7 +273,7 @@ public class ConfigurationInheritanceTests
         config.ExperimentalFeaturesWarning.Should().BeTrue();
 
         // Base value inherited.
-        config.CacheRootDirectory.Should().Be("/tmp/cache");
+        config.Formatting.Data.Width.Should().Be(100);
 
         await Task.CompletedTask;
     }
@@ -542,7 +559,7 @@ public class ConfigurationInheritanceTests
         """);
         WriteFile(fileExplorer, "/shared/bicepconfig.shared.json", """
         {
-          "cacheRootDirectory": "/tmp/shared-cache"
+          "formatting": { "width": 100 }
         }
         """);
 
@@ -556,7 +573,7 @@ public class ConfigurationInheritanceTests
         paramsChain.LayerCount.Should().Be(2);
         config.GetDiagnostics().Should().BeEmpty();
         config.ExperimentalFeaturesWarning.Should().BeTrue();   // from leaf
-        config.CacheRootDirectory.Should().Be("/tmp/shared-cache"); // from shared base
+        config.Formatting.Data.Width.Should().Be(100);          // from shared base
 
         await Task.CompletedTask;
     }

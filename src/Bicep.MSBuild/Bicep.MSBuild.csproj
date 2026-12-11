@@ -1,7 +1,13 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>netstandard2.0</TargetFramework>
+    <!--
+      netstandard2.0 is loaded by .NET Framework MSBuild (e.g. Visual Studio) and by .NET SDKs older than 8, and runs one Bicep CLI process per file.
+      net8.0 is loaded by .NET MSBuild 17.8+ (.NET SDK 8+), and compiles through a single long-lived Bicep CLI JSON-RPC process (see build\Azure.Bicep.MSBuild.props).
+    -->
+    <TargetFrameworks>netstandard2.0;net8.0</TargetFrameworks>
+    <!-- clear the default single target framework set in Directory.Build.props -->
+    <TargetFramework></TargetFramework>
     <BuildOutputTargetFolder>tasks</BuildOutputTargetFolder>
     <!-- disable warnings about assemblies in non-lib paths -->
     <NoPackageAnalysis>true</NoPackageAnalysis>
@@ -10,6 +16,9 @@
     <EnableNuget>true</EnableNuget>
     <PackageTags>CLI;compiler</PackageTags>
     <Description>Bicep MSBuild tasks</Description>
+    <!-- we only compile against the netstandard2.0 MSBuild reference assemblies, which are supported by every MSBuild version we load into -->
+    <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);IncludeTaskDependenciesInPackage</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,12 +27,31 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- do not upgrade these packages - we need to support msbuild 16 -->
-    <PackageReference Include="Microsoft.Build.Framework" PrivateAssets="All" />
-    <PackageReference Include="Microsoft.Build.Utilities.Core" PrivateAssets="All" />
+    <!-- MSBuild assemblies are provided by the host -->
+    <PackageReference Include="Microsoft.Build.Framework" PrivateAssets="All" ExcludeAssets="Runtime" />
+    <PackageReference Include="Microsoft.Build.Utilities.Core" PrivateAssets="All" ExcludeAssets="Runtime" />
+  </ItemGroup>
+
+  <ItemGroup Condition=" '$(TargetFramework)' == 'net8.0' ">
+    <ProjectReference Include="..\Bicep.RpcClient\Bicep.RpcClient.csproj" PrivateAssets="All" />
+  </ItemGroup>
+
+  <ItemGroup Condition=" '$(TargetFramework)' != 'net8.0' ">
+    <Compile Remove="Rpc\**" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Update="Nerdbank.GitVersioning" />
   </ItemGroup>
+
+  <!--
+    MSBuild loads task dependencies from the task assembly folder, so the RPC client and its runtime dependencies are packed alongside the net8.0 task assembly.
+    System.IO.Hashing is only present because of the repo-wide SourceLink GlobalPackageReference, and is not needed at runtime.
+  -->
+  <Target Name="IncludeTaskDependenciesInPackage" DependsOnTargets="ResolveReferences" Condition=" '$(TargetFramework)' == 'net8.0' ">
+    <ItemGroup>
+      <BuildOutputInPackage Include="@(RuntimeCopyLocalItems)" Condition=" '%(RuntimeCopyLocalItems.AssetType)' == 'runtime' and '%(RuntimeCopyLocalItems.NuGetPackageId)' != 'System.IO.Hashing' " />
+      <BuildOutputInPackage Include="@(ReferenceCopyLocalPaths)" Condition=" '%(ReferenceCopyLocalPaths.ReferenceSourceTarget)' == 'ProjectReference' and '%(ReferenceCopyLocalPaths.Extension)' == '.dll' " />
+    </ItemGroup>
+  </Target>
 </Project>

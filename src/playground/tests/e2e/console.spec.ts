@@ -59,6 +59,7 @@ test.describe("console UI with mocked .NET exports", () => {
         contentType: "text/javascript",
         body: `
           let session = 0;
+          let sendLanguageServerMessage;
           const methods = {
             ResetConsole: () => JSON.stringify(String(++session)),
             EvaluateConsole: (content, sessionId) => {
@@ -66,17 +67,22 @@ test.describe("console UI with mocked .NET exports", () => {
               if (content === 'fail') throw new Error('Evaluation transport failed');
               return JSON.stringify({ output: JSON.stringify(content), diagnostics: [] });
             },
-            CompileAndEmitDiagnostics: async () => JSON.stringify({
-              template: '{}', diagnostics: [], error: null,
-            }),
-            GetSemanticTokensLegend: () => JSON.stringify({
-              tokenTypes: [], tokenModifiers: [],
-            }),
-            GetSemanticTokens: async () => JSON.stringify({ data: [] }),
+            StartLanguageServer: () => new Promise(() => {}),
+            SendLanguageServerMessage: (json) => {
+              const message = JSON.parse(json);
+              if (message.id === undefined || message.method === undefined) return;
+              const result =
+                message.method === 'initialize' ? { capabilities: {} } :
+                message.method === 'bicep/getDeploymentData' ? { localDeployEnabled: false, templateJson: '{}' } :
+                null;
+              sendLanguageServerMessage(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }));
+            },
           };
           export const dotnet = {
             create: async () => ({
-              setModuleImports() {},
+              setModuleImports(_, imports) {
+                sendLanguageServerMessage = imports.sendLanguageServerMessage;
+              },
               getConfig: () => ({ mainAssemblyName: 'Bicep.Wasm' }),
               getAssemblyExports: async () => ({
                 Bicep: { Wasm: { WorkerInterop: methods } },

@@ -14,6 +14,11 @@
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",
+    "paths": {
+      "monaco-editor/lsp": [
+        "./node_modules/monaco-editor/esm/external/monaco-lsp-client/out/index.d.ts"
+      ]
+    },
 
     /* Linting */
     "strict": true,

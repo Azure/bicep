@@ -115,6 +115,28 @@ param foo string
     }
 
     [TestMethod]
+    public async Task Compile_returns_documentation_uri_for_linter_diagnostics()
+    {
+        var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData>
+        {
+            ["/main.bicep"] = """
+param foo string
+""",
+        });
+
+        await RunServerTest(
+            services => services.WithFileSystem(fileSystem),
+            async (client, token) =>
+            {
+                var response = await client.Compile(new("/main.bicep"), token);
+
+                response.Diagnostics.Should().ContainSingle().Which.Should().Match<DiagnosticDefinition>(diagnostic =>
+                    diagnostic.Code == "no-unused-params" &&
+                    diagnostic.DocumentationUri == "https://aka.ms/bicep/linter-diagnostics#no-unused-params");
+            });
+    }
+
+    [TestMethod]
     public async Task GetMetadata_returns_file_metadata()
     {
         var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData>

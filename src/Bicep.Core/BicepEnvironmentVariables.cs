@@ -5,6 +5,8 @@ namespace Bicep.Core;
 
 public static class BicepEnvironmentVariables
 {
+    public const string ArtifactCacheDir = "BICEP_ARTIFACT_CACHE_DIR";
+
     public const string ParametersOverrides = "BICEP_PARAMETERS_OVERRIDES";
 
     public const string TracingEnabled = "BICEP_TRACING_ENABLED";

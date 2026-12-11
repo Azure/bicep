@@ -106,8 +106,6 @@ export const App: React.FC<Props> = ({ insights, interop }) => {
   const copiedTimeoutRef = useRef<number>(undefined);
   const operationIdRef = useRef(0);
   const sampleRequestRef = useRef<AbortController>(undefined);
-  const filesRef = useRef(files);
-  filesRef.current = files;
 
   const applyWorkspace = useCallback((workspace: Workspace) => {
     setActiveWorkspace(workspace);
@@ -132,20 +130,10 @@ export const App: React.FC<Props> = ({ insights, interop }) => {
     let disposed = false;
     let registration: { dispose(): void } | undefined;
     void import("./editor/monaco-environment")
-      .then(() => import("./components/CodeEditor"))
+      .then(() => import("./editor/bicep-language"))
       .then(({ registerBicep }) => {
         if (!disposed) {
-          registration = registerBicep(interop, (model) =>
-            model.uri.scheme === "bicep-playground"
-              ? {
-                  files: filesRef.current,
-                  entryPoint: model.uri.path.substring(1),
-                }
-              : {
-                  files: { "main.bicep": model.getValue() },
-                  entryPoint: "main.bicep",
-                },
-          );
+          registration = registerBicep(interop.languageServer);
           setEditorReady(true);
         }
       })
@@ -370,10 +358,7 @@ export const App: React.FC<Props> = ({ insights, interop }) => {
       }
 
       insights.trackEvent({ name: "decompileJson" });
-      replaceFiles(
-        { [entrypoint]: files[entrypoint], ...files },
-        entrypoint,
-      );
+      replaceFiles({ [entrypoint]: files[entrypoint], ...files }, entrypoint);
       navigateWorkspace("editor");
       setActivePane("bicep");
     });
@@ -728,8 +713,8 @@ export const App: React.FC<Props> = ({ insights, interop }) => {
                   <React.Suspense fallback={<EditorLoading />}>
                     <BicepEditor
                       ref={bicepEditorRef}
-                      interop={interop}
-                      onBicepChange={(path, content) =>
+                      languageServer={interop.languageServer}
+                      onFileChange={(path, content) =>
                         setFiles((current) =>
                           current[path] === content
                             ? current
