@@ -146,17 +146,28 @@ namespace Bicep.LanguageServer.Features.Language.Completion
                         yield return CreateKeywordCompletion(LanguageConstants.MetadataKeyword, "Metadata keyword", context.ReplacementRange);
                         yield return CreateKeywordCompletion(LanguageConstants.ParameterKeyword, "Parameter keyword", context.ReplacementRange);
                         yield return CreateKeywordCompletion(LanguageConstants.VariableKeyword, "Variable keyword", context.ReplacementRange);
-                        yield return CreateKeywordCompletion(LanguageConstants.ResourceKeyword, "Resource keyword", context.ReplacementRange, priority: CompletionPriority.High);
-                        yield return CreateKeywordCompletion(LanguageConstants.OutputKeyword, "Output keyword", context.ReplacementRange);
-                        yield return CreateKeywordCompletion(LanguageConstants.ModuleKeyword, "Module keyword", context.ReplacementRange);
                         yield return CreateKeywordCompletion(LanguageConstants.TargetScopeKeyword, "Target Scope keyword", context.ReplacementRange);
                         yield return CreateKeywordCompletion(LanguageConstants.TypeKeyword, "Type keyword", context.ReplacementRange);
                         yield return CreateKeywordCompletion(LanguageConstants.ImportKeyword, "Import keyword", context.ReplacementRange);
-                        yield return CreateKeywordCompletion(LanguageConstants.ExtensionKeyword, "Extension keyword", context.ReplacementRange);
 
                         if (model.Features.TestFrameworkEnabled)
                         {
                             yield return CreateKeywordCompletion(LanguageConstants.TestKeyword, "Test keyword", context.ReplacementRange);
+                        }
+
+                        if (model.TargetScope == ResourceScope.Orchestrator && model.Features.OrchestrationEnabled)
+                        {
+                            yield return CreateKeywordCompletion(LanguageConstants.StackKeyword, "Stack keyword", context.ReplacementRange, priority: CompletionPriority.High);
+                            yield return CreateKeywordCompletion(LanguageConstants.GroupKeyword, "Group keyword", context.ReplacementRange, priority: CompletionPriority.High);
+                            yield return CreateKeywordCompletion(LanguageConstants.RuleKeyword, "Rule keyword", context.ReplacementRange, priority: CompletionPriority.High);
+                            yield return CreateKeywordCompletion(LanguageConstants.ConfigurationKeyword, "Configuration keyword", context.ReplacementRange, priority: CompletionPriority.High);
+                        }
+                        else
+                        {
+                            yield return CreateKeywordCompletion(LanguageConstants.ResourceKeyword, "Resource keyword", context.ReplacementRange, priority: CompletionPriority.High);
+                            yield return CreateKeywordCompletion(LanguageConstants.OutputKeyword, "Output keyword", context.ReplacementRange);
+                            yield return CreateKeywordCompletion(LanguageConstants.ModuleKeyword, "Module keyword", context.ReplacementRange);
+                            yield return CreateKeywordCompletion(LanguageConstants.ExtensionKeyword, "Extension keyword", context.ReplacementRange);
                         }
 
                         yield return CreateContextualSnippetCompletion(
@@ -227,6 +238,11 @@ namespace Bicep.LanguageServer.Features.Language.Completion
                             preselect: true);
                     }
                 }
+            }
+
+            if (context.Kind.HasFlag(BicepCompletionContextKind.NestedStackDeclarationStart) && model.Features.OrchestrationEnabled)
+            {
+                yield return CreateKeywordCompletion(LanguageConstants.StackKeyword, "Stack keyword", context.ReplacementRange);
             }
         }
 
@@ -624,6 +640,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
         private IEnumerable<CompletionItem> GetLocalModulePathCompletions(SemanticModel model, BicepCompletionContext context)
         {
             if (!context.Kind.HasFlag(BicepCompletionContextKind.ModulePath) &&
+                !context.Kind.HasFlag(BicepCompletionContextKind.StackPath) &&
                 !context.Kind.HasFlag(BicepCompletionContextKind.TestPath) &&
                 !context.Kind.HasFlag(BicepCompletionContextKind.UsingFilePath) &&
                 !context.Kind.HasFlag(BicepCompletionContextKind.ExtendsFilePath))
@@ -657,7 +674,8 @@ namespace Bicep.LanguageServer.Features.Language.Completion
 
                 var dirItems = CreateDirectoryCompletionItems(replacementRange, fileCompletionInfo);
 
-                if (context.Kind.HasFlag(BicepCompletionContextKind.ExtendsFilePath))
+                if (context.Kind.HasFlag(BicepCompletionContextKind.ExtendsFilePath) ||
+                    context.Kind.HasFlag(BicepCompletionContextKind.StackPath))
                 {
                     var bicepParamFileItems = CreateFileCompletionItems(model.SourceFile.FileHandle, replacementRange, fileCompletionInfo, x => x.IsBicepParamFile(), CompletionPriority.High);
 
@@ -1045,6 +1063,23 @@ namespace Bicep.LanguageServer.Features.Language.Completion
                 }
             }
 
+            void AddGroupedStackCompletions(IDictionary<string, CompletionItem> result)
+            {
+                foreach (var stack in model.Root.AllStackDeclarations.Where(stack => stack.DeclaringGroup is not null))
+                {
+                    if (stack.NameSource.IsValid &&
+                        ShouldSymbolBeIncludedInCompletion(stack, model, context, enclosingDecorableSymbol) &&
+                        !result.ContainsKey(stack.SymbolicName))
+                    {
+                        result.Add(stack.SymbolicName, CreateSymbolCompletion(
+                            stack,
+                            context.ReplacementRange,
+                            model,
+                            insertText: stack.SymbolicName));
+                    }
+                }
+            }
+
             // local function
             IEnumerable<FunctionSymbol> GetAccessibleDecoratorFunctionsWithCache(NamespaceType namespaceType)
             {
@@ -1089,6 +1124,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
                 }
 
                 AddNestedResourceCompletions(completions);
+                AddGroupedStackCompletions(completions);
             }
             else
             {
@@ -1305,15 +1341,26 @@ namespace Bicep.LanguageServer.Features.Language.Completion
                 return [];
             }
 
-            var symbol = compilation.GetEntrypointSemanticModel().GetSymbolInfo(context.ResourceAccess.BaseExpression) as ResourceSymbol;
-            if (symbol == null)
+            var model = compilation.GetEntrypointSemanticModel();
+            var baseExpression = context.ResourceAccess.BaseExpression is ArrayAccessSyntax arrayAccess
+                ? arrayAccess.BaseExpression
+                : context.ResourceAccess.BaseExpression;
+            var symbol = model.GetSymbolInfo(baseExpression);
+            if (symbol is GroupSymbol group)
+            {
+                return (group.DeclaringGroup.TryGetBody()?.Stacks ?? [])
+                    .Select(model.GetSymbolInfo)
+                    .OfType<StackSymbol>()
+                    .Select(stack => CreateSymbolCompletion(stack, context.ReplacementRange, model));
+            }
+
+            if (symbol is not ResourceSymbol resource)
             {
                 return [];
             }
-            var model = compilation.GetEntrypointSemanticModel();
 
             // Find child resources
-            var children = symbol.DeclaringResource.TryGetBody()?.Resources ?? [];
+            var children = resource.DeclaringResource.TryGetBody()?.Resources ?? [];
             return children
                 .Select(r => new { resource = r, symbol = compilation.GetEntrypointSemanticModel().GetSymbolInfo(r) as ResourceSymbol, })
                 .Where(entry => entry.symbol != null)
@@ -2107,7 +2154,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             priority ??= GetCompletionPriority(symbol.Kind);
             completion.WithSortText(GetSortText(insertText, priority.Value));
 
-            if (symbol is ResourceSymbol)
+            if (symbol is ResourceSymbol or GroupSymbol)
             {
                 // treat : as a commit character for the resource access operator case
                 completion.WithCommitCharacters(ResourceSymbolCommitChars);
@@ -2310,6 +2357,9 @@ namespace Bicep.LanguageServer.Features.Language.Completion
                 SymbolKind.TypeAlias => CompletionItemKind.TypeParameter,
                 SymbolKind.Resource => CompletionItemKind.Interface,
                 SymbolKind.Module => CompletionItemKind.Module,
+                SymbolKind.Stack => CompletionItemKind.Module,
+                SymbolKind.Group => CompletionItemKind.Folder,
+                SymbolKind.Rule => CompletionItemKind.Struct,
                 SymbolKind.Test => CompletionItemKind.Keyword,
                 SymbolKind.Local => CompletionItemKind.Variable,
                 SymbolKind.BaseParameters => CompletionItemKind.Variable,

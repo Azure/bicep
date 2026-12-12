@@ -225,6 +225,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
 
             var kind = ConvertFlag(IsTopLevelDeclarationStartContext(matchingNodes, offset), BicepCompletionContextKind.TopLevelDeclarationStart) |
                 ConvertFlag(IsNestedResourceStartContext(matchingNodes, topLevelDeclarationInfo, objectInfo, offset), BicepCompletionContextKind.NestedResourceDeclarationStart) |
+                ConvertFlag(IsNestedStackStartContext(matchingNodes, topLevelDeclarationInfo, objectInfo, offset), BicepCompletionContextKind.NestedStackDeclarationStart) |
                 GetDeclarationTypeFlags(matchingNodes, offset) |
                 ConvertFlag(IsResourceTypeFollowerContext(matchingNodes, offset), BicepCompletionContextKind.ResourceTypeFollower) |
                 ConvertFlag(IsModulePathFollowerContext(matchingNodes, offset), BicepCompletionContextKind.ModulePathFollower) |
@@ -249,6 +250,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
                 ConvertFlag(IsExtendsPathContext(matchingNodes, offset), BicepCompletionContextKind.ExtendsFilePath) |
                 ConvertFlag(IsTestPathContext(matchingNodes, offset), BicepCompletionContextKind.TestPath) |
                 ConvertFlag(IsModulePathContext(matchingNodes, offset), BicepCompletionContextKind.ModulePath) |
+                ConvertFlag(IsStackPathContext(matchingNodes, offset), BicepCompletionContextKind.StackPath) |
                 ConvertFlag(IsImportPathContext(matchingNodes, offset), BicepCompletionContextKind.ModulePath) |
                 ConvertFlag(IsParameterIdentifierContext(matchingNodes, offset), BicepCompletionContextKind.ParamIdentifier) |
                 ConvertFlag(IsParameterValueContext(matchingNodes, offset), BicepCompletionContextKind.ParamValue) |
@@ -565,24 +567,17 @@ namespace Bicep.LanguageServer.Features.Language.Completion
         }
 
         private static bool IsNestedResourceStartContext(List<SyntaxBase> matchingNodes, (SyntaxBase? node, int index) topLevelDeclarationInfo, (ObjectSyntax? node, int index) objectInfo, int offset)
+            => topLevelDeclarationInfo.node is ResourceDeclarationSyntax resource &&
+                IsNestedDeclarationStartContext(matchingNodes, resource.TryGetBody(), objectInfo.node, offset);
+
+        private static bool IsNestedStackStartContext(List<SyntaxBase> matchingNodes, (SyntaxBase? node, int index) topLevelDeclarationInfo, (ObjectSyntax? node, int index) objectInfo, int offset)
+            => topLevelDeclarationInfo.node is GroupDeclarationSyntax group &&
+                IsNestedDeclarationStartContext(matchingNodes, group.TryGetBody(), objectInfo.node, offset);
+
+        private static bool IsNestedDeclarationStartContext(List<SyntaxBase> matchingNodes, ObjectSyntax? declarationBody, ObjectSyntax? currentObject, int offset)
         {
-            // A nested resource must be at the top level of a resource declaration (not nested within another level of object).
-            if (objectInfo.node == null)
+            if (currentObject is null || !ReferenceEquals(declarationBody, currentObject))
             {
-                // none of the matching nodes are ObjectSyntax,
-                // so we cannot possibly be in a position to begin an object property
-                return false;
-            }
-
-            if (topLevelDeclarationInfo.node == null || topLevelDeclarationInfo.node is not ResourceDeclarationSyntax resourceDeclarationSyntax)
-            {
-                // not inside of a resource, top level declarations are handled separately.
-                return false;
-            }
-
-            if (!ReferenceEquals(resourceDeclarationSyntax.TryGetBody(), objectInfo.node))
-            {
-                // we're inside of an object, but it's not the body of a resource.
                 return false;
             }
 
@@ -971,6 +966,14 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             SyntaxMatcher.IsTailMatch<ModuleDeclarationSyntax, StringSyntax, Token>(matchingNodes, (module, @string, _) => module.Path == @string) ||
             // module foo fo|o
             SyntaxMatcher.IsTailMatch<ModuleDeclarationSyntax, SkippedTriviaSyntax, Token>(matchingNodes, (module, skipped, _) => module.Path == skipped);
+
+        private static bool IsStackPathContext(IList<SyntaxBase> matchingNodes, int offset) =>
+            // stack foo | =
+            SyntaxMatcher.IsTailMatch<StackDeclarationSyntax>(matchingNodes, stack => IsBetweenNodes(offset, stack.Name, stack.Path)) ||
+            // stack foo 'f|oo'
+            SyntaxMatcher.IsTailMatch<StackDeclarationSyntax, StringSyntax, Token>(matchingNodes, (stack, @string, _) => stack.Path == @string) ||
+            // stack foo fo|o
+            SyntaxMatcher.IsTailMatch<StackDeclarationSyntax, SkippedTriviaSyntax, Token>(matchingNodes, (stack, skipped, _) => stack.Path == skipped);
 
         private static bool IsResourceTypeContext(IList<SyntaxBase> matchingNodes, int offset) =>
             // resource foo | =
