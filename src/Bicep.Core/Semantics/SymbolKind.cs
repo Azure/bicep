@@ -24,6 +24,9 @@ namespace Bicep.Core.Semantics
         Metadata,
         TypeAlias,
         ExtensionConfigAssignment,
-        BaseParameters
+        BaseParameters,
+        Stack,
+        Group,
+        Rule,
     }
 }

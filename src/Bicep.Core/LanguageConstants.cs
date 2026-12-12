@@ -415,6 +415,26 @@ namespace Bicep.Core
             return new ModuleType(typeName, moduleScope, moduleBody);
         }
 
+        public static TypeSymbol CreateStackType(string typeName)
+        {
+            return new ObjectType(typeName, TypeSymbolValidationFlags.Default,
+                [
+                    new("labels", CreateLabelsType(), TypePropertyFlags.None, "String-valued labels used to select stacks for orchestration."),
+                    new("version", TypeFactory.CreateStringType(minLength: 1, maxLength: 256), TypePropertyFlags.None, "Version persisted in the deployment stack's version tag."),
+                ],
+                new TypeProperty(Any, TypePropertyFlags.None));
+        }
+
+        public static TypeSymbol CreateGroupType() => new ObjectType(
+            GroupKeyword,
+            TypeSymbolValidationFlags.Default,
+            [new("labels", CreateLabelsType(), TypePropertyFlags.None, "String-valued labels shared by stacks in the group.")]);
+
+        private static ObjectType CreateLabelsType() => new("labels", TypeSymbolValidationFlags.Default, [],
+            new TypeProperty(String, TypePropertyFlags.None));
+
+        public static TypeSymbol CreateRuleType(string typeName) => Object;
+
         public static TypeSymbol CreateUsingConfigType()
         {
             var optionalPropFlags = TypePropertyFlags.WriteOnly | TypePropertyFlags.DeployTimeConstant | TypePropertyFlags.ReadableAtDeployTime | TypePropertyFlags.DisallowAny;

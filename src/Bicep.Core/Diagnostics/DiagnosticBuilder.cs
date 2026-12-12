@@ -2153,6 +2153,34 @@ namespace Bicep.Core.Diagnostics
             public Diagnostic ExpectedRuleTypeString() => CoreError(
                 "BCP474",
                 "Expected a rule type string at this location.");
+
+            public Diagnostic GroupStackNotFound(string group, string stack) => CoreError(
+                "BCP475",
+                $"""The group "{group}" does not contain a stack named "{stack}".""");
+
+            public Diagnostic GroupLabelConflict(string label, string group, string stack) => CoreError(
+                "BCP476",
+                $"""The label "{label}" is defined on both group "{group}" and stack "{stack}". Label names must be distinct.""");
+
+            public Diagnostic GroupCanOnlyBeUsedForStackAccess() => CoreError(
+                "BCP477",
+                "A group can only be used to access one of its stacks with the :: operator.");
+
+            public Diagnostic GroupStackCanOnlyBeUsedInRequires() => CoreError(
+                "BCP478",
+                "A stack in a group can only be referenced directly in a stack's 'requires' array.");
+
+            public Diagnostic StackLabelsDifferOnlyInCasing(string label, string stack) => CoreError(
+                "BCP479",
+                $"""The label "{label}" differs only in casing from another label on stack "{stack}". Stack labels combined with group labels must have distinct names ignoring case.""");
+
+            public Diagnostic InterpolatedGroupedStackProperty() => CoreError(
+                "BCP480",
+                "A stack inheriting group labels cannot use an interpolated property name in its body. Declare stack labels using the 'labels' property.");
+
+            public Diagnostic NestedStackLoopInGroupLoop() => CoreError(
+                "BCP481",
+                "A stack cannot use a loop inside a looping group.");
         }
 
         public static DiagnosticBuilderInternal ForPosition(TextSpan span)

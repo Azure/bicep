@@ -2,13 +2,14 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
+using Bicep.Core.Artifacts;
 using Bicep.Core.Navigation;
 using Bicep.Core.Parsing;
 using Bicep.Core.Text;
 
 namespace Bicep.Core.Syntax;
 
-public class StackDeclarationSyntax : StatementSyntax, ITopLevelNamedDeclarationSyntax
+public class StackDeclarationSyntax : StatementSyntax, ITopLevelNamedDeclarationSyntax, IArtifactReferenceSyntax
 {
     public StackDeclarationSyntax(IEnumerable<SyntaxBase> leadingNodes, Token keyword, IdentifierSyntax name, SyntaxBase path, SyntaxBase assignment, ImmutableArray<Token> newlines, SyntaxBase value)
         : base(leadingNodes)
@@ -44,6 +45,8 @@ public class StackDeclarationSyntax : StatementSyntax, ITopLevelNamedDeclaration
 
     public override TextSpan Span => TextSpan.Between(LeadingNodes.FirstOrDefault() ?? Keyword, Value);
 
+    SyntaxBase IArtifactReferenceSyntax.SourceSyntax => Path;
+
     public ObjectSyntax? TryGetBody() => Value switch
     {
         ObjectSyntax body => body,
@@ -52,4 +55,18 @@ public class StackDeclarationSyntax : StatementSyntax, ITopLevelNamedDeclaration
         ForSyntax { Body: IfConditionSyntax { Body: ObjectSyntax body } } => body,
         _ => null,
     };
+
+    public ObjectSyntax GetBody() =>
+        TryGetBody() ?? throw new InvalidOperationException($"A valid stack body is not available on this stack due to errors. Use {nameof(TryGetBody)}() instead.");
+
+    public bool HasCondition() => TryGetCondition() is not null;
+
+    public SyntaxBase? TryGetCondition() => Value switch
+    {
+        IfConditionSyntax ifCondition => ifCondition.ConditionExpression,
+        ForSyntax { Body: IfConditionSyntax ifCondition } => ifCondition.ConditionExpression,
+        _ => null,
+    };
+
+    public ArtifactType GetArtifactType() => ArtifactType.Module;
 }

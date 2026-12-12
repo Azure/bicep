@@ -119,6 +119,17 @@ namespace Bicep.Core.TypeSystem
                 case ModuleDeclarationSyntax module:
                     return GetModuleType(module);
 
+                case StackDeclarationSyntax stack:
+                    return GetStackType(stack);
+
+                case GroupDeclarationSyntax group:
+                    return new DeclaredTypeAssignment(
+                        group.Value is ForSyntax ? new TypedArrayType(LanguageConstants.CreateGroupType(), TypeSymbolValidationFlags.Default) : LanguageConstants.CreateGroupType(),
+                        group);
+
+                case RuleDeclarationSyntax rule:
+                    return GetRuleType(rule);
+
                 case TestDeclarationSyntax test:
                     return GetTestType(test);
 
@@ -1266,6 +1277,26 @@ namespace Bicep.Core.TypeSystem
                 syntax);
         }
 
+        private DeclaredTypeAssignment GetStackType(StackDeclarationSyntax syntax)
+        {
+            var declaredStackType = GetDeclaredStackType(syntax);
+
+            // if the value is a loop (not a condition or object), the type is an array of the declared stack type
+            return new DeclaredTypeAssignment(
+                syntax.Value is ForSyntax ? new TypedArrayType(declaredStackType, TypeSymbolValidationFlags.Default) : declaredStackType,
+                syntax);
+        }
+
+        private DeclaredTypeAssignment GetRuleType(RuleDeclarationSyntax syntax)
+        {
+            var declaredRuleType = GetDeclaredRuleType(syntax);
+
+            // if the value is a loop (not a condition or object), the type is an array of the declared rule type
+            return new DeclaredTypeAssignment(
+                syntax.Value is ForSyntax ? new TypedArrayType(declaredRuleType, TypeSymbolValidationFlags.Default) : declaredRuleType,
+                syntax);
+        }
+
         private DeclaredTypeAssignment GetTestType(TestDeclarationSyntax syntax)
         {
             var declaredTestType = GetDeclaredTestType(syntax);
@@ -1384,6 +1415,15 @@ namespace Bicep.Core.TypeSystem
             if (symbol is ErrorSymbol error)
             {
                 return new DeclaredTypeAssignment(ErrorType.Create(error.GetDiagnostics()), syntax);
+            }
+            else if (symbol is StackSymbol stack && stack.DeclaringGroup is { } group)
+            {
+                var type = GetDeclaredType(stack.DeclaringStack) ?? LanguageConstants.Any;
+                return new DeclaredTypeAssignment(
+                    group.Value is ForSyntax && syntax.BaseExpression is not ArrayAccessSyntax
+                        ? new TypedArrayType(type, TypeSymbolValidationFlags.Default)
+                        : type,
+                    syntax);
             }
             else if (symbol is not ResourceSymbol resourceSymbol)
             {
@@ -2222,6 +2262,32 @@ namespace Bicep.Core.TypeSystem
                 moduleSemanticModel.TargetScope,
                 binder.TargetScope,
                 LanguageConstants.TypeNameModule);
+        }
+
+        private TypeSymbol GetDeclaredStackType(StackDeclarationSyntax syntax)
+        {
+            if (binder.GetSymbolInfo(syntax) is not StackSymbol symbol)
+            {
+                return ErrorType.Empty();
+            }
+
+            if (!symbol.TryGetSemanticModel().IsSuccess(out _, out var failureDiagnostic))
+            {
+                return ErrorType.Create(failureDiagnostic);
+            }
+
+            return LanguageConstants.CreateStackType(LanguageConstants.StackKeyword);
+        }
+
+        private TypeSymbol GetDeclaredRuleType(RuleDeclarationSyntax syntax)
+        {
+            if (syntax.TypeString is { } typeString &&
+                typeString.TryGetLiteralValue() is { } typeName)
+            {
+                return LanguageConstants.CreateRuleType(typeName);
+            }
+
+            return ErrorType.Empty();
         }
 
         private TypeSymbol GetDeclaredTestType(TestDeclarationSyntax test)

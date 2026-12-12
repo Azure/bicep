@@ -35,6 +35,7 @@ namespace Bicep.LangServer.IntegrationTests
             using var helper = await StartServerWithClientConnectionAsync(diagsListener);
             const string text = "stack app 'app.bicepparam' = {}";
             var mainUri = SaveFile("main.bicep", text);
+            SaveFile("app.bicepparam", "using none");
             var configUri = SaveFile("bicepconfig.json", Config(initiallyEnabled));
 
             helper.Client.TextDocument.DidOpenTextDocument(TextDocumentParamHelper.CreateDidOpenDocumentParams(mainUri, text, 1));

@@ -37,4 +37,6 @@ public class RuleDeclarationSyntax : StatementSyntax, ITopLevelNamedDeclarationS
     public override void Accept(ISyntaxVisitor visitor) => visitor.VisitRuleDeclarationSyntax(this);
 
     public override TextSpan Span => TextSpan.Between(LeadingNodes.FirstOrDefault() ?? Keyword, Value);
+
+    public StringSyntax? TypeString => Type as StringSyntax;
 }

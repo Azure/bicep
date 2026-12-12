@@ -63,6 +63,7 @@ namespace Bicep.LangServer.UnitTests
             fileExplorer.GetFile(mainUri.ToIOUri()).Write(mainText);
             fileExplorer.GetFile(middleUri).Write("module child './child/child.bicep' = { name: 'child' }");
             fileExplorer.GetFile(childUri).Write("stack app 'app.bicepparam' = {}");
+            fileExplorer.GetFile(new Uri("file:///child/app.bicepparam").ToIOUri()).Write("using none");
             fileExplorer.GetFile(configUri).Write("{}");
 
             var document = BicepCompilationManagerHelper.CreateMockDocument(_ => { });
