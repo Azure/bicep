@@ -11,7 +11,7 @@ namespace Bicep.RegistryModuleTool.TestFixtures.Extensions
     public static class IServiceCollectionExtensions
     {
         public static IServiceCollection AddBicepCompilerWithFileSystem(this IServiceCollection serviceCollection, IFileSystem fileSystem) => serviceCollection
-            .AddSingleton(BicepVersionInfo.Current with { AssemblyFileVersion = "dev" })
+            .AddSingleton(BicepVersionInfo.Development)
             .AddSingleton(fileSystem)
             .AddBicepCore();
     }

@@ -37,7 +37,7 @@ namespace Bicep.Testing
             // causes a lot of TestResults garbages. Tests should be more explicit about the file IO types they use.
             this.services = new ServiceCollection()
                 .AddSingleton<IEnvironment>(FakeEnvironment.Default)
-                .AddSingleton(BicepVersionInfo.Current with { AssemblyFileVersion = "dev" })
+                .AddSingleton(BicepVersionInfo.Development)
                 .AddBicepCore()
                 .AddBicepDecompiler()
                 .AddSingleton<RegistryConfiguration>(new RegistryConfiguration(PermitUntrustedRegistries: true))

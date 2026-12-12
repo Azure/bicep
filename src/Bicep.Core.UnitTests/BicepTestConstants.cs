@@ -44,10 +44,6 @@ namespace Bicep.Core.UnitTests
 {
     public static class BicepTestConstants
     {
-        public const string DevAssemblyFileVersion = "dev";
-
-        public static readonly BicepVersionInfo DevVersionInfo = BicepVersionInfo.Current with { AssemblyFileVersion = DevAssemblyFileVersion };
-
         public const string BicepRegistryFolderName = "br";
 
         public const string GeneratorTemplateHashPath = "metadata._generator.templateHash";
