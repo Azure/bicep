@@ -42,8 +42,6 @@ namespace Bicep.Core.Features
 
         public bool ResourceTypedParamsAndOutputsEnabled => this.configuration.ExperimentalFeaturesEnabled.ResourceTypedParamsAndOutputs;
 
-        public string AssemblyVersion => ThisAssembly.AssemblyFileVersion;
-
         public bool SourceMappingEnabled => this.configuration.ExperimentalFeaturesEnabled.SourceMapping;
 
         public bool LegacyFormatterEnabled => configuration.ExperimentalFeaturesEnabled.LegacyFormatter;

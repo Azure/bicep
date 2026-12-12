@@ -519,6 +519,7 @@ module moduleB './moduleB.bicep' = {
 
             var compilationProvider = new BicepCompilationProvider(
                 BicepTestConstants.EmptyEnvironment,
+                BicepTestConstants.DevVersionInfo,
                 TestTypeHelper.CreateEmptyNamespaceProvider(),
                 fileExplorer,
                 services.Construct<ArtifactDependencyResolver>(),

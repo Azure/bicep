@@ -83,7 +83,8 @@ namespace Bicep.Cli
         public async Task<int> RunAsync(string[] args, CancellationToken cancellationToken)
         {
             var environment = services.GetRequiredService<IEnvironment>();
-            Trace.WriteLine($"Bicep version: {environment.GetVersionString()}, OS: {environment.CurrentPlatform?.ToString() ?? "unknown"}, Architecture: {environment.CurrentArchitecture}, CLI arguments: \"{string.Join(' ', args)}\"");
+            var bicepVersion = services.GetRequiredService<BicepVersionInfo>();
+            Trace.WriteLine($"Bicep version: {bicepVersion}, OS: {environment.CurrentPlatform?.ToString() ?? "unknown"}, Architecture: {environment.CurrentArchitecture}, CLI arguments: \"{string.Join(' ', args)}\"");
 
             var rootCommand = BuildCommandLine();
             var invocationConfig = new InvocationConfiguration
@@ -125,12 +126,11 @@ namespace Bicep.Cli
 
             rootCommand.SetAction(async (ParseResult pr, CancellationToken ct) =>
             {
-                var environment = services.GetRequiredService<IEnvironment>();
                 var unmatched = pr.UnmatchedTokens;
 
                 if (pr.GetValue(versionOption))
                 {
-                    CliInfoPrinter.PrintVersion(io, environment);
+                    CliInfoPrinter.PrintVersion(io, services.GetRequiredService<BicepVersionInfo>());
                     return 0;
                 }
 

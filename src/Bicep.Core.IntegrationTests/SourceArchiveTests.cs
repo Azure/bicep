@@ -7,6 +7,7 @@ using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.RegularExpressions;
 using Bicep.Core.Extensions;
+using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.SourceLink;
 using Bicep.Core.Text;
@@ -97,8 +98,8 @@ namespace Bicep.Core.IntegrationTests
         public async Task PackIntoBinaryData_WhenDataUnpacked_ProducesEquivelantSourceArchive()
         {
             // Arange.
-            var sourceFileGrouping = await this.CreateSourceFileGroupingWithAllModuleKinds();
-            var original = SourceArchive.CreateFrom(sourceFileGrouping);
+            var compilation = await this.CreateCompilationWithAllModuleKinds();
+            var original = SourceArchive.CreateFrom(compilation);
 
             // Act.
             var packadData = original.PackIntoBinaryData();
@@ -117,10 +118,10 @@ namespace Bicep.Core.IntegrationTests
         public async Task CreateFrom_WithAllModuleKinds_ReturnsExpectedSourceArchive()
         {
             // Arange.
-            var sourceFileGrouping = await this.CreateSourceFileGroupingWithAllModuleKinds();
+            var compilation = await this.CreateCompilationWithAllModuleKinds();
 
             // Act.
-            var sourceArchive = SourceArchive.CreateFrom(sourceFileGrouping);
+            var sourceArchive = SourceArchive.CreateFrom(compilation);
 
             // Assert.
             var bicepRegistryModule1Template = (await this.compiler.Compile(SampleData.BicepRegistryModule1Text)).Template!;
@@ -222,7 +223,7 @@ namespace Bicep.Core.IntegrationTests
             await this.artifactManager.PublishExtension(Samples.MockExtensionFactory.CreateMockExtWithNoConfigType("foo"));
             await this.artifactManager.PublishRegistryModules(new RegistryModulePublishArguments("br:mockregistry.io/test/module1:v1", "param p1 bool", WithSource: true));
 
-            var sourceFileGrouping = await this.CreateSourceFileGrouping(
+            var compilation = await this.CreateCompilation(
                 ("main.bicep", """
                     extension 'br:mcr.microsoft.com/extensions/foo/v1/1.2.3'
 
@@ -234,7 +235,7 @@ namespace Bicep.Core.IntegrationTests
                     """));
 
             // Act.
-            var sourceArchive = SourceArchive.CreateFrom(sourceFileGrouping);
+            var sourceArchive = SourceArchive.CreateFrom(compilation);
 
             // Assert.
             using (new AssertionScope())
@@ -254,7 +255,7 @@ namespace Bicep.Core.IntegrationTests
                 new("br:mockregistry.io/test/module2:v1", "param p2 string", WithSource: true),
                 new("br:mockregistry.io/test/module1:v2", "param p12 string", WithSource: true));
 
-            var sourceFileGrouping = await this.CreateSourceFileGrouping(
+            var compilation = await this.CreateCompilation(
                 ("main.bicep", """
                     module m1 'br:mockregistry.io/test/module1:v1' = {
                         params: {
@@ -307,7 +308,7 @@ namespace Bicep.Core.IntegrationTests
                     """));
 
             // Act.
-            var sourceArchive = SourceArchive.CreateFrom(sourceFileGrouping);
+            var sourceArchive = SourceArchive.CreateFrom(compilation);
 
             // Assert.
             using (new AssertionScope())
@@ -331,7 +332,7 @@ namespace Bicep.Core.IntegrationTests
             // /path/to/bicep
             // /path/foo/foo.bicep
             // /path/bar/bar.bicep
-            var sourceFileGrouping = await this.CreateSourceFileGrouping(
+            var compilation = await this.CreateCompilation(
                 ("main.bicep", $$"""
                     module weirdo 'weirdo&+[]#.bicep' = {}
                     module foo '../foo/foo.bicep' = {}
@@ -352,7 +353,7 @@ namespace Bicep.Core.IntegrationTests
                 (longPath3, ""));
 
             // Act.
-            var sourceArchive = SourceArchive.CreateFrom(sourceFileGrouping);
+            var sourceArchive = SourceArchive.CreateFrom(compilation);
 
             // Assert.
             using (new AssertionScope())
@@ -391,10 +392,10 @@ namespace Bicep.Core.IntegrationTests
 
                 module m3 'foobar.bicep' = {} // not found
                 """;
-            var sourceFileGrouping = await this.CreateSourceFileGrouping(("main.bicep", mainBicepText));
+            var compilation = await this.CreateCompilation(("main.bicep", mainBicepText));
 
             // Act.
-            var sourceArchive = SourceArchive.CreateFrom(sourceFileGrouping);
+            var sourceArchive = SourceArchive.CreateFrom(compilation);
 
             // Assert.
             sourceArchive.Should().HaveMetadataAndFiles($$"""
@@ -438,8 +439,8 @@ namespace Bicep.Core.IntegrationTests
         public async Task FindSourceFile_ExistingPath_ReturnsExpectedFile(string path, string expectedArchivePath, ArchivedSourceFileKind expectedKind, string? expectedSourceArtifactId)
         {
             // Arange.
-            var sourceFileGrouping = await this.CreateSourceFileGroupingWithAllModuleKinds();
-            var sourceArchive = SourceArchive.CreateFrom(sourceFileGrouping);
+            var compilation = await this.CreateCompilationWithAllModuleKinds();
+            var sourceArchive = SourceArchive.CreateFrom(compilation);
 
             // Act.
             var file = sourceArchive.FindSourceFile(path);
@@ -456,8 +457,8 @@ namespace Bicep.Core.IntegrationTests
         public async Task FindSourceFile_NonexistentPath_Throws(string path)
         {
             // Arange.
-            var sourceFileGrouping = await this.CreateSourceFileGroupingWithAllModuleKinds();
-            var sourceArchive = SourceArchive.CreateFrom(sourceFileGrouping);
+            var compilation = await this.CreateCompilationWithAllModuleKinds();
+            var sourceArchive = SourceArchive.CreateFrom(compilation);
 
             // Act & Assert.
             FluentActions.Invoking(() => sourceArchive.FindSourceFile(path))
@@ -595,8 +596,8 @@ namespace Bicep.Core.IntegrationTests
         public async Task FindDocumentLinks_ExistingPath_ReturnsExpectedLinks()
         {
             // Arange.
-            var sourceFileGrouping = await this.CreateSourceFileGroupingWithAllModuleKinds();
-            var sourceArchive = SourceArchive.CreateFrom(sourceFileGrouping);
+            var compilation = await this.CreateCompilationWithAllModuleKinds();
+            var sourceArchive = SourceArchive.CreateFrom(compilation);
 
             // Act.
             var mainLinks = sourceArchive.FindDocumentLinks("main.bicep");
@@ -625,8 +626,8 @@ namespace Bicep.Core.IntegrationTests
         public async Task FindDocumentLinks_NonexistentPath_ReturnsEmptyLinks()
         {
             // Arange.
-            var sourceFileGrouping = await this.CreateSourceFileGroupingWithAllModuleKinds();
-            var sourceArchive = SourceArchive.CreateFrom(sourceFileGrouping);
+            var compilation = await this.CreateCompilationWithAllModuleKinds();
+            var sourceArchive = SourceArchive.CreateFrom(compilation);
 
             // Act.
             var links = sourceArchive.FindDocumentLinks("foobar.bicep");
@@ -655,20 +656,20 @@ namespace Bicep.Core.IntegrationTests
             return tgzFileHandleMock.Object;
         }
 
-        private async Task<SourceFileGrouping> CreateSourceFileGrouping(params (string FilePath, TestFileData FileData)[] files)
+        private async Task<Compilation> CreateCompilation(params (string FilePath, TestFileData FileData)[] files)
         {
             var compilationResult = await this.compiler.Compile(files);
 
-            return compilationResult.Compilation.SourceFileGrouping;
+            return compilationResult.Compilation;
         }
 
-        private async Task<SourceFileGrouping> CreateSourceFileGroupingWithAllModuleKinds()
+        private async Task<Compilation> CreateCompilationWithAllModuleKinds()
         {
             await this.artifactManager.PublishRegistryModule(SampleData.BicepRegistryModule1ArtifactId, SampleData.BicepRegistryModule1Text, withSource: false);
             await this.artifactManager.PublishRegistryModule(SampleData.BicepRegistryModule2ArtifactId, SampleData.BicepRegistryModule2Text, withSource: true);
             this.artifactManager.UpsertTemplateSpec(SampleData.TemplateSpecId, SampleData.TemplateSpecModuleText);
 
-            return await this.CreateSourceFileGrouping(
+            return await this.CreateCompilation(
                 ("main.bicep", SampleData.BicepMainModuleText),
                 ("local1.bicep", SampleData.BicepLocalModule1Text),
                 ("nested-local.bicep", SampleData.BicepNestedLocalModuleText),

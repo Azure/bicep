@@ -57,12 +57,13 @@ namespace Bicep.Core.Semantics
         private readonly Lazy<ImmutableArray<DeclaredResourceMetadata>> declaredResourcesLazy;
         private readonly Lazy<ImmutableArray<IDiagnostic>> allDiagnostics;
 
-        public SemanticModel(IBicepAnalyzer linterAnalyzer, INamespaceProvider namespaceProvider, ISemanticModelLookup modelLookup, SourceFileGrouping sourceFileGrouping, IEnvironment environment, BicepSourceFile sourceFile, CompilerVersionCheckOptions compilerVersionCheckOptions)
+        public SemanticModel(IBicepAnalyzer linterAnalyzer, INamespaceProvider namespaceProvider, ISemanticModelLookup modelLookup, SourceFileGrouping sourceFileGrouping, IEnvironment environment, BicepVersionInfo bicepVersion, BicepSourceFile sourceFile, CompilerVersionCheckOptions compilerVersionCheckOptions)
         {
             this.ModelLookup = modelLookup;
             this.SourceFileGrouping = sourceFileGrouping;
             this.SourceFile = sourceFile;
             this.Environment = environment;
+            this.BicepVersion = bicepVersion;
             this.CompilerVersionCheckOptions = compilerVersionCheckOptions;
             this.Features = sourceFile.LoadFeatures();
             this.Configuration = sourceFile.LoadConfiguration();
@@ -234,6 +235,8 @@ namespace Bicep.Core.Semantics
 
         public IEnvironment Environment { get; }
 
+        public BicepVersionInfo BicepVersion { get; }
+
         public CompilerVersionCheckOptions CompilerVersionCheckOptions { get; }
 
         public BicepSourceFileKind SourceFileKind => this.SourceFile.FileKind;
@@ -348,7 +351,7 @@ namespace Bicep.Core.Semantics
             // chain), falling back to the leaf config's URI defensively if that couldn't be determined.
             var configFileUri = this.Configuration.Compiler.DeclaringConfigUri ?? this.Configuration.ConfigFileUri;
 
-            if (CompilerVersionValidator.Validate(this.Configuration.Compiler.Version, this.Environment.CurrentVersion.Version, configFileUri, this.CompilerVersionCheckOptions.ConstraintViolationLevel) is { } diagnostic)
+            if (CompilerVersionValidator.Validate(this.Configuration.Compiler.Version, this.BicepVersion.Version, configFileUri, this.CompilerVersionCheckOptions.ConstraintViolationLevel) is { } diagnostic)
             {
                 return [diagnostic];
             }

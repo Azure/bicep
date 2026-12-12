@@ -191,6 +191,7 @@ namespace Bicep.Cli.IntegrationTests
                         IServiceCollectionExtensions.AddMockHttpClientIfNotNull(services, settings.ModuleMetadataClient);
 
                         services
+                            .AddSingleton(BicepTestConstants.DevVersionInfo)
                             .AddSingletonIfNotNull(settings.Environment ?? BicepTestConstants.EmptyEnvironment)
                             .AddSingletonIfNotNull(settings.ClientFactory)
                             .AddSingletonIfNotNull(settings.TemplateSpecClientFactory)
