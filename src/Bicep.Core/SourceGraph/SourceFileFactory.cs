@@ -101,7 +101,7 @@ namespace Bicep.Core.SourceGraph
 
         public BicepFile CreateBicepFile(IOUri fileUri, string fileContents)
         {
-            var parser = new Parser(fileContents);
+            var parser = new Parser(fileContents, this.featureProviderFactory.GetFeatureProvider(fileUri));
             var lineStarts = TextCoordinateConverter.GetLineStarts(fileContents);
             var fileHandle = this.CreateFileHandle(fileUri);
 
@@ -110,7 +110,7 @@ namespace Bicep.Core.SourceGraph
 
         public BicepFile CreateBicepFile(IFileHandle fileHandle, string fileContents)
         {
-            var parser = new Parser(fileContents);
+            var parser = new Parser(fileContents, this.featureProviderFactory.GetFeatureProvider(fileHandle.Uri));
             var lineStarts = TextCoordinateConverter.GetLineStarts(fileContents);
 
             return new(fileHandle, lineStarts, parser.Program(), this.configurationManager, this.featureProviderFactory, this.auxiliaryFileCache, this.dependencyResolver, this.localPathResolver, parser.LexingErrorLookup, parser.ParsingErrorLookup);

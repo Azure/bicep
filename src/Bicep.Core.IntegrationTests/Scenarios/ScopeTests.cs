@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Bicep.Core.Diagnostics;
+using Bicep.Core.Syntax;
 using Bicep.Core.TypeSystem;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Assertions;
@@ -16,6 +17,53 @@ namespace Bicep.Core.IntegrationTests.Scenarios
     [TestClass]
     public class ScopeTests
     {
+        [TestMethod]
+        [DataRow("stack app 'app.bicepparam' = {}", "stack")]
+        [DataRow("group apps = {}", "group")]
+        [DataRow("rule rollout 'stages' = {}", "rule")]
+        [DataRow("configuration settings = {}", "configuration")]
+        [DataRow("stack app 'app.bicepparam' = [for name in ['app']: if (true) { name: name }]", "stack")]
+        [DataRow("group apps = [for region in ['eastus']: { stack app 'app.bicepparam' = {} }]", "group")]
+        [DataRow("@description('app')\nstack app 'app.bicepparam' = {}", "stack")]
+        [DataRow("@description('apps')\ngroup apps = { stack app 'app.bicepparam' = {} }", "group")]
+        [DataRow("@description('rollout')\nrule rollout 'stages' = {}", "rule")]
+        public void Orchestration_syntax_cannot_be_silently_emitted(string declaration, string keyword)
+        {
+            foreach (var scope in new[] { "resourceGroup", "orchestrator" })
+            {
+                var result = CompilationHelper.Compile(
+                    new ServiceBuilder().WithFeatureOverrides(BicepTestConstants.FeatureOverrides with { OrchestrationEnabled = true }),
+                    $"targetScope = '{scope}'\n{declaration}");
+
+                var code = scope == "orchestrator" ? "BCP472" : "BCP471";
+                result.Diagnostics.Should().Contain(d => d.Code == code && d.Message.Contains($"\"{keyword}\""));
+                result.Should().NotGenerateATemplate();
+            }
+        }
+
+        [TestMethod]
+        [DataRow("", false)]
+        [DataRow("\"orchestration\": false", false)]
+        [DataRow("\"orchestration\": true", true)]
+        public void Orchestration_declaration_parsing_uses_the_file_configuration(string setting, bool enabled)
+        {
+            var result = CompilationHelper.Compile(
+                new ServiceBuilder().WithFeatureOverrides(BicepTestConstants.FeatureOverrides),
+                ("bicepconfig.json", $$"""
+                    {
+                      "experimentalFeaturesEnabled": { {{setting}} }
+                    }
+                    """),
+                ("main.bicep", """
+                    targetScope = 'orchestrator'
+                    stack app 'app.bicepparam' = {}
+                    """));
+
+            result.BicepFile.ProgramSyntax.Declarations.OfType<StackDeclarationSyntax>().Should().HaveCount(enabled ? 1 : 0);
+            result.Diagnostics.Should().Contain(d => d.Code == (enabled ? "BCP472" : "BCP007"));
+            result.Should().NotGenerateATemplate();
+        }
+
         [TestMethod]
         [DataRow("", false)]
         [DataRow("\"orchestration\": false", false)]

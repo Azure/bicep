@@ -18,4 +18,34 @@ targetScope = 'orchestrator'
 
 Orchestrator files cannot declare ordinary `resource`, `module`, or `output` declarations. Parameters, variables, and types remain available. Existing target scopes are unchanged, whether or not orchestration is enabled.
 
-This initial implementation only introduces the feature flag, target scope, and declaration restrictions. The `stack`, `group`, `rule`, and `configuration` syntax, their semantic model, orchestration-specific emission, and deployment support will follow separately. Orchestrator files are not yet usable for deployments.
+## Declaration syntax
+
+With the feature enabled, Bicep parses, formats, and highlights these declarations:
+
+```bicep
+targetScope = 'orchestrator'
+
+configuration settings = {
+  regions: ['eastus', 'westus']
+}
+
+stack global 'global.bicepparam' = {
+  labels: { stage: 'global' }
+}
+
+group regional = [for region in settings.regions: {
+  stack app 'app.bicepparam' = {
+    inputs: { location: region }
+  }
+}]
+
+rule rollout 'stages' = {
+  stages: ['canary', 'production']
+}
+```
+
+Stacks and groups support conditional bodies (`if (...) { ... }`) and loops (`[for ...: { ... }]`), including filtered loops. Groups can contain decorated stack declarations alongside ordinary object properties. The declaration keywords remain usable as identifiers and property names.
+
+The parser recognizes these declarations only when `orchestration` is enabled. With the feature off, parsing and error recovery are unchanged. With the feature on, the declarations are rejected outside the `orchestrator` target scope.
+
+**Current limitation:** this is syntax support only. Orchestration declarations produce BCP472 when compiled, rather than being silently omitted from the template. Binding, type checking, artifact resolution, orchestration-specific emission, and deployment support will follow separately. Orchestrator files are not yet usable for deployments.

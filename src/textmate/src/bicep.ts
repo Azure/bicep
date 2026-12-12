@@ -74,6 +74,13 @@ const keywordExpression: MatchRule = {
   match: bounded(`(${keywords.join("|")})`),
 };
 
+// Keep existing identifier and property highlighting outside declaration positions.
+const orchestrationKeywordExpression: MatchRule = {
+  key: "orchestration-keyword",
+  scope: "keyword.control.declaration.bicep",
+  match: `^[ \\t]*\\K${bounded("(stack|group|rule|configuration)")}${before(`${ws}${identifier}`)}`,
+};
+
 const lineComment: MatchRule = {
   key: "line-comment",
   scope: "comment.line.double-slash.bicep",
@@ -285,6 +292,7 @@ expression.patterns = [
   objectLiteral,
   arrayLiteral,
   keywordExpression,
+  orchestrationKeywordExpression,
   identifierExpression,
   functionCall,
   decorator,

@@ -1,7 +1,11 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 using System.Text;
+using Bicep.Core.Configuration;
+using Bicep.Core.Features;
+using Bicep.Core.Parsing;
 using Bicep.Core.Syntax;
+using Bicep.Core.Syntax.Rewriters;
 using Bicep.Core.UnitTests.Utils;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -11,6 +15,98 @@ namespace Bicep.Core.UnitTests.Parsing
     [TestClass]
     public class ParserTests
     {
+        private static IFeatureProvider OrchestrationFeatures => new RecordBasedFeatureProvider(
+            ExperimentalFeaturesEnabled.AllDisabled with { Orchestration = true });
+
+        [TestMethod]
+        [DataRow("stack sample 'app.bicepparam' = {}", typeof(StackDeclarationSyntax))]
+        [DataRow("@description('sample')\nstack sample 'app.bicepparam' = if (true) {}", typeof(StackDeclarationSyntax))]
+        [DataRow("stack sample 'app.bicepparam' = [for name in ['app']: if (true) { name: name }]", typeof(StackDeclarationSyntax))]
+        [DataRow("group sample = {}", typeof(GroupDeclarationSyntax))]
+        [DataRow("group sample =\n// keep this comment\nif (true) {\n  stack app 'app.bicepparam' = {}\n}", typeof(GroupDeclarationSyntax))]
+        [DataRow("group sample = [for region in ['eastus']: if (true) {\n@description('sample')\nstack app 'app.bicepparam' = { region: region }\n}]", typeof(GroupDeclarationSyntax))]
+        [DataRow("rule sample 'stages' = { stages: ['canary', 'production'] }", typeof(RuleDeclarationSyntax))]
+        [DataRow("rule sample 'stages' = if (true) {}", typeof(RuleDeclarationSyntax))]
+        [DataRow("configuration sample = { regions: ['eastus', 'westus'] }", typeof(VariableDeclarationSyntax))]
+        public void Orchestration_declarations_parse_and_round_trip(string text, Type expectedType)
+        {
+            var parser = new Parser(text, OrchestrationFeatures);
+            var program = parser.Program();
+
+            parser.LexingErrorLookup.Should().BeEmpty();
+            parser.ParsingErrorLookup.Should().BeEmpty();
+            program.Declarations.Should().ContainSingle().Which.Should().BeOfType(expectedType);
+            program.ToString().Should().Be(text);
+            CallbackRewriter.Rewrite(program, syntax => syntax).Should().BeSameAs(program);
+        }
+
+        [TestMethod]
+        [DataRow("stack sample 'app.bicepparam' = {}")]
+        [DataRow("group sample = {}")]
+        [DataRow("rule sample 'stages' = {}")]
+        [DataRow("configuration sample = {}")]
+        public void Orchestration_parsing_preserves_disabled_behavior(string text)
+        {
+            var original = new Parser(text);
+            var disabled = new Parser(text, RecordBasedFeatureProvider.AllDisabled);
+
+            original.Program().Declarations.Should().BeEmpty();
+            disabled.Program().Declarations.Should().BeEmpty();
+            original.ParsingErrorLookup.Should().NotBeEmpty();
+            disabled.ParsingErrorLookup.Select(x => (x.Code, x.Span))
+                .Should().Equal(original.ParsingErrorLookup.Select(x => (x.Code, x.Span)));
+        }
+
+        [TestMethod]
+        [DataRow("stack sample 'app.bicepparam' =\n// keep\nif (true) { name: 'app' }")]
+        [DataRow("group sample =\n// keep\nif (true) {\nstack sample 'app.bicepparam' = {}\n}")]
+        [DataRow("rule sample 'stages' = { stages: ['canary'] }")]
+        public void Orchestration_rewriting_preserves_other_tokens_and_comments(string text)
+        {
+            var program = new Parser(text, OrchestrationFeatures).Program();
+            var rewritten = CallbackRewriter.Rewrite(program, syntax =>
+                syntax is Token { Type: TokenType.Identifier, Text: "sample" } token
+                    ? new FreeformToken(token.Type, token.Span, "other_", token.LeadingTrivia, token.TrailingTrivia)
+                    : syntax);
+
+            rewritten.Should().NotBeSameAs(program);
+            rewritten.ToString().Should().Be(text.Replace("sample", "other_"));
+            program.ToString().Should().Be(text);
+        }
+
+        [TestMethod]
+        [DataRow("stack")]
+        [DataRow("stack app")]
+        [DataRow("stack app 'app.bicepparam' =")]
+        [DataRow("group")]
+        [DataRow("group apps =")]
+        [DataRow("rule")]
+        [DataRow("rule rollout")]
+        [DataRow("configuration")]
+        public void Incomplete_orchestration_declarations_recover_at_the_next_line(string declaration)
+        {
+            var text = $"{declaration}\nparam after string";
+            var parser = new Parser(text, OrchestrationFeatures);
+            var program = parser.Program();
+
+            parser.ParsingErrorLookup.Should().NotBeEmpty();
+            program.Declarations.OfType<ParameterDeclarationSyntax>().Should().ContainSingle()
+                .Which.Name.IdentifierName.Should().Be("after");
+            program.ToString().Should().Be(text);
+        }
+
+        [TestMethod]
+        public void Group_properties_do_not_become_nested_declarations()
+        {
+            var parser = new Parser("group apps = { stack: true, group: true, rule: true, configuration: true }", OrchestrationFeatures);
+            var program = parser.Program();
+
+            parser.ParsingErrorLookup.Should().BeEmpty();
+            var group = program.Declarations.Should().ContainSingle().Which.Should().BeOfType<GroupDeclarationSyntax>().Subject;
+            group.TryGetBody()!.Properties.Should().HaveCount(4);
+            group.TryGetBody()!.Stacks.Should().BeEmpty();
+        }
+
         [TestMethod]
         [DataRow("true", "true", typeof(BooleanLiteralSyntax))]
         [DataRow("false", "false", typeof(BooleanLiteralSyntax))]

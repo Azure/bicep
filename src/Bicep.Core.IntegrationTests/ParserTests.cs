@@ -2,7 +2,9 @@
 // Licensed under the MIT License.
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using Bicep.Core.Configuration;
 using Bicep.Core.Extensions;
+using Bicep.Core.Features;
 using Bicep.Core.Parsing;
 using Bicep.Core.Samples;
 using Bicep.Core.Syntax;
@@ -20,6 +22,31 @@ namespace Bicep.Core.IntegrationTests
     {
         [NotNull]
         public TestContext? TestContext { get; set; }
+
+        [TestMethod]
+        public void Orchestration_syntax_should_round_trip_with_consistent_spans()
+        {
+            const string text = """
+                configuration settings = { enabled: true }
+                @description('apps')
+                group apps =
+                // preserve condition
+                if (settings.enabled) {
+                  @description('app')
+                  stack app 'app.bicepparam' = [for region in ['eastus']: if (true) {
+                    inputs: { location: region }
+                  }]
+                }
+                rule rollout 'stages' = { stages: ['canary'] }
+                """;
+            var parser = new Parser(text, new RecordBasedFeatureProvider(
+                ExperimentalFeaturesEnabled.AllDisabled with { Orchestration = true }));
+            var program = parser.Program();
+
+            parser.ParsingErrorLookup.Should().BeEmpty();
+            program.ToString().Should().Be(text);
+            new SpanConsistencyVisitor().Visit(program);
+        }
 
         [TestMethod]
         [DynamicData(nameof(GetData), DynamicDataDisplayNameDeclaringType = typeof(DataSet), DynamicDataDisplayName = nameof(DataSet.GetDisplayName))]

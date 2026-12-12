@@ -2,13 +2,21 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
+using Bicep.Core.Features;
 using Bicep.Core.Navigation;
 using Bicep.Core.Syntax;
 
 namespace Bicep.Core.Parsing
 {
-    public class Parser(string text) : BaseParser(text)
+    public partial class Parser(string text) : BaseParser(text)
     {
+        private readonly bool orchestrationEnabled;
+
+        public Parser(string text, IFeatureProvider features) : this(text)
+        {
+            orchestrationEnabled = features.OrchestrationEnabled;
+        }
+
         public override ProgramSyntax Program()
         {
             var declarationsOrTokens = new List<SyntaxBase>();
@@ -63,6 +71,10 @@ namespace Bicep.Core.Parsing
                             LanguageConstants.ResourceKeyword => this.ResourceDeclaration(leadingNodes),
                             LanguageConstants.OutputKeyword => this.OutputDeclaration(leadingNodes),
                             LanguageConstants.ModuleKeyword => this.ModuleDeclaration(leadingNodes),
+                            LanguageConstants.StackKeyword when orchestrationEnabled => this.StackDeclaration(leadingNodes),
+                            LanguageConstants.GroupKeyword when orchestrationEnabled => this.GroupDeclaration(leadingNodes),
+                            LanguageConstants.RuleKeyword when orchestrationEnabled => this.RuleDeclaration(leadingNodes),
+                            LanguageConstants.ConfigurationKeyword when orchestrationEnabled => this.ConfigurationDeclaration(leadingNodes),
                             LanguageConstants.TestKeyword => this.TestDeclaration(leadingNodes),
                             LanguageConstants.ImportKeyword => this.ImportDeclaration(leadingNodes),
                             LanguageConstants.ExtensionKeyword => this.ExtensionDeclaration(ExpectKeyword(current.Text), leadingNodes),

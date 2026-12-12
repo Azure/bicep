@@ -2137,6 +2137,22 @@ namespace Bicep.Core.Diagnostics
             public Diagnostic SyntaxBlockedWithTargetScopeOrchestrator(string keyword) => CoreError(
                 "BCP470",
                 $"""Usage of syntax with keyword "{keyword}" is not permitted if the target scope is set to "{LanguageConstants.TargetScopeTypeOrchestrator}".""");
+
+            public Diagnostic SyntaxBlockedWithoutTargetScopeOrchestrator(string keyword) => CoreError(
+                "BCP471",
+                $"""Usage of syntax with keyword "{keyword}" is only permitted if the target scope is set to "{LanguageConstants.TargetScopeTypeOrchestrator}".""");
+
+            public Diagnostic OrchestrationDeclarationNotSupported(string keyword) => CoreError(
+                "BCP472",
+                $"""The "{keyword}" declaration can be parsed and formatted, but orchestration compilation is not yet supported.""");
+
+            public Diagnostic ExpectedOrchestrationIdentifier(string keyword) => CoreError(
+                "BCP473",
+                $"Expected an identifier for the {keyword} declaration at this location.");
+
+            public Diagnostic ExpectedRuleTypeString() => CoreError(
+                "BCP474",
+                "Expected a rule type string at this location.");
         }
 
         public static DiagnosticBuilderInternal ForPosition(TextSpan span)

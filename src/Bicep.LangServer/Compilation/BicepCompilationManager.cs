@@ -77,11 +77,19 @@ namespace Bicep.LanguageServer.Compilation
                 this.auxiliaryfileCache.Trim(auxiliaryFileUris);
             }
 
+            // Orchestration changes which declarations the parser recognizes, including in dependencies.
+            var reparsedFiles = compilationContext.Compilation.SourceFileGrouping.SourceFiles
+                .OfType<BicepFile>()
+                .Where(file => compilationContext.Compilation.GetSemanticModel(file).Features.OrchestrationEnabled != file.LoadFeatures().OrchestrationEnabled)
+                .Select(file => sourceFileFactory.CreateBicepFile(file.FileHandle, file.Text))
+                .ToArray();
+
             // TODO: This may cause race condition if the user is modifying the file at the same time
             // need to make a shallow copy so it counts as a different file even though all the content is identical
             // this was the easiest way to force the compilation to be regenerated
-            var shallowCopy = compilationContext.Compilation.SourceFileGrouping.EntryPoint.ShallowClone();
-            UpsertCompilationInternal(documentUri, null, shallowCopy);
+            var entrypoint = compilationContext.Compilation.SourceFileGrouping.EntryPoint;
+            var shallowCopy = reparsedFiles.FirstOrDefault(file => file.FileHandle.Uri == entrypoint.FileHandle.Uri) ?? entrypoint.ShallowClone();
+            UpsertCompilationInternal(documentUri, null, shallowCopy, additionalFiles: reparsedFiles.Where(file => file != shallowCopy));
         }
 
         public void RefreshAllActiveCompilations(bool forceReloadAuxiliaryFiles)
@@ -110,9 +118,9 @@ namespace Bicep.LanguageServer.Compilation
             }
         }
 
-        private void UpsertCompilationInternal(DocumentUri documentUri, int? version, ISourceFile newFile, bool clearAuxiliaryFileCache = false)
+        private void UpsertCompilationInternal(DocumentUri documentUri, int? version, ISourceFile newFile, bool clearAuxiliaryFileCache = false, IEnumerable<ISourceFile>? additionalFiles = null)
         {
-            var (_, removedFiles) = activeSourceFileSet.UpsertSourceFile(newFile);
+            var (_, removedFiles) = activeSourceFileSet.UpsertSourceFiles([newFile, .. additionalFiles ?? []]);
 
             var modelLookup = new Dictionary<ISourceFile, ISemanticModel>();
             if (newFile is BicepSourceFile)

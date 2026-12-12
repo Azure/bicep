@@ -165,6 +165,10 @@
           </dict>
           <dict>
             <key>include</key>
+            <string>#orchestration-keyword</string>
+          </dict>
+          <dict>
+            <key>include</key>
             <string>#identifier</string>
           </dict>
           <dict>
@@ -421,6 +425,13 @@
         <string>variable.other.property.bicep</string>
         <key>match</key>
         <string>\b[_$[:alpha:]][_$[:alnum:]]*\b(?=(?:[ \t\r\n]|\/\*(?:\*(?!\/)|[^*])*\*\/)*:)</string>
+      </dict>
+      <key>orchestration-keyword</key>
+      <dict>
+        <key>name</key>
+        <string>keyword.control.declaration.bicep</string>
+        <key>match</key>
+        <string>^[ \t]*\K\b(stack|group|rule|configuration)\b(?=(?:[ \t\r\n]|\/\*(?:\*(?!\/)|[^*])*\*\/)*\b[_$[:alpha:]][_$[:alnum:]]*\b)</string>
       </dict>
       <key>string-literal</key>
       <dict>

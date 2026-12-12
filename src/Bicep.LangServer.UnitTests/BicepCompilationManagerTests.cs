@@ -19,6 +19,7 @@ using Bicep.LanguageServer;
 using Bicep.LanguageServer.Compilation;
 using Bicep.LanguageServer.Extensions;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using OmniSharp.Extensions.LanguageServer.Protocol;
@@ -49,6 +50,52 @@ namespace Bicep.LangServer.UnitTests
 
         [NotNull]
         public TestContext? TestContext { get; set; }
+
+        [TestMethod]
+        public void RefreshCompilation_ShouldReparseDependenciesWhenOrchestrationChanges()
+        {
+            var mainUri = DocumentUri.From("file:///main.bicep");
+            var middleUri = new Uri("file:///middle.bicep").ToIOUri();
+            var childUri = new Uri("file:///child/child.bicep").ToIOUri();
+            var configUri = new Uri("file:///child/bicepconfig.json").ToIOUri();
+            const string mainText = "module middle './middle.bicep' = { name: 'middle' }";
+            var fileExplorer = new InMemoryFileExplorer();
+            fileExplorer.GetFile(mainUri.ToIOUri()).Write(mainText);
+            fileExplorer.GetFile(middleUri).Write("module child './child/child.bicep' = { name: 'child' }");
+            fileExplorer.GetFile(childUri).Write("stack app 'app.bicepparam' = {}");
+            fileExplorer.GetFile(configUri).Write("{}");
+
+            var document = BicepCompilationManagerHelper.CreateMockDocument(_ => { });
+            var services = new ServiceBuilder()
+                .WithFileExplorer(fileExplorer)
+                .WithRegistration(services => services.AddSingleton<BicepCompilationProvider>())
+                .Build();
+            var manager = new BicepCompilationManager(
+                BicepCompilationManagerHelper.CreateMockServer(document).Object,
+                services.Construct<BicepCompilationProvider>(),
+                new ActiveSourceFileSet(),
+                BicepCompilationManagerHelper.CreateMockScheduler().Object,
+                services.Construct<ISourceFileFactory>(),
+                services.Construct<IAuxiliaryFileCache>());
+            var configurationManager = services.Construct<IBicepConfigurationManager>();
+
+            manager.OpenCompilation(mainUri, BaseVersion, mainText, LanguageConstants.LanguageId);
+            var previousMiddleModel = manager.GetCompilation(mainUri)!.Compilation.GetSemanticModel(middleUri);
+
+            foreach (var enabled in new[] { true, false })
+            {
+                fileExplorer.GetFile(configUri).Write(enabled ? """{"experimentalFeaturesEnabled":{"orchestration":true}}""" : "{}");
+                configurationManager.InvalidateFile(configUri);
+                manager.RefreshCompilation(mainUri, forceReloadAuxiliaryFiles: false);
+
+                var compilation = manager.GetCompilation(mainUri)!.Compilation;
+                var childModel = compilation.GetSemanticModel(childUri).Should().BeOfType<SemanticModel>().Which;
+                childModel.GetAllDiagnostics().Should().ContainSingle().Which.Code.Should().Be(enabled ? "BCP471" : "BCP007");
+                var middleModel = compilation.GetSemanticModel(middleUri);
+                middleModel.Should().NotBeSameAs(previousMiddleModel, "a transitive dependency changed its syntax");
+                previousMiddleModel = middleModel;
+            }
+        }
 
         [TestMethod]
         [DataRow(".arm")]

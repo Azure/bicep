@@ -1,6 +1,10 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using Bicep.Core.Configuration;
+using Bicep.Core.Features;
+using Bicep.Core.Parsing;
+using Bicep.Core.PrettyPrint;
 using Bicep.Core.PrettyPrintV2;
 using Bicep.Core.UnitTests.Utils;
 using FluentAssertions;
@@ -11,6 +15,90 @@ namespace Bicep.Core.UnitTests.PrettyPrintV2
     [TestClass]
     public class PrettyPrinterV2Tests
     {
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void Print_OrchestrationDeclarations_PreservesSyntaxAndIsIdempotent(bool legacy)
+        {
+            const string text = """
+                configuration  settings={ enabled:true }
+                group  apps=[for region in ['eastus']:if(true){
+                stack  app  'app.bicepparam'=if(true){
+                labels:{ stage:'canary' }
+                }
+                }]
+                rule  rollout  'stages'={ stages:['canary'] }
+                """;
+            var expected = legacy ? """
+                configuration settings = { enabled: true }
+                group apps = [for region in [ 'eastus' ]: if (true) {
+                  stack app 'app.bicepparam' = if (true) {
+                    labels: { stage: 'canary' }
+                  }
+                }]
+                rule rollout 'stages' = { stages: [ 'canary' ] }
+
+                """ : """
+                configuration settings = { enabled: true }
+                group apps = [
+                  for region in ['eastus']: if (true) {
+                    stack app 'app.bicepparam' = if (true) {
+                      labels: { stage: 'canary' }
+                    }
+                  }
+                ]
+                rule rollout 'stages' = { stages: ['canary'] }
+
+                """;
+
+            var output = FormatOrchestration(text, legacy);
+
+            output.Should().Be(expected.ReplaceLineEndings("\n"));
+            FormatOrchestration(output, legacy).Should().Be(output);
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void Print_OrchestrationConditions_PreservesComments(bool legacy)
+        {
+            const string text = """
+                @description('apps')
+                group apps = // inline group comment
+                // group condition
+                if (true) {
+                  @description('app')
+                  stack app 'app.bicepparam' = // inline stack comment
+                  // stack condition
+                  if (true) {}
+                }
+                """;
+
+            var output = FormatOrchestration(text, legacy);
+
+            output.Should().Contain("// group condition");
+            output.Should().Contain("// stack condition");
+            output.Should().Contain("// inline group comment");
+            output.Should().Contain("// inline stack comment");
+            output.Should().Contain("@description('apps')");
+            output.Should().Contain("@description('app')");
+            FormatOrchestration(output, legacy).Should().Be(output);
+        }
+
+        private static string FormatOrchestration(string text, bool legacy)
+        {
+            var parser = new Parser(text, new RecordBasedFeatureProvider(
+                ExperimentalFeaturesEnabled.AllDisabled with { Orchestration = true }));
+            var program = parser.Program();
+            parser.LexingErrorLookup.Should().BeEmpty();
+            parser.ParsingErrorLookup.Should().BeEmpty();
+            var options = PrettyPrinterV2Options.Default with { NewlineKind = NewlineKind.LF };
+
+            return legacy
+                ? PrettyPrinter.PrintProgram(program, PrettyPrintOptions.FromV2Options(options), parser.LexingErrorLookup, parser.ParsingErrorLookup)
+                : PrettyPrinterV2.Print(program, PrettyPrinterV2Context.Create(options, parser.LexingErrorLookup, parser.ParsingErrorLookup));
+        }
+
         private readonly static string ProgramText = """
             var foo = {
             prop1: true

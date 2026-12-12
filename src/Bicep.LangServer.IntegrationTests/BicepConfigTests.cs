@@ -27,6 +27,46 @@ namespace Bicep.LangServer.IntegrationTests
         public TestContext? TestContext { get; set; }
 
         [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task ChangingOrchestrationFlag_ShouldReparseOpenFiles(bool initiallyEnabled)
+        {
+            var diagsListener = GetDiagnosticListener();
+            using var helper = await StartServerWithClientConnectionAsync(diagsListener);
+            const string text = "stack app 'app.bicepparam' = {}";
+            var mainUri = SaveFile("main.bicep", text);
+            var configUri = SaveFile("bicepconfig.json", Config(initiallyEnabled));
+
+            helper.Client.TextDocument.DidOpenTextDocument(TextDocumentParamHelper.CreateDidOpenDocumentParams(mainUri, text, 1));
+            await VerifyCode(initiallyEnabled);
+
+            foreach (var enabled in new[] { !initiallyEnabled, initiallyEnabled })
+            {
+                SaveFile("bicepconfig.json", Config(enabled));
+                helper.Client.Workspace.DidChangeWatchedFiles(new DidChangeWatchedFilesParams
+                {
+                    Changes = new Container<FileEvent>(new FileEvent { Type = FileChangeType.Changed, Uri = configUri }),
+                });
+                await VerifyCode(enabled);
+            }
+
+            static string Config(bool enabled) => $$"""
+                {
+                  "experimentalFeaturesEnabled": {
+                    "orchestration": {{enabled.ToString().ToLowerInvariant()}}
+                  }
+                }
+                """;
+
+            async Task VerifyCode(bool enabled)
+            {
+                var diagnostics = await diagsListener.WaitNext();
+                diagnostics.Uri.Should().Be(mainUri);
+                diagnostics.Diagnostics.Should().ContainSingle().Which.Code?.String.Should().Be(enabled ? "BCP471" : "BCP007");
+            }
+        }
+
+        [TestMethod]
         public async Task BicepConfigFileModification_ShouldNotRefreshCompilation()
         {
             var diagsListener = GetDiagnosticListener();

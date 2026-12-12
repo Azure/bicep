@@ -29,6 +29,12 @@ namespace Bicep.Core.Syntax
 
         void VisitModuleDeclarationSyntax(ModuleDeclarationSyntax syntax);
 
+        void VisitStackDeclarationSyntax(StackDeclarationSyntax syntax) => throw new NotSupportedException("This visitor does not support stack declarations.");
+
+        void VisitGroupDeclarationSyntax(GroupDeclarationSyntax syntax) => throw new NotSupportedException("This visitor does not support group declarations.");
+
+        void VisitRuleDeclarationSyntax(RuleDeclarationSyntax syntax) => throw new NotSupportedException("This visitor does not support rule declarations.");
+
         void VisitTestDeclarationSyntax(TestDeclarationSyntax syntax);
 
         void VisitNullableTypeSyntax(NullableTypeSyntax syntax);

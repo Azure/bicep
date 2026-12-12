@@ -183,6 +183,28 @@ for (const filePath of baselineFiles) {
 }
 
 describe('Test suite', () => {
+  it.each([
+    ["stack app 'app.bicepparam' = {}", "stack"],
+    ["  stack app 'app.bicepparam' = {}", "stack"],
+    ["group apps = {}", "group"],
+    ["rule rollout 'stages' = {}", "rule"],
+    ["configuration settings = {}", "configuration"],
+  ])('highlights orchestration declaration %s', async (source, keyword) => {
+    const [line] = await getTokensByLine(source);
+    const keywordToken = line.tokens.find(token => source.slice(token.startIndex, token.endIndex) === keyword);
+
+    expect(keywordToken?.scopes).toContain('keyword.control.declaration.bicep');
+  });
+
+  it.each(["stack", "group", "rule", "configuration"])('keeps %s usable as an identifier', async name => {
+    const source = `param ${name} string`;
+    const [line] = await getTokensByLine(source);
+    const nameToken = line.tokens.find(token => source.slice(token.startIndex, token.endIndex) === name);
+
+    expect(nameToken?.scopes).toContain('variable.other.readwrite.bicep');
+    expect(nameToken?.scopes).not.toContain('keyword.control.declaration.bicep');
+  });
+
   it('should not succeed if BASELINE_RECORD is set to true', () => {
     // This test just ensures the suite doesn't pass in 'record' mode
     expect(baselineRecordEnabled).toBeFalsy();
