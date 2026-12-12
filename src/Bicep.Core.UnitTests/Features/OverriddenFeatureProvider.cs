@@ -57,4 +57,6 @@ public class OverriddenFeatureProvider : IFeatureProvider
 
     public bool ConditionalFlowAnalysisEnabled => overrides.ConditionalFlowAnalysisEnabled ?? features.ConditionalFlowAnalysisEnabled;
 
+    public bool OrchestrationEnabled => overrides.OrchestrationEnabled ?? features.OrchestrationEnabled;
+
 }

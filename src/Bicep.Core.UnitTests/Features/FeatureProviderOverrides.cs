@@ -31,6 +31,8 @@ public record FeatureProviderOverrides(
     bool? ArtifactAliasesAndRedirectsEnabled = default,
     bool? ConditionalFlowAnalysisEnabled = default)
 {
+    public bool? OrchestrationEnabled { get; init; }
+
     public FeatureProviderOverrides(
         TestContext testContext,
         bool? RegistryEnabled = default,

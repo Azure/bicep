@@ -4,6 +4,7 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Abstractions.TestingHelpers;
+using System.Text.Json;
 using Bicep.Core.Configuration;
 using Bicep.Core.Features;
 using Bicep.Core.UnitTests.Assertions;
@@ -22,6 +23,36 @@ public class FeatureProviderTests
 {
     [NotNull]
     public TestContext? TestContext { get; set; }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void Orchestration_setting_round_trips_and_controls_feature_metadata(bool enabled)
+    {
+        var features = ExperimentalFeaturesEnabled.AllDisabled with { Orchestration = enabled };
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            features.WriteTo(writer);
+        }
+
+        using var document = JsonDocument.Parse(stream.ToArray());
+        var rebound = ExperimentalFeaturesEnabled.Bind(document.RootElement);
+        var configuration = BicepConfiguration.BuiltIn.With(experimentalFeaturesEnabled: rebound);
+        IFeatureProvider provider = CreateFeatureProvider(configuration, artifactCacheDir: null);
+        IFeatureProvider recordProvider = new RecordBasedFeatureProvider(rebound);
+
+        rebound.Orchestration.Should().Be(enabled);
+        provider.OrchestrationEnabled.Should().Be(enabled);
+        recordProvider.OrchestrationEnabled.Should().Be(enabled);
+        provider.EnabledFeatureMetadata.Should().BeEquivalentTo(recordProvider.EnabledFeatureMetadata);
+        provider.EnabledFeatureMetadata.Should().HaveCount(enabled ? 1 : 0);
+        if (enabled)
+        {
+            provider.EnabledFeatureMetadata.Should().ContainSingle()
+                .Which.Should().Be(("Enable orchestration", true, false));
+        }
+    }
 
     [TestMethod]
     public void PropertyLookup_WithNothingConfigured_ReturnsDefault()

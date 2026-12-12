@@ -29,6 +29,8 @@ public record ExperimentalFeaturesEnabled(
     bool ArtifactAliasesAndRedirects,
     bool ConditionalFlowAnalysis)
 {
+    public bool Orchestration { get; init; }
+
     public static ExperimentalFeaturesEnabled Bind(JsonElement element)
         => element.ToNonNullObject<ExperimentalFeaturesEnabled>();
 

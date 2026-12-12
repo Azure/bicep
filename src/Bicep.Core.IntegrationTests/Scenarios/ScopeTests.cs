@@ -1,8 +1,12 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using Bicep.Core.Diagnostics;
+using Bicep.Core.TypeSystem;
+using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.UnitTests.Utils;
+using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json.Linq;
@@ -12,6 +16,137 @@ namespace Bicep.Core.IntegrationTests.Scenarios
     [TestClass]
     public class ScopeTests
     {
+        [TestMethod]
+        [DataRow("", false)]
+        [DataRow("\"orchestration\": false", false)]
+        [DataRow("\"orchestration\": true", true)]
+        public void Orchestrator_scope_requires_explicit_opt_in(string setting, bool enabled)
+        {
+            var result = CompilationHelper.Compile(
+                new ServiceBuilder().WithFeatureOverrides(BicepTestConstants.FeatureOverrides),
+                ("bicepconfig.json", $$"""
+                    {
+                      "experimentalFeaturesEnabled": { {{setting}} }
+                    }
+                    """),
+                ("main.bicep", "targetScope = 'orchestrator'"));
+
+            if (enabled)
+            {
+                result.Should().NotHaveAnyDiagnostics();
+                result.Compilation.GetEntrypointSemanticModel().TargetScope.Should().Be(ResourceScope.Orchestrator);
+            }
+            else
+            {
+                result.Diagnostics.Should().ContainSingle().Which.Code.Should().Be("BCP033");
+                result.Should().NotGenerateATemplate();
+            }
+        }
+
+        [TestMethod]
+        [DataRow("local", true, false)]
+        [DataRow("orchestrator", false, true)]
+        public void Experimental_target_scopes_are_enabled_independently(string scope, bool orchestration, bool localDeploy)
+        {
+            var result = CompilationHelper.Compile(
+                new ServiceBuilder().WithFeatureOverrides(BicepTestConstants.FeatureOverrides with
+                {
+                    OrchestrationEnabled = orchestration,
+                    LocalDeployEnabled = localDeploy,
+                }),
+                $"targetScope = '{scope}'");
+
+            result.Diagnostics.Should().ContainSingle().Which.Code.Should().Be("BCP033");
+            result.Should().NotGenerateATemplate();
+        }
+
+        [TestMethod]
+        [DataRow("tenant")]
+        [DataRow("managementGroup")]
+        [DataRow("subscription")]
+        [DataRow("resourceGroup")]
+        [DataRow("local")]
+        public void Enabling_orchestration_does_not_change_existing_scope_templates(string scope)
+        {
+            var source = $"""
+                targetScope = '{scope}'
+                output value int = 42
+                """;
+
+            var features = BicepTestConstants.FeatureOverrides with { LocalDeployEnabled = scope == "local" };
+            var control = CompilationHelper.Compile(new ServiceBuilder().WithFeatureOverrides(features), source);
+            var result = CompilationHelper.Compile(
+                new ServiceBuilder().WithFeatureOverrides(features with { OrchestrationEnabled = true }),
+                source);
+
+            control.Should().NotHaveAnyDiagnostics();
+            result.Should().NotHaveAnyDiagnostics();
+            result.Template.Should().DeepEqual(control.Template!);
+        }
+
+        [TestMethod]
+        public void Enabling_orchestration_does_not_restrict_ordinary_files()
+        {
+            (string, string)[] files = [
+                ("main.bicep", """
+                    resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+                      name: 'storage'
+                      location: 'eastus'
+                      kind: 'StorageV2'
+                      sku: { name: 'Standard_LRS' }
+                    }
+                    module child './child.bicep' = { name: 'child' }
+                    output storageName string = storage.name
+                    output childValue string = child.outputs.value
+                    """),
+                ("child.bicep", "output value string = 'value'"),
+            ];
+            var control = CompilationHelper.Compile(files);
+            var result = CompilationHelper.Compile(
+                new ServiceBuilder().WithFeatureOverrides(BicepTestConstants.FeatureOverrides with { OrchestrationEnabled = true }),
+                files);
+
+            control.Should().NotHaveAnyDiagnostics();
+            result.Should().NotHaveAnyDiagnostics();
+            result.Template.Should().DeepEqual(control.Template!);
+        }
+
+        [TestMethod]
+        [DataRow("output value string = 'value'", "output")]
+        [DataRow("resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = { name: 'storage', location: 'eastus', kind: 'StorageV2', sku: { name: 'Standard_LRS' } }", "resource")]
+        [DataRow("resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' existing = { name: 'storage' }", "resource")]
+        [DataRow("resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = [for name in ['storage']: { name: name, location: 'eastus', kind: 'StorageV2', sku: { name: 'Standard_LRS' } }]", "resource")]
+        [DataRow("module child './child.bicep' = { name: 'child' }", "module")]
+        public void Orchestrator_scope_blocks_ordinary_declarations(string declaration, string keyword)
+        {
+            var result = CompilationHelper.Compile(
+                new ServiceBuilder().WithFeatureOverrides(BicepTestConstants.FeatureOverrides with { OrchestrationEnabled = true }),
+                ("main.bicep", $"""
+                    targetScope = 'orchestrator'
+                    {declaration}
+                    """),
+                ("child.bicep", ""));
+
+            result.Should().ContainDiagnostic("BCP470", DiagnosticLevel.Error,
+                $"""Usage of syntax with keyword "{keyword}" is not permitted if the target scope is set to "orchestrator".""");
+            result.Should().NotGenerateATemplate();
+        }
+
+        [TestMethod]
+        public void Orchestrator_scope_supports_shared_language_declarations()
+        {
+            var result = CompilationHelper.Compile(
+                new ServiceBuilder().WithFeatureOverrides(BicepTestConstants.FeatureOverrides with { OrchestrationEnabled = true }),
+                """
+                targetScope = 'orchestrator'
+                type environment = 'dev' | 'prod'
+                param env environment = 'dev'
+                var settings = { environment: env }
+                """);
+
+            result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        }
+
         [TestMethod]
         public void UsingIndexValueInModuleScope_ShouldInlineTheResourceGroupName()
         {

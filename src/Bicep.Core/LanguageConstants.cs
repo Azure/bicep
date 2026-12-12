@@ -93,6 +93,7 @@ namespace Bicep.Core
         public const string TargetScopeTypeSubscription = "subscription";
         public const string TargetScopeTypeResourceGroup = "resourceGroup";
         public const string TargetScopeTypeLocal = "local";
+        public const string TargetScopeTypeOrchestrator = "orchestrator";
 
         public const string CopyLoopIdentifier = "copy";
         public const string BaseIdentifier = "base";
@@ -351,6 +352,10 @@ namespace Bicep.Core
             if (resourceScope.HasFlag(ResourceScope.Local))
             {
                 yield return "local";
+            }
+            if (resourceScope.HasFlag(ResourceScope.Orchestrator))
+            {
+                yield return TargetScopeTypeOrchestrator;
             }
         }
 

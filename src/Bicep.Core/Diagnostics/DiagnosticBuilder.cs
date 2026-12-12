@@ -2133,6 +2133,10 @@ namespace Bicep.Core.Diagnostics
             public Diagnostic InvalidArtifactCacheDirEnvironmentVariable(string value) => CoreError(
                 "BCP469",
                 $"The {BicepEnvironmentVariables.ArtifactCacheDir} environment variable value \"{value}\" is not valid. Set it to an absolute path.");
+
+            public Diagnostic SyntaxBlockedWithTargetScopeOrchestrator(string keyword) => CoreError(
+                "BCP470",
+                $"""Usage of syntax with keyword "{keyword}" is not permitted if the target scope is set to "{LanguageConstants.TargetScopeTypeOrchestrator}".""");
         }
 
         public static DiagnosticBuilderInternal ForPosition(TextSpan span)

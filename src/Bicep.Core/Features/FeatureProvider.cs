@@ -80,6 +80,8 @@ namespace Bicep.Core.Features
 
         public bool ConditionalFlowAnalysisEnabled => configuration.ExperimentalFeaturesEnabled.ConditionalFlowAnalysis;
 
+        public bool OrchestrationEnabled => configuration.ExperimentalFeaturesEnabled.Orchestration;
+
         private static bool ReadBooleanEnvVar(string envVar, bool defaultValue)
             => bool.TryParse(System.Environment.GetEnvironmentVariable(envVar), out var value) ? value : defaultValue;
 

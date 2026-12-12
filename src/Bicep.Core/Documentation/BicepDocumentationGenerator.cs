@@ -34,6 +34,7 @@ public class BicepDocumentationGenerator(IFileExplorer fileExplorer) : IBicepDoc
             [ResourceScope.ManagementGroup] = LanguageConstants.TargetScopeTypeManagementGroup,
             [ResourceScope.Subscription] = LanguageConstants.TargetScopeTypeSubscription,
             [ResourceScope.Local] = LanguageConstants.TargetScopeTypeLocal,
+            [ResourceScope.Orchestrator] = LanguageConstants.TargetScopeTypeOrchestrator,
         }.ToImmutableDictionary();
 
     public BicepDocumentationModel BuildModel(

@@ -127,7 +127,8 @@ namespace Bicep.Core.UnitTests.Configuration
           "runtimeValuesInTagsAndSku": false,
           "azExtensionConfig": false,
           "artifactAliasesAndRedirects": false,
-          "conditionalFlowAnalysis": false
+          "conditionalFlowAnalysis": false,
+          "orchestration": false
         },
         "formatting": {
           "indentKind": "Space",
@@ -241,7 +242,8 @@ namespace Bicep.Core.UnitTests.Configuration
           "runtimeValuesInTagsAndSku": false,
           "azExtensionConfig": false,
           "artifactAliasesAndRedirects": false,
-          "conditionalFlowAnalysis": false
+          "conditionalFlowAnalysis": false,
+          "orchestration": false
         },
         "formatting": {
           "indentKind": "Space",
@@ -377,7 +379,8 @@ namespace Bicep.Core.UnitTests.Configuration
           "runtimeValuesInTagsAndSku": false,
           "azExtensionConfig": false,
           "artifactAliasesAndRedirects": false,
-          "conditionalFlowAnalysis": false
+          "conditionalFlowAnalysis": false,
+          "orchestration": false
         },
         "formatting": {
           "indentKind": "Space",
@@ -582,7 +585,8 @@ namespace Bicep.Core.UnitTests.Configuration
                 "runtimeValuesInTagsAndSku": false,
                 "azExtensionConfig": false,
                 "artifactAliasesAndRedirects": false,
-                "conditionalFlowAnalysis": false
+                "conditionalFlowAnalysis": false,
+                "orchestration": false
             },
             "formatting": {
                 "indentKind": "Space",
@@ -972,7 +976,8 @@ namespace Bicep.Core.UnitTests.Configuration
                     "runtimeValuesInTagsAndSku": false,
                     "azExtensionConfig": false,
                     "artifactAliasesAndRedirects": false,
-                    "conditionalFlowAnalysis": false
+                    "conditionalFlowAnalysis": false,
+                    "orchestration": false
                   },
                   "formatting": {
                     "indentKind": "Space",
