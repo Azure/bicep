@@ -18,10 +18,9 @@ internal static class OrchestrationSyntaxValidator
             return;
         }
 
-        new DeclarationValidator(model.TargetScope, diagnostics).Visit(model.Root.Syntax);
-
         if (model.TargetScope != ResourceScope.Orchestrator)
         {
+            new DeclarationValidator(diagnostics).Visit(model.Root.Syntax);
             return;
         }
 
@@ -38,7 +37,7 @@ internal static class OrchestrationSyntaxValidator
         }
     }
 
-    private sealed class DeclarationValidator(ResourceScope scope, IDiagnosticWriter diagnostics) : AstVisitor
+    private sealed class DeclarationValidator(IDiagnosticWriter diagnostics) : AstVisitor
     {
         public override void VisitStackDeclarationSyntax(StackDeclarationSyntax syntax)
         {
@@ -65,8 +64,6 @@ internal static class OrchestrationSyntaxValidator
         }
 
         private void WriteDiagnostic(Token keyword) => diagnostics.Write(
-            scope == ResourceScope.Orchestrator
-                ? DiagnosticBuilder.ForPosition(keyword).OrchestrationDeclarationNotSupported(keyword.Text)
-                : DiagnosticBuilder.ForPosition(keyword).SyntaxBlockedWithoutTargetScopeOrchestrator(keyword.Text));
+            DiagnosticBuilder.ForPosition(keyword).SyntaxBlockedWithoutTargetScopeOrchestrator(keyword.Text));
     }
 }

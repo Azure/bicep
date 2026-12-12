@@ -216,6 +216,9 @@ public class ExpressionBuilder
             case ModuleDeclarationSyntax module:
                 return EvaluateDecorators(module, ConvertModule(module));
 
+            case StackDeclarationSyntax stack:
+                return EvaluateDecorators(stack, ConvertStack(stack));
+
             case TypeDeclarationSyntax typeDeclaration:
                 return EvaluateDecorators(typeDeclaration, new DeclaredTypeExpression(typeDeclaration,
                     typeDeclaration.Name.IdentifierName,
@@ -497,6 +500,11 @@ public class ExpressionBuilder
             .OfType<DeclaredModuleExpression>()
             .ToImmutableArray();
 
+        var stacks = Context.SemanticModel.Root.AllStackDeclarations
+            .Select(x => ConvertWithoutLowering(x.DeclaringSyntax))
+            .OfType<DeclaredStackExpression>()
+            .ToImmutableArray();
+
         var outputs = Context.SemanticModel.Root.OutputDeclarations
             .Select(x => ConvertWithoutLowering(x.DeclaringSyntax))
             .OfType<DeclaredOutputExpression>()
@@ -522,6 +530,7 @@ public class ExpressionBuilder
             functions,
             resources,
             modules,
+            stacks,
             outputs,
             asserts);
     }
@@ -599,11 +608,94 @@ public class ExpressionBuilder
             BuildDependencyExpressions(symbol, body));
     }
 
+    private DeclaredStackExpression ConvertStack(StackDeclarationSyntax syntax)
+    {
+        var symbol = Context.SemanticModel.GetSymbolInfo(syntax) as StackSymbol
+            ?? throw new InvalidOperationException("Failed to find the stack declaration symbol.");
+        Expression? condition = null;
+        LoopExpressionContext? loop = null;
+
+        SyntaxBase Unwrap(SyntaxBase value)
+        {
+            if (value is ForSyntax @for)
+            {
+                if (loop is not null)
+                {
+                    throw new InvalidOperationException("Nested stack and group loops are not supported.");
+                }
+
+                loop = new(symbol.SymbolicName, @for, ConvertWithoutLowering(@for.Expression));
+                value = @for.Body;
+            }
+
+            if (value is IfConditionSyntax @if)
+            {
+                var nextCondition = ConvertWithoutLowering(@if.ConditionExpression);
+                condition = condition is null
+                    ? nextCondition
+                    : new BinaryExpression(@if, BinaryOperator.LogicalAnd, condition, nextCondition);
+                value = @if.Body;
+            }
+
+            return value;
+        }
+
+        if (symbol.DeclaringGroup is { } group)
+        {
+            Unwrap(group.Value);
+        }
+
+        var body = Unwrap(syntax.Value);
+        var objectBody = (ObjectSyntax)body;
+        var groupLabelsSyntax = symbol.DeclaringGroup?.TryGetBody()?.TryGetPropertyByName("labels");
+        var stackLabelsSyntax = objectBody.TryGetPropertyByName("labels");
+        var groupLabels = groupLabelsSyntax is not null ? ConvertWithoutLowering(groupLabelsSyntax.Value) : null;
+        var stackLabels = stackLabelsSyntax is not null ? ConvertWithoutLowering(stackLabelsSyntax.Value) : null;
+
+        var properties = objectBody.Properties
+            .Where(x => x.TryGetKeyText() is not { } key ||
+                (!ModulePropertiesToOmit.Contains(key) && (groupLabels is null || key != "labels")))
+            .Select(ConvertObjectProperty)
+            .ToList();
+        if (groupLabels is not null)
+        {
+            var effectiveLabels = stackLabels is null
+                ? groupLabels
+                : new FunctionCallExpression(null, "union", [groupLabels, stackLabels]);
+            properties.Add(new ObjectPropertyExpression(groupLabelsSyntax, new StringLiteralExpression(null, "labels"), effectiveLabels));
+        }
+
+        Expression bodyExpression = new ObjectExpression(body, [.. properties]);
+
+        if (condition is not null)
+        {
+            bodyExpression = new ConditionExpression(condition.SourceSyntax, condition, bodyExpression);
+        }
+
+        if (loop is not null)
+        {
+            bodyExpression = new ForLoopExpression(
+                loop.SourceSyntax,
+                loop.LoopExpression,
+                bodyExpression,
+                loop.Name,
+                GetBatchSize(syntax));
+        }
+
+        return new(
+            syntax,
+            symbol,
+            bodyExpression,
+            BuildDependencyExpressions(symbol, body),
+            GroupLabels: groupLabels,
+            StackLabels: groupLabels is not null ? stackLabels : null);
+    }
+
     private ImmutableArray<ResourceDependencyExpression> BuildDependencyExpressions(DeclaredSymbol dependent, SyntaxBase body)
         => [.. Context.ResourceDependencies[dependent]
             .SelectMany(dd => ToDependencyExpressions(dd, body, Context.ResourceDependencies))
             .GroupBy(t => t.Target.Resource)
-            .SelectMany(g => g.FirstOrDefault(t => t.Target.IndexExpression is null) is { } dependencyOnCollection
+            .SelectMany(g => g.FirstOrDefault(t => t.Target.IndexExpression is null && !t.Target.GroupInstanceReference) is { } dependencyOnCollection
                 ? dependencyOnCollection.AsEnumerable()
                 : g.Distinct(t => t.Target))
             .OrderBy(t => t.TargetKey)  // order to generate a deterministic template
@@ -967,6 +1059,12 @@ public class ExpressionBuilder
                 var indexContext = TryGetReplacementContext(moduleSymbol, arrayAccess.IndexExpression, arrayAccess);
                 return new ModuleReferenceExpression(arrayAccess, moduleSymbol, indexContext);
             }
+
+            if (Context.SemanticModel.GetSymbolInfo(arrayAccess.BaseExpression) is StackSymbol { IsCollection: true } stackSymbol)
+            {
+                var indexContext = new IndexReplacementContext([], ConvertWithoutLowering(arrayAccess.IndexExpression));
+                return new StackReferenceExpression(arrayAccess, stackSymbol, indexContext);
+            }
         }
 
         if (arrayAccess.IndexExpression is StringSyntax indexString &&
@@ -1091,6 +1189,14 @@ public class ExpressionBuilder
 
     private Expression ConvertResourceAccess(ResourceAccessSyntax resourceAccessSyntax)
     {
+        if (Context.SemanticModel.GetSymbolInfo(resourceAccessSyntax) is StackSymbol stack)
+        {
+            var indexContext = stack.DeclaringGroup?.Value is ForSyntax && resourceAccessSyntax.BaseExpression is ArrayAccessSyntax groupIndex
+                ? new IndexReplacementContext([], ConvertWithoutLowering(groupIndex.IndexExpression))
+                : null;
+            return new StackReferenceExpression(resourceAccessSyntax, stack, indexContext);
+        }
+
         if (Context.SemanticModel.ResourceMetadata.TryLookup(resourceAccessSyntax) is { } resource)
         {
             return new ResourceReferenceExpression(resourceAccessSyntax, resource, null);
@@ -1130,6 +1236,9 @@ public class ExpressionBuilder
 
             case ModuleSymbol moduleSymbol:
                 return new ModuleReferenceExpression(variableAccessSyntax, moduleSymbol, null);
+
+            case StackSymbol stackSymbol:
+                return new StackReferenceExpression(variableAccessSyntax, stackSymbol, null);
 
             case LocalVariableSymbol localVariableSymbol:
                 return GetLocalVariableExpression(variableAccessSyntax, localVariableSymbol);
@@ -1189,6 +1298,8 @@ public class ExpressionBuilder
             // copyIndex without name resolves to module/resource loop index in the runtime
             ResourceDeclarationSyntax => null,
             ModuleDeclarationSyntax => null,
+            StackDeclarationSyntax => null,
+            GroupDeclarationSyntax => null,
 
             // variable copy index has the name of the variable
             VariableDeclarationSyntax variable when variable.Name.IsValid => variable.Name.IdentifierName,
@@ -1384,6 +1495,18 @@ public class ExpressionBuilder
                             reference = new ModuleReferenceExpression(null, module, indexContext);
                             break;
                         }
+                    case StackSymbol stack:
+                        {
+                            targetKey = stack.SymbolicName;
+                            indexContext = target.GroupInstanceReference
+                                ? new IndexReplacementContext(localReplacements, new CopyIndexExpression(null, null))
+                                : (stack.IsCollection && target.IndexExpression is null)
+                                    ? null
+                                    : new ExpressionBuilder(Context, localReplacements)
+                                        .TryGetReplacementContext(stack.DeclaringStack.GetBody(), target.IndexExpression, targetContext);
+                            reference = new StackReferenceExpression(null, stack, indexContext);
+                            break;
+                        }
                     case VariableSymbol variable:
                         {
                             indexContext = (variable.IsCopyVariable && target.IndexExpression is null)
@@ -1477,6 +1600,7 @@ public class ExpressionBuilder
     private bool IsDependencyPathTerminus(ResourceDependency dependency) => dependency.Resource switch
     {
         ModuleSymbol => true,
+        StackSymbol => true,
         ResourceSymbol r => !r.DeclaringResource.IsExistingResource() ||
             // only use an existing resource as the terminus iff the compilation will include existing resources and the reference is not weak
             (Context.Settings.EnableSymbolicNames && !dependency.WeakReference),

@@ -8,6 +8,7 @@ using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.UnitTests.Utils;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Newtonsoft.Json.Linq;
 
 namespace Bicep.Core.IntegrationTests;
 
@@ -22,7 +23,8 @@ public class OrchestrationTests : TestBase
     {
         var result = CompilationHelper.Compile(
             ServicesWithOrchestration,
-            ("app.bicepparam", "using none"),
+            ("app.bicep", "output value string = 'ok'"),
+            ("app.bicepparam", "using './app.bicep'"),
             ("main.bicep", """
                 targetScope = 'orchestrator'
 
@@ -59,8 +61,118 @@ public class OrchestrationTests : TestBase
         fileSymbol.AllStackDeclarations.Select(s => s.SymbolicName).Should().Equal("global", "final", "regional::app");
         fileSymbol.RuleDeclarations.Select(r => r.Name).Should().Equal("rollout");
 
-        // Until chunk 6 adds emission, only BCP472 (compilation not yet supported) should appear as errors.
-        result.Diagnostics.Where(d => d.IsError()).Should().AllSatisfy(d => d.Code.Should().Be("BCP472"));
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        result.Template.Should().NotBeNull();
+    }
+
+    [TestMethod]
+    public void Groups_emit_nested_stacks_with_inherited_labels_and_qualified_dependencies()
+    {
+        var result = CompilationHelper.Compile(
+            ServicesWithOrchestration,
+            ("stack.bicep", "output value string = 'example'"),
+            ("stack.bicepparam", "using './stack.bicep'"),
+            ("main.bicep", """
+                targetScope = 'orchestrator'
+                group apps = {
+                  labels: {
+                    region: 'westus'
+                    stamp: '0'
+                  }
+                  stack backendApp 'stack.bicepparam' = {}
+                  stack frontendApp 'stack.bicepparam' = {
+                    labels: { kind: 'frontend' }
+                    requires: [backendApp]
+                  }
+                }
+                stack global './stack.bicepparam' = {
+                  requires: [apps::frontendApp]
+                }
+                """));
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        var resources = result.Template!["resources"]!;
+        resources["apps::backendApp"]!["type"]!.Value<string>().Should().Be("OrchestrationStack");
+        resources["apps::backendApp"]!["properties"]!["template"]!.Value<string>().Should().Contain("outputs");
+        resources["apps::backendApp"]!["properties"]!["parameters"]!.Value<string>().Should().Contain("deploymentParameters");
+        resources["apps::backendApp"]!["properties"]!["body"]!["labels"]!["region"]!.Value<string>().Should().Be("westus");
+        resources["apps::frontendApp"]!["dependsOn"]!.Values<string>().Should().Equal("apps::backendApp");
+        resources["global"]!["dependsOn"]!.Values<string>().Should().Equal("apps::frontendApp");
+        resources["apps::frontendApp"]!["properties"]!["body"]!["labels"]!.Value<string>().Should().Contain("union(");
+        resources["apps::frontendApp"]!["properties"]!["__bicepGroupLabels"]!["region"]!.Value<string>().Should().Be("westus");
+        resources["apps::frontendApp"]!["properties"]!["__bicepStackLabels"]!["kind"]!.Value<string>().Should().Be("frontend");
+    }
+
+    [TestMethod]
+    public void Looping_group_combines_conditions_and_emits_instance_sibling_dependencies()
+    {
+        var result = CompilationHelper.Compile(
+            ServicesWithOrchestration,
+            ("stack.bicep", ""),
+            ("stack.bicepparam", "using './stack.bicep'"),
+            ("main.bicep", """
+                targetScope = 'orchestrator'
+                param deployGroup bool = true
+                param deployFrontend bool = true
+
+                group apps = [for region in ['westus', 'eastus']: if (deployGroup) {
+                  @description('Backend stack')
+                  stack backend './stack.bicepparam' = {}
+                  @sys.description('Frontend stack')
+                  stack frontend './stack.bicepparam' = if (deployFrontend) {
+                    requires: [backend]
+                  }
+                }]
+                """));
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        var resources = result.Template!["resources"]!;
+        resources["apps::backend"]!["metadata"]!["description"]!.Value<string>().Should().Be("Backend stack");
+        resources["apps::frontend"]!["metadata"]!["description"]!.Value<string>().Should().Be("Frontend stack");
+        resources["apps::frontend"]!["condition"]!.Value<string>().Should().Contain("and(");
+        resources["apps::frontend"]!["dependsOn"]!.Values<string>().Should().ContainSingle()
+            .Which.Should().Contain("copyIndex()");
+    }
+
+    [TestMethod]
+    public void Configurations_and_conditional_rules_compile_cleanly()
+    {
+        var result = CompilationHelper.Compile(
+            ServicesWithOrchestration,
+            ("stack.bicep", ""),
+            ("stack.bicepparam", "using './stack.bicep'"),
+            ("main.bicep", """
+                targetScope = 'orchestrator'
+                param regions array = ['westus', 'eastus']
+                param isDogfood bool = false
+
+                configuration global = {
+                  values: { environment: 'production' }
+                }
+                configuration regional = [for region in regions: {
+                  labels: { region: region }
+                  values: { location: region }
+                }]
+                group apps = [for (region, i) in regions: {
+                  stack backend './stack.bicepparam' = {
+                    labels: {
+                      environment: global.values.environment
+                      region: regional[i].values.location
+                    }
+                  }
+                }]
+                rule changeApproval 'Approval' = if (!isDogfood) {
+                  provider: 'SafeFly'
+                  matcher: (x) => x == 'prod'
+                }
+                """));
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        result.Template!["variables"]!["global"]!["values"]!["environment"]!.Value<string>().Should().Be("production");
+        result.Template["variables"]!["copy"]!.Children().Should().Contain(item => item["name"]!.Value<string>() == "regional");
+        var labels = result.Template["resources"]!["apps::backend"]!["properties"]!["body"]!["labels"]!;
+        labels["environment"]!.Value<string>().Should().Contain("variables('global')");
+        labels["region"]!.Value<string>().Should().Contain("variables('regional')");
     }
 
     [TestMethod]

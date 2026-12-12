@@ -113,6 +113,13 @@ namespace Bicep.Core.Emit
             writer.WriteValue(ExpressionSerializer.SerializeExpression(expression));
         }
 
+        public void EmitIndexedSymbolReference(StackSymbol stackSymbol, IndexReplacementContext? indexContext)
+        {
+            var expression = converter.GetConverter(indexContext).GenerateSymbolicReference(stackSymbol, indexContext);
+
+            writer.WriteValue(ExpressionSerializer.SerializeExpression(expression));
+        }
+
         public void EmitFullyQualifiedResourceId(DeclaredResourceMetadata resource, IndexReplacementContext? indexContext)
         {
             var converterForContext = this.converter.GetConverter(indexContext);

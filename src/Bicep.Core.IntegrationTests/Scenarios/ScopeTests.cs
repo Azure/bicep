@@ -21,24 +21,31 @@ namespace Bicep.Core.IntegrationTests.Scenarios
         [DataRow("stack app 'app.bicepparam' = {}", "stack")]
         [DataRow("group apps = {}", "group")]
         [DataRow("rule rollout 'stages' = {}", "rule")]
-        [DataRow("configuration settings = {}", "configuration")]
+        [DataRow("configuration settings = { values: {} }", "configuration")]
         [DataRow("stack app 'app.bicepparam' = [for name in ['app']: if (true) { name: name }]", "stack")]
         [DataRow("group apps = [for region in ['eastus']: { stack app 'app.bicepparam' = {} }]", "group")]
         [DataRow("@description('app')\nstack app 'app.bicepparam' = {}", "stack")]
-        [DataRow("@description('apps')\ngroup apps = { stack app 'app.bicepparam' = {} }", "group")]
-        [DataRow("@description('rollout')\nrule rollout 'stages' = {}", "rule")]
-        public void Orchestration_syntax_cannot_be_silently_emitted(string declaration, string keyword)
+        [DataRow("group apps = if (true) {\n@description('app')\nstack app 'app.bicepparam' = {}\n}", "group")]
+        [DataRow("rule rollout 'stages' = if (true) {}", "rule")]
+        public void Orchestration_syntax_is_blocked_outside_orchestrator_scope_and_emits_inside(string declaration, string keyword)
         {
-            foreach (var scope in new[] { "resourceGroup", "orchestrator" })
-            {
-                var result = CompilationHelper.Compile(
-                    new ServiceBuilder().WithFeatureOverrides(BicepTestConstants.FeatureOverrides with { OrchestrationEnabled = true }),
-                    $"targetScope = '{scope}'\n{declaration}");
+            var blocked = CompilationHelper.Compile(
+                new ServiceBuilder().WithFeatureOverrides(BicepTestConstants.FeatureOverrides with { OrchestrationEnabled = true }),
+                ("app.bicep", ""),
+                ("app.bicepparam", "using './app.bicep'"),
+                ("main.bicep", $"targetScope = 'resourceGroup'\n{declaration}"));
 
-                var code = scope == "orchestrator" ? "BCP472" : "BCP471";
-                result.Diagnostics.Should().Contain(d => d.Code == code && d.Message.Contains($"\"{keyword}\""));
-                result.Should().NotGenerateATemplate();
-            }
+            blocked.Diagnostics.Should().Contain(d => d.Code == "BCP471" && d.Message.Contains($"\"{keyword}\""));
+            blocked.Should().NotGenerateATemplate();
+
+            var allowed = CompilationHelper.Compile(
+                new ServiceBuilder().WithFeatureOverrides(BicepTestConstants.FeatureOverrides with { OrchestrationEnabled = true }),
+                ("app.bicep", ""),
+                ("app.bicepparam", "using './app.bicep'"),
+                ("main.bicep", $"targetScope = 'orchestrator'\n{declaration}"));
+
+            allowed.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+            allowed.Template.Should().NotBeNull();
         }
 
         [TestMethod]
@@ -54,14 +61,24 @@ namespace Bicep.Core.IntegrationTests.Scenarios
                       "experimentalFeaturesEnabled": { {{setting}} }
                     }
                     """),
+                ("app.bicep", ""),
+                ("app.bicepparam", "using './app.bicep'"),
                 ("main.bicep", """
                     targetScope = 'orchestrator'
                     stack app 'app.bicepparam' = {}
                     """));
 
             result.BicepFile.ProgramSyntax.Declarations.OfType<StackDeclarationSyntax>().Should().HaveCount(enabled ? 1 : 0);
-            result.Diagnostics.Should().Contain(d => d.Code == (enabled ? "BCP472" : "BCP007"));
-            result.Should().NotGenerateATemplate();
+            if (enabled)
+            {
+                result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+                result.Template.Should().NotBeNull();
+            }
+            else
+            {
+                result.Diagnostics.Should().Contain(d => d.Code == "BCP007");
+                result.Should().NotGenerateATemplate();
+            }
         }
 
         [TestMethod]

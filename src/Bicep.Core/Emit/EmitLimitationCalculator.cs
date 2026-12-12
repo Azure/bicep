@@ -473,7 +473,14 @@ namespace Bicep.Core.Emit
         {
             foreach (var lambda in SyntaxAggregator.AggregateByType<LambdaSyntax>(model.Root.Syntax))
             {
-                foreach (var ancestor in model.Binder.EnumerateAncestorsUpwards(lambda))
+                var ancestors = model.Binder.EnumerateAncestorsUpwards(lambda).ToImmutableArray();
+                if (ancestors.Any(x => x is StackDeclarationSyntax or RuleDeclarationSyntax))
+                {
+                    // lambdas are allowed in stack and rule declarations
+                    continue;
+                }
+
+                foreach (var ancestor in ancestors)
                 {
                     if (ancestor is FunctionArgumentSyntax)
                     {
@@ -1046,6 +1053,23 @@ namespace Bicep.Core.Emit
                 if (resource.DeclaringResource.TryGetBody() is { } body)
                 {
                     yield return body;
+                }
+            }
+
+            foreach (var group in model.Root.GroupDeclarations)
+            {
+                if (group.DeclaringGroup.TryGetBody() is not { } body)
+                {
+                    continue;
+                }
+
+                yield return body;
+                foreach (var stack in body.Stacks)
+                {
+                    if (stack.TryGetBody() is { } stackBody)
+                    {
+                        yield return stackBody;
+                    }
                 }
             }
         }

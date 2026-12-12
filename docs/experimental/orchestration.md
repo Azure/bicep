@@ -48,4 +48,8 @@ Stacks and groups support conditional bodies (`if (...) { ... }`) and loops (`[f
 
 The parser recognizes these declarations only when `orchestration` is enabled. With the feature off, parsing and error recovery are unchanged. With the feature on, the declarations are rejected outside the `orchestrator` target scope.
 
-**Current limitation:** this is syntax support only. Orchestration declarations produce BCP472 when compiled, rather than being silently omitted from the template. Binding, type checking, artifact resolution, orchestration-specific emission, and deployment support will follow separately. Orchestrator files are not yet usable for deployments.
+## Compilation and emission
+
+Orchestrator files resolve stack `.bicepparam` references, bind `group::stack` dependencies, validate labels, loops, and cycles, and emit symbolic ARM templates with `OrchestrationStack` resources targeting the synthesized local-deploy extension.
+
+**Current limitation:** deployment-stack execution and the `bicep orchestrate` CLI commands are not yet enabled on this branch.

@@ -39,6 +39,8 @@ public interface IExpressionVisitor
 
     void VisitModuleReferenceExpression(ModuleReferenceExpression expression);
 
+    void VisitStackReferenceExpression(StackReferenceExpression expression) => throw new NotSupportedException("This visitor does not support stack reference expressions.");
+
     void VisitModuleOutputPropertyAccessExpression(ModuleOutputPropertyAccessExpression expression);
 
     void VisitVariableReferenceExpression(VariableReferenceExpression expression);
@@ -78,6 +80,10 @@ public interface IExpressionVisitor
     void VisitDeclaredResourceExpression(DeclaredResourceExpression expression);
 
     void VisitDeclaredModuleExpression(DeclaredModuleExpression expression);
+
+    void VisitDeclaredStackExpression(DeclaredStackExpression expression) => throw new NotSupportedException("This visitor does not support declared stack expressions.");
+
+    void VisitDeclaredRuleExpression(DeclaredRuleExpression expression) => throw new NotSupportedException("This visitor does not support declared rule expressions.");
 
     void VisitResourceDependencyExpression(ResourceDependencyExpression expression);
 
