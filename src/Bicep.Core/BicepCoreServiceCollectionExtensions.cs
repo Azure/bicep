@@ -57,7 +57,7 @@ public static class BicepCoreServiceCollectionExtensions
         services.TryAddSingleton<IRemoteArtifactContextFactory, RemoteArtifactContextFactory>();
         services.TryAddSingleton<LocalPathResolver>();
         services.TryAddSingleton<IArtifactReferenceFactory, ArtifactReferenceFactory>();
-        services.TryAddSingleton(sp => ArtifactDependencyResolver.Create(
+        services.TryAddSingleton(sp => ArtifactReferenceResolver.Create(
             sp.GetRequiredService<IArtifactReferenceFactory>(),
             sp.GetRequiredService<IFileExplorer>(),
             sp.GetRequiredService<IBicepConfigurationManager>()));

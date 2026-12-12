@@ -194,7 +194,7 @@ module main 'main.bicep' = {
             var fileExplorerMock = StrictMock.Of<IFileExplorer>();
             fileExplorerMock.Setup(x => x.GetFile(fileUri)).Returns(fileHandleMock.Object);
 
-            var mockResolver = new ArtifactDependencyResolver(StrictMock.Of<IArtifactReferenceFactory>().Object, []);
+            var mockResolver = new ArtifactReferenceResolver(StrictMock.Of<IArtifactReferenceFactory>().Object, []);
             var mockRestorer = StrictMock.Of<IRemoteArtifactRestorer>().Object;
 
             Action buildAction = () => SourceFileGroupingBuilder.Build(fileExplorerMock.Object, mockResolver, mockRestorer, new ActiveSourceFileSet(), BicepTestConstants.SourceFileFactory, fileUri);

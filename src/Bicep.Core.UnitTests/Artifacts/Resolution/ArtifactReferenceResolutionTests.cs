@@ -91,7 +91,7 @@ public class ArtifactReferenceResolutionTests
         // Local files do not go through registries, so they resolve even when no registries are configured.
         var (entryPoint, _, _, services) = Setup(entryContents: $"module foo '{referenceText}' = {{}}");
         var module = entryPoint.ProgramSyntax.Declarations.OfType<ModuleDeclarationSyntax>().Single();
-        var resolver = new ArtifactDependencyResolver(
+        var resolver = new ArtifactReferenceResolver(
             new ArtifactReferenceFactory([], services.GetRequiredService<IBicepConfigurationManager>(), services.GetRequiredService<IFeatureProviderFactory>(), services.GetRequiredService<IRemoteArtifactContextFactory>(), services.GetRequiredService<LocalPathResolver>()),
             []);
 
@@ -101,7 +101,7 @@ public class ArtifactReferenceResolutionTests
     private static IOUri CreateUri(string path) => new("file", "", path);
 
     /// <param name="baseConfig">If set, written to <see cref="BaseConfigUri"/>, which <paramref name="bicepConfig"/> can extend.</param>
-    private static (BicepSourceFile EntryPoint, SourceFileGrouping Grouping, ArtifactDependencyResolver Resolver, IServiceProvider Services) Setup(string entryPath = "/repo/sub/main.bicep", string entryContents = "", string bicepConfig = BicepConfig, string? baseConfig = null)
+    private static (BicepSourceFile EntryPoint, SourceFileGrouping Grouping, ArtifactReferenceResolver Resolver, IServiceProvider Services) Setup(string entryPath = "/repo/sub/main.bicep", string entryContents = "", string bicepConfig = BicepConfig, string? baseConfig = null)
     {
         var fileExplorer = new InMemoryFileExplorer();
         fileExplorer.GetFile(ConfigUri).WriteAllText(bicepConfig);
@@ -120,10 +120,10 @@ public class ArtifactReferenceResolutionTests
         var grouping = compilation.SourceFileGrouping;
 
         // The compiler resolves references through the redirect layer, which applies moduleAliasesMock.
-        return (grouping.EntryPoint, grouping, services.GetRequiredService<ArtifactDependencyResolver>(), services);
+        return (grouping.EntryPoint, grouping, services.GetRequiredService<ArtifactReferenceResolver>(), services);
     }
 
-    private static ResultWithDiagnosticBuilder<ArtifactReference> ResolveDeclaration(ArtifactDependencyResolver resolver, BicepSourceFile referencingFile, IArtifactReferenceSyntax syntax) =>
+    private static ResultWithDiagnosticBuilder<ArtifactReference> ResolveDeclaration(ArtifactReferenceResolver resolver, BicepSourceFile referencingFile, IArtifactReferenceSyntax syntax) =>
         ArtifactReferenceText.TryGet(referencingFile, syntax).IsSuccess(out var referenceText, out var errorBuilder)
             ? (syntax.GetArtifactType() == ArtifactType.Extension
                 ? resolver.TryResolveExtension(referencingFile.FileHandle.Uri, referenceText)

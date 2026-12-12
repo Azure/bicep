@@ -22,7 +22,7 @@ namespace Bicep.Core.SourceGraph
         private readonly IBicepConfigurationManager configurationManager;
         private readonly IFeatureProviderFactory featureProviderFactory;
         private readonly IAuxiliaryFileCache auxiliaryFileCache;
-        private readonly ArtifactDependencyResolver dependencyResolver;
+        private readonly ArtifactReferenceResolver referenceResolver;
         private readonly LocalPathResolver localPathResolver;
         private readonly ConcurrentBag<IOUri> referencedAuxiliaryFileUris;
 
@@ -33,7 +33,7 @@ namespace Bicep.Core.SourceGraph
             IBicepConfigurationManager configurationManager,
             IFeatureProviderFactory featureProviderFactory,
             IAuxiliaryFileCache auxiliaryFileCache,
-            ArtifactDependencyResolver dependencyResolver,
+            ArtifactReferenceResolver referenceResolver,
             LocalPathResolver localPathResolver,
             IDiagnosticLookup lexingErrorLookup,
             IDiagnosticLookup parsingErrorLookup)
@@ -45,7 +45,7 @@ namespace Bicep.Core.SourceGraph
             this.configurationManager = configurationManager;
             this.featureProviderFactory = featureProviderFactory;
             this.auxiliaryFileCache = auxiliaryFileCache;
-            this.dependencyResolver = dependencyResolver;
+            this.referenceResolver = referenceResolver;
             this.localPathResolver = localPathResolver;
             this.referencedAuxiliaryFileUris = [];
             this.LexingErrorLookup = lexingErrorLookup;
@@ -62,7 +62,7 @@ namespace Bicep.Core.SourceGraph
             this.configurationManager = original.configurationManager;
             this.featureProviderFactory = original.featureProviderFactory;
             this.auxiliaryFileCache = original.auxiliaryFileCache;
-            this.dependencyResolver = original.dependencyResolver;
+            this.referenceResolver = original.referenceResolver;
             this.localPathResolver = original.localPathResolver;
             this.referencedAuxiliaryFileUris = [.. original.referencedAuxiliaryFileUris];
             this.LexingErrorLookup = original.LexingErrorLookup;
@@ -106,7 +106,7 @@ namespace Bicep.Core.SourceGraph
                 return new(x => x.ErrorOccurredReadingFile("Cannot load auxiliary file from dummy file handle"));
             }
 
-            return this.dependencyResolver
+            return this.referenceResolver
                 .TryResolveAuxiliaryFile(this.FileHandle.Uri, referenceText)
                 .Transform(reference => this.TryReadAuxiliaryFile(reference.File));
         }

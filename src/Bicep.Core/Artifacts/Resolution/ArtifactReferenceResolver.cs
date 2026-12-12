@@ -15,18 +15,18 @@ namespace Bicep.Core.Artifacts.Resolution;
 /// Resolves what a file depends on: redirect rules are applied first, then the reference the text names is created. Only
 /// the compiler uses this; publish targets and stored references are never redirected.
 /// </summary>
-public sealed class ArtifactDependencyResolver
+public sealed class ArtifactReferenceResolver
 {
     private readonly IArtifactReferenceFactory referenceFactory;
     private readonly ImmutableArray<ArtifactRedirectRule> rules;
 
-    public ArtifactDependencyResolver(IArtifactReferenceFactory referenceFactory, IEnumerable<ArtifactRedirectRule> rules)
+    public ArtifactReferenceResolver(IArtifactReferenceFactory referenceFactory, IEnumerable<ArtifactRedirectRule> rules)
     {
         this.referenceFactory = referenceFactory;
         this.rules = [.. rules];
     }
 
-    public static ArtifactDependencyResolver Create(
+    public static ArtifactReferenceResolver Create(
         IArtifactReferenceFactory referenceFactory,
         IFileExplorer fileExplorer,
         IBicepConfigurationManager configurationManager) =>
