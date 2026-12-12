@@ -18,14 +18,14 @@ namespace Bicep.Core.Artifacts.LegacyModuleAliasMocks;
 /// (an architecture test enforces this). To delete it, remove:
 /// <list type="bullet">
 ///   <item>the <c>LegacyModuleAliasMocks</c> folders in product code and tests;</item>
-///   <item>the rule registration in <see cref="ArtifactReferenceResolver"/>;</item>
+///   <item>the rule parameter and its use in <see cref="ArtifactReferenceResolver"/>;</item>
 ///   <item>the call in the CLI <c>publish</c> command, which keeps rejecting mocked aliases as publish targets;</item>
 ///   <item>the <c>ModuleAliasesMock</c> configuration property and its bind/<c>With</c>/<c>WriteTo</c> code;</item>
 ///   <item>the <c>moduleAliasesMock</c> placeholder in the built-in <c>bicepconfig.json</c> and in the schema;</item>
 ///   <item>diagnostic methods that become unused (their BCP codes stay reserved).</item>
 /// </list>
 /// </remarks>
-public sealed class ModuleAliasMockRule : ArtifactRedirectRule
+public sealed class ModuleAliasMockRule
 {
     private readonly IFileExplorer fileExplorer;
     private readonly IBicepConfigurationManager configurationManager;
@@ -40,7 +40,7 @@ public sealed class ModuleAliasMockRule : ArtifactRedirectRule
     /// Redirects a <c>br/&lt;alias&gt;:</c> reference through <c>moduleAliasesMock</c>.
     /// Returns <c>null</c> if no mock is configured for the alias, in which case the reference is resolved normally.
     /// </summary>
-    public override ResultWithDiagnosticBuilder<ArtifactReference>? TryRedirect(IOUri referencingUri, ArtifactType artifactType, ArtifactAddress address)
+    public ResultWithDiagnosticBuilder<ArtifactReference>? TryRedirect(IOUri referencingUri, ArtifactType artifactType, ArtifactAddress address)
     {
         if (address is not ArtifactAddress.SchemeAndAliasQualified { Scheme: ArtifactSchemes.Br, Alias: var aliasName, Body: var unqualifiedReference })
         {

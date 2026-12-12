@@ -70,6 +70,24 @@ namespace Bicep.Core {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Report artifacts and data files that the &apos;artifacts.redirects&apos; configuration replaces with local files..
+        /// </summary>
+        internal static string ArtifactRedirectRule_Description {
+            get {
+                return ResourceManager.GetString("ArtifactRedirectRule_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to &quot;{0}&quot; was redirected to the local file &quot;{1}&quot; by &quot;{2}&quot; in &quot;{3}&quot;..
+        /// </summary>
+        internal static string ArtifactRedirectRule_MessageFormat {
+            get {
+                return ResourceManager.GetString("ArtifactRedirectRule_MessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to If an &apos;{0}&apos; parameter is provided, an &apos;{1}&apos; parameter must also be provided..
         /// </summary>
         internal static string ArtifactsLocationRule_Error_ParamMissing {

@@ -251,33 +251,36 @@ namespace Bicep.Core.SourceGraph
             }
 
             if (!ArtifactReferenceText.TryGetConfiguredExtensionReferenceText(referencingFile, extensionEntry).IsSuccess(out var referenceText, out errorBuilder) ||
-                !referenceResolver.TryResolveExtension(referencingFile.FileHandle.Uri, referenceText).IsSuccess(out var artifactReference, out errorBuilder))
+                !referenceResolver.TryResolveExtension(referencingFile.FileHandle.Uri, referenceText).IsSuccess(out var resolution, out errorBuilder))
             {
                 // reference is not valid
                 return new(extensionName, new ArtifactDependency.Failed(referencingFile, null, null, errorBuilder));
             }
 
-            return new(extensionName, GetArtifactDependency(referencingFile, null, artifactReference));
+            return new(extensionName, GetArtifactDependency(referencingFile, null, resolution));
         }
 
         private ArtifactDependency GetArtifactDependency(BicepSourceFile referencingFile, IArtifactReferenceSyntax referenceSyntax)
         {
             if (!ArtifactReferenceText.TryGet(referencingFile, referenceSyntax).IsSuccess(out var referenceText, out var errorBuilder) ||
-                !TryResolveDeclaration(referencingFile, referenceSyntax, referenceText).IsSuccess(out var artifactReference, out errorBuilder))
+                !TryResolveDeclaration(referencingFile, referenceSyntax, referenceText).IsSuccess(out var resolution, out errorBuilder))
             {
                 // artifact reference is not valid
                 return new ArtifactDependency.Failed(referencingFile, referenceSyntax, null, errorBuilder);
             }
 
-            return GetArtifactDependency(referencingFile, referenceSyntax, artifactReference);
+            return GetArtifactDependency(referencingFile, referenceSyntax, resolution);
         }
 
-        private ResultWithDiagnosticBuilder<ArtifactReference> TryResolveDeclaration(BicepSourceFile referencingFile, IArtifactReferenceSyntax referenceSyntax, string referenceText) => referenceSyntax.GetArtifactType() switch
+        private ResultWithDiagnosticBuilder<ArtifactResolution<ArtifactReference>> TryResolveDeclaration(BicepSourceFile referencingFile, IArtifactReferenceSyntax referenceSyntax, string referenceText) => referenceSyntax.GetArtifactType() switch
         {
             ArtifactType.Module => referenceResolver.TryResolveModule(referencingFile.FileHandle.Uri, referenceText),
             ArtifactType.Extension => referenceResolver.TryResolveExtension(referencingFile.FileHandle.Uri, referenceText),
             var artifactType => throw new InvalidOperationException($"Unexpected artifact type '{artifactType}' for a declaration."),
         };
+
+        private ArtifactDependency GetArtifactDependency(BicepSourceFile referencingFile, IArtifactReferenceSyntax? referenceSyntax, ArtifactResolution<ArtifactReference> resolution) =>
+            GetArtifactDependency(referencingFile, referenceSyntax, resolution.Reference) with { Redirect = resolution.Redirect };
 
         private ArtifactDependency GetArtifactDependency(BicepSourceFile referencingFile, IArtifactReferenceSyntax? referenceSyntax, ArtifactReference artifactReference) => artifactReference switch
         {
@@ -328,7 +331,7 @@ namespace Bicep.Core.SourceGraph
                     };
 
                     // overwrite to add the cycle error
-                    artifactLookup[statement] = new ArtifactDependency.Failed(dependency.ReferencingFile, dependency.Syntax, artifact.Reference, error);
+                    artifactLookup[statement] = new ArtifactDependency.Failed(dependency.ReferencingFile, dependency.Syntax, artifact.Reference, error) { Redirect = dependency.Redirect };
                 }
             }
 

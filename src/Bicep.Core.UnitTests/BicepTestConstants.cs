@@ -6,6 +6,7 @@ using Azure.Bicep.Types.Az;
 using Azure.Containers.ContainerRegistry;
 using Bicep.Core.Analyzers.Linter;
 using Bicep.Core.Analyzers.Linter.Rules;
+using Bicep.Core.Artifacts.Redirects;
 using Bicep.Core.Artifacts.References;
 using Bicep.Core.Artifacts.Registries;
 using Bicep.Core.Artifacts.Resolution;
@@ -67,6 +68,7 @@ namespace Bicep.Core.UnitTests
         // Without registries: source files only resolve auxiliary files through it, which are always local.
         public static readonly ArtifactReferenceResolver ReferenceResolver = ArtifactReferenceResolver.Create(
             new ArtifactReferenceFactory([], ConfigurationManager, FeatureProviderFactory, new RemoteArtifactContextFactory(ConfigurationManager, FeatureProviderFactory), LocalPathResolver),
+            new ArtifactRedirectMatcher(ConfigurationManager, FeatureProviderFactory, FileExplorer),
             FileExplorer,
             ConfigurationManager);
 
