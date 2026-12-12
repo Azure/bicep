@@ -694,6 +694,12 @@ namespace Bicep.Core.Emit
             }
         }
 
+        private bool UseDeploymentModules
+            => context.SemanticModel.Features.DeploymentModulesEnabled && context.SemanticModel.TargetScope != ResourceScope.Local;
+
+        private string ModuleApiVersion
+            => UseDeploymentModules ? EmitConstants.DeploymentModuleResourceApiVersion : EmitConstants.NestedDeploymentResourceApiVersion;
+
         public LanguageExpression GetFullyQualifiedResourceId(ModuleSymbol moduleSymbol, Expression? indexExpression)
         {
             return ScopeHelper.FormatFullyQualifiedResourceId(
