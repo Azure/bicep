@@ -20,7 +20,7 @@ public class BicepReplFile : BicepSourceFile
         IBicepConfigurationManager configurationManager,
         IFeatureProviderFactory featureProviderFactory,
         IAuxiliaryFileCache auxiliaryFileCache,
-        ArtifactDependencyResolver dependencyResolver,
+        ArtifactReferenceResolver referenceResolver,
         LocalPathResolver localPathResolver,
         IDiagnosticLookup lexingErrorLookup,
         IDiagnosticLookup parsingErrorLookup)
@@ -31,7 +31,7 @@ public class BicepReplFile : BicepSourceFile
             configurationManager,
             featureProviderFactory,
             auxiliaryFileCache,
-            dependencyResolver,
+            referenceResolver,
             localPathResolver,
             lexingErrorLookup,
             parsingErrorLookup)

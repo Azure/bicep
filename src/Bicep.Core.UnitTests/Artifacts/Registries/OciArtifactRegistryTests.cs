@@ -784,7 +784,7 @@ namespace Bicep.Core.UnitTests.Artifacts.Registries
                 BicepTestConstants.ConfigurationManager,
                 featureProviderFactoryMock.Object,
                 BicepTestConstants.AuxiliaryFileCache,
-                BicepTestConstants.DependencyResolver,
+                BicepTestConstants.ReferenceResolver,
                 BicepTestConstants.LocalPathResolver,
                 EmptyDiagnosticLookup.Instance,
                 EmptyDiagnosticLookup.Instance);

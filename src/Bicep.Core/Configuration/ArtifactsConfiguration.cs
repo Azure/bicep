@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text.Json;
 using Bicep.Core.Artifacts;
+using Bicep.Core.Artifacts.Redirects;
 using Bicep.Core.Artifacts.References;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.SourceGraph;
@@ -37,6 +38,8 @@ public sealed record FileArtifactAlias(string Name, RelativePath Path, IOUri Dec
 public sealed class ArtifactsConfiguration : IBicepArtifactsConfiguration, IWritableConfigurationSection
 {
     public const string AliasesKey = "aliases";
+
+    public const string RedirectsKey = "redirects";
 
     public const string OciAliasType = "oci";
 
@@ -73,6 +76,8 @@ public sealed class ArtifactsConfiguration : IBicepArtifactsConfiguration, IWrit
 
     private static readonly ConfigurationPropertyPath AliasesPath = SectionPath.Append(AliasesKey);
 
+    private static readonly ConfigurationPropertyPath RedirectsPath = SectionPath.Append(RedirectsKey);
+
     /// <summary>
     /// A problem with the definition of an alias, or with the section that contains it.
     /// </summary>
@@ -82,11 +87,13 @@ public sealed class ArtifactsConfiguration : IBicepArtifactsConfiguration, IWrit
 
     private readonly JsonElement? element;
     private readonly ConfigurationBindingContext context;
+    private readonly Lazy<ArtifactRedirectTable> redirects;
 
     private ArtifactsConfiguration(JsonElement? element, ConfigurationBindingContext context)
     {
         this.element = element;
         this.context = context;
+        this.redirects = new(this.BindRedirects);
     }
 
     /// <param name="context">Finds the file that declared each alias, so that file alias paths are resolved against it and errors name it.</param>
@@ -128,6 +135,8 @@ public sealed class ArtifactsConfiguration : IBicepArtifactsConfiguration, IWrit
         return new(x => x.ArtifactAliasNotFound(aliasName, this.context.ConfigFileUri));
     }
 
+    public ArtifactRedirectTable GetRedirects() => this.redirects.Value;
+
     public void WriteTo(Utf8JsonWriter writer)
     {
         if (this.element is { } section)
@@ -141,8 +150,7 @@ public sealed class ArtifactsConfiguration : IBicepArtifactsConfiguration, IWrit
         }
     }
 
-    private static ResultWithDiagnosticBuilder<ArtifactAlias> Fail(DefinitionError error) =>
-        new(x => x.InvalidArtifactAlias(error.Path.ToString(), error.DeclaringFileUri, error.Reason));
+    private static ResultWithDiagnosticBuilder<ArtifactAlias> Fail(DefinitionError error) => new(InvalidDefinition(error));
 
     /// <summary>
     /// Returns the <c>artifacts.aliases</c> object, or null if it isn't set.
@@ -171,6 +179,54 @@ public sealed class ArtifactsConfiguration : IBicepArtifactsConfiguration, IWrit
 
         return new(aliases);
     }
+
+    private ArtifactRedirectTable BindRedirects()
+    {
+        // An "artifacts" value that isn't an object is reported when an alias is used, not for every file.
+        if (this.element is not { ValueKind: JsonValueKind.Object } section ||
+            !section.TryGetProperty(RedirectsKey, out var redirectsElement))
+        {
+            return ArtifactRedirectTable.Empty;
+        }
+
+        if (redirectsElement.ValueKind != JsonValueKind.Object)
+        {
+            return new([], [InvalidDefinition(this.Invalid(RedirectsPath, "The value must be an object."))]);
+        }
+
+        var errors = new List<DiagnosticBuilder.DiagnosticBuilderDelegate>();
+
+        // A key that's declared more than once keeps its last value, as for other configuration properties.
+        var entries = new Dictionary<string, ArtifactRedirectEntry>(StringComparer.Ordinal);
+        foreach (var redirect in redirectsElement.EnumerateObject())
+        {
+            var keyText = redirect.Name;
+            var declaringConfigUri = this.GetDeclaringFile(RedirectsPath.Append(keyText));
+            if (declaringConfigUri is null)
+            {
+                // Only reachable for a configuration that wasn't loaded from a file.
+                errors.Add(x => x.InvalidArtifactRedirect(keyText, null, "A redirect must be declared in a Bicep configuration file."));
+                continue;
+            }
+
+            if (!ArtifactRedirectKey.TryCreate(keyText).IsSuccess(out var key, out var keyError))
+            {
+                errors.Add(x => x.InvalidArtifactRedirect(keyText, declaringConfigUri, keyError));
+                continue;
+            }
+
+            Result<ArtifactRedirectTarget, string> target = redirect.Value.ValueKind == JsonValueKind.String && redirect.Value.GetString() is { } targetText
+                ? ArtifactRedirectTarget.TryCreate(targetText, key)
+                : new("The value must be a path that starts with \"./\" or \"../\", relative to the configuration file.");
+
+            entries[keyText] = new(key, target, declaringConfigUri);
+        }
+
+        return new(entries.Values, errors);
+    }
+
+    private static DiagnosticBuilder.DiagnosticBuilderDelegate InvalidDefinition(DefinitionError error) =>
+        x => x.InvalidArtifactAlias(error.Path.ToString(), error.DeclaringFileUri, error.Reason);
 
     private Result<ArtifactAlias, DefinitionError> BindAlias(string aliasName, JsonElement alias)
     {

@@ -26,7 +26,7 @@ namespace Bicep.LanguageServer.Compilation
         private readonly IEnvironment environment;
         private readonly INamespaceProvider namespaceProvider;
         private readonly IFileExplorer fileExplorer;
-        private readonly ArtifactDependencyResolver dependencyResolver;
+        private readonly ArtifactReferenceResolver referenceResolver;
         private readonly IRemoteArtifactRestorer restorer;
         private readonly ISourceFileFactory sourceFileFactory;
         private readonly CompilerVersionCheckOptions compilerVersionCheckOptions;
@@ -35,7 +35,7 @@ namespace Bicep.LanguageServer.Compilation
             IEnvironment environment,
             INamespaceProvider namespaceProvider,
             IFileExplorer fileExplorer,
-            ArtifactDependencyResolver dependencyResolver,
+            ArtifactReferenceResolver referenceResolver,
             IRemoteArtifactRestorer restorer,
             IBicepAnalyzer bicepAnalyzer,
             ISourceFileFactory sourceFileFactory,
@@ -44,7 +44,7 @@ namespace Bicep.LanguageServer.Compilation
             this.environment = environment;
             this.namespaceProvider = namespaceProvider;
             this.fileExplorer = fileExplorer;
-            this.dependencyResolver = dependencyResolver;
+            this.referenceResolver = referenceResolver;
             this.restorer = restorer;
             this.bicepAnalyzer = bicepAnalyzer;
             this.sourceFileFactory = sourceFileFactory;
@@ -58,7 +58,7 @@ namespace Bicep.LanguageServer.Compilation
         {
             var sourceFileGrouping = SourceFileGroupingBuilder.Build(
                 fileExplorer,
-                dependencyResolver,
+                referenceResolver,
                 restorer,
                 workspace,
                 sourceFileFactory,
@@ -73,7 +73,7 @@ namespace Bicep.LanguageServer.Compilation
         {
             var sourceFileGrouping = SourceFileGroupingBuilder.Rebuild(
                 fileExplorer,
-                dependencyResolver,
+                referenceResolver,
                 restorer,
                 workspace,
                 sourceFileFactory,

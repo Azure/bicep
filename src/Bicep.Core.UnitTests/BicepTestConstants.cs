@@ -6,6 +6,7 @@ using Azure.Bicep.Types.Az;
 using Azure.Containers.ContainerRegistry;
 using Bicep.Core.Analyzers.Linter;
 using Bicep.Core.Analyzers.Linter.Rules;
+using Bicep.Core.Artifacts.Redirects;
 using Bicep.Core.Artifacts.References;
 using Bicep.Core.Artifacts.Registries;
 using Bicep.Core.Artifacts.Resolution;
@@ -65,12 +66,13 @@ namespace Bicep.Core.UnitTests
         public static readonly LocalPathResolver LocalPathResolver = new(FileExplorer, ConfigurationManager, FeatureProviderFactory);
 
         // Without registries: source files only resolve auxiliary files through it, which are always local.
-        public static readonly ArtifactDependencyResolver DependencyResolver = ArtifactDependencyResolver.Create(
+        public static readonly ArtifactReferenceResolver ReferenceResolver = ArtifactReferenceResolver.Create(
             new ArtifactReferenceFactory([], ConfigurationManager, FeatureProviderFactory, new RemoteArtifactContextFactory(ConfigurationManager, FeatureProviderFactory), LocalPathResolver),
+            new ArtifactRedirectMatcher(ConfigurationManager, FeatureProviderFactory, FileExplorer),
             FileExplorer,
             ConfigurationManager);
 
-        public static readonly ISourceFileFactory SourceFileFactory = new SourceFileFactory(ConfigurationManager, FeatureProviderFactory, AuxiliaryFileCache, FileExplorer, DependencyResolver, LocalPathResolver);
+        public static readonly ISourceFileFactory SourceFileFactory = new SourceFileFactory(ConfigurationManager, FeatureProviderFactory, AuxiliaryFileCache, FileExplorer, ReferenceResolver, LocalPathResolver);
 
         public static readonly BicepFile DummyBicepFile = CreateDummyBicepFile();
 
@@ -226,7 +228,7 @@ namespace Bicep.Core.UnitTests
                 configurationManager,
                 featureProviderFactory ?? FeatureProviderFactory,
                 BicepTestConstants.AuxiliaryFileCache,
-                DependencyResolver,
+                ReferenceResolver,
                 LocalPathResolver,
                 EmptyDiagnosticLookup.Instance,
                 EmptyDiagnosticLookup.Instance);

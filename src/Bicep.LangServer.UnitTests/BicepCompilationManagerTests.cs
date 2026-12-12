@@ -521,7 +521,7 @@ module moduleB './moduleB.bicep' = {
                 BicepTestConstants.EmptyEnvironment,
                 TestTypeHelper.CreateEmptyNamespaceProvider(),
                 fileExplorer,
-                services.Construct<ArtifactDependencyResolver>(),
+                services.Construct<ArtifactReferenceResolver>(),
                 services.Construct<IRemoteArtifactRestorer>(),
                 BicepTestConstants.LinterAnalyzer,
                 BicepTestConstants.SourceFileFactory,

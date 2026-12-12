@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Text;
 using Bicep.Core.Analyzers.Interfaces;
 using Bicep.Core.Analyzers.Linter.ApiVersions;
+using Bicep.Core.Artifacts.Redirects;
 using Bicep.Core.CodeAction.Fixes;
 using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
@@ -13,6 +14,7 @@ using Bicep.Core.Emit;
 using Bicep.Core.Emit.CompileTimeImports;
 using Bicep.Core.Extensions;
 using Bicep.Core.Features;
+using Bicep.Core.Navigation;
 using Bicep.Core.Semantics.Metadata;
 using Bicep.Core.Semantics.Namespaces;
 using Bicep.Core.SourceGraph;
@@ -56,6 +58,7 @@ namespace Bicep.Core.Semantics
         private readonly Lazy<ImmutableArray<ResourceMetadata>> allResourcesLazy;
         private readonly Lazy<ImmutableArray<DeclaredResourceMetadata>> declaredResourcesLazy;
         private readonly Lazy<ImmutableArray<IDiagnostic>> allDiagnostics;
+        private readonly Lazy<ImmutableArray<RedirectedReference>> redirectedReferencesLazy;
 
         public SemanticModel(IBicepAnalyzer linterAnalyzer, INamespaceProvider namespaceProvider, ISemanticModelLookup modelLookup, SourceFileGrouping sourceFileGrouping, IEnvironment environment, BicepSourceFile sourceFile, CompilerVersionCheckOptions compilerVersionCheckOptions)
         {
@@ -122,6 +125,7 @@ namespace Bicep.Core.Semantics
 
             // lazy load single use diagnostic set
             this.allDiagnostics = new(AssembleDiagnostics);
+            this.redirectedReferencesLazy = new(FindRedirectedReferences);
 
             this.parametersLazy = new(() =>
             {
@@ -252,6 +256,8 @@ namespace Bicep.Core.Semantics
 
         public ITypeManager TypeManager { get; }
 
+        public ImmutableArray<RedirectedReference> RedirectedReferences => this.redirectedReferencesLazy.Value;
+
         /// <summary>
         /// The conditional flow analyzer, or null if the conditionalFlowAnalysis experimental feature is disabled.
         /// </summary>
@@ -361,9 +367,57 @@ namespace Bicep.Core.Semantics
         /// </summary>
         public ImmutableArray<IDiagnostic> GetAllDiagnostics() => allDiagnostics.Value;
 
+        private ImmutableArray<RedirectedReference> FindRedirectedReferences()
+        {
+            if (!this.Features.ArtifactAliasesAndRedirectsEnabled || this.Configuration.Artifacts.GetRedirects().IsEmpty)
+            {
+                return [];
+            }
+
+            var references = ImmutableArray.CreateBuilder<RedirectedReference>();
+            if (this.SourceFileGrouping.ImplicitExtensions.TryGetValue(this.SourceFile, out var implicitExtensions))
+            {
+                // An implicit extension is declared in the configuration, so it's reported at the start of the file.
+                references.AddRange(implicitExtensions
+                    .Select(extension => extension.Dependency?.Redirect)
+                    .WhereNotNull()
+                    .Select(redirect => new RedirectedReference(TextSpan.TextDocumentStart, redirect)));
+            }
+
+            foreach (var syntax in this.SourceFile.ProgramSyntax.Declarations.OfType<IArtifactReferenceSyntax>())
+            {
+                if (this.SourceFileGrouping.ArtifactLookup.TryGetValue(syntax, out var dependency) && dependency.Redirect is { } redirect)
+                {
+                    var span = syntax is ExtensionDeclarationSyntax extension ? extension.SpecificationString.Span : (syntax.Path ?? syntax.SourceSyntax).Span;
+                    references.Add(new(span, redirect));
+                }
+            }
+
+            // Load functions that read a file take an "IsStringFilePath" argument. loadDirectoryFileInfo() names a directory,
+            // which can't be redirected.
+            foreach (var functionCall in SyntaxAggregator.AggregateByType<FunctionCallSyntaxBase>(this.Root.Syntax))
+            {
+                if (functionCall.Arguments.FirstOrDefault() is { } pathArgument &&
+                    this.GetDeclaredType(pathArgument) is { } declaredType &&
+                    declaredType.ValidationFlags.HasFlag(TypeSymbolValidationFlags.IsStringFilePath) &&
+                    this.GetTypeInfo(pathArgument) is StringLiteralType path &&
+                    this.SourceFile.TryGetAuxiliaryFileRedirect(path.RawStringValue) is { } redirect)
+                {
+                    references.Add(new(pathArgument.Span, redirect));
+                }
+            }
+
+            return [.. references.OrderBy(reference => reference.Span.Position)];
+        }
+
+        private IEnumerable<IDiagnostic> GetArtifactRedirectConfigurationDiagnostics() => this.Features.ArtifactAliasesAndRedirectsEnabled
+            ? this.Configuration.Artifacts.GetRedirects().Errors.Select(error => error(DiagnosticBuilder.ForDocumentStart()))
+            : [];
+
         private ImmutableArray<IDiagnostic> AssembleDiagnostics()
         {
             var diagnostics = this.Configuration.GetDiagnostics()
+                .Concat(GetArtifactRedirectConfigurationDiagnostics())
                 .Concat(GetCompilerVersionDiagnostics())
                 .Concat(this.LexingErrorLookup)
                 .Concat(this.ParsingErrorLookup)

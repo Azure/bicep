@@ -377,6 +377,20 @@
               { "$ref": "#/definitions/fileArtifactAlias" }
             ]
           }
+        },
+        "redirects": {
+          "title": "Artifact Redirects",
+          "description": "Redirects artifact references and data file loads to local files, for local development. A key matches references written the same way. An \"oci:\", \"br:\" or \"ts:\" key also matches every other spelling of the same artifact, such as \"br/public:\", \"br/<alias>:\" or \"<alias>::\". A key can capture parts of the reference with \"{name}\" (one segment) or \"{...name}\" (several segments). A value is a file path relative to this configuration file, which can use the captures, such as \"./modules/{path}.bicep\". Each redirect is reported by the \"artifact-redirect\" linter rule.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[^*?\\[]+$",
+            "patternErrorMessage": "A redirect key is a template, not a wildcard, so it can't contain \"*\", \"?\" or \"[\". Use \"{name}\" to capture one segment, or \"{...name}\" to capture several."
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^\\.\\.?/",
+            "patternErrorMessage": "A redirect target must be a path that starts with \"./\" or \"../\", relative to the configuration file."
+          }
         }
       }
     },
@@ -435,6 +449,16 @@
                   "allOf": [
                     {
                       "description": "Property 'adminUserName' should not use a literal value. Use a param instead. Defaults to 'Warning'. See https://aka.ms/bicep/linter-diagnostics#adminusername-should-not-be-literal"
+                    },
+                    {
+                      "$ref": "#/definitions/rule-def-level-warning"
+                    }
+                  ]
+                },
+                "artifact-redirect": {
+                  "allOf": [
+                    {
+                      "description": "Report artifacts and data files that the 'artifacts.redirects' configuration replaces with local files. Set to 'Error' to prohibit redirects. Only runs when the 'artifactAliasesAndRedirects' experimental feature is enabled. Defaults to 'Warning'. See https://aka.ms/bicep/linter-diagnostics#artifact-redirect"
                     },
                     {
                       "$ref": "#/definitions/rule-def-level-warning"

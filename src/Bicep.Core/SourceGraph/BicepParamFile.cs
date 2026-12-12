@@ -21,7 +21,7 @@ namespace Bicep.Core.SourceGraph
             IBicepConfigurationManager configurationManager,
             IFeatureProviderFactory featureProviderFactory,
             IAuxiliaryFileCache auxiliaryFileCache,
-            ArtifactDependencyResolver dependencyResolver,
+            ArtifactReferenceResolver referenceResolver,
             LocalPathResolver localPathResolver,
             IDiagnosticLookup lexingErrorLookup,
             IDiagnosticLookup parsingErrorLookup)
@@ -32,7 +32,7 @@ namespace Bicep.Core.SourceGraph
                   configurationManager,
                   featureProviderFactory,
                   auxiliaryFileCache,
-                  dependencyResolver,
+                  referenceResolver,
                   localPathResolver,
                   lexingErrorLookup,
                   parsingErrorLookup)

@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using Bicep.Core.Artifacts.Redirects;
 using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
@@ -22,7 +23,7 @@ namespace Bicep.Core.SourceGraph
         private readonly IBicepConfigurationManager configurationManager;
         private readonly IFeatureProviderFactory featureProviderFactory;
         private readonly IAuxiliaryFileCache auxiliaryFileCache;
-        private readonly ArtifactDependencyResolver dependencyResolver;
+        private readonly ArtifactReferenceResolver referenceResolver;
         private readonly LocalPathResolver localPathResolver;
         private readonly ConcurrentBag<IOUri> referencedAuxiliaryFileUris;
 
@@ -33,7 +34,7 @@ namespace Bicep.Core.SourceGraph
             IBicepConfigurationManager configurationManager,
             IFeatureProviderFactory featureProviderFactory,
             IAuxiliaryFileCache auxiliaryFileCache,
-            ArtifactDependencyResolver dependencyResolver,
+            ArtifactReferenceResolver referenceResolver,
             LocalPathResolver localPathResolver,
             IDiagnosticLookup lexingErrorLookup,
             IDiagnosticLookup parsingErrorLookup)
@@ -45,7 +46,7 @@ namespace Bicep.Core.SourceGraph
             this.configurationManager = configurationManager;
             this.featureProviderFactory = featureProviderFactory;
             this.auxiliaryFileCache = auxiliaryFileCache;
-            this.dependencyResolver = dependencyResolver;
+            this.referenceResolver = referenceResolver;
             this.localPathResolver = localPathResolver;
             this.referencedAuxiliaryFileUris = [];
             this.LexingErrorLookup = lexingErrorLookup;
@@ -62,7 +63,7 @@ namespace Bicep.Core.SourceGraph
             this.configurationManager = original.configurationManager;
             this.featureProviderFactory = original.featureProviderFactory;
             this.auxiliaryFileCache = original.auxiliaryFileCache;
-            this.dependencyResolver = original.dependencyResolver;
+            this.referenceResolver = original.referenceResolver;
             this.localPathResolver = original.localPathResolver;
             this.referencedAuxiliaryFileUris = [.. original.referencedAuxiliaryFileUris];
             this.LexingErrorLookup = original.LexingErrorLookup;
@@ -106,10 +107,16 @@ namespace Bicep.Core.SourceGraph
                 return new(x => x.ErrorOccurredReadingFile("Cannot load auxiliary file from dummy file handle"));
             }
 
-            return this.dependencyResolver
+            return this.referenceResolver
                 .TryResolveAuxiliaryFile(this.FileHandle.Uri, referenceText)
-                .Transform(reference => this.TryReadAuxiliaryFile(reference.File));
+                .Transform(resolution => this.TryReadAuxiliaryFile(resolution.Reference.File));
         }
+
+        public ArtifactRedirect? TryGetAuxiliaryFileRedirect(string referenceText) =>
+            this.FileHandle is not DummyFileHandle &&
+            this.referenceResolver.TryResolveAuxiliaryFile(this.FileHandle.Uri, referenceText).IsSuccess(out var resolution)
+                ? resolution.Redirect
+                : null;
 
         private ResultWithDiagnosticBuilder<AuxiliaryFile> TryReadAuxiliaryFile(IFileHandle fileHandle)
         {
@@ -122,7 +129,8 @@ namespace Bicep.Core.SourceGraph
 
         /// <summary>
         /// Lists the files in the directory named by the path argument of <c>loadDirectoryFileInfo()</c>. The path is resolved
-        /// the same way as in <see cref="TryLoadAuxiliaryFile"/>, but it's never redirected.
+        /// the same way as in <see cref="TryLoadAuxiliaryFile"/>, but it's never redirected: a redirect key that matches it is an
+        /// error, rather than being silently ignored.
         /// </summary>
         public ResultWithDiagnosticBuilder<IEnumerable<IOUri>> TryListFilesInAuxiliaryDirectory(string referenceText, string searchPattern = "")
         {
@@ -132,9 +140,15 @@ namespace Bicep.Core.SourceGraph
                 return new(x => x.ErrorOccurredReadingFile("Cannot load auxiliary file from dummy file handle"));
             }
 
+            // Resolving first reports a registry reference (BCP466) rather than a key that matches it.
             if (!this.localPathResolver.TryResolveAuxiliaryPath(this.FileHandle.Uri, referenceText).IsSuccess(out var path, out var failureBuilder))
             {
                 return new(failureBuilder);
+            }
+
+            if (this.referenceResolver.MatchesRedirect(this.FileHandle.Uri, referenceText))
+            {
+                return new(x => x.RedirectNotSupportedForDirectory(referenceText));
             }
 
             var directoryHandle = path.GetDirectory();

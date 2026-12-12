@@ -10,6 +10,7 @@ using Bicep.Core.Analyzers.Linter.ApiVersions;
 using Bicep.Core.Artifacts.Catalog;
 using Bicep.Core.Artifacts.Catalog.Brm;
 using Bicep.Core.Artifacts.Catalog.PrivateRegistries;
+using Bicep.Core.Artifacts.Redirects;
 using Bicep.Core.Artifacts.Registries;
 using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Artifacts.Restore;
@@ -57,8 +58,10 @@ public static class BicepCoreServiceCollectionExtensions
         services.TryAddSingleton<IRemoteArtifactContextFactory, RemoteArtifactContextFactory>();
         services.TryAddSingleton<LocalPathResolver>();
         services.TryAddSingleton<IArtifactReferenceFactory, ArtifactReferenceFactory>();
-        services.TryAddSingleton(sp => ArtifactDependencyResolver.Create(
+        services.TryAddSingleton<ArtifactRedirectMatcher>();
+        services.TryAddSingleton(sp => ArtifactReferenceResolver.Create(
             sp.GetRequiredService<IArtifactReferenceFactory>(),
+            sp.GetRequiredService<ArtifactRedirectMatcher>(),
             sp.GetRequiredService<IFileExplorer>(),
             sp.GetRequiredService<IBicepConfigurationManager>()));
         services.TryAddSingleton<IRemoteArtifactRestorer, RemoteArtifactRestorer>();
