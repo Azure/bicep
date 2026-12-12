@@ -172,14 +172,19 @@ public class BicepDecompilerTests : TestBase
         TemplateHelpers.IsBicepGeneratedTemplate(JObject.Parse(template)).Should().BeFalse();
     }
 
-    [TestMethod]
-    public async Task Decompiler_handles_empty_symbolic_resources_object()
+    private static Task<DecompileResult> DecompileAsync(string templateJson)
     {
         var fileExplorer = new InMemoryFileExplorer();
         var bicepUri = IOUri.FromFilePath("/main.bicep");
         var decompiler = BicepDecompiler.Create(s => s.AddSingleton<IFileExplorer>(fileExplorer));
 
-        var result = await decompiler.Decompile(bicepUri, """
+        return decompiler.Decompile(bicepUri, templateJson);
+    }
+
+    [TestMethod]
+    public async Task Decompiler_handles_empty_symbolic_resources_object()
+    {
+        var result = await DecompileAsync("""
         {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "languageVersion": "2.0",
@@ -207,11 +212,7 @@ public class BicepDecompilerTests : TestBase
     [TestMethod]
     public async Task Decompiler_handles_symbolic_name_clashes_and_escaping()
     {
-        var fileExplorer = new InMemoryFileExplorer();
-        var bicepUri = IOUri.FromFilePath("/main.bicep");
-        var decompiler = BicepDecompiler.Create(s => s.AddSingleton<IFileExplorer>(fileExplorer));
-
-        var result = await decompiler.Decompile(bicepUri, """
+        var result = await DecompileAsync("""
         {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "languageVersion": "2.0",
@@ -281,11 +282,7 @@ public class BicepDecompilerTests : TestBase
     [TestMethod]
     public async Task Decompiler_throws_for_invalid_existing_property_on_symbolic_resource()
     {
-        var fileExplorer = new InMemoryFileExplorer();
-        var bicepUri = IOUri.FromFilePath("/main.bicep");
-        var decompiler = BicepDecompiler.Create(s => s.AddSingleton<IFileExplorer>(fileExplorer));
-
-        Func<Task> act = () => decompiler.Decompile(bicepUri, """
+        Func<Task> act = () => DecompileAsync("""
         {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "languageVersion": "2.0",
@@ -308,11 +305,7 @@ public class BicepDecompilerTests : TestBase
     [TestMethod]
     public async Task Decompiler_throws_for_invalid_resources_type()
     {
-        var fileExplorer = new InMemoryFileExplorer();
-        var bicepUri = IOUri.FromFilePath("/main.bicep");
-        var decompiler = BicepDecompiler.Create(s => s.AddSingleton<IFileExplorer>(fileExplorer));
-
-        Func<Task> act = () => decompiler.Decompile(bicepUri, """
+        Func<Task> act = () => DecompileAsync("""
         {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "languageVersion": "2.0",
@@ -328,15 +321,18 @@ public class BicepDecompilerTests : TestBase
     [TestMethod]
     public async Task Decompiler_handles_references_options_patch_and_nullable_in_symbolic_templates()
     {
-        var fileExplorer = new InMemoryFileExplorer();
-        var bicepUri = IOUri.FromFilePath("/main.bicep");
-        var decompiler = BicepDecompiler.Create(s => s.AddSingleton<IFileExplorer>(fileExplorer));
-
-        var result = await decompiler.Decompile(bicepUri, """
+        var result = await DecompileAsync("""
         {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "languageVersion": "2.0",
           "contentVersion": "1.0.0.0",
+          "definitions": {
+            "legacyNullableUnion": {
+              "type": "string",
+              "allowedValues": ["a", "b", null],
+              "nullable": true
+            }
+          },
           "parameters": {
             "names": {
               "type": "array",
@@ -406,6 +402,7 @@ public class BicepDecompilerTests : TestBase
         """);
 
         var bicepOutput = result.FilesToSave[result.EntrypointUri];
+        bicepOutput.Should().Contain("type legacyNullableUnion = ('a' | 'b')?");
         bicepOutput.Should().Contain("param existingName string?");
         bicepOutput.Should().Contain("param existingId string = resourceId('Microsoft.Storage/storageAccounts', existingName)");
         bicepOutput.Should().Contain("@nullIfNotFound()");
@@ -420,11 +417,7 @@ public class BicepDecompilerTests : TestBase
     [TestMethod]
     public async Task Decompiler_does_not_add_parent_property_when_child_has_explicit_scope()
     {
-        var fileExplorer = new InMemoryFileExplorer();
-        var bicepUri = IOUri.FromFilePath("/main.bicep");
-        var decompiler = BicepDecompiler.Create(s => s.AddSingleton<IFileExplorer>(fileExplorer));
-
-        var result = await decompiler.Decompile(bicepUri, """
+        var result = await DecompileAsync("""
         {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "languageVersion": "2.0",
@@ -455,11 +448,7 @@ public class BicepDecompilerTests : TestBase
     [TestMethod]
     public async Task Decompiler_handles_nested_template_with_parameters_and_omitted_eval_options_and_param_copy()
     {
-        var fileExplorer = new InMemoryFileExplorer();
-        var bicepUri = IOUri.FromFilePath("/main.bicep");
-        var decompiler = BicepDecompiler.Create(s => s.AddSingleton<IFileExplorer>(fileExplorer));
-
-        var result = await decompiler.Decompile(bicepUri, """
+        var result = await DecompileAsync("""
         {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "languageVersion": "2.0",
@@ -510,12 +499,51 @@ public class BicepDecompilerTests : TestBase
     }
 
     [TestMethod]
-    public void TryRequestResourceName_truncates_overly_long_generated_identifiers()
+    public async Task Decompiler_only_imports_parent_referenced_symbols_and_avoids_extracted_path_collisions()
     {
-        var resolver = new UniqueNamingResolver();
-        var longName = new string('a', 300);
-        var assigned = resolver.TryRequestResourceName("Microsoft.Storage/storageAccounts", new Azure.Deployments.Expression.Expressions.JTokenExpression(longName));
-        assigned.Should().NotBeNull();
-        assigned!.Length.Should().BeLessThanOrEqualTo(255);
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "definitions": {
+            "_1.innerHelper": {
+              "type": "string",
+              "metadata": {
+                "__bicep_imported_from!": { "sourceTemplate": "../a/shared.bicep" }
+              }
+            },
+            "_1.outerType": {
+              "type": "array",
+              "items": { "$ref": "#/definitions/_1.innerHelper" },
+              "metadata": {
+                "__bicep_imported_from!": { "sourceTemplate": "../a/shared.bicep" }
+              }
+            },
+            "_2.otherType": {
+              "type": "int",
+              "metadata": {
+                "__bicep_imported_from!": { "sourceTemplate": "../b/shared.bicep" }
+              }
+            }
+          },
+          "parameters": {
+            "p1": { "$ref": "#/definitions/_1.outerType" },
+            "p2": { "$ref": "#/definitions/_2.otherType" }
+          },
+          "resources": {}
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().Contain("import { outerType } from './imported_shared.bicep'");
+        mainBicep.Should().NotContain("innerHelper");
+        // Second colliding ../b/shared.bicep falls back to inline instead of overwriting imported_shared.bicep
+        mainBicep.Should().Contain("type _2_otherType = int");
+
+        var sharedUri = result.EntrypointUri.Resolve("./imported_shared.bicep");
+        var sharedBicep = result.FilesToSave[sharedUri];
+        sharedBicep.Should().Contain("@export()\ntype outerType = innerHelper[]");
+        sharedBicep.Should().NotContain("@export()\ntype innerHelper");
     }
 }

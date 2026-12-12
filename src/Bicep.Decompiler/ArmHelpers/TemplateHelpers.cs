@@ -4,6 +4,7 @@
 using Azure.Deployments.Expression.Engines;
 using Azure.Deployments.Expression.Expressions;
 using Bicep.Core;
+using Bicep.Core.Emit;
 using Bicep.Decompiler.Exceptions;
 using Newtonsoft.Json.Linq;
 
@@ -74,28 +75,30 @@ namespace Bicep.Decompiler.ArmHelpers
 
         public static (string type, string name, string apiVersion) ParseResource(JObject resource)
         {
-            var (type, name, apiVersion) = ParseResourceCore(resource, allowOptionalName: false, allowOptionalApiVersion: false);
-            return (type, name!, apiVersion!);
+            var type = ParseResourceType(resource);
+            var name = AssertRequiredProperty(resource, "name", "Unable to parse \"name\" for resource").ToString();
+            var apiVersion = AssertRequiredProperty(resource, "apiVersion", "Unable to parse \"apiVersion\" for resource").ToString();
+
+            return (type, name, apiVersion);
         }
 
         public static (string type, string? name, string? apiVersion) ParseSymbolicResource(JObject resource, bool isExtensibleResource = false)
-            => ParseResourceCore(
-                resource,
-                allowOptionalName: isExtensibleResource || StringComparer.OrdinalIgnoreCase.Equals(GetProperty(resource, "type")?.Value.ToString().Trim('/'), "Microsoft.Resources/deployments"),
-                allowOptionalApiVersion: isExtensibleResource);
-
-        private static (string type, string? name, string? apiVersion) ParseResourceCore(JObject resource, bool allowOptionalName, bool allowOptionalApiVersion)
         {
-            var type = AssertRequiredProperty(resource, "type", "Unable to parse \"type\" for resource").ToString().Trim('/');
+            var type = ParseResourceType(resource);
+            var allowOptionalName = isExtensibleResource ||
+                StringComparer.OrdinalIgnoreCase.Equals(type, TemplateWriter.NestedDeploymentResourceType);
             var name = allowOptionalName
                 ? GetProperty(resource, "name")?.Value.ToString()
                 : AssertRequiredProperty(resource, "name", "Unable to parse \"name\" for resource").ToString();
-            var apiVersion = allowOptionalApiVersion
+            var apiVersion = isExtensibleResource
                 ? GetProperty(resource, "apiVersion")?.Value.ToString()
                 : AssertRequiredProperty(resource, "apiVersion", "Unable to parse \"apiVersion\" for resource").ToString();
 
             return (type, name, apiVersion);
         }
+
+        private static string ParseResourceType(JObject resource)
+            => AssertRequiredProperty(resource, "type", "Unable to parse \"type\" for resource").ToString().Trim('/');
 
         public static IEnumerable<JObject> FlattenAndNormalizeResource(JToken resourceJtoken)
         {

@@ -27,18 +27,9 @@ namespace Bicep.Decompiler.IntegrationTests
 
         private TestDecompiler CreateDecompilerWithEmptyAzResourceTypes() => new TestDecompiler().ConfigureServices(services => services.AddAzureResourceTypes([]));
 
-        [TestMethod]
-        [EmbeddedFilesTestData(@"Files/Working/.*\.json")]
-        [TestCategory(BaselineHelper.BaselineTestCategory)]
-        public async Task Decompiler_generates_expected_bicep_files_with_diagnostics(EmbeddedFile embeddedJson)
+        private static void VerifyDecompiledBaselines(BaselineFolder baselineFolder, IOUri entryUri, System.Collections.Immutable.ImmutableDictionary<IOUri, string> filesToSave)
         {
-            var baselineFolder = BaselineFolder.BuildOutputFolder(TestContext, embeddedJson);
-            var jsonFile = baselineFolder.EntryFile;
-
-            var jsonUri = IOUri.FromFilePath(jsonFile.OutputFilePath);
-            var (bicepUri, filesToSave) = await new TestDecompiler().Decompile(jsonUri.WithExtension(LanguageConstants.LanguageFileExtension), jsonFile.EmbeddedFile.Contents);
-
-            var compilation = new ServiceBuilder().BuildCompilation(filesToSave, bicepUri);
+            var compilation = new ServiceBuilder().BuildCompilation(filesToSave, entryUri);
             var diagnosticsByBicepFile = compilation.GetAllDiagnosticsByBicepFile();
 
             using (new AssertionScope())
@@ -50,11 +41,24 @@ namespace Bicep.Decompiler.IntegrationTests
 
                     var sourceTextWithDiags = OutputHelper.AddDiagsToSourceText(bicepOutput, "\n", diagnostics, diag => OutputHelper.GetDiagLoggingString(bicepOutput, baselineFolder.OutputFolderPath, diag));
 
-                    var decompiler = new TestDecompiler();
                     baselineFile.WriteToOutputFolder(sourceTextWithDiags);
                     baselineFile.ShouldHaveExpectedValue();
                 }
             }
+        }
+
+        [TestMethod]
+        [EmbeddedFilesTestData(@"Files/Working/.*\.json")]
+        [TestCategory(BaselineHelper.BaselineTestCategory)]
+        public async Task Decompiler_generates_expected_bicep_files_with_diagnostics(EmbeddedFile embeddedJson)
+        {
+            var baselineFolder = BaselineFolder.BuildOutputFolder(TestContext, embeddedJson);
+            var jsonFile = baselineFolder.EntryFile;
+
+            var jsonUri = IOUri.FromFilePath(jsonFile.OutputFilePath);
+            var (bicepUri, filesToSave) = await new TestDecompiler().Decompile(jsonUri.WithExtension(LanguageConstants.LanguageFileExtension), jsonFile.EmbeddedFile.Contents);
+
+            VerifyDecompiledBaselines(baselineFolder, bicepUri, filesToSave);
         }
 
         [TestMethod]
@@ -82,22 +86,7 @@ namespace Bicep.Decompiler.IntegrationTests
             var decompiledEntryUri = IOUri.FromFilePath(Path.Combine(outputFolder.OutputFolderPath, "main.bicep"));
             var (bicepUri, filesToSave) = await new TestDecompiler().Decompile(decompiledEntryUri, compileResult.Template.ToString());
 
-            var decompiledCompilation = new ServiceBuilder().BuildCompilation(filesToSave, bicepUri);
-            var diagnosticsByBicepFile = decompiledCompilation.GetAllDiagnosticsByBicepFile();
-
-            using (new AssertionScope())
-            {
-                foreach (var (bicepFile, diagnostics) in diagnosticsByBicepFile)
-                {
-                    var baselineFile = outputFolder.GetFileOrEnsureCheckedIn(bicepFile.FileHandle.Uri);
-                    var bicepOutput = filesToSave[bicepFile.FileHandle.Uri];
-
-                    var sourceTextWithDiags = OutputHelper.AddDiagsToSourceText(bicepOutput, "\n", diagnostics, diag => OutputHelper.GetDiagLoggingString(bicepOutput, outputFolder.OutputFolderPath, diag));
-
-                    baselineFile.WriteToOutputFolder(sourceTextWithDiags);
-                    baselineFile.ShouldHaveExpectedValue();
-                }
-            }
+            VerifyDecompiledBaselines(outputFolder, bicepUri, filesToSave);
         }
 
         [TestMethod]

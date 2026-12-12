@@ -115,14 +115,9 @@ namespace Bicep.Decompiler
                     return null;
                 }
 
-                if (nameType == NameType.Output)
+                if (nameType == NameType.Output || nameByType.Keys.All(k => k == NameType.Output))
                 {
-                    // output names can't clash with param/var/resource names
-                    nameByType[nameType] = desiredName;
-                }
-                else if (!nameByType.ContainsKey(NameType.Parameter) && !nameByType.ContainsKey(NameType.Variable) && !nameByType.ContainsKey(NameType.Resource) && !nameByType.ContainsKey(NameType.Type))
-                {
-                    // param/var/resource/type names can't clash with output names
+                    // output names can't clash with other symbol names
                     nameByType[nameType] = desiredName;
                 }
                 else
@@ -198,14 +193,7 @@ namespace Bicep.Decompiler
         }
 
         public string? TryLookupSymbolicName(string symbolicName)
-        {
-            if (!assignedSymbolicNames.TryGetValue(symbolicName, out var name))
-            {
-                return null;
-            }
-
-            return name;
-        }
+            => assignedSymbolicNames.TryGetValue(symbolicName, out var name) ? name : null;
 
         public string? TryRequestResourceName(string symbolicName, string typeString, LanguageExpression? nameExpression)
         {
@@ -218,7 +206,7 @@ namespace Bicep.Decompiler
             typeString = typeString.TrimEnd('/');
 
             var assignedName = TryRequestNameCore(NameType.Resource, symbolicName, isGenerated: false)
-                ?? TryRequestNameCore(NameType.Resource, $"{typeString}_{symbolicName}", isGenerated: true);
+                ?? TryRequestNameCore(NameType.Resource, TruncateGeneratedIdentifier($"{typeString}_{symbolicName}"), isGenerated: true);
 
             if (assignedName is null)
             {

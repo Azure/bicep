@@ -26,6 +26,15 @@ internal static class CompileTimeImportExtractor
 {
     private const string DefinitionsRefPrefix = "#/definitions/";
 
+    private sealed record CandidateGroup(
+        string RelativePath,
+        List<JProperty> Defs,
+        List<(string ns, string name, JObject decl)> Funcs,
+        List<string> VarNames,
+        Dictionary<string, string> DefRenameMap,
+        Dictionary<string, string> VarRenameMap,
+        Dictionary<string, string> FuncRenameMap);
+
     public static ExtractedImportsResult Extract(
         JObject template,
         IOUri currentBicepUri,
@@ -33,6 +42,7 @@ internal static class CompileTimeImportExtractor
         IReadOnlyList<JProperty> definitions,
         IReadOnlyList<(string @namespace, string name, JObject declaration)> functionsList,
         IReadOnlyList<(string name, JToken value, bool isCopyVariable)> variablesList,
+        IReadOnlyDictionary<string, (JObject? TypeSchema, string? Description)> exportedVariablesByName,
         Func<string, string, string> getBicepFunctionName)
     {
         var extractedGroups = new List<ExtractedImportGroup>();
@@ -76,11 +86,12 @@ internal static class CompileTimeImportExtractor
 
         var allVariablesByName = variablesList.ToDictionary(v => v.name, v => v, StringComparer.OrdinalIgnoreCase);
         var claimedVars = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var reservedUris = new HashSet<IOUri>();
+        var candidates = new List<CandidateGroup>();
 
         foreach (var sourceTemplate in allSources)
         {
-            var relativePath = TryResolveLocalImportFilePath(sourceTemplate, currentBicepUri, workspace);
-            if (relativePath is null)
+            if (TryResolveLocalImportFilePath(sourceTemplate, currentBicepUri, workspace, reservedUris) is not { } resolved)
             {
                 continue;
             }
@@ -94,7 +105,7 @@ internal static class CompileTimeImportExtractor
             var groupVarNames = CollectGroupVariables(variablesList, allVariablesByName, claimedVars, prefixes, groupFuncs);
             var groupVarSet = new HashSet<string>(groupVarNames, StringComparer.OrdinalIgnoreCase);
 
-            if (!IsSelfContained(groupDefs, groupFuncs, groupVarNames, groupVarSet, allVariablesByName))
+            if (!IsSelfContained(groupDefs, groupFuncs, groupVarNames, groupVarSet, allVariablesByName, exportedVariablesByName))
             {
                 continue;
             }
@@ -115,36 +126,199 @@ internal static class CompileTimeImportExtractor
                 continue;
             }
 
-            var syntheticTemplate = BuildSyntheticTemplate(template, groupDefs, groupFuncs, groupVarNames, allVariablesByName, defRenameMap, varRenameMap, funcRenameMap);
+            reservedUris.Add(resolved.TargetUri);
+            candidates.Add(new CandidateGroup(resolved.RelativePath, groupDefs, groupFuncs, groupVarNames, defRenameMap, varRenameMap, funcRenameMap));
 
-            var symbols = new List<(NameType NameType, string RawArmKey, string ExportedName)>();
             foreach (var def in groupDefs)
             {
-                symbols.Add((NameType.Type, def.Name, defRenameMap[def.Name]));
                 extractedDefinitions.Add(def.Name);
             }
 
             foreach (var (ns, name, _) in groupFuncs)
             {
-                var funcKey = getBicepFunctionName(ns, name);
-                symbols.Add((NameType.Function, funcKey, name));
-                extractedFunctions.Add(funcKey);
+                extractedFunctions.Add(getBicepFunctionName(ns, name));
             }
 
             foreach (var vName in groupVarNames)
             {
-                symbols.Add((NameType.Variable, vName, varRenameMap[vName]));
                 extractedVariables.Add(vName);
                 claimedVars.Add(vName);
             }
+        }
 
-            if (symbols.Count > 0)
+        if (candidates.Count == 0)
+        {
+            return new(extractedGroups, extractedDefinitions, extractedFunctions, extractedVariables);
+        }
+
+        // Only export and import symbols that are directly referenced by what remains in the parent template.
+        var (parentReferencedDefs, parentReferencedFuncs, parentReferencedVars) = CollectParentReferences(
+            template,
+            definitions,
+            functionsList,
+            variablesList,
+            extractedDefinitions,
+            extractedFunctions,
+            extractedVariables,
+            getBicepFunctionName);
+
+        foreach (var group in candidates)
+        {
+            var symbols = new List<(NameType NameType, string RawArmKey, string ExportedName)>();
+            var exportedDefNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var exportedFuncKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var exportedVarNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var def in group.Defs)
             {
-                extractedGroups.Add(new ExtractedImportGroup(relativePath, syntheticTemplate, symbols));
+                if (parentReferencedDefs.Contains(def.Name))
+                {
+                    exportedDefNames.Add(def.Name);
+                    symbols.Add((NameType.Type, def.Name, group.DefRenameMap[def.Name]));
+                }
             }
+
+            foreach (var (ns, name, _) in group.Funcs)
+            {
+                var funcKey = getBicepFunctionName(ns, name);
+                if (parentReferencedFuncs.Contains(funcKey))
+                {
+                    exportedFuncKeys.Add(funcKey);
+                    symbols.Add((NameType.Function, funcKey, name));
+                }
+            }
+
+            foreach (var vName in group.VarNames)
+            {
+                if (parentReferencedVars.Contains(vName))
+                {
+                    exportedVarNames.Add(vName);
+                    symbols.Add((NameType.Variable, vName, group.VarRenameMap[vName]));
+                }
+            }
+
+            if (symbols.Count == 0)
+            {
+                // Nothing in the parent template references this group; keep its declarations inline instead of emitting an empty import.
+                foreach (var def in group.Defs)
+                {
+                    extractedDefinitions.Remove(def.Name);
+                }
+
+                foreach (var (ns, name, _) in group.Funcs)
+                {
+                    extractedFunctions.Remove(getBicepFunctionName(ns, name));
+                }
+
+                foreach (var vName in group.VarNames)
+                {
+                    extractedVariables.Remove(vName);
+                }
+
+                continue;
+            }
+
+            var syntheticTemplate = BuildSyntheticTemplate(
+                template,
+                group,
+                allVariablesByName,
+                exportedVariablesByName,
+                exportedDefNames,
+                exportedFuncKeys,
+                exportedVarNames,
+                getBicepFunctionName);
+
+            extractedGroups.Add(new ExtractedImportGroup(group.RelativePath, syntheticTemplate, symbols));
         }
 
         return new(extractedGroups, extractedDefinitions, extractedFunctions, extractedVariables);
+    }
+
+    private static (HashSet<string> Defs, HashSet<string> Funcs, HashSet<string> Vars) CollectParentReferences(
+        JObject template,
+        IReadOnlyList<JProperty> definitions,
+        IReadOnlyList<(string @namespace, string name, JObject declaration)> functionsList,
+        IReadOnlyList<(string name, JToken value, bool isCopyVariable)> variablesList,
+        HashSet<string> extractedDefinitions,
+        HashSet<string> extractedFunctions,
+        HashSet<string> extractedVariables,
+        Func<string, string, string> getBicepFunctionName)
+    {
+        var referencedDefs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var referencedFuncs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var referencedVars = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void ScanToken(JToken? token)
+        {
+            if (token is null)
+            {
+                return;
+            }
+
+            VisitDefinitionRefs(token, (_, root, _) => referencedDefs.Add(root));
+            CollectReferencedVariables(token, referencedVars);
+            JTokenHelpers.VisitExpressions(token, expr =>
+            {
+                if (expr is FunctionExpression fn && fn.Function.Split('.') is { Length: 2 } parts)
+                {
+                    referencedFuncs.Add(getBicepFunctionName(parts[0], parts[1]));
+                }
+            });
+        }
+
+        foreach (var sectionName in new[] { "parameters", "outputs", "resources", "imports", "extensions" })
+        {
+            ScanToken(TemplateHelpers.GetProperty(template, sectionName)?.Value);
+        }
+
+        if (TemplateHelpers.GetProperty(template, "metadata")?.Value is JObject metadataObj)
+        {
+            foreach (var prop in metadataObj.Properties())
+            {
+                if (StringComparer.OrdinalIgnoreCase.Equals(prop.Name, LanguageConstants.TemplateMetadataExportedVariablesName) &&
+                    prop.Value is JArray exportedVarsArray)
+                {
+                    foreach (var entry in exportedVarsArray.OfType<JObject>())
+                    {
+                        if (TemplateHelpers.GetProperty(entry, "name")?.Value.Value<string>() is { } varName &&
+                            !extractedVariables.Contains(varName))
+                        {
+                            ScanToken(entry);
+                        }
+                    }
+                }
+                else
+                {
+                    ScanToken(prop.Value);
+                }
+            }
+        }
+
+        foreach (var def in definitions)
+        {
+            if (!extractedDefinitions.Contains(def.Name))
+            {
+                ScanToken(def.Value);
+            }
+        }
+
+        foreach (var (ns, name, decl) in functionsList)
+        {
+            if (!extractedFunctions.Contains(getBicepFunctionName(ns, name)))
+            {
+                ScanToken(decl);
+            }
+        }
+
+        foreach (var (name, value, _) in variablesList)
+        {
+            if (!extractedVariables.Contains(name))
+            {
+                ScanToken(value);
+            }
+        }
+
+        return (referencedDefs, referencedFuncs, referencedVars);
     }
 
     private static string? TryGetImportedSourceTemplate(JObject obj)
@@ -172,7 +346,11 @@ internal static class CompileTimeImportExtractor
             ? name[(prefix.Length + 1)..]
             : name;
 
-    private static string? TryResolveLocalImportFilePath(string sourceTemplate, IOUri currentBicepUri, ActiveSourceFileSet workspace)
+    private static (string RelativePath, IOUri TargetUri)? TryResolveLocalImportFilePath(
+        string sourceTemplate,
+        IOUri currentBicepUri,
+        ActiveSourceFileSet workspace,
+        HashSet<IOUri> reservedUris)
     {
         if (string.IsNullOrWhiteSpace(sourceTemplate) ||
             sourceTemplate.Contains(':') ||
@@ -195,12 +373,14 @@ internal static class CompileTimeImportExtractor
         try
         {
             var targetUri = currentBicepUri.Resolve(relativePath);
-            if (targetUri.Equals(currentBicepUri) || workspace.TryGetSourceFile(targetUri) is not null)
+            if (targetUri.Equals(currentBicepUri) ||
+                workspace.TryGetSourceFile(targetUri) is not null ||
+                reservedUris.Contains(targetUri))
             {
                 return null;
             }
 
-            return relativePath;
+            return (relativePath, targetUri);
         }
         catch (IOException)
         {
@@ -271,7 +451,8 @@ internal static class CompileTimeImportExtractor
         List<(string ns, string name, JObject decl)> groupFuncs,
         List<string> groupVarNames,
         HashSet<string> groupVarSet,
-        IReadOnlyDictionary<string, (string name, JToken value, bool isCopyVariable)> allVariablesByName)
+        IReadOnlyDictionary<string, (string name, JToken value, bool isCopyVariable)> allVariablesByName,
+        IReadOnlyDictionary<string, (JObject? TypeSchema, string? Description)> exportedVariablesByName)
     {
         var groupDefSet = new HashSet<string>(groupDefs.Select(x => x.Name), StringComparer.OrdinalIgnoreCase);
         var referencedDefs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -283,6 +464,14 @@ internal static class CompileTimeImportExtractor
         foreach (var (_, _, decl) in groupFuncs)
         {
             VisitDefinitionRefs(decl, (_, root, _) => referencedDefs.Add(root));
+        }
+
+        foreach (var vName in groupVarNames)
+        {
+            if (exportedVariablesByName.TryGetValue(vName, out var varMeta) && varMeta.TypeSchema is { } typeSchema)
+            {
+                VisitDefinitionRefs(typeSchema, (_, root, _) => referencedDefs.Add(root));
+            }
         }
 
         if (!referencedDefs.IsSubsetOf(groupDefSet))
@@ -334,13 +523,13 @@ internal static class CompileTimeImportExtractor
 
     private static JObject BuildSyntheticTemplate(
         JObject template,
-        List<JProperty> groupDefs,
-        List<(string ns, string name, JObject decl)> groupFuncs,
-        List<string> groupVarNames,
+        CandidateGroup group,
         IReadOnlyDictionary<string, (string name, JToken value, bool isCopyVariable)> allVariablesByName,
-        IReadOnlyDictionary<string, string> defRenameMap,
-        IReadOnlyDictionary<string, string> varRenameMap,
-        IReadOnlyDictionary<string, string> funcRenameMap)
+        IReadOnlyDictionary<string, (JObject? TypeSchema, string? Description)> exportedVariablesByName,
+        HashSet<string> exportedDefNames,
+        HashSet<string> exportedFuncKeys,
+        HashSet<string> exportedVarNames,
+        Func<string, string, string> getBicepFunctionName)
     {
         JToken RewriteGroupExpressions(JToken clonedToken)
             => JTokenHelpers.RewriteExpressions(clonedToken, expr =>
@@ -350,12 +539,12 @@ internal static class CompileTimeImportExtractor
                     if (fn.IsNamed("variables") &&
                         fn.Parameters.Length == 1 &&
                         ExpressionHelpers.TryGetStringValue(fn.Parameters[0]) is { } varName &&
-                        varRenameMap.TryGetValue(varName, out var newVarName))
+                        group.VarRenameMap.TryGetValue(varName, out var newVarName))
                     {
                         return new FunctionExpression("variables", [new JTokenExpression(newVarName)], fn.Properties);
                     }
 
-                    if (funcRenameMap.TryGetValue(fn.Function, out var newFuncName))
+                    if (group.FuncRenameMap.TryGetValue(fn.Function, out var newFuncName))
                     {
                         return new FunctionExpression(newFuncName, fn.Parameters, fn.Properties);
                     }
@@ -364,55 +553,65 @@ internal static class CompileTimeImportExtractor
                 return expr;
             });
 
-        static void MarkExported(JObject obj)
-        {
-            if (TemplateHelpers.GetProperty(obj, "metadata")?.Value is not JObject metaObj)
+        void RewriteDefinitionRefs(JToken token)
+            => VisitDefinitionRefs(token, (refProp, root, tail) =>
             {
-                metaObj = new JObject();
-                obj["metadata"] = metaObj;
+                if (group.DefRenameMap.TryGetValue(root, out var newRoot))
+                {
+                    refProp.Value = $"{DefinitionsRefPrefix}{newRoot}{tail}";
+                }
+            });
+
+        JObject RewriteAndPrepareDeclaration(JObject original, bool rewriteExpressions, bool isExported)
+        {
+            var cloned = (JObject)(rewriteExpressions ? RewriteGroupExpressions(original.DeepClone()) : original.DeepClone());
+            RewriteDefinitionRefs(cloned);
+
+            if (TemplateHelpers.GetProperty(cloned, "metadata")?.Value is JObject metaObj)
+            {
+                TemplateHelpers.GetProperty(metaObj, LanguageConstants.MetadataImportedFromPropertyName)?.Remove();
+                if (isExported)
+                {
+                    metaObj[LanguageConstants.MetadataExportedPropertyName] = true;
+                }
+                else if (!metaObj.Properties().Any())
+                {
+                    TemplateHelpers.GetProperty(cloned, "metadata")?.Remove();
+                }
+            }
+            else if (isExported)
+            {
+                cloned["metadata"] = new JObject { [LanguageConstants.MetadataExportedPropertyName] = true };
             }
 
-            TemplateHelpers.GetProperty(metaObj, LanguageConstants.MetadataImportedFromPropertyName)?.Remove();
-            metaObj[LanguageConstants.MetadataExportedPropertyName] = true;
+            return cloned;
         }
 
         var syntheticDefinitions = new JObject();
-        foreach (var def in groupDefs)
+        foreach (var def in group.Defs)
         {
-            var cloned = (JObject)def.Value.DeepClone();
-            VisitDefinitionRefs(cloned, (refProp, root, tail) =>
-            {
-                if (defRenameMap.TryGetValue(root, out var newRoot))
-                {
-                    refProp.Value = $"{DefinitionsRefPrefix}{newRoot}{tail}";
-                }
-            });
-            MarkExported(cloned);
-            syntheticDefinitions[defRenameMap[def.Name]] = cloned;
+            syntheticDefinitions[group.DefRenameMap[def.Name]] = RewriteAndPrepareDeclaration(
+                (JObject)def.Value,
+                rewriteExpressions: false,
+                isExported: exportedDefNames.Contains(def.Name));
         }
 
         var syntheticMembers = new JObject();
-        foreach (var (_, name, decl) in groupFuncs)
+        foreach (var (ns, name, decl) in group.Funcs)
         {
-            var cloned = (JObject)RewriteGroupExpressions(decl.DeepClone());
-            VisitDefinitionRefs(cloned, (refProp, root, tail) =>
-            {
-                if (defRenameMap.TryGetValue(root, out var newRoot))
-                {
-                    refProp.Value = $"{DefinitionsRefPrefix}{newRoot}{tail}";
-                }
-            });
-            MarkExported(cloned);
-            syntheticMembers[name] = cloned;
+            syntheticMembers[name] = RewriteAndPrepareDeclaration(
+                decl,
+                rewriteExpressions: true,
+                isExported: exportedFuncKeys.Contains(getBicepFunctionName(ns, name)));
         }
 
         var syntheticVariables = new JObject();
         var syntheticCopyVars = new JArray();
         var syntheticExportedVars = new JArray();
-        foreach (var vName in groupVarNames)
+        foreach (var vName in group.VarNames)
         {
             var (_, vVal, isCopy) = allVariablesByName[vName];
-            var strippedName = varRenameMap[vName];
+            var strippedName = group.VarRenameMap[vName];
             var clonedVal = RewriteGroupExpressions(vVal.DeepClone());
             if (isCopy && clonedVal is JObject copyObj)
             {
@@ -424,7 +623,26 @@ internal static class CompileTimeImportExtractor
                 syntheticVariables[strippedName] = clonedVal;
             }
 
-            syntheticExportedVars.Add(new JObject { ["name"] = strippedName });
+            if (exportedVarNames.Contains(vName))
+            {
+                var exportEntry = new JObject { ["name"] = strippedName };
+                if (exportedVariablesByName.TryGetValue(vName, out var varMeta))
+                {
+                    if (varMeta.Description is { } description)
+                    {
+                        exportEntry[LanguageConstants.MetadataDescriptionPropertyName] = description;
+                    }
+
+                    if (varMeta.TypeSchema is { } typeSchema)
+                    {
+                        var clonedSchema = (JObject)typeSchema.DeepClone();
+                        RewriteDefinitionRefs(clonedSchema);
+                        exportEntry["type"] = clonedSchema;
+                    }
+                }
+
+                syntheticExportedVars.Add(exportEntry);
+            }
         }
 
         if (syntheticCopyVars.Count > 0)
@@ -438,14 +656,18 @@ internal static class CompileTimeImportExtractor
                 ?? "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
             ["languageVersion"] = "2.0",
             ["contentVersion"] = "1.0.0.0",
-            ["metadata"] = new JObject
-            {
-                [LanguageConstants.TemplateMetadataExportedVariablesName] = syntheticExportedVars,
-            },
             ["definitions"] = syntheticDefinitions,
             ["variables"] = syntheticVariables,
             ["resources"] = new JObject(),
         };
+
+        if (syntheticExportedVars.Count > 0)
+        {
+            syntheticTemplate["metadata"] = new JObject
+            {
+                [LanguageConstants.TemplateMetadataExportedVariablesName] = syntheticExportedVars,
+            };
+        }
 
         if (syntheticMembers.Properties().Any())
         {

@@ -16,27 +16,70 @@ namespace Bicep.Decompiler;
 internal sealed class TypeSchemaConverter
 {
     private readonly Func<string, string?> tryLookupTypeName;
-    private readonly Func<Func<string, JToken?>, IEnumerable<SyntaxBase>> processMetadataDescription;
-    private readonly Func<Func<string, JToken?>, IEnumerable<SyntaxBase>> processMetadataMiscProperties;
-    private readonly Func<IEnumerable<string>, Func<string, JToken?>, Func<(string name, SyntaxBase value), (string name, SyntaxBase value)?>, IEnumerable<SyntaxBase>> processDecoratorsWithTransform;
+    private readonly Func<JToken?, SyntaxBase?> tryParseJToken;
 
     public TypeSchemaConverter(
         Func<string, string?> tryLookupTypeName,
-        Func<Func<string, JToken?>, IEnumerable<SyntaxBase>> processMetadataDescription,
-        Func<Func<string, JToken?>, IEnumerable<SyntaxBase>> processMetadataMiscProperties,
-        Func<IEnumerable<string>, Func<string, JToken?>, Func<(string name, SyntaxBase value), (string name, SyntaxBase value)?>, IEnumerable<SyntaxBase>> processDecoratorsWithTransform)
+        Func<JToken?, SyntaxBase?> tryParseJToken)
     {
         this.tryLookupTypeName = tryLookupTypeName;
-        this.processMetadataDescription = processMetadataDescription;
-        this.processMetadataMiscProperties = processMetadataMiscProperties;
-        this.processDecoratorsWithTransform = processDecoratorsWithTransform;
+        this.tryParseJToken = tryParseJToken;
     }
+
+    public IEnumerable<SyntaxBase> ProcessMetadataDescription(JObject parent)
+        => ProcessDecoratorsWithTransform(
+            ["metadata"],
+            parent,
+            input => input.value is ObjectSyntax metadataObject &&
+                metadataObject.TryGetPropertyByName("description") is { } descriptionProperty
+                ? ("description", descriptionProperty.Value)
+                : null);
 
     public SyntaxBase ParseTypeSchema(JObject schemaObj, bool allowAllowedValuesAsUnion, out List<SyntaxBase> decoratorsAndNewLines)
     {
+        var useAllowedDecorator = ShouldUseAllowedDecorator(schemaObj, allowAllowedValuesAsUnion);
+        decoratorsAndNewLines = ExtractTypeDecorators(schemaObj, useAllowedDecorator);
+
+        var nullableVal = TemplateHelpers.GetProperty(schemaObj, "nullable")?.Value as JValue;
+        var isNullable = nullableVal?.Type == JTokenType.Boolean && nullableVal.Value<bool>();
+        var typeSyntax = ParseCoreTypeSyntax(schemaObj, useAllowedDecorator, isNullable, decoratorsAndNewLines);
+
+        if (nullableVal?.Type == JTokenType.Boolean)
+        {
+            var baseType = typeSyntax is UnionTypeSyntax
+                ? new ParenthesizedTypeSyntax(SyntaxFactory.LeftParenToken, typeSyntax, SyntaxFactory.RightParenToken)
+                : typeSyntax;
+
+            typeSyntax = isNullable
+                ? new NullableTypeSyntax(baseType, SyntaxFactory.QuestionToken)
+                : new NonNullableTypeSyntax(baseType, SyntaxFactory.ExclamationToken);
+        }
+
+        return typeSyntax;
+    }
+
+    private static bool ShouldUseAllowedDecorator(JObject schemaObj, bool allowAllowedValuesAsUnion)
+    {
+        if (allowAllowedValuesAsUnion ||
+            !TemplateHelpers.HasProperty(schemaObj, "type") ||
+            !TemplateHelpers.HasProperty(schemaObj, "allowedValues"))
+        {
+            return false;
+        }
+
+        return !TemplateHelpers.HasProperty(schemaObj, "$ref") &&
+            !TemplateHelpers.HasProperty(schemaObj, "properties") &&
+            !TemplateHelpers.HasProperty(schemaObj, "items") &&
+            !TemplateHelpers.HasProperty(schemaObj, "prefixItems") &&
+            !TemplateHelpers.HasProperty(schemaObj, "discriminator") &&
+            TemplateHelpers.GetProperty(schemaObj, "additionalProperties")?.Value is not JObject;
+    }
+
+    private List<SyntaxBase> ExtractTypeDecorators(JObject schemaObj, bool useAllowedDecorator)
+    {
         // Metadata/description should be first
-        decoratorsAndNewLines = processMetadataDescription(name => schemaObj[name]).ToList();
-        decoratorsAndNewLines.AddRange(processMetadataMiscProperties(name => schemaObj[name]));
+        var decoratorsAndNewLines = ProcessMetadataDescription(schemaObj).ToList();
+        decoratorsAndNewLines.AddRange(ProcessMetadataMiscProperties(schemaObj));
 
         if (TemplateHelpers.GetNestedProperty(schemaObj, "metadata", LanguageConstants.MetadataExportedPropertyName) is JValue { Type: JTokenType.Boolean } exportedVal &&
             exportedVal.Value<bool>())
@@ -45,37 +88,15 @@ internal sealed class TypeSchemaConverter
             decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
         }
 
-        var hasComplexTypeConstruct =
-            TemplateHelpers.HasProperty(schemaObj, "$ref") ||
-            TemplateHelpers.HasProperty(schemaObj, "properties") ||
-            TemplateHelpers.HasProperty(schemaObj, "items") ||
-            TemplateHelpers.HasProperty(schemaObj, "prefixItems") ||
-            TemplateHelpers.HasProperty(schemaObj, "discriminator") ||
-            TemplateHelpers.GetProperty(schemaObj, "additionalProperties")?.Value is JObject;
-
-        var useAllowedDecorator = !allowAllowedValuesAsUnion &&
-            !hasComplexTypeConstruct &&
-            TemplateHelpers.HasProperty(schemaObj, "type") &&
-            TemplateHelpers.HasProperty(schemaObj, "allowedValues");
-
         string[] constraintDecorators = useAllowedDecorator
             ? ["minValue", "maxValue", "minLength", "maxLength", "allowedValues"]
             : ["minValue", "maxValue", "minLength", "maxLength"];
 
         decoratorsAndNewLines.AddRange(
-            processDecoratorsWithTransform(
+            ProcessDecoratorsWithTransform(
                 constraintDecorators,
-                name => schemaObj[name],
-                input =>
-                {
-                    var (name, expression) = input;
-                    if (name == "allowedValues")
-                    {
-                        name = LanguageConstants.ParameterAllowedPropertyName;
-                    }
-
-                    return (name, expression);
-                }));
+                schemaObj,
+                input => (input.name == "allowedValues" ? LanguageConstants.ParameterAllowedPropertyName : input.name, input.value)));
 
         if (TemplateHelpers.GetProperty(schemaObj, "additionalProperties")?.Value is JValue { Type: JTokenType.Boolean } addlPropsBool &&
             !addlPropsBool.Value<bool>())
@@ -84,18 +105,24 @@ internal sealed class TypeSchemaConverter
             decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
         }
 
-        SyntaxBase typeSyntax;
+        return decoratorsAndNewLines;
+    }
+
+    private SyntaxBase ParseCoreTypeSyntax(JObject schemaObj, bool useAllowedDecorator, bool isNullable, List<SyntaxBase> decoratorsAndNewLines)
+    {
         var typeProp = TemplateHelpers.GetProperty(schemaObj, "type")?.Value?.Value<string>();
 
         if (TryParseResourceDerivedType(schemaObj) is { } resourceDerivedTypeSyntax)
         {
-            typeSyntax = resourceDerivedTypeSyntax;
+            return resourceDerivedTypeSyntax;
         }
-        else if (TemplateHelpers.GetProperty(schemaObj, "$ref")?.Value?.Value<string>() is { } refString)
+
+        if (TemplateHelpers.GetProperty(schemaObj, "$ref")?.Value?.Value<string>() is { } refString)
         {
-            typeSyntax = ParseTypeRef(refString, schemaObj);
+            return ParseTypeRef(refString, schemaObj);
         }
-        else if (TemplateHelpers.GetProperty(schemaObj, "discriminator")?.Value is JObject discriminatorObj)
+
+        if (TemplateHelpers.GetProperty(schemaObj, "discriminator")?.Value is JObject discriminatorObj)
         {
             var propertyName = TemplateHelpers.AssertString(TemplateHelpers.AssertRequiredProperty(discriminatorObj, "propertyName"));
             var mappingObj = TemplateHelpers.AssertObject(TemplateHelpers.AssertRequiredProperty(discriminatorObj, "mapping"));
@@ -106,22 +133,27 @@ internal sealed class TypeSchemaConverter
             var unionMembers = mappingObj.Properties()
                 .Select(p => ParseTypeSchema(TemplateHelpers.AssertObject(p.Value), allowAllowedValuesAsUnion: true, out _))
                 .ToArray();
-            typeSyntax = CreateUnionType(unionMembers);
+            return CreateUnionType(unionMembers);
         }
-        else if (!useAllowedDecorator && TemplateHelpers.GetProperty(schemaObj, "allowedValues")?.Value is JArray allowedValuesArray)
+
+        if (!useAllowedDecorator && TemplateHelpers.GetProperty(schemaObj, "allowedValues")?.Value is JArray allowedValuesArray)
         {
             if (string.Equals(typeProp, "array", StringComparison.OrdinalIgnoreCase))
             {
-                typeSyntax = allowedValuesArray.Count > 0 && allowedValuesArray.All(x => x is JArray)
+                return allowedValuesArray.Count > 0 && allowedValuesArray.All(x => x is JArray)
                     ? CreateUnionType(allowedValuesArray.Select(ParseLiteralType))
                     : CreateArrayType(CreateUnionType(allowedValuesArray.Select(ParseLiteralType)));
             }
-            else
-            {
-                typeSyntax = CreateUnionType(allowedValuesArray.Select(ParseLiteralType));
-            }
+
+            // Older Bicep builds included `null` inside `allowedValues` when `nullable: true` was set;
+            // skip it so we emit `('a' | 'b')?` rather than `('a' | 'b' | null)?`.
+            var literalValues = isNullable
+                ? allowedValuesArray.Where(x => x.Type != JTokenType.Null)
+                : allowedValuesArray;
+            return CreateUnionType(literalValues.Select(ParseLiteralType));
         }
-        else if (TemplateHelpers.GetProperty(schemaObj, "prefixItems")?.Value is JArray prefixItemsArray)
+
+        if (TemplateHelpers.GetProperty(schemaObj, "prefixItems")?.Value is JArray prefixItemsArray)
         {
             var children = new List<SyntaxBase> { SyntaxFactory.NewlineToken };
             foreach (var item in prefixItemsArray)
@@ -131,14 +163,16 @@ internal sealed class TypeSchemaConverter
                 children.Add(SyntaxFactory.NewlineToken);
             }
 
-            typeSyntax = new TupleTypeSyntax(SyntaxFactory.LeftSquareToken, children, SyntaxFactory.RightSquareToken);
+            return new TupleTypeSyntax(SyntaxFactory.LeftSquareToken, children, SyntaxFactory.RightSquareToken);
         }
-        else if (TemplateHelpers.GetProperty(schemaObj, "items")?.Value is JObject itemsObj)
+
+        if (TemplateHelpers.GetProperty(schemaObj, "items")?.Value is JObject itemsObj)
         {
             var itemType = ParseTypeSchema(itemsObj, allowAllowedValuesAsUnion: true, out _);
-            typeSyntax = CreateArrayType(itemType);
+            return CreateArrayType(itemType);
         }
-        else if (TemplateHelpers.GetProperty(schemaObj, "properties")?.Value is JObject ||
+
+        if (TemplateHelpers.GetProperty(schemaObj, "properties")?.Value is JObject ||
             TemplateHelpers.GetProperty(schemaObj, "additionalProperties")?.Value is JObject)
         {
             var children = new List<SyntaxBase> { SyntaxFactory.NewlineToken };
@@ -159,55 +193,79 @@ internal sealed class TypeSchemaConverter
                 children.Add(SyntaxFactory.NewlineToken);
             }
 
-            typeSyntax = new ObjectTypeSyntax(SyntaxFactory.LeftBraceToken, children, SyntaxFactory.RightBraceToken);
+            return new ObjectTypeSyntax(SyntaxFactory.LeftBraceToken, children, SyntaxFactory.RightBraceToken);
         }
-        else if (typeProp is not null)
+
+        if (typeProp is not null)
         {
             switch (typeProp.ToLowerInvariant())
             {
                 case "securestring":
-                    typeSyntax = new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier("string"));
                     decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(LanguageConstants.ParameterSecurePropertyName));
                     decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
-                    break;
+                    return new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier("string"));
                 case "secureobject":
-                    typeSyntax = new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier("object"));
                     decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(LanguageConstants.ParameterSecurePropertyName));
                     decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
-                    break;
+                    return new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier("object"));
                 case "__bicep_replace":
                     var fixupToken = SyntaxHelpers.CreatePlaceholderToken(TokenType.Identifier, "TODO: fill in correct type");
-                    typeSyntax = new TypeVariableAccessSyntax(new(fixupToken));
-                    break;
+                    return new TypeVariableAccessSyntax(new(fixupToken));
                 default:
                     var primitiveTypeName = typeProp.ToLowerInvariant();
-                    typeSyntax = tryLookupTypeName(primitiveTypeName) is not null
+                    return tryLookupTypeName(primitiveTypeName) is not null
                         ? new TypePropertyAccessSyntax(
                             new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier("sys")),
                             SyntaxFactory.DotToken,
                             SyntaxFactory.CreateIdentifier(primitiveTypeName))
                         : new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier(primitiveTypeName));
-                    break;
             }
         }
-        else
-        {
-            typeSyntax = new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier("any"));
-        }
 
-        if (TemplateHelpers.GetProperty(schemaObj, "nullable")?.Value is JValue { Type: JTokenType.Boolean } nullableVal)
-        {
-            var baseType = typeSyntax is UnionTypeSyntax
-                ? new ParenthesizedTypeSyntax(SyntaxFactory.LeftParenToken, typeSyntax, SyntaxFactory.RightParenToken)
-                : typeSyntax;
-
-            typeSyntax = nullableVal.Value<bool>()
-                ? new NullableTypeSyntax(baseType, SyntaxFactory.QuestionToken)
-                : new NonNullableTypeSyntax(baseType, SyntaxFactory.ExclamationToken);
-        }
-
-        return typeSyntax;
+        return new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier("any"));
     }
+
+    private static bool IsInternalBicepMetadataProperty(string? propertyName)
+        => propertyName is not null && propertyName.StartsWith("__bicep_", StringComparison.OrdinalIgnoreCase);
+
+    private IEnumerable<SyntaxBase> ProcessDecoratorsWithTransform(
+        IEnumerable<string> functionNames,
+        JObject parent,
+        Func<(string name, SyntaxBase value), (string name, SyntaxBase value)?> transformFunc)
+    {
+        foreach (var functionName in functionNames)
+        {
+            var expressionValue = TemplateHelpers.GetProperty(parent, functionName)?.Value;
+            if (tryParseJToken(expressionValue) is SyntaxBase expression &&
+                transformFunc((functionName, expression)) is { } transformOutput)
+            {
+                var (newFunctionName, newExpression) = transformOutput;
+
+                yield return SyntaxFactory.CreateDecorator(newFunctionName, newExpression);
+                yield return SyntaxFactory.NewlineToken;
+            }
+        }
+    }
+
+    private IEnumerable<SyntaxBase> ProcessMetadataMiscProperties(JObject parent)
+        => ProcessDecoratorsWithTransform(
+            ["metadata"],
+            parent,
+            input =>
+            {
+                if (input.value is ObjectSyntax metadataObject &&
+                    metadataObject.Properties.Any(x => !LanguageConstants.IdentifierComparer.Equals(x.TryGetKeyText(), "description") && !IsInternalBicepMetadataProperty(x.TryGetKeyText())))
+                {
+                    var filtered = new ObjectSyntax(
+                        metadataObject.OpenBrace,
+                        metadataObject.Properties.Where(x => !LanguageConstants.IdentifierComparer.Equals(x.TryGetKeyText(), "description") && !IsInternalBicepMetadataProperty(x.TryGetKeyText())),
+                        metadataObject.CloseBrace);
+
+                    return ("metadata", filtered);
+                }
+
+                return null;
+            });
 
     private static SyntaxBase CreateArrayType(SyntaxBase elementType)
     {

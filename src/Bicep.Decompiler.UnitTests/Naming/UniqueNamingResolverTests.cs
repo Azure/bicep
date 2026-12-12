@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using Azure.Deployments.Expression.Expressions;
 using Bicep.Decompiler.ArmHelpers;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -26,5 +27,27 @@ namespace Bicep.Decompiler.UnitTests.Naming
             output.Should().Be(expectedOutput);
         }
 
+        [TestMethod]
+        public void TryRequestResourceName_truncates_overly_long_generated_identifiers()
+        {
+            var resolver = new UniqueNamingResolver();
+            var longName = new string('a', 300);
+            var assigned = resolver.TryRequestResourceName("Microsoft.Storage/storageAccounts", new JTokenExpression(longName));
+            assigned.Should().NotBeNull();
+            assigned!.Length.Should().BeLessThanOrEqualTo(255);
+        }
+
+        [TestMethod]
+        public void TryRequestResourceName_symbolic_fallback_truncates_overly_long_qualified_name()
+        {
+            var resolver = new UniqueNamingResolver();
+            var longPrefix = new string('b', 230);
+            resolver.TryRequestResourceName($"{longPrefix}::x", "Microsoft.Storage/storageAccounts", null).Should().NotBeNull();
+            // Distinct symbolic name that escapes to the same identifier, forcing `${typeString}_{symbolicName}` fallback
+            var assigned = resolver.TryRequestResourceName($"{longPrefix}_x", "Microsoft.Storage/storageAccounts", null);
+            assigned.Should().NotBeNull();
+            assigned!.Length.Should().BeLessThanOrEqualTo(255);
+            assigned.Should().StartWith("Microsoft_Storage_storageAccounts_");
+        }
     }
 }
