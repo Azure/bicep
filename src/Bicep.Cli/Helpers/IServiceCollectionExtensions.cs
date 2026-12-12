@@ -47,6 +47,7 @@ public static class IServiceCollectionExtensions
             .AddSingleton<BuildCommand>()
             .AddSingleton<TestCommand>()
             .AddSingleton<BuildParamsCommand>()
+            .AddSingleton<BuildOrchestrationCommand>()
             .AddSingleton<DecompileCommand>()
             .AddSingleton<DecompileParamsCommand>()
             .AddSingleton<FormatCommand>()

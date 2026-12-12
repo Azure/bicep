@@ -8,6 +8,7 @@ namespace Bicep.Cli.Constants
         public const string Build = "build";
         public const string Test = "test";
         public const string BuildParams = "build-params";
+        public const string Orchestration = "orchestration";
         public const string Format = "format";
         public const string JsonRpc = "jsonrpc";
         public const string LocalDeploy = "local-deploy";

@@ -153,6 +153,7 @@ namespace Bicep.Cli
             rootCommand.Add(BuildCommand.CreateCommand(context));
             rootCommand.Add(TestCommand.CreateCommand(context));
             rootCommand.Add(BuildParamsCommand.CreateCommand(context));
+            rootCommand.Add(BuildOrchestrationCommand.CreateCommand(context));
             rootCommand.Add(FormatCommand.CreateCommand(context));
             rootCommand.Add(GenerateParametersFileCommand.CreateCommand(context));
             rootCommand.Add(DecompileCommand.CreateCommand(context));
