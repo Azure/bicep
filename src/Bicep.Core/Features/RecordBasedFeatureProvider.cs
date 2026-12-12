@@ -10,7 +10,6 @@ namespace Bicep.Core.Features
     {
         public static IFeatureProvider AllDisabled { get; } = new RecordBasedFeatureProvider(ExperimentalFeaturesEnabled.AllDisabled);
 
-        public string AssemblyVersion => throw new NotImplementedException();
         public IDirectoryHandle CacheRootDirectory => throw new NotImplementedException();
         public bool OciEnabled => features.OciEnabled;
         public bool SymbolicNameCodegenEnabled => features.SymbolicNameCodegen;

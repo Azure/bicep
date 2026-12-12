@@ -9,6 +9,7 @@ using System.Text.Json;
 using Bicep.Core.Artifacts;
 using Bicep.Core.Artifacts.References;
 using Bicep.Core.Extensions;
+using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Text;
 using Bicep.Core.Utils;
@@ -95,8 +96,10 @@ namespace Bicep.Core.SourceLink
             return BinaryData.FromStream(stream);
         }
 
-        public static SourceArchive CreateFrom(SourceFileGrouping sourceFileGrouping)
+        public static SourceArchive CreateFrom(Compilation compilation)
         {
+            var sourceFileGrouping = compilation.SourceFileGrouping;
+
             if (sourceFileGrouping.EntryPoint is not BicepFile)
             {
                 throw new InvalidOperationException("The entry point must be a Bicep file.");
@@ -105,8 +108,7 @@ namespace Bicep.Core.SourceLink
             var metadataBySourceFile = CreateMetadataBySourceFile(sourceFileGrouping);
             var sourceDocumentLink = CreateSourceFileLinks(sourceFileGrouping, metadataBySourceFile);
             var entryPointPath = metadataBySourceFile[sourceFileGrouping.EntryPoint].Path;
-            var bicepVersion = sourceFileGrouping.EntryPoint.LoadFeatures().AssemblyVersion;
-            var metadata = new SourceArchiveMetadata(CurrentMetadataVersion, bicepVersion, entryPointPath, [.. metadataBySourceFile.Values], sourceDocumentLink);
+            var metadata = new SourceArchiveMetadata(CurrentMetadataVersion, compilation.BicepVersion.AssemblyFileVersion, entryPointPath, [.. metadataBySourceFile.Values], sourceDocumentLink);
             var fileEntries = metadataBySourceFile.ToFrozenDictionary(x => x.Value.ArchivePath, x => x.Key.Text);
 
             return new SourceArchive(metadata, fileEntries);

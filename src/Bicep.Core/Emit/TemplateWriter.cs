@@ -1777,7 +1777,7 @@ namespace Bicep.Core.Emit
                 emitter.EmitObjectProperty("_generator", () =>
                 {
                     emitter.EmitProperty("name", LanguageConstants.LanguageId);
-                    emitter.EmitProperty("version", this.Context.SemanticModel.Features.AssemblyVersion);
+                    emitter.EmitProperty("version", this.Context.SemanticModel.BicepVersion.AssemblyFileVersion);
                 });
 
                 var exportedVariables = Context.SemanticModel.Exports.Values.OfType<ExportedVariableMetadata>().ToImmutableArray();

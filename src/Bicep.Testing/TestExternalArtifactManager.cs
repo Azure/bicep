@@ -46,7 +46,7 @@ namespace Bicep.Testing
                 throw new InvalidOperationException($"Module {moduleArtifactId} has errors.");
             }
 
-            BinaryData? sourceArchiveData = withSource ? SourceArchive.CreateFrom(compilationResult.Compilation.SourceFileGrouping).PackIntoBinaryData() : null;
+            BinaryData? sourceArchiveData = withSource ? SourceArchive.CreateFrom(compilationResult.Compilation).PackIntoBinaryData() : null;
             await ociRegistry.PublishModule(targetReference, ModuleArtifactPackage.FromTemplate(BinaryData.FromString(compilationResult.Template.ToString()), sourceArchiveData, documentationUri));
         }
 

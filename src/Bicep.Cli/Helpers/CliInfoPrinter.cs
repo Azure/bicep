@@ -2,16 +2,16 @@
 // Licensed under the MIT License.
 
 using System.IO.Compression;
+using Bicep.Core;
 using Bicep.Core.Exceptions;
-using Bicep.Core.Utils;
 
 namespace Bicep.Cli.Helpers
 {
     public static class CliInfoPrinter
     {
-        public static void PrintVersion(IOContext io, IEnvironment environment)
+        public static void PrintVersion(IOContext io, BicepVersionInfo bicepVersion)
         {
-            var output = $@"Bicep CLI version {environment.GetVersionString()}{System.Environment.NewLine}";
+            var output = $@"Bicep CLI version {bicepVersion}{System.Environment.NewLine}";
 
             io.Output.Writer.Write(output);
             io.Output.Writer.Flush();

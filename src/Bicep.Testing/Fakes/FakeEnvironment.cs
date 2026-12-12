@@ -26,6 +26,4 @@ public record FakeEnvironment(ImmutableDictionary<string, string?> Variables, st
     public OSPlatform? CurrentPlatform => this.realEnvironment.CurrentPlatform;
 
     public Architecture CurrentArchitecture => this.realEnvironment.CurrentArchitecture;
-
-    public IEnvironment.BicepVersionInfo CurrentVersion => this.realEnvironment.CurrentVersion;
 }

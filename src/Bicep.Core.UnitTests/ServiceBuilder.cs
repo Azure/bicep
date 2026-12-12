@@ -39,6 +39,7 @@ public class ServiceBuilder
     {
         this.services = new ServiceCollection()
             .AddSingleton<IEnvironment>(TestEnvironment.Default)
+            .AddSingleton(BicepVersionInfo.Development)
             .AddBicepCore()
             .AddBicepDecompiler()
             .AddSingleton(BicepTestConstants.TestRegistryConfiguration)

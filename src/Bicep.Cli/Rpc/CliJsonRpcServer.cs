@@ -34,7 +34,7 @@ namespace Bicep.Cli.Rpc;
 public class CliJsonRpcServer(
     BicepCompiler compiler,
     InputOutputArgumentsResolver inputOutputArgumentsResolver,
-    IEnvironment environment,
+    BicepVersionInfo bicepVersion,
     IBicepDocumentationGenerator documentationGenerator,
     DocsGenerationOptionsResolver docsOptionsResolver,
     ExplicitConfigurationScopeFactory explicitConfigurationScopeFactory,
@@ -53,7 +53,7 @@ public class CliJsonRpcServer(
     {
         await Task.Yield();
 
-        return new(environment.CurrentVersion.Version);
+        return new(bicepVersion.Version);
     }
 
     /// <inheritdoc/>

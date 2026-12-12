@@ -101,7 +101,7 @@ namespace Bicep.Cli.Commands
             SourceArchive? sourceArchive = null;
             if (publishSource)
             {
-                sourceArchive = SourceArchive.CreateFrom(compilation.SourceFileGrouping);
+                sourceArchive = SourceArchive.CreateFrom(compilation);
                 Trace.WriteLine("Publishing Bicep module with source");
             }
 

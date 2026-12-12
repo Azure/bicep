@@ -4,11 +4,6 @@ namespace Bicep.Core.Utils;
 
 public static class IEnvironmentExtensions
 {
-    public static string GetVersionString(this IEnvironment environment)
-        => environment.CurrentVersion.CommitRef is { } ?
-            $"{environment.CurrentVersion.Version} ({environment.CurrentVersion.CommitRef})" :
-            environment.CurrentVersion.Version;
-
     // Only a leading "~" is expanded. Environment variables ("%APPDATA%", "$HOME") aren't, because their syntax differs between platforms.
     public static string ExpandPath(this IEnvironment environment, string path)
     {

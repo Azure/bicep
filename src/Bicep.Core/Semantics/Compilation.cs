@@ -21,6 +21,7 @@ namespace Bicep.Core.Semantics
 
         public Compilation(
             IEnvironment environment,
+            BicepVersionInfo bicepVersion,
             INamespaceProvider namespaceProvider,
             SourceFileGrouping sourceFileGrouping,
             IBicepAnalyzer linterAnalyzer,
@@ -29,6 +30,7 @@ namespace Bicep.Core.Semantics
             CompilerVersionCheckOptions compilerVersionCheckOptions)
         {
             this.Environment = environment;
+            this.BicepVersion = bicepVersion;
             this.SourceFileGrouping = sourceFileGrouping;
             this.NamespaceProvider = namespaceProvider;
             this.LinterAnalyzer = linterAnalyzer;
@@ -56,6 +58,8 @@ namespace Bicep.Core.Semantics
         public INamespaceProvider NamespaceProvider { get; }
 
         public IEnvironment Environment { get; }
+
+        public BicepVersionInfo BicepVersion { get; }
 
         public CompilerVersionCheckOptions CompilerVersionCheckOptions { get; }
 
@@ -112,6 +116,7 @@ namespace Bicep.Core.Semantics
             this,
             this.SourceFileGrouping,
             this.Environment,
+            this.BicepVersion,
             bicepFile,
             this.CompilerVersionCheckOptions);
     }

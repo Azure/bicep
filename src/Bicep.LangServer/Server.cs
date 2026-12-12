@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.ServiceProcess;
+using Bicep.Core;
 using Bicep.Core.Artifacts.Catalog;
 using Bicep.Core.Artifacts.Catalog.Brm;
 using Bicep.Core.Features;
@@ -121,7 +122,8 @@ namespace Bicep.LanguageServer
         {
             await server.Initialize(cancellationToken);
 
-            server.LogInfo($"Bicep version: {environment.GetVersionString()}, OS: {environment.CurrentPlatform?.ToString() ?? "unknown"}, Architecture: {environment.CurrentArchitecture}");
+            var bicepVersion = server.GetRequiredService<BicepVersionInfo>();
+            server.LogInfo($"Bicep version: {bicepVersion}, OS: {environment.CurrentPlatform?.ToString() ?? "unknown"}, Architecture: {environment.CurrentArchitecture}");
             server.LogInfo($"Running on processId {System.Environment.ProcessId}");
 
             if (FeatureProvider.TracingEnabled)

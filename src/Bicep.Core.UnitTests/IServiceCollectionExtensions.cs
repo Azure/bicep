@@ -67,7 +67,7 @@ public static class IServiceCollectionExtensions
         => WithEnvironment(services, TestEnvironment.Default.WithVariables(variables));
 
     public static IServiceCollection WithBicepVersion(this IServiceCollection services, string version, string? commitRef = null)
-        => WithEnvironment(services, TestEnvironment.Default.WithVersion(version, commitRef));
+        => Register(services, BicepVersionInfo.Development with { Version = version, CommitRef = commitRef });
 
     public static IServiceCollection WithCompilerVersionCheckOptions(this IServiceCollection services, CompilerVersionCheckOptions compilerVersionCheckOptions)
         => Register(services, compilerVersionCheckOptions);
