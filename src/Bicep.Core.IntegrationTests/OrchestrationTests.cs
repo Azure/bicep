@@ -2,10 +2,13 @@
 // Licensed under the MIT License.
 
 using Bicep.Core.Diagnostics;
+using Bicep.Core.Exceptions;
 using Bicep.Core.Semantics;
+using Bicep.Core.TypeSystem;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.UnitTests.Utils;
+using Bicep.Core.Utils.Snapshots;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json.Linq;
@@ -173,6 +176,103 @@ public class OrchestrationTests : TestBase
         var labels = result.Template["resources"]!["apps::backend"]!["properties"]!["body"]!["labels"]!;
         labels["environment"]!.Value<string>().Should().Contain("variables('global')");
         labels["region"]!.Value<string>().Should().Contain("variables('regional')");
+    }
+
+    [TestMethod]
+    public async Task Orchestration_snapshot_expands_stacks_with_optional_symbolic_names()
+    {
+        var result = CompilationHelper.Compile(
+            ServicesWithOrchestration,
+            ("stack.bicep", ""),
+            ("stack.bicepparam", "using './stack.bicep'"),
+            ("main.bicep", """
+                targetScope = 'orchestrator'
+                param regions array = ['westus', 'eastus']
+
+                configuration global = {
+                  values: { environment: 'production' }
+                }
+                configuration regional = [for region in regions: {
+                  labels: { region: region }
+                  values: { location: region }
+                }]
+                group apps = [for (region, i) in regions: {
+                  labels: { region: region }
+                  stack backend './stack.bicepparam' = {
+                    labels: {
+                      environment: global.values.environment
+                      location: regional[i].values.location
+                    }
+                  }
+                }]
+                """));
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        const string emptyParams = """{"$schema":"https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#","contentVersion":"1.0.0.0","parameters":{}}""";
+
+        var withSymbolicNames = await SnapshotHelper.GetSnapshot(
+            ResourceScope.Orchestrator,
+            result.Template!.ToString(),
+            emptyParams,
+            null, null, null, null, null, null,
+            [],
+            includeSymbolicNames: true,
+            CancellationToken.None);
+
+        withSymbolicNames.Diagnostics.Should().BeEmpty();
+        withSymbolicNames.PredictedResources.Should().HaveCount(2);
+        withSymbolicNames.PredictedResources.Select(r => r.GetProperty("symbolicName").GetString())
+            .Should().Equal("apps::backend[0]", "apps::backend[1]");
+        var resolvedLabels = withSymbolicNames.PredictedResources
+            .Select(r => r.GetProperty("properties").GetProperty("body").GetProperty("labels"))
+            .ToArray();
+        resolvedLabels.Select(l => l.GetProperty("region").GetString()).Should().Equal("westus", "eastus");
+        resolvedLabels.Select(l => l.GetProperty("environment").GetString()).Should().OnlyContain(v => v == "production");
+
+        var withoutSymbolicNames = await SnapshotHelper.GetSnapshot(
+            ResourceScope.Orchestrator,
+            result.Template.ToString(),
+            emptyParams,
+            null, null, null, null, null, null,
+            [],
+            CancellationToken.None);
+
+        withoutSymbolicNames.PredictedResources.Should().HaveCount(2);
+        withoutSymbolicNames.PredictedResources.Should().AllSatisfy(r => r.TryGetProperty("symbolicName", out _).Should().BeFalse());
+    }
+
+    [TestMethod]
+    public async Task Orchestration_snapshot_rejects_dynamic_group_stack_label_conflicts()
+    {
+        var result = CompilationHelper.Compile(
+            ServicesWithOrchestration,
+            ("stack.bicep", ""),
+            ("stack.bicepparam", "using './stack.bicep'"),
+            ("main.bicep", """
+                targetScope = 'orchestrator'
+                param stackLabels object = { REGION: 'override' }
+
+                group apps = {
+                  labels: { region: 'westus' }
+                  stack backend './stack.bicepparam' = {
+                    labels: stackLabels
+                  }
+                }
+                """));
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        const string emptyParams = """{"$schema":"https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#","contentVersion":"1.0.0.0","parameters":{}}""";
+
+        var act = () => SnapshotHelper.GetSnapshot(
+            ResourceScope.Orchestrator,
+            result.Template!.ToString(),
+            emptyParams,
+            null, null, null, null, null, null,
+            [],
+            includeSymbolicNames: true,
+            CancellationToken.None);
+
+        await act.Should().ThrowAsync<BicepException>().WithMessage("*defined on both the group and stack*");
     }
 
     [TestMethod]

@@ -106,8 +106,9 @@ public class SnapshotCommand(
 
         try
         {
+            var targetScope = compilation.GetEntrypointSemanticModel().TargetScope;
             return await SnapshotHelper.GetSnapshot(
-                targetScope: compilation.GetEntrypointSemanticModel().TargetScope,
+                targetScope: targetScope,
                 templateContent: templateContent,
                 parametersContent: parametersContent,
                 tenantId: arguments.TenantId,
@@ -116,9 +117,9 @@ public class SnapshotCommand(
                 resourceGroup: arguments.ResourceGroup,
                 location: arguments.Location,
                 deploymentName: arguments.DeploymentName,
-                cancellationToken: cancellationToken,
-                // TODO: Add support for external input values
-                externalInputs: []);
+                externalInputs: [],
+                includeSymbolicNames: targetScope == ResourceScope.Orchestrator,
+                cancellationToken: cancellationToken);
         }
         catch (TemplateValidationException e)
         {

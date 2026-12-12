@@ -19,6 +19,7 @@ using Bicep.Core;
 using Bicep.Core.ArmHelpers;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Emit;
+using Bicep.Core.Exceptions;
 using Bicep.Core.Extensions;
 using Bicep.Core.Json;
 using Bicep.Core.Semantics;
@@ -38,6 +39,32 @@ public static class SnapshotHelper
         JToken? Config,
         JToken Value);
 
+    public static Task<Snapshot> GetSnapshot(
+        ResourceScope targetScope,
+        string templateContent,
+        string parametersContent,
+        string? tenantId,
+        string? managementGroupId,
+        string? subscriptionId,
+        string? resourceGroup,
+        string? deploymentName,
+        string? location,
+        ImmutableArray<ExternalInputValue> externalInputs,
+        CancellationToken cancellationToken)
+        => GetSnapshot(
+            targetScope,
+            templateContent,
+            parametersContent,
+            tenantId,
+            managementGroupId,
+            subscriptionId,
+            resourceGroup,
+            deploymentName,
+            location,
+            externalInputs,
+            includeSymbolicNames: false,
+            cancellationToken);
+
     public static async Task<Snapshot> GetSnapshot(
         ResourceScope targetScope,
         string templateContent,
@@ -49,6 +76,7 @@ public static class SnapshotHelper
         string? deploymentName,
         string? location,
         ImmutableArray<ExternalInputValue> externalInputs,
+        bool includeSymbolicNames,
         CancellationToken cancellationToken)
     {
         var parameters = parametersContent.FromJson<DeploymentParametersDefinition>();
@@ -66,10 +94,24 @@ public static class SnapshotHelper
             referenceFunctionPreflightEnabled: true,
             cancellationToken: cancellationToken);
 
+        if (targetScope == ResourceScope.Orchestrator)
+        {
+            ValidateOrchestrationLabels(expansionResult.extensibleResources);
+        }
+
         return new(
             [
                 .. expansionResult.preflightResources.Select(x => JsonElementFactory.CreateElement(JsonExtensions.ToJson(DeploymentPreflightResourceWithParsedExpressions.From(x)))),
-                .. expansionResult.extensibleResources.Select(x => JsonElementFactory.CreateElement(JsonExtensions.ToJson(new DeploymentWhatIfExtensibleResource
+                .. expansionResult.extensibleResources.Select(x => JsonElementFactory.CreateElement(JsonExtensions.ToJson(includeSymbolicNames
+                    ? (object)new
+                    {
+                        SymbolicName = x.SymbolicName,
+                        Type = x.Type,
+                        ApiVersion = x.ApiVersion,
+                        Identifiers = x.Identifiers?.ToObject<JObject>(),
+                        Properties = x.Properties?.ToObject<JObject>(),
+                    }
+                    : new DeploymentWhatIfExtensibleResource
                     {
                         Type = x.Type,
                         ApiVersion = x.ApiVersion,
@@ -81,6 +123,42 @@ public static class SnapshotHelper
                 .. expansionResult.diagnostics.Select(d => $"{d.Target} {d.Level} {d.Code}: {d.Message}")
             ],
             (expansionResult.outputs ?? []).ToImmutableDictionary(kvp => kvp.Key, kvp => JsonElementFactory.CreateElement(JsonExtensions.ToJson(ConvertToJToken(kvp.Value)))));
+    }
+
+    private static void ValidateOrchestrationLabels(IEnumerable<ExtensibleResource> extensibleResources)
+    {
+        foreach (var resource in extensibleResources)
+        {
+            var properties = resource.Properties?.ToObject<JObject>();
+            if (properties?[EmitConstants.OrchestrationGroupLabelsProperty] is not { } groupLabels ||
+                properties[EmitConstants.OrchestrationStackLabelsProperty] is not { } stackLabels)
+            {
+                continue;
+            }
+
+            if (groupLabels is not JObject groupObject ||
+                stackLabels is not JObject stackObject)
+            {
+                throw new BicepException($"Labels for stack '{resource.SymbolicName}' must be resolvable before deployment.");
+            }
+
+            var groupNames = groupObject.Properties().Select(property => property.Name)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var stackNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var label in stackObject.Properties())
+            {
+                if (!stackNames.Add(label.Name))
+                {
+                    throw new BicepException($"Label '{label.Name}' differs only in casing from another label on stack '{resource.SymbolicName}'. Stack labels combined with group labels must have distinct names ignoring case.");
+                }
+            }
+
+            var duplicate = stackObject.Properties().FirstOrDefault(property => groupNames.Contains(property.Name));
+            if (duplicate is not null)
+            {
+                throw new BicepException($"Label '{duplicate.Name}' is defined on both the group and stack '{resource.SymbolicName}'. Label names must be distinct.");
+            }
+        }
     }
 
     private static JToken? TryGetExternalInputValue(DeploymentExternalInputDefinition externalInputDefinition, ImmutableArray<ExternalInputValue> externalInputs)
