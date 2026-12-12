@@ -195,9 +195,9 @@ public class ParametersJsonWriter
                 return exp;
             }
 
-            var serialized = ExpressionsEngine.SerializeExpression(function);
+            var serialized = ExpressionsEngine.SerializeExpression(new FunctionExpression(function.Function, function.Parameters, []));
             return !this.Context.SemanticModel.ExternalInputReferences.InfoBySerializedExpression.TryGetValue(serialized, out var info)
                 ? exp
-                : new FunctionExpression(LanguageConstants.ExternalInputsArmFunctionName, [new JTokenExpression(info.DefinitionKey)], []);
+                : new FunctionExpression(LanguageConstants.ExternalInputsArmFunctionName, [new JTokenExpression(info.DefinitionKey)], function.Properties);
         });
 }

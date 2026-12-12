@@ -691,7 +691,9 @@ namespace Bicep.Core.Emit
 
             var externalInputDefinitions = evaluator.TryGetExternalInputDefinitions();
             ParameterAssignmentValue? usingConfig = null;
-            if (evaluator.EvaluateUsingConfig(model.Root) is { } usingConfigResult)
+            if (model.Root.UsingDeclarationSyntax?.Config is { } config &&
+                model.GetTypeInfo(config) is not ErrorType &&
+                evaluator.EvaluateUsingConfig(model.Root) is { } usingConfigResult)
             {
                 usingConfig = new(usingConfigResult.Value, usingConfigResult.Expression, usingConfigResult.KeyVaultReference);
             }
@@ -799,7 +801,7 @@ namespace Bicep.Core.Emit
                     diagnostics.Write(syntax.WithClause, x => x.UsingWithClauseRequiresExperimentalFeature());
                 }
 
-                if (syntax.WithClause is SkippedTriviaSyntax && model.Features.DeployCommandsEnabled)
+                if (syntax.WithClause is SkippedTriviaSyntax && model.Features.DeployCommandsEnabled && model.TargetScope is not ResourceScope.Orchestrator)
                 {
                     diagnostics.Write(syntax, x => x.UsingWithClauseRequiredIfExperimentalFeatureEnabled());
                 }

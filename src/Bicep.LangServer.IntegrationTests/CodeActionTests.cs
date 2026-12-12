@@ -48,6 +48,38 @@ namespace Bicep.LangServer.IntegrationTests
         private const string FixAllOccurrencesTitlePrefix = "Fix all occurrences of ";
 
         [TestMethod]
+        public async Task Code_actions_work_when_referenced_stack_has_invalid_using_config()
+        {
+            var mainFile = new LanguageClientFile("/example/main.bicep", """
+                targetScope = 'orchestrator'
+                var unused = 'test'
+                stack example './stack.bicepparam' = {
+                  inputs: {}
+                }
+                """);
+            var fileResolver = new InMemoryFileResolver(new Dictionary<Uri, string>
+            {
+                [InMemoryFileResolver.GetFileUri("/example/stack.bicepparam")] = """
+                    using './stack.bicep' with {
+                      mode: 'deployment'
+                      scope: '/subscriptions/test/resourceGroups/test'
+                      preChecks: [checks.resourceExists('id')]
+                    }
+                    """,
+                [InMemoryFileResolver.GetFileUri("/example/stack.bicep")] = "",
+            });
+
+            using var helper = await MultiFileLanguageServerHelper.StartLanguageServer(TestContext,
+                services => services
+                    .WithFileExplorer(new FileSystemFileExplorer(fileResolver.MockFileSystem))
+                    .WithFeatureOverrides(new(DeployCommandsEnabled: true) { OrchestrationEnabled = true }));
+            await helper.OpenFileOnceAsync(TestContext, mainFile);
+
+            var codeActions = await RequestCodeActions(helper.Client, mainFile, new TextSpan(mainFile.Text.IndexOf("unused", StringComparison.Ordinal), 0));
+            codeActions.Should().Contain(action => action.Title.StartsWith(RemoveUnusedVariableTitle));
+        }
+
+        [TestMethod]
         [DataRow(true, "string", "securestring")]
         [DataRow(true, "object", "secureObject")]
         [DataRow(false, "string", "securestring")]
