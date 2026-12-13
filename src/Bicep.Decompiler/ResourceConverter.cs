@@ -1,0 +1,752 @@
+// Copyright (c) Microsoft Corporation.
+// Licensed under the MIT License.
+
+using System.Globalization;
+using Azure.Deployments.Core.Definitions.Identifiers;
+using Azure.Deployments.Expression.Engines;
+using Azure.Deployments.Expression.Expressions;
+using Azure.Deployments.Expression.Extensions;
+using Bicep.Core;
+using Bicep.Core.Artifacts;
+using Bicep.Core.Emit;
+using Bicep.Core.Extensions;
+using Bicep.Core.Parsing;
+using Bicep.Core.Syntax;
+using Bicep.Decompiler.ArmHelpers;
+using Bicep.Decompiler.Exceptions;
+using Bicep.IO.Abstraction;
+using Newtonsoft.Json.Linq;
+
+namespace Bicep.Decompiler;
+
+internal sealed class ResourceConverter
+{
+    private readonly TemplateConversionContext context;
+    private readonly ExpressionConverter expressionConverter;
+    private readonly TypeSchemaConverter typeSchemaConverter;
+    private readonly Func<IOUri, JObject, DecompileOptions, ProgramSyntax> parseNestedTemplate;
+
+    public ResourceConverter(
+        TemplateConversionContext context,
+        ExpressionConverter expressionConverter,
+        TypeSchemaConverter typeSchemaConverter,
+        Func<IOUri, JObject, DecompileOptions, ProgramSyntax> parseNestedTemplate)
+    {
+        this.context = context;
+        this.expressionConverter = expressionConverter;
+        this.typeSchemaConverter = typeSchemaConverter;
+        this.parseNestedTemplate = parseNestedTemplate;
+    }
+
+    public SyntaxBase ParseResource(IEvaluationContext evalContext, IReadOnlyDictionary<string, string> copyResourceLookup, ResourceEntry entry)
+    {
+        var (symbolicName, resource) = entry;
+        var isExtensible = context.IsExtensibleResource(resource);
+
+        // mandatory properties
+        var (typeString, nameString, apiVersionString) = symbolicName is not null
+            ? TemplateHelpers.ParseSymbolicResource(resource, isExtensible)
+            : TemplateHelpers.ParseResource(resource);
+        if (apiVersionString is not null && ExpressionsEngine.IsLanguageExpression(apiVersionString))
+        {
+            // Using variables to define API versions is a common authoring pattern used in JSON.
+            // It's not supported in Bicep. Let's try to detect it and fix it where possible.
+            apiVersionString = TryEvaluate(evalContext, apiVersionString) switch
+            {
+                JValue jValue when jValue.IsTextBasedJTokenType() => jValue.ToString(CultureInfo.InvariantCulture),
+                _ => apiVersionString,
+            };
+        }
+
+        if (StringComparer.OrdinalIgnoreCase.Equals(typeString, TemplateWriter.NestedDeploymentResourceType))
+        {
+            return ParseModule(copyResourceLookup, resource, symbolicName, typeString, nameString);
+        }
+
+        Token? existingKeyword = null;
+        if (TemplateHelpers.GetProperty(resource, "existing") is { } existingProp)
+        {
+            if (existingProp.Value.Type != JTokenType.Boolean)
+            {
+                throw new ConversionFailedException("Expected the value of the \"existing\" property to be a boolean.", existingProp);
+            }
+
+            if (existingProp.Value.Value<bool>())
+            {
+                existingKeyword = SyntaxFactory.ExistingKeywordToken;
+            }
+        }
+
+        // Metadata/description should be first
+        var decoratorsAndNewLines = typeSchemaConverter.ProcessMetadataDescription(resource).ToList();
+
+        if (TemplateHelpers.GetProperty(resource, "@options") is { } optionsProp)
+        {
+            var optionsObj = TemplateHelpers.AssertObject(optionsProp.Value, "Expected \"@options\" to be an object.");
+            foreach (var option in optionsObj.Properties().OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                var argsArray = TemplateHelpers.AssertArray(option.Value, $"Expected \"@options.{option.Name}\" to be an array.");
+                var argSyntaxes = argsArray.Select(expressionConverter.ParseJToken).ToArray();
+                decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(option.Name, argSyntaxes));
+                decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
+            }
+        }
+
+        if (TemplateHelpers.GetProperty(resource, LanguageConstants.ResourceMethodPropertyName) is { } methodProp)
+        {
+            var methodValue = TemplateHelpers.AssertString(methodProp.Value, $"Expected \"{LanguageConstants.ResourceMethodPropertyName}\" to be a string.");
+            if (string.Equals(methodValue, LanguageConstants.ResourceMethodPatchValue, StringComparison.OrdinalIgnoreCase))
+            {
+                decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(LanguageConstants.PatchDecoratorName));
+                decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
+            }
+            else
+            {
+                throw new ConversionFailedException($"Unsupported resource method '{methodValue}'.", methodProp);
+            }
+        }
+
+        var (value, resourceCopyDecorators) = ProcessResourceCopy(resource, res =>
+        {
+            var body = isExtensible
+                ? ProcessExtensibleResourceBody(copyResourceLookup, res)
+                : ProcessResourceBody(copyResourceLookup, res);
+
+            return ProcessCondition(res, body);
+        });
+
+        decoratorsAndNewLines.AddRange(resourceCopyDecorators);
+
+        var identifier = context.LookupResourceIdentifier(symbolicName, typeString, nameString);
+        var fullTypeString = apiVersionString is not null ? $"{typeString}@{apiVersionString}" : typeString;
+
+        return new ResourceDeclarationSyntax(
+            decoratorsAndNewLines,
+            SyntaxFactory.ResourceKeywordToken,
+            SyntaxFactory.CreateIdentifierWithTrailingSpace(identifier),
+            SyntaxFactory.CreateStringLiteral(fullTypeString),
+            existingKeyword,
+            SyntaxFactory.AssignmentToken,
+            [],
+            value);
+    }
+
+    private SyntaxBase ParseModule(IReadOnlyDictionary<string, string> copyResourceLookup, JObject resource, string? symbolicName, string typeString, string? nameString)
+    {
+        var expectedProps = new HashSet<string>(new[]
+        {
+            "name",
+            "type",
+            "apiVersion",
+            "location",
+            "properties",
+            "dependsOn",
+            "comments",
+            "metadata",
+        }, StringComparer.OrdinalIgnoreCase);
+
+        var propsToOmit = new HashSet<string>(new[]
+        {
+            "condition",
+            LanguageConstants.CopyLoopIdentifier,
+            "resourceGroup",
+            "subscriptionId",
+            "metadata",
+        }, StringComparer.OrdinalIgnoreCase);
+
+        TemplateHelpers.AssertUnsupportedProperty(resource, "scope", "The 'scope' property is not supported");
+        foreach (var prop in resource.Properties())
+        {
+            if (propsToOmit.Contains(prop.Name))
+            {
+                continue;
+            }
+
+            if (!expectedProps.Contains(prop.Name))
+            {
+                throw new ConversionFailedException($"Unrecognized top-level resource property '{prop.Name}'", prop);
+            }
+        }
+
+        var identifier = context.LookupResourceIdentifier(symbolicName, typeString, nameString);
+
+        var nestedProperties = TemplateHelpers.GetNestedProperty(resource, "properties");
+        var nestedTemplate = TemplateHelpers.GetNestedProperty(resource, "properties", "template");
+        if (nestedProperties is not null && nestedTemplate is not null)
+        {
+            if (nestedTemplate is not JObject nestedTemplateObject)
+            {
+                throw new ConversionFailedException($"Expected template object for {typeString} {nameString}", nestedTemplate);
+            }
+
+            var expressionEvaluationScope = TemplateHelpers.GetNestedProperty(resource, "properties", "expressionEvaluationOptions", "scope")?.ToString();
+            var existingParameters = TemplateHelpers.GetNestedProperty(nestedTemplateObject, "parameters");
+            var hasNestedParameters = existingParameters is not null && existingParameters.Children().Any();
+            var isInnerScope = StringComparer.OrdinalIgnoreCase.Equals(expressionEvaluationScope, "inner") ||
+                (expressionEvaluationScope is null && hasNestedParameters);
+
+            if (!isInnerScope)
+            {
+                if (hasNestedParameters && existingParameters is not null)
+                {
+                    throw new ConversionFailedException($"Outer-scoped nested templates cannot contain parameters", existingParameters);
+                }
+
+                var (rewrittenTemplate, parameters) = TemplateHelpers.ConvertNestedTemplateInnerToOuter(nestedTemplateObject);
+
+                if (TemplateHelpers.GetNestedProperty(rewrittenTemplate, "parameters") is not JObject rewrittenParameters)
+                {
+                    rewrittenParameters = new JObject();
+                    rewrittenTemplate["parameters"] = rewrittenParameters;
+                }
+
+                foreach (var parameter in parameters.Keys)
+                {
+                    if (TemplateHelpers.GetNestedProperty(context.Template, "parameters", parameter) is { } parentTemplateParam &&
+                        parentTemplateParam.DeepClone() is JObject nestedParam)
+                    {
+                        rewrittenParameters[parameter] = nestedParam;
+                        TemplateHelpers.RemoveNestedProperty(nestedParam, "defaultValue");
+                    }
+                    else
+                    {
+                        rewrittenParameters[parameter] = new JObject
+                        {
+                            ["type"] = parameters[parameter].type,
+                        };
+                    }
+                }
+
+                nestedTemplateObject = rewrittenTemplate;
+                nestedProperties["template"] = rewrittenTemplate;
+                nestedProperties["parameters"] = new JObject(parameters.Select(x => new JProperty(
+                    x.Key,
+                    new JObject
+                    {
+                        ["value"] = ExpressionsEngine.SerializeExpression(x.Value.expression),
+                    })));
+            }
+
+            // Metadata/description should be first
+            var decoratorsAndNewLines = typeSchemaConverter.ProcessMetadataDescription(resource).ToList();
+
+            var (nestedBody, resourceCopyDecorators) = ProcessResourceCopy(resource, x => ProcessModuleBody(copyResourceLookup, x));
+            decoratorsAndNewLines.AddRange(resourceCopyDecorators);
+            var nestedValue = ProcessCondition(resource, nestedBody);
+
+            var filePath = $"./nested_{identifier}.bicep";
+            var nestedModuleUri = context.BicepFileUri.Resolve(filePath);
+
+            if (context.Workspace.TryGetSourceFile(nestedModuleUri) is not null)
+            {
+                throw new ConversionFailedException($"Unable to generate duplicate module to path ${nestedModuleUri} for {typeString} {nameString}", nestedTemplate);
+            }
+
+            var nestedOptions = context.Options with { AllowMissingParamsAndVars = context.Options.AllowMissingParamsAndVarsInNestedTemplates };
+            var nestedProgram = parseNestedTemplate(nestedModuleUri, nestedTemplateObject, nestedOptions);
+            var nestedBicepFile = context.SourceFileFactory.CreateBicepFile(nestedModuleUri, nestedProgram.ToString());
+            context.Workspace.UpsertSourceFile(nestedBicepFile);
+
+            return new ModuleDeclarationSyntax(
+                decoratorsAndNewLines,
+                SyntaxFactory.ModuleKeywordToken,
+                SyntaxFactory.CreateIdentifierWithTrailingSpace(identifier),
+                SyntaxFactory.CreateStringLiteral(filePath),
+                SyntaxFactory.AssignmentToken,
+                [],
+                nestedValue);
+        }
+        else
+        {
+            var pathProperty = TemplateHelpers.GetNestedProperty(resource, "properties", "templateLink", "uri")
+                            ?? TemplateHelpers.GetNestedProperty(resource, "properties", "templateLink", "relativePath");
+
+            var idProperty = TemplateHelpers.GetNestedProperty(resource, "properties", "templateLink", "id");
+
+            // Metadata/description should be first
+            var decoratorsAndNewLines = typeSchemaConverter.ProcessMetadataDescription(resource).ToList();
+
+            var (body, resourceCopyDecorators) = ProcessResourceCopy(resource, x => ProcessModuleBody(copyResourceLookup, x));
+            decoratorsAndNewLines.AddRange(resourceCopyDecorators);
+            var value = ProcessCondition(resource, body);
+
+            // fetch the module templatespec if the id property set else fetch the module path
+            SyntaxBase modulePath;
+            IOUri? jsonTemplateUri = null;
+            if (pathProperty?.Value<string>() is string templatePathString)
+            {
+                (modulePath, jsonTemplateUri) = GetModuleFilePath(templatePathString);
+            }
+            else if (idProperty?.Value<string>() is string templateSpecIdString)
+            {
+                modulePath = GetModuleFromId(templateSpecIdString, resource);
+            }
+            else
+            {
+                throw new ConversionFailedException($"Unable to find \"uri\" or \"relativePath\" or \"id\" properties under {resource["name"]}.properties.templateLink for linked template.", resource);
+            }
+
+            var module = new ModuleDeclarationSyntax(
+                decoratorsAndNewLines,
+                SyntaxFactory.ModuleKeywordToken,
+                SyntaxFactory.CreateIdentifierWithTrailingSpace(identifier),
+                modulePath,
+                SyntaxFactory.AssignmentToken,
+                [],
+                value);
+
+            /*
+            * We need to save jsonTemplateUri because it may not necessarily end with .json extension.
+            * When decompiling the module, jsonTemplateUri will be used to load the JSON template file.
+            */
+            if (jsonTemplateUri is not null)
+            {
+                context.JsonTemplateUrisByModule[module] = jsonTemplateUri;
+            }
+
+            return module;
+        }
+    }
+
+    private ObjectSyntax ProcessModuleBody(IReadOnlyDictionary<string, string> copyResourceLookup, JObject resource)
+    {
+        var parameters = (resource["properties"]?["parameters"] as JObject)?.Properties() ?? [];
+        var paramProperties = new List<ObjectPropertySyntax>();
+        foreach (var param in parameters)
+        {
+            var paramObj = ExpectObject(param.Value);
+            if (paramObj["reference"] is { } referenceValue)
+            {
+                throw new ConversionFailedException($"Failed to convert parameter \"{param.Name}\": KeyVault secret references are not currently supported by the decompiler.", referenceValue);
+            }
+
+            SyntaxBase paramValueSyntax;
+            if (TemplateHelpers.GetProperty(paramObj, LanguageConstants.CopyLoopIdentifier)?.Value is JArray copyArray &&
+                copyArray.OfType<JObject>().FirstOrDefault(x => StringComparer.OrdinalIgnoreCase.Equals(TemplateHelpers.GetProperty(x, "name")?.Value.ToString(), "value")) is { } copyEntry)
+            {
+                var copyName = TemplateHelpers.AssertRequiredProperty(copyEntry, "name", "The copy object is missing a \"name\" property").ToString();
+                var count = TemplateHelpers.AssertRequiredProperty(copyEntry, "count", "The copy object is missing a \"count\" property");
+                var input = TemplateHelpers.AssertRequiredProperty(copyEntry, "input", "The copy object is missing a \"input\" property");
+                paramValueSyntax = expressionConverter.ProcessNamedCopySyntax(input, TemplateConversionContext.PropertyCopyLoopIndexVar, input => expressionConverter.ParseJToken(input), count, copyName);
+            }
+            else
+            {
+                paramValueSyntax = expressionConverter.ParseJToken(paramObj["value"]);
+            }
+
+            paramProperties.Add(SyntaxFactory.CreateObjectProperty(param.Name, paramValueSyntax));
+        }
+
+        var properties = new List<ObjectPropertySyntax>();
+        if (TemplateHelpers.GetProperty(resource, "name") is { } nameProperty)
+        {
+            properties.Add(SyntaxFactory.CreateObjectProperty("name", expressionConverter.ParseJToken(nameProperty.Value)));
+        }
+
+        var scope = TryGetSubscriptionOrResourceGroupScope(resource);
+        if (scope is not null)
+        {
+            properties.Add(SyntaxFactory.CreateObjectProperty("scope", scope));
+        }
+
+        properties.Add(SyntaxFactory.CreateObjectProperty("params", SyntaxFactory.CreateObject(paramProperties)));
+
+        var dependsOn = ProcessDependsOn(copyResourceLookup, resource);
+        if (dependsOn != null)
+        {
+            properties.Add(SyntaxFactory.CreateObjectProperty("dependsOn", dependsOn));
+        }
+
+        return SyntaxFactory.CreateObject(properties);
+    }
+
+    private ObjectSyntax ProcessExtensibleResourceBody(IReadOnlyDictionary<string, string> copyResourceLookup, JObject resource)
+    {
+        var topLevelProperties = new List<ObjectPropertySyntax>();
+        if (TemplateHelpers.GetProperty(resource, "properties")?.Value is JObject propsObj)
+        {
+            var parsedProps = expressionConverter.ParseJObject(propsObj);
+            topLevelProperties.AddRange(parsedProps.Properties);
+        }
+
+        var dependsOn = ProcessDependsOn(copyResourceLookup, resource);
+        if (dependsOn != null)
+        {
+            topLevelProperties.Add(SyntaxFactory.CreateObjectProperty("dependsOn", dependsOn));
+        }
+
+        return SyntaxFactory.CreateObject(topLevelProperties);
+    }
+
+    private ObjectSyntax ProcessResourceBody(IReadOnlyDictionary<string, string> copyResourceLookup, JObject resource)
+    {
+        var expectedResourceProps = new HashSet<string>(new[]
+        {
+            "name",
+            "type",
+            "apiVersion",
+            "sku",
+            "kind",
+            "managedBy",
+            "managedByExtended",
+            "location",
+            "extendedLocation",
+            "zones",
+            "plan",
+            "eTag",
+            "tags",
+            "scale",
+            "identity",
+            "properties",
+            "dependsOn",
+            "comments",
+            "scope",
+            "metadata",
+            "asserts",
+        }, StringComparer.OrdinalIgnoreCase);
+
+        var resourcePropsToOmit = new HashSet<string>(new[]
+        {
+            "condition",
+            LanguageConstants.CopyLoopIdentifier,
+            "existing",
+            "import",
+            "extension",
+            "@options",
+            LanguageConstants.ResourceMethodPropertyName,
+            "type",
+            "apiVersion",
+            "dependsOn",
+            "comments",
+            "scope",
+            "subscriptionId",
+            "resourceGroup",
+            "metadata",
+        }, StringComparer.OrdinalIgnoreCase);
+
+        var topLevelProperties = new List<ObjectPropertySyntax>();
+        var scope = TryGetResourceScopeProperty(resource);
+        if (scope is not null)
+        {
+            topLevelProperties.Add(SyntaxFactory.CreateObjectProperty("scope", scope));
+        }
+
+        foreach (var prop in resource.Properties())
+        {
+            if (resourcePropsToOmit.Contains(prop.Name))
+            {
+                continue;
+            }
+
+            if (!expectedResourceProps.Contains(prop.Name))
+            {
+                throw new ConversionFailedException($"Unrecognized top-level resource property '{prop.Name}'", prop);
+            }
+
+            var valueSyntax = expressionConverter.TryParseJToken(prop.Value);
+            if (valueSyntax == null)
+            {
+                throw new ConversionFailedException($"Parsing failed for property value {prop.Value}", prop.Value);
+            }
+
+            topLevelProperties.Add(SyntaxFactory.CreateObjectProperty(prop.Name, valueSyntax));
+        }
+
+        var dependsOn = ProcessDependsOn(copyResourceLookup, resource);
+        if (dependsOn != null)
+        {
+            topLevelProperties.Add(SyntaxFactory.CreateObjectProperty("dependsOn", dependsOn));
+        }
+
+        return SyntaxFactory.CreateObject(topLevelProperties);
+    }
+
+    private (SyntaxBase moduleFilePathStringLiteral, IOUri? jsonTemplateUri) GetModuleFilePath(string templateLink)
+    {
+        StringSyntax createFakeModulePath(string templateLinkExpression)
+            => SyntaxFactory.CreateStringLiteralWithComment("?", $"TODO: replace with correct path to {templateLinkExpression}");
+
+        var templateLinkExpression = InlineVariables(ExpressionHelpers.ParseExpression(templateLink));
+
+        var nestedRelativePath = ExpressionHelpers.TryGetLocalFilePathForTemplateLink(templateLinkExpression);
+        if (nestedRelativePath is null)
+        {
+            // return the original expression so that the author can fix it up rather than failing
+            return (createFakeModulePath(templateLink), null);
+        }
+
+        try
+        {
+            var nestedUri = context.BicepFileUri.Resolve(nestedRelativePath);
+            return (SyntaxFactory.CreateStringLiteral(nestedRelativePath), nestedUri);
+        }
+        catch (IOException)
+        {
+            // return the original expression so that the author can fix it up rather than failing
+            return (createFakeModulePath(templateLink), null);
+        }
+    }
+
+    /// <summary>
+    /// Used to generate the module's templateSpec format from the id parameter.
+    /// </summary>
+    private static SyntaxBase GetModuleFromId(string templateID, JObject resource)
+    {
+        // eg for modules templateSpec - ts:<subscription-ID>/<resource-group-name>/<Template-spec-name>:<version>
+        if (!ResourceGroupLevelResourceId.TryParse(templateID, out var id))
+        {
+            throw new ConversionFailedException($"Unable to interpret \"{templateID}\" as a valid template spec resource id under property {resource["name"]}.properties.templateLink.id", resource);
+        }
+        var templateSpec = $"{ArtifactSchemes.TemplateSpecs}:{id.SubscriptionId}/{id.ResourceGroup}/{id.NameHierarchy.First()}:{id.NameHierarchy.Last()}";
+        return SyntaxFactory.CreateStringLiteral(templateSpec);
+    }
+
+    private LanguageExpression InlineVariablesRecursive(LanguageExpression original)
+    {
+        if (original is not FunctionExpression functionExpression)
+        {
+            return original;
+        }
+
+        if (functionExpression.Function == "variables" && functionExpression.Parameters.Length == 1 && functionExpression.Parameters[0] is JTokenExpression variableNameExpression)
+        {
+            var variableVal = context.Template["variables"]?[variableNameExpression.Value.ToString()];
+            if (variableVal == null)
+            {
+                throw new ArgumentException($"Unable to resolve variable {variableNameExpression.Value}");
+            }
+
+            if (variableVal.Type == JTokenType.String && variableVal.ToObject<string>() is string stringValue)
+            {
+                var variableExpression = ExpressionHelpers.ParseExpression(stringValue);
+                return InlineVariablesRecursive(variableExpression);
+            }
+        }
+
+        var inlinedParameters = functionExpression.Parameters.Select(InlineVariablesRecursive);
+
+        return new FunctionExpression(
+            functionExpression.Function,
+            [.. inlinedParameters],
+            functionExpression.Properties);
+    }
+
+    private LanguageExpression InlineVariables(LanguageExpression original)
+        => ExpressionHelpers.FlattenStringOperations(InlineVariablesRecursive(original));
+
+    private (SyntaxBase body, IEnumerable<SyntaxBase> decorators) ProcessResourceCopy(JObject resource, Func<JObject, SyntaxBase> resourceBodyFunc)
+    {
+        if (TemplateHelpers.GetProperty(resource, LanguageConstants.CopyLoopIdentifier)?.Value is not JObject copyProperty)
+        {
+            return (resourceBodyFunc(resource), Enumerable.Empty<SyntaxBase>());
+        }
+
+        var name = TemplateHelpers.AssertRequiredProperty(copyProperty, "name", "The copy object is missing a \"name\" property").ToString();
+        var count = TemplateHelpers.AssertRequiredProperty(copyProperty, "count", "The copy object is missing a \"count\" property");
+
+        var bodySyntax = expressionConverter.ProcessNamedCopySyntax(resource, TemplateConversionContext.ResourceCopyLoopIndexVar, resourceBodyFunc, count, name);
+
+        var decoratorAndNewLines = new List<SyntaxBase>();
+
+        if (IsSerialMode(TemplateHelpers.GetProperty(copyProperty, "mode")?.Value, resource))
+        {
+            var batchSize = ParseBatchSize(TemplateHelpers.GetProperty(copyProperty, "batchSize")?.Value, resource);
+            decoratorAndNewLines.Add(SyntaxFactory.CreateDecorator("batchSize", batchSize));
+            decoratorAndNewLines.Add(SyntaxFactory.NewlineToken);
+        }
+
+        return (bodySyntax, decoratorAndNewLines);
+    }
+
+    private static ExpressionSyntax ParseBatchSize(JToken? batchSize, JObject resource)
+    {
+        if (batchSize is null)
+        {
+            // default batch size is 1
+            return SyntaxFactory.CreateIntegerLiteral(1);
+        }
+
+        if (batchSize is not JValue value || batchSize.Type != JTokenType.Integer)
+        {
+            throw new ConversionFailedException("Expected the value of the \"batchSize\" property to be an integer.", resource);
+        }
+
+        return ExpressionConverter.ParseIntegerJToken(value);
+    }
+
+    private static bool IsSerialMode(JToken? mode, JObject resource)
+    {
+        const string Serial = "serial";
+        const string Parallel = "parallel";
+
+        if (mode is null)
+        {
+            // default mode is parallel
+            return false;
+        }
+
+        if (mode.Type != JTokenType.String)
+        {
+            throw new ConversionFailedException("Expected the value of the \"mode\" property in a property copy object to be a string.", resource);
+        }
+
+        var value = mode.ToString();
+
+        if (string.Equals(value, Serial, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (string.Equals(value, Parallel, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        throw new ConversionFailedException($"Expected the value of the \"mode\" property to be either \"{Serial}\" or \"{Parallel}\", but the provided value was \"{value}\".", resource);
+    }
+
+    private SyntaxBase ProcessCondition(JObject resource, SyntaxBase body)
+    {
+        if (body is ForSyntax)
+        {
+            // condition within the loop has already been processed
+            return body;
+        }
+
+        if (TemplateHelpers.GetProperty(resource, "condition") is not { } conditionProperty)
+        {
+            return body;
+        }
+
+        var conditionExpression = expressionConverter.ParseJToken(conditionProperty.Value);
+        if (conditionExpression is not ParenthesizedExpressionSyntax)
+        {
+            conditionExpression = new ParenthesizedExpressionSyntax(
+                SyntaxFactory.LeftParenToken,
+                conditionExpression,
+                SyntaxFactory.RightParenToken);
+        }
+
+        return new IfConditionSyntax(
+            SyntaxFactory.IfKeywordToken,
+            conditionExpression,
+            body);
+    }
+
+    private SyntaxBase? ProcessDependsOn(IReadOnlyDictionary<string, string> copyResourceLookup, JObject resource)
+    {
+        if (TemplateHelpers.GetProperty(resource, "dependsOn") is not { } dependsOnProp)
+        {
+            return null;
+        }
+
+        if (dependsOnProp.Value is not JArray dependsOn)
+        {
+            throw new ConversionFailedException($"Parsing failed for dependsOn - expected an array", resource);
+        }
+
+        var syntaxItems = new List<SyntaxBase>();
+        foreach (var entry in dependsOn)
+        {
+            var entryString = entry.Value<string>();
+            if (entryString == null)
+            {
+                throw new ConversionFailedException($"Parsing failed for dependsOn - expected a string value", entry);
+            }
+
+            var entryExpression = ExpressionHelpers.ParseExpression(entryString);
+
+            SyntaxBase syntaxEntry;
+            if (context.TryLookupSymbolicResource(entryExpression) is { } symbolicRef)
+            {
+                syntaxEntry = expressionConverter.CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression);
+            }
+            else if ((context.TryLookupResource(entryExpression) ?? copyResourceLookup.TryGetValue(entryString)) is { } resourceRef)
+            {
+                syntaxEntry = new VariableAccessSyntax(SyntaxFactory.CreateIdentifier(resourceRef));
+            }
+            else
+            {
+                // we can't output anything intelligent - convert the expression and move on.
+                syntaxEntry = expressionConverter.ParseJToken(entry);
+            }
+
+            syntaxItems.Add(syntaxEntry);
+        }
+
+        return SyntaxFactory.CreateArray(syntaxItems);
+    }
+
+    private SyntaxBase? TryGetSubscriptionOrResourceGroupScope(JObject resource)
+    {
+        var subscriptionId = TemplateHelpers.GetProperty(resource, "subscriptionId");
+        var resourceGroup = TemplateHelpers.GetProperty(resource, "resourceGroup");
+
+        return (subscriptionId, resourceGroup) switch
+        {
+            (JProperty subId, JProperty rgName) => SyntaxFactory.CreateFunctionCall("resourceGroup", expressionConverter.ParseJToken(subId.Value), expressionConverter.ParseJToken(rgName.Value)),
+            (null, JProperty rgName) => SyntaxFactory.CreateFunctionCall("resourceGroup", expressionConverter.ParseJToken(rgName.Value)),
+            (JProperty subId, null) => SyntaxFactory.CreateFunctionCall("subscription", expressionConverter.ParseJToken(subId.Value)),
+            _ => null,
+        };
+    }
+
+    private SyntaxBase? TryGetResourceScopeProperty(JObject resource)
+    {
+        if (TemplateHelpers.GetProperty(resource, "scope") is not JProperty scopeProperty)
+        {
+            return TryGetSubscriptionOrResourceGroupScope(resource);
+        }
+
+        var scopeExpression = ExpressionHelpers.ParseExpression(scopeProperty.Value.ToString());
+        if (scopeExpression is JTokenExpression value && string.Equals(value.Value.ToString(), "/", StringComparison.OrdinalIgnoreCase))
+        {
+            // tenant scope resources can be deployed from any other scope as long as the "scope" property is set to "/"
+            // the bicep equivalent is "scope: tenant()"
+            return SyntaxFactory.CreateFunctionCall("tenant");
+        }
+
+        if (context.TryLookupSymbolicResource(scopeExpression) is { } symbolicRef)
+        {
+            return expressionConverter.CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression);
+        }
+
+        if (context.TryLookupResource(scopeExpression) is string resourceName)
+        {
+            return SyntaxFactory.CreateIdentifier(resourceName);
+        }
+
+        if (expressionConverter.TryParseStringExpression(scopeExpression) is SyntaxBase parsedSyntax)
+        {
+            return parsedSyntax;
+        }
+
+        throw new ConversionFailedException($"Parsing failed for property value {scopeProperty}", scopeProperty);
+    }
+
+    private static JObject ExpectObject(JToken jToken)
+    {
+        if (jToken is JObject jObject)
+        {
+            return jObject;
+        }
+        else if (jToken is JValue jValue && jValue.Type == JTokenType.String && (jValue.Value as string ?? string.Empty).StartsWith('['))
+        {
+            throw new ConversionFailedException($"Expected to find an object, but found an expression. This is not currently supported by the decompiler.", jValue);
+        }
+
+        throw new ConversionFailedException($"Expected to find an object, but found: {jToken}", jToken);
+    }
+
+    private static JToken? TryEvaluate(IEvaluationContext evalContext, string expression)
+    {
+        try
+        {
+            return ExpressionsEngine.ParseLanguageExpression(expression).EvaluateExpression(evalContext);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+}

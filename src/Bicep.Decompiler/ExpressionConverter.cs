@@ -1,0 +1,977 @@
+// Copyright (c) Microsoft Corporation.
+// Licensed under the MIT License.
+
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using Azure.Deployments.Expression.Engines;
+using Azure.Deployments.Expression.Expressions;
+using Bicep.Core;
+using Bicep.Core.Extensions;
+using Bicep.Core.Parsing;
+using Bicep.Core.Semantics.Namespaces;
+using Bicep.Core.Syntax;
+using Bicep.Decompiler.ArmHelpers;
+using Bicep.Decompiler.BicepHelpers;
+using Bicep.Decompiler.Exceptions;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace Bicep.Decompiler;
+
+internal sealed class ExpressionConverter
+{
+    private readonly TemplateConversionContext context;
+
+    public ExpressionConverter(TemplateConversionContext context)
+    {
+        this.context = context;
+    }
+
+    public SyntaxBase? TryParseJToken(JToken? value)
+        => value is null ? null : ParseJToken(value);
+
+    public SyntaxBase ParseJToken(JToken? value)
+        => value switch
+        {
+            JObject jObject => ParseJObject(jObject),
+            JArray jArray => ParseJArray(jArray),
+            JValue jValue => ParseJValue(jValue, permitExpressions: true),
+            null => throw new ArgumentNullException(nameof(value)),
+            _ => throw new ConversionFailedException($"Unrecognized token type {value.Type}", value),
+        };
+
+    public static ExpressionSyntax ParseIntegerJToken(JValue value)
+        => SyntaxFactory.CreatePositiveOrNegativeInteger(value.Value<long>());
+
+    public SyntaxBase CreateResourceReferenceSyntax(string bicepName, LanguageExpression? indexExpression)
+    {
+        SyntaxBase syntax = new VariableAccessSyntax(SyntaxFactory.CreateIdentifier(bicepName));
+        if (indexExpression is not null)
+        {
+            syntax = new ArrayAccessSyntax(
+                syntax,
+                SyntaxFactory.LeftSquareToken,
+                null,
+                null,
+                ParseLanguageExpression(indexExpression),
+                SyntaxFactory.RightSquareToken);
+        }
+
+        return syntax;
+    }
+
+    public SyntaxBase? TryParseStringExpression(LanguageExpression expression)
+    {
+        var flattenedExpression = ExpressionHelpers.FlattenStringOperations(expression);
+        if (flattenedExpression is JTokenExpression flattenedJTokenExpression)
+        {
+            return ParseJTokenExpression(flattenedJTokenExpression);
+        }
+
+        if (flattenedExpression is not FunctionExpression functionExpression)
+        {
+            throw new InvalidOperationException($"Expected {nameof(FunctionExpression)}");
+        }
+
+        if (!functionExpression.IsNamed("concat"))
+        {
+            return ParseFunctionExpression(functionExpression);
+        }
+
+        // We have a 'concat' - let's simplify it using interpolation!
+        var values = new List<string>();
+        var expressions = new List<SyntaxBase>();
+        for (var i = 0; i < functionExpression.Parameters.Length; i++)
+        {
+            var isEnd = (i == functionExpression.Parameters.Length - 1);
+
+            // FlattenStringOperations will have already simplified the concat statement to the point where we know there won't be two string literals side-by-side.
+            // We can use that knowledge to simplify this logic.
+            if (functionExpression.Parameters[i] is JTokenExpression jTokenExpression)
+            {
+                values.Add(jTokenExpression.Value.ToString());
+
+                // if done, exit early
+                if (isEnd)
+                {
+                    break;
+                }
+                // otherwise, process the expression in this iteration
+                i++;
+            }
+            else
+            {
+                values.Add("");
+            }
+
+            expressions.Add(ParseLanguageExpression(functionExpression.Parameters[i]));
+            isEnd = (i == functionExpression.Parameters.Length - 1);
+
+            if (isEnd)
+            {
+                // always make sure we end with a string token
+                values.Add("");
+            }
+        }
+
+        return SyntaxFactory.CreateString(values, expressions);
+    }
+
+    public SyntaxBase ParseLanguageExpression(LanguageExpression expression)
+        => expression switch
+        {
+            JTokenExpression jTokenExpression => ParseJTokenExpression(jTokenExpression),
+            FunctionExpression functionExpression => ParseFunctionExpression(functionExpression),
+            _ => throw new NotImplementedException($"Unrecognized expression {ExpressionsEngine.SerializeExpression(expression)}"),
+        };
+
+    public ObjectSyntax ParseJObject(JObject jObject)
+    {
+        var properties = new List<ObjectPropertySyntax>();
+        foreach (var property in jObject.Properties())
+        {
+            var key = property.Name;
+            var value = property.Value;
+
+            // here we're handling a property copy
+            if (key == "copy" && value is JArray)
+            {
+                foreach (var entry in value)
+                {
+                    if (entry is not JObject copyProperty)
+                    {
+                        throw new ConversionFailedException($"Expected a copy object", entry);
+                    }
+
+                    var name = TemplateHelpers.AssertRequiredProperty(copyProperty, "name", "The copy object is missing a \"name\" property").ToString();
+                    var count = TemplateHelpers.AssertRequiredProperty(copyProperty, "count", "The copy object is missing a \"count\" property");
+                    var input = TemplateHelpers.AssertRequiredProperty(copyProperty, "input", "The copy object is missing a \"input\" property");
+
+                    var objectVal = ProcessNamedCopySyntax(input, TemplateConversionContext.PropertyCopyLoopIndexVar, input => ParseJToken(input), count, name);
+
+                    properties.Add(SyntaxFactory.CreateObjectProperty(name, objectVal));
+                }
+            }
+            else if (ExpressionsEngine.IsLanguageExpression(key))
+            {
+                var keySyntax = ParseString(key, property);
+                if (keySyntax is not StringSyntax)
+                {
+                    keySyntax = SyntaxFactory.CreateInterpolatedKey(keySyntax);
+                }
+
+                var objectProperty = new ObjectPropertySyntax(keySyntax, SyntaxFactory.ColonToken, ParseJToken(value));
+                properties.Add(objectProperty);
+            }
+            else
+            {
+                var objectProperty = SyntaxFactory.CreateObjectProperty(key, ParseJToken(value));
+                properties.Add(objectProperty);
+            }
+        }
+
+        return SyntaxFactory.CreateObject(properties);
+    }
+
+    /// <summary>
+    /// Used to generate a for-expression for a copy loop, where the copyIndex does not accept a 'name' parameter.
+    /// </summary>
+    public ForSyntax ProcessUnnamedCopySyntax<TToken>(TToken input, string indexIdentifier, Func<TToken, SyntaxBase> getSyntaxForInputFunc, JToken count)
+        where TToken : JToken
+    {
+        // Give it a fake name for now - it'll be replaced anyway.
+        // This avoids a lot of code duplication to be able to handle the unnamed copy loop.
+        return ProcessNamedCopySyntax(input, indexIdentifier, getSyntaxForInputFunc, count, "__BICEP_REPLACE");
+    }
+
+    /// <summary>
+    /// Used to generate a for-expression for a copy loop, where the copyIndex requires a 'name' parameter.
+    /// </summary>
+    public ForSyntax ProcessNamedCopySyntax<TToken>(TToken input, string indexIdentifier, Func<TToken, SyntaxBase> getSyntaxForInputFunc, JToken count, string name)
+        where TToken : JToken
+    {
+        return context.PerformScopedAction(() =>
+        {
+            // simplify things by converting unnamed -> named copyIndex expressions
+            // this avoids the scenario with a nested copy loop referring ambiguously to the outer index with copyIndex()
+            input = JTokenHelpers.RewriteExpressions(input, expression =>
+            {
+                if (ExpressionHelpers.TryGetNamedFunction(expression, "copyIndex") is { } function)
+                {
+                    if (function.Parameters.Length == 0)
+                    {
+                        // copyIndex() -> copyIndex(<name>)
+                        return new FunctionExpression(
+                            "copyIndex",
+                            new[] { new JTokenExpression(name) },
+                            function.Properties);
+                    }
+                    else if (function.Parameters.Length == 1 && ExpressionHelpers.TryGetStringValue(function.Parameters[0]) == null)
+                    {
+                        // we've got a non-string param - it must be the index!
+                        // copyIndex(<index>) -> copyIndex(<name>, <index>)
+                        return new FunctionExpression(
+                            "copyIndex",
+                            [new JTokenExpression(name), function.Parameters[0]],
+                            function.Properties);
+                    }
+                }
+
+                return expression;
+            });
+
+            input = JTokenHelpers.RewriteExpressions(input, expression =>
+            {
+                if (expression is not FunctionExpression function || !function.IsNamed("copyIndex"))
+                {
+                    return expression;
+                }
+
+                if (function.Parameters.Length == 1 && ExpressionHelpers.TryGetStringValue(function.Parameters[0]) == name)
+                {
+                    // copyIndex(<name>) - replace with '<index>'
+                    return new FunctionExpression(
+                        "variables",
+                        new[] { new JTokenExpression(indexIdentifier) },
+                        function.Properties);
+                }
+                else if (function.Parameters.Length == 2 && ExpressionHelpers.TryGetStringValue(function.Parameters[0]) == name)
+                {
+                    // copyIndex(<name>, <offset>) - replace with '<index> + <offset>'
+                    var varExpression = new FunctionExpression(
+                        "variables",
+                        new[] { new JTokenExpression(indexIdentifier), },
+                        []);
+
+                    return new FunctionExpression(
+                        "add",
+                        [
+                            varExpression,
+                            function.Parameters[1],
+                        ],
+                        function.Properties);
+                }
+
+                return expression;
+            });
+
+            return SyntaxFactory.CreateRangedForSyntax(indexIdentifier, ParseJToken(count), getSyntaxForInputFunc(input));
+        }, [indexIdentifier], []);
+    }
+
+    private SyntaxBase ParseJTokenExpression(JTokenExpression expression)
+        => expression.Value switch
+        {
+            // we don't want to parse expressions inside an expression - e.g. "[concat('[concat()]')]"
+            JValue value => ParseJValue(value, permitExpressions: false),
+            _ => throw new NotImplementedException($"Unrecognized expression {ExpressionsEngine.SerializeExpression(expression)}"),
+        };
+
+    private bool TryReplaceBannedFunction(FunctionExpression expression, [NotNullWhen(true)] out SyntaxBase? syntax)
+    {
+        if (SyntaxHelpers.TryGetBinaryOperatorReplacement(expression.Function) is TokenType binaryTokenType)
+        {
+            var binaryOperator = Operators.TokenTypeToBinaryOperator[binaryTokenType];
+            switch (binaryOperator)
+            {
+                // ARM actually allows >= 2 args for and(), or() and coalesce()
+                case BinaryOperator.LogicalAnd:
+                case BinaryOperator.LogicalOr:
+                case BinaryOperator.Coalesce:
+                    if (expression.Parameters.Length < 2)
+                    {
+                        throw new ArgumentException($"Expected a minimum of 2 parameters for function {expression.Function}");
+                    }
+                    break;
+                default:
+                    if (expression.Parameters.Length != 2)
+                    {
+                        throw new ArgumentException($"Expected 2 parameters for binary function {expression.Function}");
+                    }
+                    break;
+            }
+
+            if (expression.Properties.Any())
+            {
+                throw new ArgumentException($"Expected 0 properties for binary function {expression.Function}");
+            }
+
+            var leftParameter = expression.Parameters[0];
+            var rightParameter = expression.Parameters[1];
+            // if token is = or != check to see if they are insensitive conditions i.e =~ or !~
+            if (binaryTokenType is TokenType.Equals || binaryTokenType is TokenType.NotEquals)
+            {
+                if (leftParameter is FunctionExpression leftFunctionExpression &&
+                    rightParameter is FunctionExpression rightFunctionExpression &&
+                    leftFunctionExpression.Function == "toLower" &&
+                    rightFunctionExpression.Function == "toLower")
+                {
+                    leftParameter = leftFunctionExpression.Parameters[0];
+                    rightParameter = rightFunctionExpression.Parameters[0];
+                    binaryTokenType = binaryTokenType == TokenType.Equals ? TokenType.EqualsInsensitive : TokenType.NotEqualsInsensitive;
+                }
+            }
+
+            var binaryOperation = new BinaryOperationSyntax(
+                ParseLanguageExpression(leftParameter),
+                SyntaxFactory.CreateToken(binaryTokenType),
+                ParseLanguageExpression(rightParameter));
+
+            foreach (var parameter in expression.Parameters.Skip(2))
+            {
+                binaryOperation = new BinaryOperationSyntax(
+                    binaryOperation,
+                    SyntaxFactory.CreateToken(binaryTokenType),
+                    ParseLanguageExpression(parameter));
+            }
+
+            syntax = new ParenthesizedExpressionSyntax(
+                SyntaxFactory.LeftParenToken,
+                binaryOperation,
+                SyntaxFactory.RightParenToken);
+            return true;
+        }
+
+        if (SyntaxHelpers.TryGetEmptyFunctionKeywordReplacement(expression.Function) is TokenType keywordTokenType)
+        {
+            if (expression.Parameters.Any())
+            {
+                throw new ArgumentException($"Expected 0 parameters for function {expression.Function}");
+            }
+
+            if (expression.Properties.Any())
+            {
+                throw new ArgumentException($"Expected 0 properties for function {expression.Function}");
+            }
+
+            syntax = SyntaxFactory.CreateToken(keywordTokenType);
+            return true;
+        }
+
+        if (expression.IsNamed("not"))
+        {
+            if (expression.Parameters.Length != 1)
+            {
+                throw new ArgumentException($"Expected 1 parameters for unary function {expression.Function}");
+            }
+
+            if (expression.Properties.Any())
+            {
+                throw new ArgumentException($"Expected 0 properties for unary function {expression.Function}");
+            }
+
+            // Check to see if the inner expression is also a function and if it is equals we can
+            // simplify the expression from (!(a == b)) to (a != b)
+            if (expression.Parameters[0] is FunctionExpression functionExpression)
+            {
+                if (functionExpression.IsNamed("equals"))
+                {
+                    return TryReplaceBannedFunction(
+                        new FunctionExpression("notEquals", functionExpression.Parameters, functionExpression.Properties),
+                        out syntax);
+                }
+
+                if (functionExpression.IsNamed("empty") &&
+                    functionExpression.Parameters.Length == 1 &&
+                    functionExpression.Parameters[0] is FunctionExpression targetExpr &&
+                    targetExpr.Properties.Length == 0 &&
+                    IsTargetFullOrEmpty(targetExpr))
+                {
+                    syntax = SyntaxFactory.CreateInstanceFunctionCall(
+                        SyntaxFactory.CreateIdentifier(ThisNamespaceType.BuiltInName),
+                        "exists");
+                    return true;
+                }
+            }
+
+            syntax = new ParenthesizedExpressionSyntax(
+                SyntaxFactory.LeftParenToken,
+                new UnaryOperationSyntax(
+                    SyntaxFactory.ExclamationToken,
+                    ParseLanguageExpression(expression.Parameters[0])),
+                SyntaxFactory.RightParenToken);
+            return true;
+        }
+
+        if (expression.IsNamed("if"))
+        {
+            if (expression.Parameters.Length != 3)
+            {
+                throw new ArgumentException($"Expected 3 parameters for ternary function {expression.Function}");
+            }
+
+            if (expression.Properties.Any())
+            {
+                throw new ArgumentException($"Expected 0 properties for ternary function {expression.Function}");
+            }
+
+            syntax = new ParenthesizedExpressionSyntax(
+                SyntaxFactory.LeftParenToken,
+                new TernaryOperationSyntax(
+                    ParseLanguageExpression(expression.Parameters[0]),
+                    [],
+                    SyntaxFactory.QuestionToken,
+                    ParseLanguageExpression(expression.Parameters[1]),
+                    [],
+                    SyntaxFactory.ColonToken,
+                    ParseLanguageExpression(expression.Parameters[2])),
+                SyntaxFactory.RightParenToken);
+            return true;
+        }
+
+        if (expression.IsNamed("createArray"))
+        {
+            syntax = SyntaxFactory.CreateArray(expression.Parameters.Select(ParseLanguageExpression));
+            return true;
+        }
+
+        if (expression.IsNamed("createObject"))
+        {
+            syntax = SyntaxFactory.CreateObject(expression.Parameters.Select(ParseLanguageExpression).Chunk(2).Select(pair =>
+            {
+                if (pair[0] is StringSyntax keyString)
+                {
+                    var keyLiteral = keyString.TryGetLiteralValue();
+                    if (keyLiteral is not null)
+                    {
+                        return SyntaxFactory.CreateObjectProperty(keyLiteral, pair[1]);
+                    }
+                    else
+                    {
+                        // key is an interpolated string
+                        return new ObjectPropertySyntax(pair[0], SyntaxFactory.ColonToken, pair[1]);
+                    }
+                }
+
+                // key is a non-string expression
+                // since ObjectPropertySyntax only accepts IdentifierSyntax or StringSyntax, we need
+                // to wrap it in a string syntax
+                var keySyntax = SyntaxFactory.CreateString(new[] { string.Empty, string.Empty }, pair[0].AsEnumerable());
+                return new ObjectPropertySyntax(keySyntax, SyntaxFactory.ColonToken, pair[1]);
+            }));
+            return true;
+        }
+
+        if (StringComparer.OrdinalIgnoreCase.Equals(expression.Function, "lambda"))
+        {
+            if (expression.Parameters.Length < 1)
+            {
+                throw new ArgumentException($"Expected at least 1 argument for function {expression.Function}");
+            }
+
+            var lambdaExpression = expression.Parameters.Last();
+            var paramNames = new string[expression.Parameters.Length - 1];
+            for (var i = 0; i < expression.Parameters.Length - 1; i++)
+            {
+                if (expression.Parameters[i] is not JTokenExpression jtokenParam ||
+                    jtokenParam.Value.Type is not JTokenType.String)
+                {
+                    throw new ArgumentException($"Argument {i} for {expression.Function} is not a valid identifier");
+                }
+
+                paramNames[i] = jtokenParam.Value.ToString();
+            }
+
+            syntax = SyntaxFactory.CreateLambdaSyntax(paramNames, ParseLanguageExpression(lambdaExpression));
+            return true;
+        }
+
+        if (StringComparer.OrdinalIgnoreCase.Equals(expression.Function, "lambdaVariables"))
+        {
+            if (expression.Parameters.Length != 1 ||
+                expression.Parameters[0] is not JTokenExpression jtokenParam ||
+                jtokenParam.Value.Type is not JTokenType.String)
+            {
+                throw new ArgumentException($"Expected exactly 1 parameter of type {JTokenType.String} for function {expression.Function}");
+            }
+
+            syntax = SyntaxFactory.CreateIdentifier(jtokenParam.Value.ToString());
+            return true;
+        }
+
+        if (expression.IsNamed("tryGet"))
+        {
+            if (expression.Parameters.Length < 2)
+            {
+                throw new ArgumentException($"Expected at least 2 parameters for function {expression.Function}");
+            }
+
+            if (TryParseSafeModuleOutputAccess(expression, out var safeModuleOutputSyntax))
+            {
+                syntax = safeModuleOutputSyntax;
+                if (expression.Properties.Length > 0)
+                {
+                    syntax = new ParenthesizedExpressionSyntax(SyntaxFactory.LeftParenToken, syntax, SyntaxFactory.RightParenToken);
+                }
+
+                return true;
+            }
+
+            syntax = ParsePropertyAccess(ParseLanguageExpression(expression.Parameters[0]), expression.Parameters[1], safeNavigation: true);
+            for (int i = 2; i < expression.Parameters.Length; i++)
+            {
+                syntax = ParsePropertyAccess(syntax, expression.Parameters[i], safeNavigation: false, allowWrappedProperties: true);
+            }
+
+            if (expression.Properties.Length > 0)
+            {
+                syntax = new ParenthesizedExpressionSyntax(SyntaxFactory.LeftParenToken, syntax, SyntaxFactory.RightParenToken);
+            }
+
+            return true;
+        }
+
+        if (expression.IsNamed("indexFromEnd"))
+        {
+            if (expression.Parameters.Length != 2)
+            {
+                throw new ArgumentException($"Expected exactly 2 parameters for function {expression.Function}");
+            }
+
+            syntax = ParsePropertyAccess(ParseLanguageExpression(expression.Parameters[0]), expression.Parameters[1], safeNavigation: false, fromEnd: true);
+            return true;
+        }
+
+        if (expression.IsNamed("tryIndexFromEnd"))
+        {
+            if (expression.Parameters.Length < 2)
+            {
+                throw new ArgumentException($"Expected at least 2 parameters for function {expression.Function}");
+            }
+
+            syntax = ParsePropertyAccess(ParseLanguageExpression(expression.Parameters[0]), expression.Parameters[1], safeNavigation: true, fromEnd: true);
+            for (int i = 2; i < expression.Parameters.Length; i++)
+            {
+                syntax = ParsePropertyAccess(syntax, expression.Parameters[i], safeNavigation: false, allowWrappedProperties: true);
+            }
+
+            if (expression.Properties.Length > 0)
+            {
+                syntax = new ParenthesizedExpressionSyntax(SyntaxFactory.LeftParenToken, syntax, SyntaxFactory.RightParenToken);
+            }
+            return true;
+        }
+
+        syntax = null;
+        return false;
+    }
+
+    private static bool CanInterpolate(FunctionExpression function)
+    {
+        if (function.IsNamed("format"))
+        {
+            return true;
+        }
+
+        if (!function.IsNamed("concat"))
+        {
+            return false;
+        }
+
+        foreach (var parameter in function.Parameters)
+        {
+            if (parameter is JTokenExpression jTokenExpression && jTokenExpression.Value.Type == JTokenType.String)
+            {
+                return true;
+            }
+
+            if (parameter is FunctionExpression paramFunction && CanInterpolate(paramFunction))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsTargetFullOrEmpty(FunctionExpression expression)
+        => expression.IsNamed("target") &&
+            (expression.Parameters.Length == 0 ||
+                (expression.Parameters.Length == 1 &&
+                    string.Equals(ExpressionHelpers.TryGetStringValue(expression.Parameters[0]), "full", StringComparison.OrdinalIgnoreCase)));
+
+    private SyntaxBase ParseFunctionExpression(FunctionExpression expression)
+    {
+        SyntaxBase? baseSyntax = null;
+        var propertiesToSkip = 0;
+        switch (expression.Function.ToLowerInvariant())
+        {
+            case "parameters":
+                baseSyntax = ParseParamOrVarFunctionExpression(expression, NameType.Parameter);
+                break;
+            case "variables":
+                baseSyntax = ParseParamOrVarFunctionExpression(expression, NameType.Variable);
+                break;
+            case "reference":
+                if (expression.Parameters.Length >= 1 && context.TryLookupSymbolicResource(expression.Parameters[0]) is { } symbolicRef)
+                {
+                    if (context.ModuleIdentifiers.Contains(symbolicRef.bicepName))
+                    {
+                        if (expression.Properties.Length >= 3 &&
+                            string.Equals(ExpressionHelpers.TryGetStringValue(expression.Properties[0]), "outputs", StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(ExpressionHelpers.TryGetStringValue(expression.Properties[2]), "value", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var moduleRef = CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression);
+                            var outputsAccess = new PropertyAccessSyntax(
+                                moduleRef,
+                                SyntaxFactory.DotToken,
+                                null,
+                                SyntaxFactory.CreateIdentifier("outputs"));
+                            baseSyntax = ParsePropertyAccess(outputsAccess, expression.Properties[1]);
+                            propertiesToSkip = 3;
+                        }
+                    }
+                    else if (context.ExtensibleResourceIdentifiers.Contains(symbolicRef.bicepName))
+                    {
+                        baseSyntax = CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression);
+                    }
+                    else
+                    {
+                        var isFull = expression.Parameters.Length is 2 or 3 &&
+                            string.Equals(ExpressionHelpers.TryGetStringValue(expression.Parameters[^1]), "full", StringComparison.OrdinalIgnoreCase);
+
+                        if (isFull)
+                        {
+                            baseSyntax = CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression);
+                        }
+                        else if (expression.Parameters.Length is 1 or 2)
+                        {
+                            baseSyntax = new PropertyAccessSyntax(
+                                CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression),
+                                SyntaxFactory.DotToken,
+                                null,
+                                SyntaxFactory.CreateIdentifier("properties"));
+                        }
+                    }
+                }
+                else if (expression.Parameters.Length == 1 && expression.Parameters[0] is FunctionExpression resourceIdExpression && resourceIdExpression.NameEquals("resourceid"))
+                {
+                    // reference(resourceId(<...>))
+                    if (context.TryLookupResource(expression.Parameters[0]) is { } resourceName)
+                    {
+                        baseSyntax = new PropertyAccessSyntax(
+                            new VariableAccessSyntax(SyntaxFactory.CreateIdentifier(resourceName)),
+                            SyntaxFactory.DotToken,
+                            null,
+                            SyntaxFactory.CreateIdentifier("properties"));
+                    }
+                }
+                else if (expression.Parameters.Length == 1)
+                {
+                    // reference(<name>)
+                    if (context.TryLookupResource(expression.Parameters[0]) is { } resourceName)
+                    {
+                        baseSyntax = new PropertyAccessSyntax(
+                            new VariableAccessSyntax(SyntaxFactory.CreateIdentifier(resourceName)),
+                            SyntaxFactory.DotToken,
+                            null,
+                            SyntaxFactory.CreateIdentifier("properties"));
+                    }
+                }
+                break;
+            case "references":
+                if (expression.Parameters.Length >= 1 &&
+                    context.TryLookupSymbolicResource(expression.Parameters[0]) is { indexExpression: null } refsSymbolicRef)
+                {
+                    var isFull = expression.Parameters.Length == 2 &&
+                        string.Equals(ExpressionHelpers.TryGetStringValue(expression.Parameters[1]), "full", StringComparison.OrdinalIgnoreCase);
+
+                    if (isFull || (expression.Parameters.Length == 1 && context.ExtensibleResourceIdentifiers.Contains(refsSymbolicRef.bicepName)))
+                    {
+                        baseSyntax = new VariableAccessSyntax(SyntaxFactory.CreateIdentifier(refsSymbolicRef.bicepName));
+                    }
+                    else if (expression.Parameters.Length == 1 && !context.ModuleIdentifiers.Contains(refsSymbolicRef.bicepName))
+                    {
+                        baseSyntax = SyntaxFactory.CreateFunctionCall(
+                            "map",
+                            new VariableAccessSyntax(SyntaxFactory.CreateIdentifier(refsSymbolicRef.bicepName)),
+                            SyntaxFactory.CreateLambdaSyntax(
+                                ["item"],
+                                new PropertyAccessSyntax(
+                                    new VariableAccessSyntax(SyntaxFactory.CreateIdentifier("item")),
+                                    SyntaxFactory.DotToken,
+                                    null,
+                                    SyntaxFactory.CreateIdentifier("properties"))));
+                    }
+                }
+                break;
+            case "target":
+                if (IsTargetFullOrEmpty(expression))
+                {
+                    baseSyntax = SyntaxFactory.CreateInstanceFunctionCall(
+                        SyntaxFactory.CreateIdentifier(ThisNamespaceType.BuiltInName),
+                        "existingResource");
+                }
+                break;
+            case "resourceinfo":
+                if (expression.Parameters.Length == 1 && context.TryLookupSymbolicResource(expression.Parameters[0]) is { } infoSymbolicRef)
+                {
+                    baseSyntax = CreateResourceReferenceSyntax(infoSymbolicRef.bicepName, infoSymbolicRef.indexExpression);
+                }
+                break;
+            case "listoutputswithsecurevalues":
+                if (expression.Parameters.Length >= 1 &&
+                    context.TryLookupSymbolicResource(expression.Parameters[0]) is { } secureModSymbolicRef &&
+                    context.ModuleIdentifiers.Contains(secureModSymbolicRef.bicepName))
+                {
+                    baseSyntax = new PropertyAccessSyntax(
+                        CreateResourceReferenceSyntax(secureModSymbolicRef.bicepName, secureModSymbolicRef.indexExpression),
+                        SyntaxFactory.DotToken,
+                        null,
+                        SyntaxFactory.CreateIdentifier("outputs"));
+                }
+                break;
+            case "resourceid":
+                if (context.TryLookupResource(expression) is { } idResourceName)
+                {
+                    baseSyntax = new PropertyAccessSyntax(
+                        new VariableAccessSyntax(SyntaxFactory.CreateIdentifier(idResourceName)),
+                        SyntaxFactory.DotToken,
+                        null,
+                        SyntaxFactory.CreateIdentifier("id"));
+                }
+                break;
+            case "format":
+                baseSyntax = TryParseStringExpression(expression);
+                break;
+            case "concat":
+                if (CanInterpolate(expression))
+                {
+                    baseSyntax = TryParseStringExpression(expression);
+                }
+                break;
+            default:
+                if (TryReplaceBannedFunction(expression, out var replacedBannedSyntax))
+                {
+                    baseSyntax = replacedBannedSyntax;
+                }
+                else if (expression.Function.StartsWith(LanguageConstants.ListFunctionPrefix, StringComparison.OrdinalIgnoreCase) &&
+                    expression.Parameters.Length >= 1 &&
+                    context.TryLookupSymbolicResource(expression.Parameters[0]) is { } listSymbolicRef &&
+                    !context.ModuleIdentifiers.Contains(listSymbolicRef.bicepName))
+                {
+                    var targetSyntax = CreateResourceReferenceSyntax(listSymbolicRef.bicepName, listSymbolicRef.indexExpression);
+                    var remainingArgs = expression.Parameters.Skip(1).Select(ParseLanguageExpression).ToArray();
+                    baseSyntax = SyntaxFactory.CreateInstanceFunctionCall(targetSyntax, expression.Function, remainingArgs);
+                }
+                break;
+        }
+
+        if (baseSyntax == null)
+        {
+            // Try to correct the name - ARM JSON is case-insensitive, but Bicep is sensitive
+            var functionName = SyntaxHelpers.CorrectWellKnownFunctionCasing(expression.Function);
+            var expressions = expression.Parameters.Select(ParseLanguageExpression).ToArray();
+
+            if (expression.Function.Split('.') is { } funcNameArr &&
+                funcNameArr.Length == 2 &&
+                context.TryLookupSymbol(NameType.Function, TemplateConversionContext.GetBicepFunctionName(funcNameArr[0], funcNameArr[1])) is { } resolvedUdf)
+            {
+                // This is a reference to a user-defined function
+                baseSyntax = resolvedUdf.WildcardAlias is { } wildcardAlias
+                    ? SyntaxFactory.CreateInstanceFunctionCall(SyntaxFactory.CreateVariableAccess(wildcardAlias), resolvedUdf.SymbolName, expressions)
+                    : SyntaxFactory.CreateFunctionCall(resolvedUdf.SymbolName, expressions);
+            }
+            else
+            {
+                baseSyntax = SyntaxFactory.CreateFunctionCall(functionName, expressions);
+            }
+        }
+
+        foreach (var property in expression.Properties.Skip(propertiesToSkip))
+        {
+            baseSyntax = ParsePropertyAccess(baseSyntax, property);
+        }
+
+        return baseSyntax;
+    }
+
+    private (string bicepName, LanguageExpression? indexExpression)? TryUnwrapModuleReference(LanguageExpression expression, bool allowSecureOutputs)
+    {
+        if (expression is FunctionExpression ifExpr &&
+            ifExpr.IsNamed("if") &&
+            ifExpr.Parameters.Length == 3 &&
+            ifExpr.Parameters[2] is FunctionExpression nullExpr &&
+            nullExpr.IsNamed("null"))
+        {
+            expression = ifExpr.Parameters[1];
+        }
+
+        if (expression is FunctionExpression funcExpr &&
+            funcExpr.Parameters.Length >= 1 &&
+            (funcExpr.IsNamed("reference") || (allowSecureOutputs && funcExpr.IsNamed("listOutputsWithSecureValues"))) &&
+            context.TryLookupSymbolicResource(funcExpr.Parameters[0]) is { } symbolicRef &&
+            context.ModuleIdentifiers.Contains(symbolicRef.bicepName))
+        {
+            return symbolicRef;
+        }
+
+        return null;
+    }
+
+    private bool TryParseSafeModuleOutputAccess(FunctionExpression tryGetExpr, [NotNullWhen(true)] out SyntaxBase? syntax)
+    {
+        (string bicepName, LanguageExpression? indexExpression)? modRef = null;
+        LanguageExpression? outputNameExpr = null;
+
+        // Pattern 1: tryGet(tryGet(tryGet([if(cond, ]reference('mod')[, null())], 'outputs'), '<outputName>'), 'value', ...)
+        if (string.Equals(ExpressionHelpers.TryGetStringValue(tryGetExpr.Parameters[1]), "value", StringComparison.OrdinalIgnoreCase) &&
+            tryGetExpr.Parameters[0] is FunctionExpression propTryGet &&
+            propTryGet.IsNamed("tryGet") &&
+            propTryGet.Parameters.Length == 2 &&
+            propTryGet.Parameters[0] is FunctionExpression outputsTryGet &&
+            outputsTryGet.IsNamed("tryGet") &&
+            outputsTryGet.Parameters.Length == 2 &&
+            string.Equals(ExpressionHelpers.TryGetStringValue(outputsTryGet.Parameters[1]), "outputs", StringComparison.OrdinalIgnoreCase) &&
+            TryUnwrapModuleReference(outputsTryGet.Parameters[0], allowSecureOutputs: false) is { } standardModRef)
+        {
+            modRef = standardModRef;
+            outputNameExpr = propTryGet.Parameters[1];
+        }
+        // Pattern 2: tryGet(if(cond, listOutputsWithSecureValues('mod', ...), null()), '<outputName>', ...)
+        else if (tryGetExpr.Parameters[0] is FunctionExpression ifExpr &&
+            ifExpr.IsNamed("if") &&
+            TryUnwrapModuleReference(ifExpr, allowSecureOutputs: true) is { } secureModRef)
+        {
+            modRef = secureModRef;
+            outputNameExpr = tryGetExpr.Parameters[1];
+        }
+
+        if (modRef is not { } matchedRef || outputNameExpr is null)
+        {
+            syntax = null;
+            return false;
+        }
+
+        var moduleRefSyntax = CreateResourceReferenceSyntax(matchedRef.bicepName, matchedRef.indexExpression);
+        var outputsAccess = new PropertyAccessSyntax(moduleRefSyntax, SyntaxFactory.DotToken, SyntaxFactory.QuestionToken, SyntaxFactory.CreateIdentifier("outputs"));
+        syntax = ParsePropertyAccess(outputsAccess, outputNameExpr, safeNavigation: true);
+        for (var i = 2; i < tryGetExpr.Parameters.Length; i++)
+        {
+            syntax = ParsePropertyAccess(syntax, tryGetExpr.Parameters[i], safeNavigation: false, allowWrappedProperties: true);
+        }
+
+        return true;
+    }
+
+    private SyntaxBase ParsePropertyAccess(SyntaxBase baseExpression, LanguageExpression propertyExpression, bool safeNavigation = false, bool fromEnd = false, bool allowWrappedProperties = false)
+    {
+        var property = ParseLanguageExpression(propertyExpression);
+
+        if (allowWrappedProperties &&
+            property is ObjectSyntax @object &&
+            @object.TryGetPropertyByName("value", StringComparison.OrdinalIgnoreCase) is { } wrappedProperty)
+        {
+            fromEnd = @object.TryGetPropertyByName("fromEnd", StringComparison.OrdinalIgnoreCase)?.Value is Token { Type: TokenType.TrueKeyword };
+            property = wrappedProperty.Value;
+        }
+
+        Token? safeAccessMarker = safeNavigation ? SyntaxFactory.QuestionToken : null;
+        Token? fromEndMarker = fromEnd ? SyntaxFactory.HatToken : null;
+
+        return TryParseIdentifier(property) is { } propertyName
+            ? new PropertyAccessSyntax(baseExpression, SyntaxFactory.DotToken, safeAccessMarker, propertyName)
+            : new ArrayAccessSyntax(
+                baseExpression,
+                SyntaxFactory.LeftSquareToken,
+                safeAccessMarker,
+                fromEndMarker,
+                property,
+                SyntaxFactory.RightSquareToken);
+    }
+
+    private static IdentifierSyntax? TryParseIdentifier(SyntaxBase expression)
+    {
+        if ((expression as StringSyntax)?.TryGetLiteralValue() is string propertyName &&
+            Lexer.IsValidIdentifier(propertyName))
+        {
+            return SyntaxFactory.CreateIdentifier(propertyName);
+        }
+
+        return null;
+    }
+
+    private SyntaxBase ParseParamOrVarFunctionExpression(FunctionExpression expression, NameType nameType)
+    {
+        Debug.Assert(nameType == NameType.Parameter || nameType == NameType.Variable);
+
+        if (expression.Parameters.Length != 1 || expression.Parameters[0] is not JTokenExpression { Value: JValue { Value: string stringVal } })
+        {
+            throw new NotImplementedException($"Unable to process parameter or variable with non-constant name {ExpressionsEngine.SerializeExpression(expression)}");
+        }
+
+        var resolved = context.TryLookupSymbol(nameType, stringVal);
+        if (resolved is null)
+        {
+            if (context.Options.AllowMissingParamsAndVars)
+            {
+                var requested = context.NameResolver.TryRequestName(nameType, stringVal)
+                    ?? throw new ArgumentException($"Unable to pick unique name for missing parameter or variable {stringVal}");
+                resolved = (null, requested);
+            }
+            else
+            {
+                throw new ArgumentException(
+                    nameType == NameType.Parameter ?
+                        $"Unable to find parameter {stringVal}" :
+                        $"Unable to find variable {stringVal}");
+            }
+        }
+
+        return resolved.Value.WildcardAlias is { } wildcardAlias
+            ? new PropertyAccessSyntax(
+                SyntaxFactory.CreateVariableAccess(wildcardAlias),
+                SyntaxFactory.DotToken,
+                null,
+                SyntaxFactory.CreateIdentifier(resolved.Value.SymbolName))
+            : new VariableAccessSyntax(SyntaxFactory.CreateIdentifier(resolved.Value.SymbolName));
+    }
+
+    private SyntaxBase ParseString(string value, IJsonLineInfo lineInfo)
+    {
+        try
+        {
+            if (ExpressionsEngine.IsLanguageExpression(value))
+            {
+                var expression = ExpressionsEngine.ParseLanguageExpression(value);
+                return ParseLanguageExpression(expression);
+            }
+
+            return SyntaxFactory.CreateStringLiteral(value);
+        }
+        catch (Exception exception)
+        {
+            throw new ConversionFailedException(exception.Message, lineInfo, exception);
+        }
+    }
+
+    private SyntaxBase ParseJValue(JValue value, bool permitExpressions)
+        => value.Type switch
+        {
+            JTokenType.String or
+            JTokenType.Uri or
+            JTokenType.Date => permitExpressions ?
+                ParseString(value.ToString(CultureInfo.InvariantCulture), value) :
+                SyntaxFactory.CreateStringLiteral(value.ToString(CultureInfo.InvariantCulture)),
+            JTokenType.Float => SyntaxFactory.CreateFunctionCall("json",
+                SyntaxFactory.CreateStringLiteral(value.ToString(CultureInfo.InvariantCulture))),
+            JTokenType.Integer => ParseIntegerJToken(value),
+            JTokenType.Boolean => value.Value<bool>() ?
+                new BooleanLiteralSyntax(SyntaxFactory.TrueKeywordToken, true) :
+                new BooleanLiteralSyntax(SyntaxFactory.FalseKeywordToken, false),
+            JTokenType.Null => new NullLiteralSyntax(SyntaxFactory.NullKeywordToken),
+            _ => throw new NotImplementedException($"Unrecognized token type {value.Type}"),
+        };
+
+    private ArraySyntax ParseJArray(JArray value)
+    {
+        var items = new List<SyntaxBase>();
+        foreach (var item in value)
+        {
+            items.Add(ParseJToken(item));
+        }
+
+        return SyntaxFactory.CreateArray(items);
+    }
+}
