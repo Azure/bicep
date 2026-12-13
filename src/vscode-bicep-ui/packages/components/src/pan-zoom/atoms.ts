@@ -27,6 +27,12 @@ type PanZoomController = {
 
 export const panZoomControlAtom = atom<PanZoomController | null>(null);
 
+/**
+ * Counts the camera commands issued through the controller: zoom in, zoom out, reset, and transform. An animated
+ * command changes the transform only from its first frame, so this tells, at once, that one has started.
+ */
+export const panZoomCommandRevisionAtom = atom(0);
+
 function getPanZoomController(get: Getter): PanZoomController {
   const controller = get(panZoomControlAtom);
   if (controller === null) {
@@ -35,13 +41,23 @@ function getPanZoomController(get: Getter): PanZoomController {
   return controller;
 }
 
-export const zoomInAtom = atom(null, (get, _set, scaleFactor?: number) =>
-  getPanZoomController(get).zoomIn(scaleFactor),
-);
-export const zoomOutAtom = atom(null, (get, _set, scaleFactor?: number) =>
-  getPanZoomController(get).zoomOut(scaleFactor),
-);
-export const resetPanZoomAtom = atom(null, (get) => getPanZoomController(get).reset());
-export const transformPanZoomAtom = atom(null, (get, _set, x: number, y: number, scale: number, animate?: boolean) =>
-  getPanZoomController(get).transform(x, y, scale, animate),
-);
+function bumpRevision(revision: number): number {
+  return revision + 1;
+}
+
+export const zoomInAtom = atom(null, (get, set, scaleFactor?: number) => {
+  getPanZoomController(get).zoomIn(scaleFactor);
+  set(panZoomCommandRevisionAtom, bumpRevision);
+});
+export const zoomOutAtom = atom(null, (get, set, scaleFactor?: number) => {
+  getPanZoomController(get).zoomOut(scaleFactor);
+  set(panZoomCommandRevisionAtom, bumpRevision);
+});
+export const resetPanZoomAtom = atom(null, (get, set) => {
+  getPanZoomController(get).reset();
+  set(panZoomCommandRevisionAtom, bumpRevision);
+});
+export const transformPanZoomAtom = atom(null, (get, set, x: number, y: number, scale: number, animate?: boolean) => {
+  getPanZoomController(get).transform(x, y, scale, animate);
+  set(panZoomCommandRevisionAtom, bumpRevision);
+});
