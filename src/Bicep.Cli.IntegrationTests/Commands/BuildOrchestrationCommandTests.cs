@@ -87,4 +87,96 @@ public class BuildOrchestrationCommandTests : TestBase
         exitCode.Should().Be(1);
         stderr.Should().Contain("orchestrator");
     }
+
+    [TestMethod]
+    public async Task BuildOrchestration_emits_evaluated_rules_with_resolved_selectors_and_conditions()
+    {
+        var outputDir = FileHelper.GetUniqueTestOutputPath(TestContext);
+        Directory.CreateDirectory(outputDir);
+        File.WriteAllText(Path.Combine(outputDir, "bicepconfig.json"), """
+            {
+              "experimentalFeaturesEnabled": {
+                "orchestration": true,
+                "deployCommands": true
+              }
+            }
+            """);
+        File.WriteAllText(Path.Combine(outputDir, "app.bicep"), "param name string\noutput outName string = name");
+        File.WriteAllText(Path.Combine(outputDir, "app.bicepparam"), """
+            using './app.bicep' with {
+              mode: 'stack'
+              name: 'app'
+              scope: '/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg'
+              actionOnUnmanage: { resources: 'delete' }
+              denySettings: { mode: 'none' }
+            }
+            param name = 'hello'
+            """);
+        File.WriteAllText(Path.Combine(outputDir, "main.bicep"), """
+            targetScope = 'orchestrator'
+
+            param mode 'hotfix' | 'standard'
+            param enableApproval bool
+            param stageMappings array
+
+            stack east './app.bicepparam' = {
+              region: 'eastus'
+              labels: { region: 'eastus', tier: 'canary' }
+            }
+
+            stack west './app.bicepparam' = {
+              region: 'westus'
+              labels: { region: 'westus', tier: 'broad' }
+            }
+
+            rule stages 'StagedRollout' = {
+              groups: [for (mapping, i) in stageMappings: {
+                order: i
+                name: mapping.name
+                selector: (stack) => contains(mapping.regions, stack.labels.region)
+              }]
+              minimumWaitTimeBetweenBatches: mode == 'hotfix' ? 'PT1H' : 'PT24H'
+            }
+
+            rule approvals 'Approval' = if (enableApproval) {
+              minApprovers: 2
+            }
+            """);
+        File.WriteAllText(Path.Combine(outputDir, "main.bicepparam"), """
+            using './main.bicep'
+
+            param mode = 'standard'
+            param enableApproval = false
+            param stageMappings = [
+              { name: 'stage0', regions: ['eastus'] }
+              { name: 'stage1', regions: ['westus'] }
+            ]
+            """);
+
+        var entryPath = Path.Combine(outputDir, "main.bicepparam");
+        var (stdout, stderr, exitCode) = await Bicep("orchestration", "build", entryPath, "--stdout");
+        exitCode.Should().Be(0, stderr);
+
+        using var doc = JsonDocument.Parse(stdout);
+        var rules = doc.RootElement.GetProperty("rules");
+        rules.GetArrayLength().Should().Be(1, "conditional rule with enableApproval=false should be omitted");
+
+        var stagesRule = rules[0];
+        stagesRule.GetProperty("name").GetString().Should().Be("stages");
+        stagesRule.GetProperty("type").GetString().Should().Be("StagedRollout");
+        var props = stagesRule.GetProperty("properties");
+        props.GetProperty("minimumWaitTimeBetweenBatches").GetString().Should().Be("PT24H");
+
+        var groups = props.GetProperty("groups");
+        groups.GetArrayLength().Should().Be(2);
+        groups[0].GetProperty("name").GetString().Should().Be("stage0");
+        groups[0].GetProperty("order").GetInt32().Should().Be(0);
+        groups[0].GetProperty("stacks").EnumerateArray().Select(e => e.GetString()).Should().Equal("east");
+        groups[0].GetProperty("regions").EnumerateArray().Select(e => e.GetString()).Should().Equal("eastus");
+
+        groups[1].GetProperty("name").GetString().Should().Be("stage1");
+        groups[1].GetProperty("order").GetInt32().Should().Be(1);
+        groups[1].GetProperty("stacks").EnumerateArray().Select(e => e.GetString()).Should().Equal("west");
+        groups[1].GetProperty("regions").EnumerateArray().Select(e => e.GetString()).Should().Equal("westus");
+    }
 }

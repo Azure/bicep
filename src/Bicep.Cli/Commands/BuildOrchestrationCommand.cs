@@ -10,14 +10,19 @@ using Bicep.Cli.Constants;
 using Bicep.Cli.Helpers;
 using Bicep.Cli.Logging;
 using Bicep.Core;
+using Bicep.Core.Emit;
 using Bicep.Core.Extensions;
+using Bicep.Core.Intermediate;
 using Bicep.Core.Semantics;
 using Bicep.Core.Syntax;
 using Bicep.Core.Text;
 using Bicep.Core.TypeSystem;
+using Bicep.Core.Utils.Snapshots;
 using Bicep.IO.Abstraction;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace Bicep.Cli.Commands;
 
@@ -61,12 +66,15 @@ public class BuildOrchestrationCommand(
             throw new CommandLineException("Failed to emit orchestration template and parameters.");
         }
 
+        var rules = await BuildRulesAsync(compilation, template, parameters, CancellationToken.None);
+
         var payload = new JsonObject
         {
             ["schemaVersion"] = "1.0",
             ["template"] = JsonNode.Parse(template),
             ["parameters"] = JsonNode.Parse(parameters),
             ["sources"] = BuildSources(compilation),
+            ["rules"] = rules,
         };
 
         var json = payload.ToJsonString(SerializerOptions);
@@ -116,6 +124,256 @@ public class BuildOrchestrationCommand(
         }
 
         return sources;
+    }
+
+    private static async Task<JsonArray> BuildRulesAsync(
+        Compilation compilation,
+        string template,
+        string parameters,
+        CancellationToken cancellationToken)
+    {
+        var rulesArray = new JsonArray();
+        if (!compilation.GetEntrypointSemanticModel().Root.TryGetBicepFileSemanticModelViaUsing().IsSuccess(out var model, out _) ||
+            model is not SemanticModel orchestration ||
+            orchestration.Root.RuleDeclarations.IsEmpty)
+        {
+            return rulesArray;
+        }
+
+        // Expand stacks so lambda selectors in rules (e.g. StagedRollout groups) can be evaluated against real stacks.
+        var stackSnapshot = await SnapshotHelper.GetSnapshot(
+            ResourceScope.Orchestrator,
+            template,
+            parameters,
+            tenantId: null,
+            managementGroupId: null,
+            subscriptionId: null,
+            resourceGroup: null,
+            deploymentName: null,
+            location: null,
+            externalInputs: [],
+            includeSymbolicNames: true,
+            cancellationToken);
+        if (stackSnapshot.Diagnostics.Length > 0)
+        {
+            throw new CommandLineException($"Failed to expand orchestration stacks for rule evaluation: {string.Join(Environment.NewLine, stackSnapshot.Diagnostics)}");
+        }
+
+        var stacksVariable = new JArray();
+        foreach (var stack in stackSnapshot.PredictedResources)
+        {
+            var symbolicName = stack.GetProperty("symbolicName").GetString() ?? string.Empty;
+            var body = stack.GetProperty("properties").GetProperty("body");
+            var region = body.TryGetProperty("region", out var regionEl) ? regionEl.GetString() : null;
+            var labels = body.TryGetProperty("labels", out var labelsEl)
+                ? JToken.Parse(labelsEl.GetRawText())
+                : new JObject();
+            stacksVariable.Add(new JObject
+            {
+                ["name"] = symbolicName,
+                ["region"] = region,
+                ["labels"] = labels,
+            });
+        }
+
+        var ruleTemplate = JObject.Parse(template);
+        if (ruleTemplate["variables"] is not JObject variables)
+        {
+            variables = new JObject();
+            ruleTemplate["variables"] = variables;
+        }
+
+        const string stacksVarName = "__bicepOrchestrationStacks";
+        variables[stacksVarName] = stacksVariable;
+
+        var syntheticResources = new JObject();
+        ruleTemplate["resources"] = syntheticResources;
+
+        var emitterContext = new EmitterContext(orchestration);
+        var expressionBuilder = new ExpressionBuilder(emitterContext);
+        var declaredOrder = new List<string>();
+
+        foreach (var rule in orchestration.Root.RuleDeclarations)
+        {
+            var ruleType = rule.DeclaringRule.TypeString?.TryGetLiteralValue() ?? string.Empty;
+            var converted = expressionBuilder.Convert(rule.DeclaringRule.Value);
+            Expression? condition = null;
+            Expression body = converted;
+            if (converted is ConditionExpression cond)
+            {
+                condition = cond.Expression;
+                body = cond.Body;
+            }
+
+            var bodyToken = EmitExpressionToJToken(body, emitterContext);
+            RewriteSelectorLambdas(bodyToken, stacksVarName);
+
+            var synthetic = new JObject
+            {
+                ["type"] = "Microsoft.Resources/orchestrationRules",
+                ["apiVersion"] = "2026-01-01-preview",
+                ["name"] = rule.Name,
+                ["properties"] = new JObject
+                {
+                    ["ruleName"] = rule.Name,
+                    ["ruleType"] = ruleType,
+                    ["body"] = bodyToken,
+                },
+            };
+            if (condition is not null)
+            {
+                synthetic["condition"] = EmitExpressionToJToken(condition, emitterContext);
+            }
+
+            syntheticResources[rule.Name] = synthetic;
+            declaredOrder.Add(rule.Name);
+        }
+
+        var ruleSnapshot = await SnapshotHelper.GetSnapshot(
+            ResourceScope.Orchestrator,
+            ruleTemplate.ToString(),
+            parameters,
+            tenantId: null,
+            managementGroupId: null,
+            subscriptionId: null,
+            resourceGroup: null,
+            deploymentName: null,
+            location: null,
+            externalInputs: [],
+            includeSymbolicNames: true,
+            cancellationToken);
+        if (ruleSnapshot.Diagnostics.Length > 0)
+        {
+            throw new CommandLineException($"Failed to evaluate orchestration rules: {string.Join(Environment.NewLine, ruleSnapshot.Diagnostics)}");
+        }
+
+        var resolvedByName = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        foreach (var resource in ruleSnapshot.PredictedResources)
+        {
+            var props = resource.GetProperty("properties");
+            var ruleName = props.GetProperty("ruleName").GetString() ?? string.Empty;
+            var ruleType = props.GetProperty("ruleType").GetString() ?? string.Empty;
+            var bodyNode = JsonNode.Parse(props.GetProperty("body").GetRawText()) ?? new JsonObject();
+            NormalizeResolvedSelectors(bodyNode);
+
+            resolvedByName[ruleName] = new JsonObject
+            {
+                ["name"] = ruleName,
+                ["type"] = ruleType,
+                ["properties"] = bodyNode,
+            };
+        }
+
+        foreach (var name in declaredOrder)
+        {
+            if (resolvedByName.TryGetValue(name, out var resolved))
+            {
+                rulesArray.Add((JsonNode)resolved);
+            }
+        }
+
+        return rulesArray;
+    }
+
+    private static JToken EmitExpressionToJToken(Expression expression, EmitterContext context)
+    {
+        var sb = new System.Text.StringBuilder();
+        using var stringWriter = new StringWriter(sb);
+        using var jsonWriter = new PositionTrackingJsonTextWriter(stringWriter);
+        var emitter = new ExpressionEmitter(jsonWriter, context);
+        emitter.EmitExpression(expression);
+        jsonWriter.Flush();
+        return JToken.Parse(sb.ToString());
+    }
+
+    private static void RewriteSelectorLambdas(JToken token, string stacksVarName)
+    {
+        switch (token)
+        {
+            case JObject obj:
+                foreach (var prop in obj.Properties().ToList())
+                {
+                    if (string.Equals(prop.Name, "selector", StringComparison.Ordinal) &&
+                        prop.Value is JValue { Type: JTokenType.String } val &&
+                        val.Value<string>() is { } text &&
+                        text.StartsWith("[lambda(", StringComparison.Ordinal) &&
+                        text.EndsWith(']'))
+                    {
+                        var innerLambda = text[1..^1];
+                        prop.Value = new JValue($"[filter(variables('{stacksVarName}'), {innerLambda})]");
+                    }
+                    else
+                    {
+                        RewriteSelectorLambdas(prop.Value, stacksVarName);
+                    }
+                }
+                break;
+
+            case JArray arr:
+                foreach (var item in arr)
+                {
+                    RewriteSelectorLambdas(item, stacksVarName);
+                }
+                break;
+        }
+    }
+
+    private static void NormalizeResolvedSelectors(JsonNode node)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                if (obj.TryGetPropertyValue("selector", out var selectorNode) &&
+                    selectorNode is JsonArray matchedStacks &&
+                    matchedStacks.All(item => item is JsonObject stackObj && stackObj.ContainsKey("name")))
+                {
+                    var stacks = new JsonArray();
+                    var regions = new JsonArray();
+                    var seenRegions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                    foreach (var item in matchedStacks)
+                    {
+                        if (item is not JsonObject stackObj)
+                        {
+                            continue;
+                        }
+
+                        if (stackObj["name"]?.GetValue<string>() is { Length: > 0 } stackName)
+                        {
+                            stacks.Add((JsonNode?)JsonValue.Create(stackName));
+                        }
+
+                        if (stackObj["region"]?.GetValue<string>() is { Length: > 0 } regionName &&
+                            seenRegions.Add(regionName))
+                        {
+                            regions.Add((JsonNode?)JsonValue.Create(regionName));
+                        }
+                    }
+
+                    obj.Remove("selector");
+                    obj["stacks"] = stacks;
+                    obj["regions"] = regions;
+                }
+
+                foreach (var kvp in obj.ToList())
+                {
+                    if (kvp.Value is not null)
+                    {
+                        NormalizeResolvedSelectors(kvp.Value);
+                    }
+                }
+                break;
+
+            case JsonArray arr:
+                foreach (var item in arr)
+                {
+                    if (item is not null)
+                    {
+                        NormalizeResolvedSelectors(item);
+                    }
+                }
+                break;
+        }
     }
 
     internal static Command CreateCommand(CommandLineBuilderContext context)
