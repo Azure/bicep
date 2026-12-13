@@ -374,6 +374,13 @@ internal static class CompileTimeImportExtractor
             var fileName = dotIdx > 0 ? lastSegment[..dotIdx] : lastSegment;
             normalized = $"imported_{UniqueNamingResolver.EscapeIdentifier(fileName, isGenerated: true)}.bicep";
         }
+        else if (!normalized.EndsWith(LanguageConstants.LanguageFileExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            // The source may be an ARM JSON template; the reconstructed file is always Bicep.
+            var dotIdx = normalized.LastIndexOf('.');
+            var baseName = dotIdx > normalized.LastIndexOf('/') + 1 ? normalized[..dotIdx] : normalized;
+            normalized = $"{baseName}{LanguageConstants.LanguageFileExtension}";
+        }
 
         var relativePath = $"./{normalized}";
         try

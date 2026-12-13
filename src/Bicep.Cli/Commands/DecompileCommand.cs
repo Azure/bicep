@@ -74,6 +74,12 @@ namespace Bicep.Cli.Commands
 
                 var decompilation = await decompiler.Decompile(outputUri, templateObject);
 
+                if (!args.OutputToStdOut && !args.AllowOverwrite &&
+                    decompilation.FilesToSave.Keys.FirstOrDefault(uri => this.fileExplorer.GetFile(uri).Exists()) is { } existingUri)
+                {
+                    throw new CommandLineException($"The output file \"{existingUri}\" already exists. Use --force to overwrite the existing file.");
+                }
+
                 // TODO(low-priority): It would be ideal to remove Workspace and use InMemoryFileExplorer instead.
                 // This is something that should be done after the core part of file I/O abstraction migration is complete.
                 var workspace = new ActiveSourceFileSet();
