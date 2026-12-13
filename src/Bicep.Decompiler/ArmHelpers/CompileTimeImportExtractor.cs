@@ -11,10 +11,16 @@ using Newtonsoft.Json.Linq;
 
 namespace Bicep.Decompiler.ArmHelpers;
 
+internal sealed record ExtractedImportSymbol(
+    NameType NameType,
+    string RawArmKey,
+    string ExportedName,
+    bool IsWildcard);
+
 internal sealed record ExtractedImportGroup(
     string RelativePath,
     JObject SyntheticTemplate,
-    List<(NameType NameType, string RawArmKey, string ExportedName)> Symbols);
+    List<ExtractedImportSymbol> Symbols);
 
 internal sealed record ExtractedImportsResult(
     List<ExtractedImportGroup> Groups,
@@ -164,7 +170,7 @@ internal static class CompileTimeImportExtractor
 
         foreach (var group in candidates)
         {
-            var symbols = new List<(NameType NameType, string RawArmKey, string ExportedName)>();
+            var symbols = new List<ExtractedImportSymbol>();
             var exportedDefNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var exportedFuncKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var exportedVarNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -174,7 +180,7 @@ internal static class CompileTimeImportExtractor
                 if (parentReferencedDefs.Contains(def.Name))
                 {
                     exportedDefNames.Add(def.Name);
-                    symbols.Add((NameType.Type, def.Name, group.DefRenameMap[def.Name]));
+                    symbols.Add(new(NameType.Type, def.Name, group.DefRenameMap[def.Name], TryGetNumericImportPrefix(def.Name) is not null));
                 }
             }
 
@@ -184,7 +190,7 @@ internal static class CompileTimeImportExtractor
                 if (parentReferencedFuncs.Contains(funcKey))
                 {
                     exportedFuncKeys.Add(funcKey);
-                    symbols.Add((NameType.Function, funcKey, name));
+                    symbols.Add(new(NameType.Function, funcKey, name, IsNumericImportPrefix(ns)));
                 }
             }
 
@@ -193,7 +199,7 @@ internal static class CompileTimeImportExtractor
                 if (parentReferencedVars.Contains(vName))
                 {
                     exportedVarNames.Add(vName);
-                    symbols.Add((NameType.Variable, vName, group.VarRenameMap[vName]));
+                    symbols.Add(new(NameType.Variable, vName, group.VarRenameMap[vName], TryGetNumericImportPrefix(vName) is not null));
                 }
             }
 

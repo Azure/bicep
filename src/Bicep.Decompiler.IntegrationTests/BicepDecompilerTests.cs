@@ -536,7 +536,8 @@ public class BicepDecompilerTests : TestBase
         """);
 
         var mainBicep = result.FilesToSave[result.EntrypointUri];
-        mainBicep.Should().Contain("import { outerType } from './imported_shared.bicep'");
+        mainBicep.Should().Contain("import * as imported_shared from './imported_shared.bicep'");
+        mainBicep.Should().Contain("param p1 imported_shared.outerType");
         mainBicep.Should().NotContain("innerHelper");
         // Second colliding ../b/shared.bicep falls back to inline instead of overwriting imported_shared.bicep
         mainBicep.Should().Contain("type _2_otherType = int");

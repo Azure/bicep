@@ -15,14 +15,14 @@ namespace Bicep.Decompiler;
 
 internal sealed class TypeSchemaConverter
 {
-    private readonly Func<string, string?> tryLookupTypeName;
+    private readonly Func<string, (string? WildcardAlias, string TypeName)?> tryLookupType;
     private readonly Func<JToken?, SyntaxBase?> tryParseJToken;
 
     public TypeSchemaConverter(
-        Func<string, string?> tryLookupTypeName,
+        Func<string, (string? WildcardAlias, string TypeName)?> tryLookupType,
         Func<JToken?, SyntaxBase?> tryParseJToken)
     {
-        this.tryLookupTypeName = tryLookupTypeName;
+        this.tryLookupType = tryLookupType;
         this.tryParseJToken = tryParseJToken;
     }
 
@@ -213,7 +213,7 @@ internal sealed class TypeSchemaConverter
                     return new TypeVariableAccessSyntax(new(fixupToken));
                 default:
                     var primitiveTypeName = typeProp.ToLowerInvariant();
-                    return tryLookupTypeName(primitiveTypeName) is not null
+                    return tryLookupType(primitiveTypeName) is { WildcardAlias: null }
                         ? new TypePropertyAccessSyntax(
                             new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier("sys")),
                             SyntaxFactory.DotToken,
@@ -431,10 +431,15 @@ internal sealed class TypeSchemaConverter
             throw new ConversionFailedException($"Invalid type $ref '{refString}'", sourceToken);
         }
 
-        var rootName = tryLookupTypeName(segments[0])
+        var resolvedType = tryLookupType(segments[0])
             ?? throw new ConversionFailedException($"Unable to find type definition '{segments[0]}'", sourceToken);
 
-        SyntaxBase current = new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier(rootName));
+        SyntaxBase current = resolvedType.WildcardAlias is { } wildcardAlias
+            ? new TypePropertyAccessSyntax(
+                new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier(wildcardAlias)),
+                SyntaxFactory.DotToken,
+                SyntaxFactory.CreateIdentifier(resolvedType.TypeName))
+            : new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier(resolvedType.TypeName));
 
         return TryApplyTypePointerSegments(current, segments, 1)
             ?? throw new ConversionFailedException($"Unsupported type $ref path in '{refString}'", sourceToken);

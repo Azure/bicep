@@ -1,6 +1,6 @@
-import { environment, buildLabel, defaultApp } from './shared.bicep'
+import * as shared from './shared.bicep'
 
-param env environment = 'dev'
+param env shared.environment = 'dev'
 
-output label string = buildLabel(env, defaultApp)
+output label string = shared.buildLabel(env, shared.defaultApp)
 

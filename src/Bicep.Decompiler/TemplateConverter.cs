@@ -46,7 +46,7 @@ namespace Bicep.Decompiler
         private readonly HashSet<string> extensibleResourceIdentifiers = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> azExtensionAliases = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, (JObject? TypeSchema, string? Description)> exportedVariablesByName = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<NameType, Dictionary<string, string>> importedSymbolAliases = new();
+        private readonly Dictionary<NameType, Dictionary<string, (string? WildcardAlias, string SymbolName)>> importedSymbolAliases = new();
         private readonly TypeSchemaConverter typeSchemaConverter;
         private readonly DecompileOptions options;
         private bool allowResourceReferences = true;
@@ -61,7 +61,7 @@ namespace Bicep.Decompiler
             this.jsonTemplateUrisByModule = jsonTemplateUrisByModule;
             this.options = options;
             this.typeSchemaConverter = new TypeSchemaConverter(
-                name => TryLookupSymbolName(NameType.Type, name),
+                name => TryLookupSymbol(NameType.Type, name),
                 TryParseJToken);
         }
 
@@ -244,10 +244,17 @@ namespace Bicep.Decompiler
             return ExpressionHelpers.FlattenStringOperations(inlined);
         }
 
-        private string? TryLookupSymbolName(NameType nameType, string name)
-            => importedSymbolAliases.TryGetValue(nameType, out var aliases) && aliases.TryGetValue(name, out var importedAlias)
-                ? importedAlias
-                : nameResolver.TryLookupName(nameType, name);
+        private (string? WildcardAlias, string SymbolName)? TryLookupSymbol(NameType nameType, string name)
+        {
+            if (importedSymbolAliases.TryGetValue(nameType, out var aliases) && aliases.TryGetValue(name, out var imported))
+            {
+                return imported;
+            }
+
+            return nameResolver.TryLookupName(nameType, name) is { } localName
+                ? (null, localName)
+                : null;
+        }
 
         private string LookupResourceIdentifier(string? symbolicName, string typeString, string? nameString)
         {
@@ -950,13 +957,17 @@ namespace Bicep.Decompiler
 
                 if (expression.Function.Split('.') is { } funcNameArr &&
                     funcNameArr.Length == 2 &&
-                    TryLookupSymbolName(NameType.Function, GetBicepFunctionName(funcNameArr[0], funcNameArr[1])) is { } resolvedUdfName)
+                    TryLookupSymbol(NameType.Function, GetBicepFunctionName(funcNameArr[0], funcNameArr[1])) is { } resolvedUdf)
                 {
                     // This is a reference to a user-defined function
-                    return SyntaxFactory.CreateFunctionCall(resolvedUdfName, expressions);
+                    baseSyntax = resolvedUdf.WildcardAlias is { } wildcardAlias
+                        ? SyntaxFactory.CreateInstanceFunctionCall(SyntaxFactory.CreateVariableAccess(wildcardAlias), resolvedUdf.SymbolName, expressions)
+                        : SyntaxFactory.CreateFunctionCall(resolvedUdf.SymbolName, expressions);
                 }
-
-                baseSyntax = SyntaxFactory.CreateFunctionCall(functionName, expressions);
+                else
+                {
+                    baseSyntax = SyntaxFactory.CreateFunctionCall(functionName, expressions);
+                }
             }
 
             foreach (var property in expression.Properties.Skip(propertiesToSkip))
@@ -1083,13 +1094,14 @@ namespace Bicep.Decompiler
             }
 
             var stringVal = jTokenExpression.Value.Value<string>()!;
-            var resolved = TryLookupSymbolName(nameType, stringVal);
+            var resolved = TryLookupSymbol(nameType, stringVal);
             if (resolved is null)
             {
                 if (options.AllowMissingParamsAndVars)
                 {
-                    resolved = nameResolver.TryRequestName(nameType, stringVal)
-                    ?? throw new ArgumentException($"Unable to pick unique name for missing parameter or variable {stringVal}");
+                    var requested = nameResolver.TryRequestName(nameType, stringVal)
+                        ?? throw new ArgumentException($"Unable to pick unique name for missing parameter or variable {stringVal}");
+                    resolved = (null, requested);
                 }
                 else
                 {
@@ -1100,7 +1112,13 @@ namespace Bicep.Decompiler
                 }
             }
 
-            baseSyntax = new VariableAccessSyntax(SyntaxFactory.CreateIdentifier(resolved));
+            baseSyntax = resolved.Value.WildcardAlias is { } wildcardAlias
+                ? new PropertyAccessSyntax(
+                    SyntaxFactory.CreateVariableAccess(wildcardAlias),
+                    SyntaxFactory.DotToken,
+                    null,
+                    SyntaxFactory.CreateIdentifier(resolved.Value.SymbolName))
+                : new VariableAccessSyntax(SyntaxFactory.CreateIdentifier(resolved.Value.SymbolName));
             return baseSyntax;
         }
 
@@ -2358,6 +2376,30 @@ namespace Bicep.Decompiler
             }
         }
 
+        private string RequestUniqueWildcardAlias(string relativePath)
+        {
+            var lastSegment = relativePath.Split('/').LastOrDefault() ?? "imported";
+            var dotIdx = lastSegment.LastIndexOf('.');
+            var baseAlias = UniqueNamingResolver.EscapeIdentifier(dotIdx > 0 ? lastSegment[..dotIdx] : lastSegment, isGenerated: true);
+            if (string.IsNullOrEmpty(baseAlias))
+            {
+                baseAlias = "imported";
+            }
+
+            if (nameResolver.TryRequestName(NameType.Variable, baseAlias) is { } assigned)
+            {
+                return assigned;
+            }
+
+            for (var i = 1; ; i++)
+            {
+                if (nameResolver.TryRequestName(NameType.Variable, $"{baseAlias}_{i}") is { } fallback)
+                {
+                    return fallback;
+                }
+            }
+        }
+
         private List<CompileTimeImportDeclarationSyntax> RegisterAndBuildCompileTimeImports(IReadOnlyList<ExtractedImportGroup> extractedGroups)
         {
             var importDeclarations = new List<CompileTimeImportDeclarationSyntax>();
@@ -2368,32 +2410,55 @@ namespace Bicep.Decompiler
                 var importedBicepFile = this.sourceFileFactory.CreateBicepFile(importedUri, nestedConverter.Parse().ToString());
                 workspace.UpsertSourceFile(importedBicepFile);
 
-                var importItems = new List<SyntaxBase>();
-                foreach (var (nameType, rawArmKey, exportedName) in group.Symbols)
+                var namedSymbols = group.Symbols.Where(s => !s.IsWildcard).ToArray();
+                var wildcardSymbols = group.Symbols.Where(s => s.IsWildcard).ToArray();
+
+                if (namedSymbols.Length > 0)
                 {
-                    var localAlias = nameResolver.TryRequestName(nameType, exportedName)
-                        ?? nameResolver.TryRequestName(nameType, rawArmKey)
-                        ?? throw new ConversionFailedException($"Unable to pick unique name for imported symbol '{exportedName}'", template);
-
-                    importedSymbolAliases.GetOrAdd(nameType, _ => new(StringComparer.OrdinalIgnoreCase))[rawArmKey] = localAlias;
-
-                    if (importItems.Count > 0)
+                    var importItems = new List<SyntaxBase>();
+                    foreach (var symbol in namedSymbols)
                     {
-                        importItems.Add(SyntaxFactory.CommaToken);
+                        var localAlias = nameResolver.TryRequestName(symbol.NameType, symbol.ExportedName)
+                            ?? nameResolver.TryRequestName(symbol.NameType, symbol.RawArmKey)
+                            ?? throw new ConversionFailedException($"Unable to pick unique name for imported symbol '{symbol.ExportedName}'", template);
+
+                        importedSymbolAliases.GetOrAdd(symbol.NameType, _ => new(StringComparer.OrdinalIgnoreCase))[symbol.RawArmKey] = (null, localAlias);
+
+                        if (importItems.Count > 0)
+                        {
+                            importItems.Add(SyntaxFactory.CommaToken);
+                        }
+
+                        SyntaxBase? asClause = string.Equals(localAlias, symbol.ExportedName, StringComparison.Ordinal)
+                            ? null
+                            : new AliasAsClauseSyntax(SyntaxFactory.AsKeywordToken, SyntaxFactory.CreateIdentifier(localAlias));
+
+                        importItems.Add(new ImportedSymbolsListItemSyntax(SyntaxFactory.CreateIdentifier(symbol.ExportedName), asClause));
                     }
 
-                    SyntaxBase? asClause = string.Equals(localAlias, exportedName, StringComparison.Ordinal)
-                        ? null
-                        : new AliasAsClauseSyntax(SyntaxFactory.AsKeywordToken, SyntaxFactory.CreateIdentifier(localAlias));
-
-                    importItems.Add(new ImportedSymbolsListItemSyntax(SyntaxFactory.CreateIdentifier(exportedName), asClause));
+                    importDeclarations.Add(new CompileTimeImportDeclarationSyntax(
+                        [],
+                        SyntaxFactory.ImportKeywordToken,
+                        new ImportedSymbolsListSyntax(SyntaxFactory.LeftBraceToken, importItems, SyntaxFactory.RightBraceToken),
+                        new CompileTimeImportFromClauseSyntax(SyntaxFactory.FromKeywordToken, SyntaxFactory.CreateStringLiteral(group.RelativePath))));
                 }
 
-                importDeclarations.Add(new CompileTimeImportDeclarationSyntax(
-                    [],
-                    SyntaxFactory.ImportKeywordToken,
-                    new ImportedSymbolsListSyntax(SyntaxFactory.LeftBraceToken, importItems, SyntaxFactory.RightBraceToken),
-                    new CompileTimeImportFromClauseSyntax(SyntaxFactory.FromKeywordToken, SyntaxFactory.CreateStringLiteral(group.RelativePath))));
+                if (wildcardSymbols.Length > 0)
+                {
+                    var wildcardAlias = RequestUniqueWildcardAlias(group.RelativePath);
+                    foreach (var symbol in wildcardSymbols)
+                    {
+                        importedSymbolAliases.GetOrAdd(symbol.NameType, _ => new(StringComparer.OrdinalIgnoreCase))[symbol.RawArmKey] = (wildcardAlias, symbol.ExportedName);
+                    }
+
+                    importDeclarations.Add(new CompileTimeImportDeclarationSyntax(
+                        [],
+                        SyntaxFactory.ImportKeywordToken,
+                        new WildcardImportSyntax(
+                            SyntaxFactory.AsteriskToken,
+                            new AliasAsClauseSyntax(SyntaxFactory.AsKeywordToken, SyntaxFactory.CreateIdentifier(wildcardAlias))),
+                        new CompileTimeImportFromClauseSyntax(SyntaxFactory.FromKeywordToken, SyntaxFactory.CreateStringLiteral(group.RelativePath))));
+                }
             }
 
             return importDeclarations;
