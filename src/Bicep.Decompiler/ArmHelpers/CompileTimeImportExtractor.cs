@@ -713,8 +713,7 @@ internal static class CompileTimeImportExtractor
     {
         if (token is JObject obj)
         {
-            if (TemplateHelpers.GetProperty(obj, "$ref") is { } refProp &&
-                refProp.Value.Value<string>() is { } refStr &&
+            if (TemplateHelpers.GetProperty(obj, "$ref") is { Value: JValue { Value: string refStr } } refProp &&
                 refStr.StartsWith(DefinitionsRefPrefix, StringComparison.Ordinal))
             {
                 var rest = refStr[DefinitionsRefPrefix.Length..];

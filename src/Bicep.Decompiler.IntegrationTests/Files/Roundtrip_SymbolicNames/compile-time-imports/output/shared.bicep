@@ -2,6 +2,9 @@
 type person = {
   name: string
   age: int?
+  '$ref': {
+    target: string
+  }?
 }
 
 @export()

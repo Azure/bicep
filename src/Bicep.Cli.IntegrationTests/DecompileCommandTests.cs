@@ -417,6 +417,7 @@ namespace Bicep.Cli.IntegrationTests
                 result.Should().Be(1);
                 output.Should().BeEmpty();
                 error.Should().Contain($"The output file \"{nestedPath}\" already exists. Use --force to overwrite the existing file.");
+                error.Should().NotContain("Decompilation failed");
                 File.Exists(bicepPath).Should().BeFalse();
                 File.ReadAllText(nestedPath).Should().Be("// user content");
             }

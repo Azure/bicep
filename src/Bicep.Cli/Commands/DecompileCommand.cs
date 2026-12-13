@@ -104,6 +104,10 @@ namespace Bicep.Cli.Commands
                 // return non-zero exit code on errors
                 return summary.HasErrors ? 1 : 0;
             }
+            catch (CommandLineException)
+            {
+                throw;
+            }
             catch (Exception exception)
             {
                 await io.Error.Writer.WriteLineAsync(string.Format(CliResources.DecompilationFailedFormat, inputUri, exception.Message));

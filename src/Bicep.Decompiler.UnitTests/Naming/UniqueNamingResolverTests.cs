@@ -49,5 +49,18 @@ namespace Bicep.Decompiler.UnitTests.Naming
             assigned!.Length.Should().BeLessThanOrEqualTo(255);
             assigned.Should().StartWith("Microsoft_Storage_storageAccounts_");
         }
+
+        [TestMethod]
+        public void TryRequestResourceName_assigns_unique_names_when_truncated_names_collide()
+        {
+            var resolver = new UniqueNamingResolver();
+            var prefix = new string('a', 230);
+            var assigned = Enumerable.Range(0, 3)
+                .Select(i => resolver.TryRequestResourceName("Microsoft.Storage/storageAccounts", new JTokenExpression($"{prefix}{i}")))
+                .ToArray();
+
+            assigned.Should().OnlyHaveUniqueItems().And.NotContainNulls();
+            resolver.TryRequestResourceName("Microsoft.Storage/storageAccounts", new JTokenExpression($"{prefix}2")).Should().BeNull();
+        }
     }
 }

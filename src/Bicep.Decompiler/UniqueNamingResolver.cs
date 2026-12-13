@@ -189,7 +189,27 @@ namespace Bicep.Decompiler
                 return qualifiedName;
             }
 
-            return null;
+            if (assignedResourceNames.ContainsKey(assignedResourceKey))
+            {
+                // the same resource has been declared twice
+                return null;
+            }
+
+            // truncated generated names can collide for distinct resources
+            var suffixedName = RequestSuffixedResourceName(nameString, isGenerated: true);
+            assignedResourceNames[assignedResourceKey] = suffixedName;
+            return suffixedName;
+        }
+
+        private string RequestSuffixedResourceName(string baseName, bool isGenerated)
+        {
+            for (var i = 1; ; i++)
+            {
+                if (TryRequestNameCore(NameType.Resource, $"{baseName}_{i}", isGenerated) is { } name)
+                {
+                    return name;
+                }
+            }
         }
 
         public string? TryLookupSymbolicName(string symbolicName)
@@ -206,19 +226,8 @@ namespace Bicep.Decompiler
             typeString = typeString.TrimEnd('/');
 
             var assignedName = TryRequestNameCore(NameType.Resource, symbolicName, isGenerated: false)
-                ?? TryRequestNameCore(NameType.Resource, TruncateGeneratedIdentifier($"{typeString}_{symbolicName}"), isGenerated: true);
-
-            if (assignedName is null)
-            {
-                for (var i = 1; ; i++)
-                {
-                    assignedName = TryRequestNameCore(NameType.Resource, $"{symbolicName}_{i}", isGenerated: false);
-                    if (assignedName is not null)
-                    {
-                        break;
-                    }
-                }
-            }
+                ?? TryRequestNameCore(NameType.Resource, TruncateGeneratedIdentifier($"{typeString}_{symbolicName}"), isGenerated: true)
+                ?? RequestSuffixedResourceName(symbolicName, isGenerated: false);
 
             assignedSymbolicNames[symbolicName] = assignedName;
 
