@@ -131,12 +131,24 @@ Azure predicts will happen to deployed resources.
 | P05 | [Find out why a resource was excluded](./designs/deployment-preview.md#p05-explain-an-exclusion) | P2 | Mocked | Deferred | [Exclusion](./designs/mockups/preview/excluded.svg) |
 | E03 | [Trace an evaluated value to the winning input](./designs/value-tracing.md#e03-follow-a-value) | P2 | Mocked | Planned | [Prediction](./designs/mockups/preview/predicted-resources.svg) |
 | E04 | [Follow an expression across a module call](./designs/value-tracing.md#e04-cross-a-module-boundary) | P2 | Mocked | Planned | [Trace](./designs/mockups/expressions/trace.svg) |
-| V01 | [Distinguish a template diff from a prediction diff](./designs/change-review.md#v01-choose-what-to-compare) | P1 | Mocked | Planned | [Inputs](./designs/mockups/review/inputs.svg) |
-| V02 | [Navigate a unified review of a changed parameters file against HEAD](./designs/change-review.md#v02-review-a-parameter-change) | P1 | Mocked | Planned | [Unified](./designs/mockups/review/unified.svg) |
+| V01 | [Visualize a `*.snapshot.json` Git diff directly from Source Control](./designs/change-review.md#v01-choose-what-to-compare) | P1 | Mocked | Planned | [JSON diff](./designs/mockups/review/inputs.svg) |
+| V02 | [Review the resource changes in a snapshot Git diff on one graph](./designs/change-review.md#v02-review-a-snapshot-git-diff) | P1 | Mocked | Planned | [Unified](./designs/mockups/review/unified.svg) |
 | V03 | [Inspect a property and switch to side-by-side review](./designs/change-review.md#v03-inspect-a-difference) | P1 | Mocked | Planned | [Side by side](./designs/mockups/review/compare.svg) |
-| V04 | [Compare two environments](./designs/change-review.md#v04-compare-environments) | P2 | Mocked | Planned | [Inputs](./designs/mockups/review/inputs.svg) |
+| V04 | [Compare two environments using different parameter files](./designs/change-review.md#v04-compare-environments) | P2 | Proposed | Planned | - |
 | V05 | [Inspect consumers before a source change](./designs/change-review.md#v05-review-source-impact) | P2 | Mocked | Planned | [Consumers](./designs/mockups/resources/impact.svg) |
 | V06 | [Trace a removed resource to a changed input](./designs/change-review.md#v06-trace-a-removal-to-its-cause) | P2 | Mocked | Deferred | [Removal](./designs/mockups/review/removal.svg) |
 | V07 | [Distinguish no predicted changes from incomplete results](./designs/change-review.md#v07-recognize-an-inconclusive-review) | P1 | Mocked | Planned | [Results](./designs/mockups/review/results.svg) |
 | V08 | [Review Azure Deployment What-If changes by resource and property](./designs/change-review.md#v08-review-deployment-what-if) | P2 | Proposed | Planned | - |
 | V09 | [Review Deployment Stacks What-If and distinguish detaching a resource from deleting it](./designs/change-review.md#v09-review-deployment-stacks-what-if) | P2 | Proposed | Planned | - |
+| V10 | [Compare template structure or re-evaluate previews across source revisions](./designs/change-review.md#v10-compare-source-revisions) | P2 | Proposed | Planned | - |
+
+## Deploy and monitor
+
+Explore the handoff between the designer and Deploy pane. These scenarios don't require merging
+the two views or replacing the existing deployment commands.
+
+| ID | User goal | Priority | Design | Delivery | Mockup |
+| --- | --- | --- | --- | --- | --- |
+| L01 | [Return from visual review without losing the deployment target or overrides](./designs/deploy-and-monitor.md#l01-review-a-deployment-plan) | P3 | Proposed | Deferred | - |
+| L02 | [Validate and deploy with the inputs I reviewed](./designs/deploy-and-monitor.md#l02-deploy-with-reviewed-inputs) | P3 | Proposed | Deferred | - |
+| L03 | [Follow deployment operations and investigate a failed resource](./designs/deploy-and-monitor.md#l03-follow-a-deployment) | P3 | Proposed | Deferred | - |

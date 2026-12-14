@@ -37,7 +37,7 @@ evaluates in memory; it doesn't run a deployment.
 ### Example: a parameter-only change
 
 Use `shop.bicep` for the [tour](./onboarding-and-discoverability.md#h02-try-a-feature),
-[graph exploration](./graph-exploration.md#g02-find-a-declaration) and [review](./change-review.md#v02-review-a-parameter-change).
+[graph exploration](./graph-exploration.md#g02-find-a-declaration) and [review](./change-review.md#v02-review-a-snapshot-git-diff).
 The target is a resource group. Supply `rg-shop` and the same subscription on both sides.
 
 ```bicep
@@ -77,7 +77,7 @@ param siteCount = 1
 param includeLogs = false
 ```
 
-In the working tree, only `prod.bicepparam` changes:
+In the working tree, change only the inputs in `prod.bicepparam`:
 
 ```bicep
 using './shop.bicep'
@@ -86,6 +86,10 @@ param siteCount = 2
 param includeLogs = true
 param skuName = 'P1v3'
 ```
+
+For the [Git review example](./change-review.md#v01-choose-what-to-compare), assume the author
+also regenerated the tracked `prod.snapshot.json` with the [snapshot command](../../../../../../docs/experimental/snapshot-command.md).
+The reviewer opens that file's diff. Neither opening a preview nor reviewing a diff writes the file.
 
 ## P02: Explore predicted resources
 

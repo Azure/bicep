@@ -1,7 +1,7 @@
 <!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
 <!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
 <svg fill="#4b5563" xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" role="img" aria-labelledby="title desc">
-  <title id="title">Compare predicted resources before and after a parameter change</title>
+  <title id="title">Review the Git diff of prod.snapshot.json side by side</title>
   <desc id="desc">HEAD and the working tree show aligned plans and first sites. Two additions on the right are shop-logs and shop-web-2. The selected plan's sku.name changes from B1 to P1v3. No resources leave the prediction.</desc>
   <defs>
     <style>
@@ -81,8 +81,8 @@
   <rect width="1200" height="116" fill="white"/>
   <path d="M0 64h1200M0 116h1200" class="rule"/>
   <use href="#arrow-left" transform="translate(21 22) scale(1.25)"/>
-  <text x="57" y="39" class="title">Compare predictions</text>
-  <text x="270" y="38" class="small">prod.bicepparam</text>
+  <text x="57" y="39" class="title">Snapshot diff</text>
+  <text x="215" y="38" class="small">prod.snapshot.json</text>
   <rect x="441" y="14" width="124" height="36" rx="6" class="card"/>
   <text x="455" y="38" class="small bold">HEAD</text>
   <use href="#chevron-down" x="537" y="24"/>
@@ -135,20 +135,20 @@
     <path d="M0 0h1200" class="rule"/>
     <use href="#chevron-down" x="20" y="20"/>
     <text x="48" y="33" class="bold">shop-plan</text>
-    <text x="152" y="33" class="small">1 changed property</text>
-    <text x="1176" y="33" text-anchor="end" class="small link">View source diff</text>
+    <text x="152" y="33" class="small">1 changed property &#183; sku.name</text>
+    <text x="1176" y="33" text-anchor="end" class="small link">View JSON diff</text>
     <rect y="52" width="600" height="42" fill="#fff0ee"/>
     <rect x="600" y="52" width="600" height="42" fill="#e4f6eb"/>
     <rect y="52" width="34" height="42" fill="#ffdad6"/>
     <rect x="600" y="52" width="34" height="42" fill="#c8ecd6"/>
     <text x="17" y="78" text-anchor="middle" class="code remove">-</text>
     <text x="617" y="78" text-anchor="middle" class="code add">+</text>
-    <text x="48" y="78" class="code">sku.name: <tspan class="bold remove">'B1'</tspan></text>
-    <text x="648" y="78" class="code">sku.name: <tspan class="bold add">'P1v3'</tspan></text>
-    <text x="48" y="130" class="small">Template default for <tspan class="bold">skuName</tspan></text>
-    <text x="576" y="130" class="small link" text-anchor="end">shop.bicep</text>
-    <text x="648" y="130" class="small">Override for <tspan class="bold">skuName</tspan></text>
-    <text x="1176" y="130" class="small link" text-anchor="end">prod.bicepparam</text>
+    <text x="48" y="78" class="code">"name": <tspan class="bold remove">"B1"</tspan></text>
+    <text x="648" y="78" class="code">"name": <tspan class="bold add">"P1v3"</tspan></text>
+    <text x="48" y="130" class="small">HEAD</text>
+    <text x="576" y="130" class="small link" text-anchor="end">prod.snapshot.json:10</text>
+    <text x="648" y="130" class="small">Working tree</text>
+    <text x="1176" y="130" class="small link" text-anchor="end">prod.snapshot.json:10</text>
     <path d="M600 52v106" class="rule"/>
   </g>
 </svg>

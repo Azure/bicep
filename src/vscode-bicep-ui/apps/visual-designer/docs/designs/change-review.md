@@ -4,34 +4,36 @@
 
 ## V01: Choose what to compare
 
-**Compare** opens a read-only review workspace. Choose what to compare before choosing a layout.
-Keep both inputs and the comparison kind visible throughout. Back returns to the originating
-designer view, including its selection and camera. Review never writes to either side.
+Start where the reviewer already is: the Git diff of a tracked `*.snapshot.json` file.
+Offer **Visualize snapshot diff** on the change in VS Code Source Control and in its diff
+editor. Open [Unified](#v02-review-a-snapshot-git-diff) directly. There's no need to choose
+two parameter files, load a template, run Bicep or sign in to Azure.
 
-| Question | Compare | Example |
-| --- | --- | --- |
-| What changed in the source structure? | Template graphs at two revisions | Extracting a module changes ownership and edges. |
-| What changed in the prediction? | Two snapshots with their input context | The same extraction can leave every predicted resource unchanged. |
-| How do environments differ? | One revision with two parameter files and explicit contexts | Production has an additional site. |
+![The VS Code Git diff of prod.snapshot.json shows the plan SKU changing on line 10. Visualize snapshot diff opens those same revisions in the designer.](./mockups/review/inputs.svg)
 
-Start with prediction comparisons for [#17614](https://github.com/Azure/bicep/issues/17614).
-Support a saved snapshot as a read-only baseline. Label absent input metadata **Unknown**.
-Comparing must never update that baseline or require a checkout.
+Read the two complete documents behind the diff, not just the changed lines. Preserve their
+paths, revision labels and direction. **Staged Changes** compares HEAD with the index;
+**Changes** compares the index with the working tree. If a file has both, opening the staged
+diff must not include unstaged edits. For a commit comparison use the selected pair.
+Never check out a revision or overwrite a baseline. If either side changes, mark the review
+stale rather than silently mixing versions.
 
-![Choose structural or prediction review. For an environment comparison the second step surfaces different resource groups before matching.](./mockups/review/inputs.svg)
+**Compare** in the designer can also open saved snapshots, [compare source revisions](#v10-compare-source-revisions)
+or [compare environments](#v04-compare-environments). Keep the comparison kind and both sides
+visible. Back returns to the original diff or designer view with its selection intact.
 
-## V02: Review a parameter change
+## V02: Review a snapshot Git diff
 
-From a changed `.bicepparam` file in Source Control, choose **Compare deployment previews**.
-Resolve each side's template, parameters, configuration and local modules at that revision.
-Identify unsaved buffers on the working side. Don't accidentally use today's modules for HEAD.
-Keep deployment context equal by default and surface any differences before comparing.
+In the [shop example](./deployment-preview.md#example-a-parameter-only-change), the author
+changed `prod.bicepparam` and regenerated `prod.snapshot.json`. Nothing is staged, so the
+index matches HEAD. The reviewer has only the two JSON documents. The second site and workspace
+appear only in the working tree. The first site is unchanged.
 
-In the [shop example](./deployment-preview.md#example-a-parameter-only-change), the template is
-unchanged. The second site and workspace appear only in the working tree. The first site is
-unchanged. Start in **Unified**: the **Changes** list, graph and inspector share one selection.
+Use the [snapshot format](../../../../../Bicep.Core/Utils/Snapshots/Snapshot.cs): match
+`predictedResources`, surface each side's `diagnostics` and compare `outputs` separately.
+In **Unified**, the **Changes** list, graph and inspector share one selection.
 
-![Unified review of prod.bicepparam. The Changes list selects shop-plan, the graph locates it among two additions and a retained site, and the inspector explains its new SKU.](./mockups/review/unified.svg)
+![Unified review of prod.snapshot.json. The selected plan shows a SKU change from B1 to P1v3 and a link back to the JSON diff.](./mockups/review/unified.svg)
 
 1. **Find the change.** Filter by name or path, or select an Added, Modified or Removed count.
    The list groups by status by default. **Previous** and **Next** follow the filtered list of
@@ -39,21 +41,27 @@ unchanged. Start in **Unified**: the **Changes** list, graph and inspector share
 2. **Find it on the graph.** Selecting a result reveals its containing scope. **Changes only**
    hides unchanged neighbors but preserves context frames and node positions. Toggle it off to
    see what surrounds the change. Selecting a node reveals the matching list row.
-3. **Inspect the effect.** Select `shop-plan` to see one changed property, `sku.name`, and its
-   [winning assignment](./value-tracing.md). Collapse either panel for more diagram space.
+3. **Inspect the effect.** Select `shop-plan` to see `sku.name` change from `B1` to `P1v3`.
+   **View JSON diff** returns to that property in the same Git comparison. Locate it separately
+   on each side because array positions can change. Collapse either panel for more diagram space.
 
-The mockup assumes both evaluations can trace the SKU to its source. With snapshots alone,
-show the value difference without **Why did this change?**, **Trace value** or a source link.
+The snapshots show **what** changed, not which parameter, condition or module caused it.
+Don't offer **Trace value** or link to a guessed Bicep file. Label missing context **Unknown**.
 
 Use green **+ Added**, red **- Removed** and amber **~ Modified** labels. Keep unchanged nodes
 neutral. Blue outlines mean selection, not modification. Keep dashed borders for references.
 In a template comparison, distinguish added and removed edges with the same signs and explain
 their endpoints in the list. Don't infer those edges from normalized snapshots.
 
-Pair resources by reliable identity, including the resolved scope and resource ID for ARM
-resources. Compare properties after matching, not by row order. An unresolved, ambiguous or
-unsupported identity is **Unmatched**, not a confident removal or addition. Don't use placeholder
-IDs as proof. For partial evaluations, flag the affected side and withhold definitive totals.
+Match ARM resources by full resource ID, including scope. Reordering `predictedResources`,
+JSON keys or whitespace alone isn't a resource change. Preserve order inside array-valued properties.
+
+Without an explicit scope, the CLI can record the plan ID as a `resourceId(...)` expression.
+For the same snapshot file across Git revisions, an identical expression unique on both sides
+can align the rows for property review. Label the scope **Unknown**. This matches snapshot entries,
+not Azure identities. Never evaluate the expression or substitute the signed-in subscription.
+Leave ambiguous or unsupported identities **Unmatched** rather than claiming additions or removals.
+For partial evaluations, flag the affected side and withhold definitive totals.
 **Removed from prediction** never means **will be deleted in Azure**.
 
 ## V03: Inspect a difference
@@ -61,7 +69,7 @@ IDs as proof. For partial evaluations, flag the affected side and withhold defin
 Use **Changes** to see affected property paths, expanding just the branches containing a change.
 **All properties** restores context without losing the selected field. Follow the
 [property diff conventions](./interactions.md#property-diffs). Compare evaluated values here,
-not proposed Bicep edits. **View source diff** opens the contributing edit when it is known.
+not proposed Bicep edits. For a snapshot diff, keep **View JSON diff** available in both layouts.
 There is no Revert or Apply in a prediction comparison.
 
 Switch to **Side by side** to compare topology. Keep the same selection, filters and review
@@ -82,15 +90,16 @@ an empty resource or a fabricated before value. Show output differences outside 
 
 ## V04: Compare environments
 
-Choose two parameter files for the same template and name the context for each. If scopes or
+Only ask for two parameter files when the author explicitly chooses **Compare environments**.
+Use the same template revision and name the context for each. If scopes or
 names differ, don't silently pair by friendly name, array index or screen position. With verified
 source mapping, offer **Same declaration** as a separate comparison, explicitly not the same
 Azure identity. For example, moving a resource to another resource group changes its ID.
 Show a removal and an addition in the identity comparison, even if the declaration is unchanged.
 Leave uncertain matches independently inspectable.
 
-In the [environment picker](./mockups/review/inputs.svg), `rg-dev` and `rg-shop` belong to
-different contexts. Switching back to a revision comparison must restore its own inputs.
+For example, `rg-dev` and `rg-shop` belong to different contexts. Switching back to a Git
+comparison must restore its original revisions.
 
 ## V05: Review source impact
 
@@ -104,8 +113,11 @@ for the actual edit. Never apply a change from comparison mode.
 ## V06: Trace a removal to its cause
 
 Swap the shop comparison. The workspace and second site now appear only in the working tree
-baseline. Keep them at their former positions and inspect their **Before** properties. For
-`shop-logs`, the template still declares `logs`; it is the condition that changed outcome.
+baseline. Keep them at their former positions and inspect their **Before** properties.
+That's as far as a saved snapshot alone can take us.
+
+In a separate [source revision comparison](#v10-compare-source-revisions) with evaluation
+evidence, show that the template still declares `logs` but its condition changed outcome.
 
 ![A narrow review after swapping inputs. Changes grouped by parameter lead to the removed workspace's condition and previous properties.](./mockups/review/removal.svg)
 
@@ -116,8 +128,13 @@ group for unexplained changes. Don't use a nearby source edit as evidence.
 
 ## V07: Recognize an inconclusive review
 
+- **Missing file** is not an empty prediction. For an added or deleted snapshot offer to
+  inspect the available side, not a graph claiming every resource was added or removed.
+- **Invalid snapshot** identifies the side that couldn't be parsed or has an unsupported
+  structure. Keep the JSON diff available. Don't fall back to evaluating the current template.
 - **No predicted changes** requires two complete, comparable results. A pure module extraction
-  can produce this result even when the template graph changed. Offer **Compare templates**.
+  can produce this result even when the template graph changed. Offer **Compare templates**
+  only when the sources are available.
 - **No matching changes** offers **Clear filters**. Keep the unfiltered totals visible.
 - **Incomplete** names the affected input. Show diagnostics, Retry and any trustworthy matches.
   Never count a missing result as a removal. A failed comparison is not an empty diff.
@@ -125,7 +142,7 @@ group for unexplained changes. Don't use a nearby source edit as evidence.
   Keep missing, null, unknown and protected values distinct. Never reveal a protected value or
   infer equality from identical redaction labels.
 
-![A complete comparison with no predicted changes can still have a template diff. Incomplete evaluation withholds totals and offers diagnostics.](./mockups/review/results.svg)
+![With source revisions available, a complete comparison with no predicted changes can still have a template diff. Incomplete evaluation withholds totals and offers diagnostics.](./mockups/review/results.svg)
 
 ## V08: Review Deployment What-If
 
@@ -146,3 +163,15 @@ predicts deletion. Use the reported action, not a guess based on a missing resou
 
 Let authors open an existing result. Creating a new one requires an explicit action because
 Azure stores it as a named resource. Never run it automatically when the template changes.
+
+## V10: Compare source revisions
+
+If no snapshots are checked in, offer **Compare deployment previews** for a changed
+`.bicepparam` file, as in [#17614](https://github.com/Azure/bicep/issues/17614). Resolve each
+side's template, parameters, configuration and local modules at that revision. Identify unsaved
+buffers and use the same deployment context unless the author explicitly changes it. Only show
+the [winning assignment](./value-tracing.md) when evaluation provides the mapping.
+
+Choose **Compare templates** instead to review declarations and dependencies. Extracting a
+module can change the template graph without changing any predicted resources. Neither comparison
+should replace a Git diff of saved snapshots with newly evaluated values.

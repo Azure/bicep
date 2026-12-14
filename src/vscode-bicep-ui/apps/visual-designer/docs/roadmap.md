@@ -8,7 +8,8 @@ The stages below describe dependencies, not release commitments.
 
 - **See the full designer:** follow the same template from [reading the graph](./designs/onboarding-and-discoverability.md#h01-read-the-legend)
   to [exploring a parameterized preview](./designs/deployment-preview.md#p02-explore-predicted-resources)
-  and reviewing the same change [in one graph](./designs/change-review.md#v02-review-a-parameter-change)
+  and reviewing the [Git diff of its snapshot JSON](./designs/change-review.md#v01-choose-what-to-compare)
+  [in one graph](./designs/change-review.md#v02-review-a-snapshot-git-diff)
   or [side by side](./designs/change-review.md#v03-inspect-a-difference).
 - **Find a task:** the [scenario inventory](./scenarios.md) shows what is shipped, what has a design,
   and what still needs a decision. Selected scenarios include visual examples.
@@ -44,19 +45,29 @@ The stages below describe dependencies, not release commitments.
 
 ## Delivery plan
 
-Four tracks can progress independently. The numbered stages below are the original authoring
-sequence, not prerequisites for improving the viewer.
+The first four tracks can progress independently. A fifth explores how the designer and Deploy
+pane could work together. The numbered stages below describe authoring, not prerequisites for
+improving the viewer.
 
 | Track | Start with | Build toward |
 | --- | --- | --- |
 | Understand | [Legend and guided tours](./designs/onboarding-and-discoverability.md), [search and focus](./designs/graph-exploration.md) | [Value tracing](./designs/value-tracing.md), [presentation and sharing](./designs/presentation-and-sharing.md) |
 | Author | [Reversible changes to one declaration](./designs/property-inspector.md#r06-review-changes-across-sections) | Cross-file refactoring and property bindings |
 | Preview | [Read-only snapshot from a parameters file](./designs/deployment-preview.md) | Link predicted instances and exclusions to source |
-| Review | [Compare predictions](./designs/change-review.md) from two input sets | Compare revisions, inspect source impact and review [Azure What-If results](./designs/change-review.md#v08-review-deployment-what-if) for deployments and stacks |
+| Review | [Visualize a snapshot JSON diff from Git](./designs/change-review.md#v01-choose-what-to-compare) | Compare templates and environments, inspect source impact and review [Deployment What-If](./designs/change-review.md#v08-review-deployment-what-if) and [Deployment Stacks What-If](./designs/change-review.md#v09-review-deployment-stacks-what-if) results |
+| Deploy and monitor (exploratory) | [Open a Deploy pane result in the designer](./designs/deploy-and-monitor.md#l01-review-a-deployment-plan) | Reuse the reviewed inputs, follow deployment operations and investigate failures |
 
 For [#17614](https://github.com/Azure/bicep/issues/17614), keep the template graph and evaluated
 deployment topology distinct. Design the identity and source mapping between them early. Neither
-one describes live Azure state. A review of predicted resources needs snapshots, not editing.
+one describes live Azure state. A reviewer with a `*.snapshot.json` Git diff already has both
+predictions. Let them inspect the changes without finding the original parameters or rebuilding.
+
+### Should the designer and Deploy pane share a workspace?
+
+Explore [one workflow](./designs/deploy-and-monitor.md) before deciding whether to merge the UIs.
+First share results, then try common navigation and deployment inputs. Test whether **Template**,
+**Preview**, **Review** and **Deploy** work better together than two linked views. Keep offline
+authoring, direct deployment without a graph and both VS Code entry points either way.
 
 ### Authoring stages
 

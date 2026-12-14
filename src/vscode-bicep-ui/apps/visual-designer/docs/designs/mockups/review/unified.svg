@@ -1,8 +1,8 @@
 <!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
 <!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
 <svg fill="#4b5563" xmlns="http://www.w3.org/2000/svg" width="1200" height="680" viewBox="0 0 1200 680" role="img" aria-labelledby="title desc">
-  <title id="title">Review three predicted resource changes in one graph</title>
-  <desc id="desc">The changes list and graph select the third change, shop-plan. Two additions are green, the modified plan has an amber label and blue selection, and the first web app is unchanged. The inspector shows the SKU changing from B1 to P1v3 because prod.bicepparam overrides the default.</desc>
+  <title id="title">Review the Git diff of prod.snapshot.json in one graph</title>
+  <desc id="desc">The changes list and graph select the third change, shop-plan. Two resources are added and the first web app is unchanged. The inspector shows the SKU changing from B1 to P1v3 and links back to the JSON diff.</desc>
   <defs>
     <style>
       text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
@@ -70,8 +70,8 @@
   <rect width="1200" height="116" fill="white"/>
   <path d="M0 64h1200M0 116h1200" class="rule"/>
   <use href="#arrow-left" transform="translate(21 22) scale(1.25)"/>
-  <text x="57" y="39" class="title">Compare predictions</text>
-  <text x="270" y="38" class="small">prod.bicepparam</text>
+  <text x="57" y="39" class="title">Snapshot diff</text>
+  <text x="215" y="38" class="small">prod.snapshot.json</text>
   <rect x="441" y="14" width="124" height="36" rx="6" class="card"/>
   <text x="455" y="38" class="small bold">HEAD</text>
   <use href="#chevron-down" x="537" y="24"/>
@@ -162,14 +162,14 @@
     </g>
   </g>
   <g transform="translate(770 132)">
-    <rect width="364" height="462" rx="12" class="card"/>
+    <rect width="364" height="306" rx="12" class="card"/>
     <use href="#plan" x="20" y="21"/>
     <text x="70" y="35" class="title">shop-plan</text>
     <text x="70" y="57" class="small">App Service plan &#183; rg-shop</text>
     <use href="#close" x="330" y="23"/>
     <text x="20" y="101" class="bold link">Changes (1)</text>
     <text x="146" y="101" class="small">All properties</text>
-    <path d="M0 114h364M0 405h364" class="rule"/>
+    <path d="M0 114h364M0 250h364" class="rule"/>
     <path d="M20 114h88" stroke="#0078d4" stroke-width="2"/>
     <use href="#chevron-down" x="17" y="135"/>
     <text x="44" y="148" class="bold">SKU</text>
@@ -180,14 +180,10 @@
     <rect x="1" y="200" width="33" height="34" fill="#c8ecd6"/>
     <text x="17" y="188" text-anchor="middle" class="code remove">-</text>
     <text x="17" y="222" text-anchor="middle" class="code add">+</text>
-    <text x="48" y="188" class="code">name: <tspan class="bold remove">'B1'</tspan></text>
-    <text x="48" y="222" class="code">name: <tspan class="bold add">'P1v3'</tspan></text>
-    <text x="20" y="272" class="bold">Why did this change?</text>
-    <text x="20" y="301" class="small">The working tree overrides the template</text>
-    <text x="20" y="322" class="small">default for <tspan class="bold">skuName</tspan> in prod.bicepparam.</text>
-    <text x="20" y="366" class="link">Trace value</text>
-    <use href="#chevron-right" x="110" y="353"/>
-    <use href="#go-to-file" x="20" y="425" fill="#005b9e"/>
-    <text x="49" y="439" class="link">View source diff</text>
+    <text x="48" y="188" class="code">"name": <tspan class="bold remove">"B1"</tspan></text>
+    <text x="48" y="222" class="code">"name": <tspan class="bold add">"P1v3"</tspan></text>
+    <use href="#go-to-file" x="20" y="270" fill="#005b9e"/>
+    <text x="49" y="284" class="link">View JSON diff</text>
+    <text x="344" y="284" class="small" text-anchor="end">Line 10</text>
   </g>
 </svg>
