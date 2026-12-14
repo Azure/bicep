@@ -10,15 +10,19 @@ local file is editable; a declaration inside its published source isn't. `F2` op
 for a single eligible selection in Select with canvas focus. Don't intercept typing, composition,
 focused controls, or modified shortcuts.
 
-Select the current symbolic name in place, including in a container header. Keep the node's size
-while drafting. Enter commits once; Escape and clicking away cancel. A failed commit keeps the
-draft, focus, and an inline error. Double-click still reveals source. A second click on a selected
-node must not start editing or interfere with dragging.
+Replace only the symbolic name with an input and select its text, including in a container header.
+Keep the node's size, position, icon, type and connections unchanged. Enter commits once; Escape
+and clicking away cancel. If validation fails, retain focus and the draft, and anchor a small error
+tooltip below the field. Double-click still reveals source. A second click on a selected node must
+not start editing or interfere with dragging.
 
-![An invalid rename to webApp keeps the editor open. A valid hostingPlan rename also updates the app's serverFarmId reference.](./mockups/refactoring/rename.svg)
+![The App Service plan's name is edited directly on the canvas. The web app and dependency arrow stay in place.](./mockups/refactoring/rename.svg)
 
-Use the [bound web app](./property-bindings.md#d02-bind-a-field-to-a-resource-property) after Apply. Check
-that the symbolic reference becomes `hostingPlan.id` while the deployed name stays `shop-plan`.
+*Left: F2 selects `plan`. Right: `webApp` conflicts with the resource above it.*
+
+In the [bound web app example](./property-bindings.md#d02-bind-a-field-to-a-resource-property),
+correct the name to `hostingPlan` and press Enter. The app's `serverFarmId` now reads
+`hostingPlan.id` while the deployed plan name stays `shop-plan`.
 
 Resolve the declaration and its references in the live compilation as Rename Symbol does. Reject
 invalid, reserved, taken, and shadowed names. A resource or module symbol is local to its declaring
