@@ -14,8 +14,8 @@ module m './nested_m.bicep' = if (deploy) {
   params: {}
 }
 
-output saEndpoint string? = (deploy ? sa : null).?properties.?primaryEndpoints.?blob
-output saKind string? = (deploy ? sa : null).?kind
+output saEndpoint string? = sa.?properties.?primaryEndpoints.?blob
+output saKind string? = sa.?kind
 output modVal string? = m.?outputs.?val
 @secure()
 output modSec string? = m.?outputs.?sec

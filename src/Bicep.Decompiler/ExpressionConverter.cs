@@ -497,17 +497,6 @@ internal sealed class ExpressionConverter
                 throw new ArgumentException($"Expected at least 2 parameters for function {expression.Function}");
             }
 
-            if (TryParseSafeModuleOutputAccess(expression, out var safeModuleOutputSyntax))
-            {
-                syntax = safeModuleOutputSyntax;
-                if (expression.Properties.Length > 0)
-                {
-                    syntax = new ParenthesizedExpressionSyntax(SyntaxFactory.LeftParenToken, syntax, SyntaxFactory.RightParenToken);
-                }
-
-                return true;
-            }
-
             syntax = ParsePropertyAccess(ParseLanguageExpression(expression.Parameters[0]), expression.Parameters[1], safeNavigation: true);
             for (int i = 2; i < expression.Parameters.Length; i++)
             {
@@ -593,8 +582,12 @@ internal sealed class ExpressionConverter
 
     private SyntaxBase ParseFunctionExpression(FunctionExpression expression)
     {
+        if (TryParseSymbolicAccessChain(expression) is { } symbolicChainSyntax)
+        {
+            return symbolicChainSyntax;
+        }
+
         SyntaxBase? baseSyntax = null;
-        var propertiesToSkip = 0;
         switch (expression.Function.ToLowerInvariant())
         {
             case "parameters":
@@ -606,43 +599,9 @@ internal sealed class ExpressionConverter
             case "reference":
                 if (expression.Parameters.Length >= 1 && context.TryLookupSymbolicResource(expression.Parameters[0]) is { } symbolicRef)
                 {
-                    if (context.ModuleIdentifiers.Contains(symbolicRef.bicepName))
+                    if (!context.ModuleIdentifiers.Contains(symbolicRef.bicepName))
                     {
-                        if (expression.Properties.Length >= 3 &&
-                            string.Equals(ExpressionHelpers.TryGetStringValue(expression.Properties[0]), "outputs", StringComparison.OrdinalIgnoreCase) &&
-                            string.Equals(ExpressionHelpers.TryGetStringValue(expression.Properties[2]), "value", StringComparison.OrdinalIgnoreCase))
-                        {
-                            var moduleRef = CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression);
-                            var outputsAccess = new PropertyAccessSyntax(
-                                moduleRef,
-                                SyntaxFactory.DotToken,
-                                null,
-                                SyntaxFactory.CreateIdentifier("outputs"));
-                            baseSyntax = ParsePropertyAccess(outputsAccess, expression.Properties[1]);
-                            propertiesToSkip = 3;
-                        }
-                    }
-                    else if (context.ExtensibleResourceIdentifiers.Contains(symbolicRef.bicepName))
-                    {
-                        baseSyntax = CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression);
-                    }
-                    else
-                    {
-                        var isFull = expression.Parameters.Length is 2 or 3 &&
-                            string.Equals(ExpressionHelpers.TryGetStringValue(expression.Parameters[^1]), "full", StringComparison.OrdinalIgnoreCase);
-
-                        if (isFull)
-                        {
-                            baseSyntax = CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression);
-                        }
-                        else if (expression.Parameters.Length is 1 or 2)
-                        {
-                            baseSyntax = new PropertyAccessSyntax(
-                                CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression),
-                                SyntaxFactory.DotToken,
-                                null,
-                                SyntaxFactory.CreateIdentifier("properties"));
-                        }
+                        baseSyntax = CreateSymbolicReferenceSyntax(expression, symbolicRef, safePropertiesAccess: false);
                     }
                 }
                 else if (expression.Parameters.Length == 1 && expression.Parameters[0] is FunctionExpression resourceIdExpression && resourceIdExpression.NameEquals("resourceid"))
@@ -779,7 +738,7 @@ internal sealed class ExpressionConverter
             }
         }
 
-        foreach (var property in expression.Properties.Skip(propertiesToSkip))
+        foreach (var property in expression.Properties)
         {
             baseSyntax = ParsePropertyAccess(baseSyntax, property);
         }
@@ -787,72 +746,164 @@ internal sealed class ExpressionConverter
         return baseSyntax;
     }
 
-    private (string bicepName, LanguageExpression? indexExpression)? TryUnwrapModuleReference(LanguageExpression expression, bool allowSecureOutputs)
+    private readonly record struct AccessSegment(LanguageExpression Key, bool IsSafe, bool AllowWrapped);
+
+    private static (LanguageExpression Root, List<AccessSegment> Segments) FlattenAccessChain(LanguageExpression expression)
     {
-        if (expression is FunctionExpression ifExpr &&
-            ifExpr.IsNamed("if") &&
-            ifExpr.Parameters.Length == 3 &&
-            ifExpr.Parameters[2] is FunctionExpression nullExpr &&
-            nullExpr.IsNamed("null"))
+        var segments = new List<AccessSegment>();
+        var root = expression;
+
+        void Unwrap(LanguageExpression current)
         {
-            expression = ifExpr.Parameters[1];
+            if (current is FunctionExpression fn)
+            {
+                if (fn.IsNamed("tryGet") && fn.Parameters.Length >= 2)
+                {
+                    Unwrap(fn.Parameters[0]);
+                    segments.Add(new(fn.Parameters[1], IsSafe: true, AllowWrapped: false));
+                    for (var i = 2; i < fn.Parameters.Length; i++)
+                    {
+                        segments.Add(new(fn.Parameters[i], IsSafe: false, AllowWrapped: true));
+                    }
+                }
+                else if (fn.Properties.Length > 0)
+                {
+                    Unwrap(new FunctionExpression(fn.Function, fn.Parameters, []));
+                }
+                else
+                {
+                    root = current;
+                    return;
+                }
+
+                foreach (var prop in fn.Properties)
+                {
+                    segments.Add(new(prop, IsSafe: false, AllowWrapped: false));
+                }
+
+                return;
+            }
+
+            root = current;
         }
 
-        if (expression is FunctionExpression funcExpr &&
-            funcExpr.Parameters.Length >= 1 &&
-            (funcExpr.IsNamed("reference") || (allowSecureOutputs && funcExpr.IsNamed("listOutputsWithSecureValues"))) &&
-            context.TryLookupSymbolicResource(funcExpr.Parameters[0]) is { } symbolicRef &&
-            context.ModuleIdentifiers.Contains(symbolicRef.bicepName))
+        Unwrap(expression);
+        return (root, segments);
+    }
+
+    private SyntaxBase? CreateSymbolicReferenceSyntax(FunctionExpression referenceExpr, (string bicepName, LanguageExpression? indexExpression) symbolicRef, bool safePropertiesAccess)
+    {
+        if (context.ExtensibleResourceIdentifiers.Contains(symbolicRef.bicepName))
         {
-            return symbolicRef;
+            return CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression);
+        }
+
+        var isFull = referenceExpr.Parameters.Length is 2 or 3 &&
+            string.Equals(ExpressionHelpers.TryGetStringValue(referenceExpr.Parameters[^1]), "full", StringComparison.OrdinalIgnoreCase);
+
+        if (isFull)
+        {
+            return CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression);
+        }
+
+        if (referenceExpr.Parameters.Length is 1 or 2)
+        {
+            return new PropertyAccessSyntax(
+                CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression),
+                SyntaxFactory.DotToken,
+                safePropertiesAccess ? SyntaxFactory.QuestionToken : null,
+                SyntaxFactory.CreateIdentifier("properties"));
         }
 
         return null;
     }
 
-    private bool TryParseSafeModuleOutputAccess(FunctionExpression tryGetExpr, [NotNullWhen(true)] out SyntaxBase? syntax)
+    private SyntaxBase? TryParseSymbolicAccessChain(FunctionExpression expression)
     {
-        (string bicepName, LanguageExpression? indexExpression)? modRef = null;
-        LanguageExpression? outputNameExpr = null;
-
-        // Pattern 1: tryGet(tryGet(tryGet([if(cond, ]reference('mod')[, null())], 'outputs'), '<outputName>'), 'value', ...)
-        if (string.Equals(ExpressionHelpers.TryGetStringValue(tryGetExpr.Parameters[1]), "value", StringComparison.OrdinalIgnoreCase) &&
-            tryGetExpr.Parameters[0] is FunctionExpression propTryGet &&
-            propTryGet.IsNamed("tryGet") &&
-            propTryGet.Parameters.Length == 2 &&
-            propTryGet.Parameters[0] is FunctionExpression outputsTryGet &&
-            outputsTryGet.IsNamed("tryGet") &&
-            outputsTryGet.Parameters.Length == 2 &&
-            string.Equals(ExpressionHelpers.TryGetStringValue(outputsTryGet.Parameters[1]), "outputs", StringComparison.OrdinalIgnoreCase) &&
-            TryUnwrapModuleReference(outputsTryGet.Parameters[0], allowSecureOutputs: false) is { } standardModRef)
+        if (!expression.IsNamed("tryGet") && expression.Properties.Length == 0)
         {
-            modRef = standardModRef;
-            outputNameExpr = propTryGet.Parameters[1];
+            return null;
         }
-        // Pattern 2: tryGet(if(cond, listOutputsWithSecureValues('mod', ...), null()), '<outputName>', ...)
-        else if (tryGetExpr.Parameters[0] is FunctionExpression ifExpr &&
+
+        var (root, segments) = FlattenAccessChain(expression);
+        if (segments.Count == 0)
+        {
+            return null;
+        }
+
+        LanguageExpression? guardCondition = null;
+        if (segments[0].IsSafe &&
+            root is FunctionExpression ifExpr &&
             ifExpr.IsNamed("if") &&
-            TryUnwrapModuleReference(ifExpr, allowSecureOutputs: true) is { } secureModRef)
+            ifExpr.Parameters.Length == 3 &&
+            ifExpr.Parameters[2] is FunctionExpression nullExpr &&
+            nullExpr.IsNamed("null"))
         {
-            modRef = secureModRef;
-            outputNameExpr = tryGetExpr.Parameters[1];
+            guardCondition = ifExpr.Parameters[0];
+            root = ifExpr.Parameters[1];
         }
 
-        if (modRef is not { } matchedRef || outputNameExpr is null)
+        if (root is not FunctionExpression rootFunc ||
+            rootFunc.Parameters.Length < 1 ||
+            context.TryLookupSymbolicResource(rootFunc.Parameters[0]) is not { } symbolicRef)
         {
-            syntax = null;
-            return false;
+            return null;
         }
 
-        var moduleRefSyntax = CreateResourceReferenceSyntax(matchedRef.bicepName, matchedRef.indexExpression);
-        var outputsAccess = new PropertyAccessSyntax(moduleRefSyntax, SyntaxFactory.DotToken, SyntaxFactory.QuestionToken, SyntaxFactory.CreateIdentifier("outputs"));
-        syntax = ParsePropertyAccess(outputsAccess, outputNameExpr, safeNavigation: true);
-        for (var i = 2; i < tryGetExpr.Parameters.Length; i++)
+        if (guardCondition is not null &&
+            (!context.ResourceConditions.TryGetValue(symbolicRef.bicepName, out var resourceCondition) ||
+                !StringComparer.OrdinalIgnoreCase.Equals(
+                    ExpressionsEngine.SerializeExpression(guardCondition),
+                    ExpressionsEngine.SerializeExpression(resourceCondition))))
         {
-            syntax = ParsePropertyAccess(syntax, tryGetExpr.Parameters[i], safeNavigation: false, allowWrappedProperties: true);
+            return null;
         }
 
-        return true;
+        SyntaxBase? syntax = null;
+        var nextSegment = 0;
+        var isModule = context.ModuleIdentifiers.Contains(symbolicRef.bicepName);
+
+        if (isModule && rootFunc.IsNamed("reference"))
+        {
+            if (segments.Count >= 3 &&
+                string.Equals(ExpressionHelpers.TryGetStringValue(segments[0].Key), "outputs", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(ExpressionHelpers.TryGetStringValue(segments[2].Key), "value", StringComparison.OrdinalIgnoreCase))
+            {
+                var moduleRef = CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression);
+                var outputsAccess = new PropertyAccessSyntax(
+                    moduleRef,
+                    SyntaxFactory.DotToken,
+                    (guardCondition is not null || segments[0].IsSafe) ? SyntaxFactory.QuestionToken : null,
+                    SyntaxFactory.CreateIdentifier("outputs"));
+                syntax = ParsePropertyAccess(outputsAccess, segments[1].Key, safeNavigation: segments[1].IsSafe, allowWrappedProperties: segments[1].AllowWrapped);
+                nextSegment = 3;
+            }
+        }
+        else if (isModule && rootFunc.IsNamed("listOutputsWithSecureValues"))
+        {
+            var moduleRef = CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression);
+            syntax = new PropertyAccessSyntax(
+                moduleRef,
+                SyntaxFactory.DotToken,
+                guardCondition is not null ? SyntaxFactory.QuestionToken : null,
+                SyntaxFactory.CreateIdentifier("outputs"));
+        }
+        else if (!isModule && guardCondition is not null && rootFunc.IsNamed("reference"))
+        {
+            syntax = CreateSymbolicReferenceSyntax(rootFunc, symbolicRef, safePropertiesAccess: true);
+        }
+
+        if (syntax is null)
+        {
+            return null;
+        }
+
+        for (var i = nextSegment; i < segments.Count; i++)
+        {
+            syntax = ParsePropertyAccess(syntax, segments[i].Key, safeNavigation: segments[i].IsSafe, allowWrappedProperties: segments[i].AllowWrapped);
+        }
+
+        return syntax;
     }
 
     private SyntaxBase ParsePropertyAccess(SyntaxBase baseExpression, LanguageExpression propertyExpression, bool safeNavigation = false, bool fromEnd = false, bool allowWrappedProperties = false)

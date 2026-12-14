@@ -547,4 +547,191 @@ public class BicepDecompilerTests : TestBase
         sharedBicep.Should().Contain("@export()\ntype outerType = innerHelper[]");
         sharedBicep.Should().NotContain("@export()\ntype innerHelper");
     }
+
+    [TestMethod]
+    [DataRow(
+        "extensible resource unknown property",
+        """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "imports": { "k8s": { "provider": "Kubernetes", "version": "1.0.0" } },
+          "resources": {
+            "svc": {
+              "import": "k8s",
+              "type": "core/Service@v1",
+              "unknownProp": true,
+              "properties": {}
+            }
+          }
+        }
+        """,
+        "*Unrecognized top-level resource property 'unknownProp'*")]
+    [DataRow(
+        "decorators on array item type",
+        """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "definitions": {
+            "secrets": {
+              "type": "array",
+              "items": { "type": "securestring" }
+            }
+          },
+          "resources": {}
+        }
+        """,
+        "*Type decorators are not supported on array item types*")]
+    [DataRow(
+        "unrecognized type schema property",
+        """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "definitions": {
+            "custom": {
+              "type": "string",
+              "pattern": "^[a-z]+$"
+            }
+          },
+          "resources": {}
+        }
+        """,
+        "*Unrecognized type schema property 'pattern'*")]
+    [DataRow(
+        "empty union allowedValues",
+        """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "definitions": {
+            "empty": {
+              "type": "string",
+              "allowedValues": []
+            }
+          },
+          "resources": {}
+        }
+        """,
+        "*Expected at least one union type member*")]
+    [DataRow(
+        "scope combined with resourceGroup",
+        """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "resources": {
+            "lock": {
+              "type": "Microsoft.Authorization/locks",
+              "apiVersion": "2020-05-01",
+              "name": "myLock",
+              "scope": "/",
+              "resourceGroup": "otherRg",
+              "properties": { "level": "CanNotDelete" }
+            }
+          }
+        }
+        """,
+        "*Cannot specify \"scope\" together with \"subscriptionId\" or \"resourceGroup\"*")]
+    [DataRow(
+        "top-level asserts",
+        """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "asserts": { "a": "[true]" },
+          "resources": {}
+        }
+        """,
+        "*Decompilation of top-level \"asserts\" is not currently supported*")]
+    [DataRow(
+        "extension config schema missing defaultValue",
+        """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "extensions": {
+            "k8s": {
+              "name": "Kubernetes",
+              "version": "1.0.0",
+              "config": {
+                "kubeConfig": { "type": "securestring" }
+              }
+            }
+          },
+          "resources": {}
+        }
+        """,
+        "*Extension config property 'kubeConfig' on 'k8s' is missing a 'defaultValue'*")]
+    public async Task Decompiler_fails_explicitly_instead_of_silently_dropping_unsupported_constructs(string _, string templateJson, string expectedErrorPattern)
+    {
+        Func<Task> act = () => DecompileAsync(templateJson);
+        await act.Should().ThrowAsync<ConversionFailedException>().WithMessage(expectedErrorPattern);
+    }
+
+    [TestMethod]
+    public async Task Decompiler_emits_todo_for_non_builtin_extension_and_preserves_mismatched_module_guard_condition()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "extensions": {
+            "graph": {
+              "name": "MicrosoftGraph",
+              "version": "1.0.0"
+            }
+          },
+          "parameters": {
+            "deployMod": { "type": "bool" },
+            "otherCond": { "type": "bool" }
+          },
+          "resources": {
+            "m": {
+              "condition": "[parameters('deployMod')]",
+              "type": "Microsoft.Resources/deployments",
+              "apiVersion": "2022-09-01",
+              "name": "m",
+              "properties": {
+                "expressionEvaluationOptions": { "scope": "inner" },
+                "mode": "Incremental",
+                "template": {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "languageVersion": "2.0",
+                  "contentVersion": "1.0.0.0",
+                  "resources": {},
+                  "outputs": { "val": { "type": "string", "value": "hi" } }
+                }
+              }
+            }
+          },
+          "outputs": {
+            "matching": {
+              "type": "string",
+              "nullable": true,
+              "value": "[tryGet(tryGet(tryGet(if(parameters('deployMod'), reference('m'), null()), 'outputs'), 'val'), 'value')]"
+            },
+            "mismatched": {
+              "type": "string",
+              "nullable": true,
+              "value": "[tryGet(tryGet(tryGet(if(parameters('otherCond'), reference('m'), null()), 'outputs'), 'val'), 'value')]"
+            }
+          }
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().Contain("// TODO: Configure extension 'MicrosoftGraph@1.0.0'");
+        mainBicep.Should().Contain("output matching string? = m.?outputs.?val");
+        mainBicep.Should().Contain("output mismatched string? = (otherCond ? reference('m') : null).?outputs.?val.?value");
+    }
 }

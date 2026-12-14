@@ -15,6 +15,25 @@ namespace Bicep.Decompiler;
 
 internal sealed class TypeSchemaConverter
 {
+    private static readonly HashSet<string> KnownTypeSchemaProperties = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "type",
+        "$ref",
+        "nullable",
+        "properties",
+        "additionalProperties",
+        "items",
+        "prefixItems",
+        "allowedValues",
+        "discriminator",
+        "minValue",
+        "maxValue",
+        "minLength",
+        "maxLength",
+        "metadata",
+        "comments",
+    };
+
     private readonly Func<string, (string? WildcardAlias, string TypeName)?> tryLookupType;
     private readonly Func<JToken?, SyntaxBase?> tryParseJToken;
 
@@ -35,16 +54,39 @@ internal sealed class TypeSchemaConverter
                 ? ("description", descriptionProperty.Value)
                 : null);
 
-    public SyntaxBase ParseTypeSchema(JObject schemaObj, bool allowAllowedValuesAsUnion, out List<SyntaxBase> decoratorsAndNewLines)
+    public SyntaxBase ParseTypeSchema(
+        JObject schemaObj,
+        bool allowAllowedValuesAsUnion,
+        out List<SyntaxBase> decoratorsAndNewLines,
+        IReadOnlySet<string>? additionalAllowedProperties = null)
     {
+        foreach (var prop in schemaObj.Properties())
+        {
+            if (!KnownTypeSchemaProperties.Contains(prop.Name) &&
+                additionalAllowedProperties?.Contains(prop.Name) != true)
+            {
+                throw new ConversionFailedException($"Unrecognized type schema property '{prop.Name}'.", prop);
+            }
+        }
+
         var useAllowedDecorator = ShouldUseAllowedDecorator(schemaObj, allowAllowedValuesAsUnion);
         decoratorsAndNewLines = ExtractTypeDecorators(schemaObj, useAllowedDecorator);
 
-        var nullableVal = TemplateHelpers.GetProperty(schemaObj, "nullable")?.Value as JValue;
-        var isNullable = nullableVal?.Type == JTokenType.Boolean && nullableVal.Value<bool>();
+        bool? nullableBool = null;
+        if (TemplateHelpers.GetProperty(schemaObj, "nullable") is { } nullableProp)
+        {
+            if (nullableProp.Value is not JValue { Type: JTokenType.Boolean } nullableVal)
+            {
+                throw new ConversionFailedException("Expected \"nullable\" to be a boolean.", nullableProp);
+            }
+
+            nullableBool = nullableVal.Value<bool>();
+        }
+
+        var isNullable = nullableBool == true;
         var typeSyntax = ParseCoreTypeSyntax(schemaObj, useAllowedDecorator, isNullable, decoratorsAndNewLines);
 
-        if (nullableVal?.Type == JTokenType.Boolean)
+        if (nullableBool is not null)
         {
             var baseType = typeSyntax is UnionTypeSyntax
                 ? new ParenthesizedTypeSyntax(SyntaxFactory.LeftParenToken, typeSyntax, SyntaxFactory.RightParenToken)
@@ -98,11 +140,20 @@ internal sealed class TypeSchemaConverter
                 schemaObj,
                 input => (input.name == "allowedValues" ? LanguageConstants.ParameterAllowedPropertyName : input.name, input.value)));
 
-        if (TemplateHelpers.GetProperty(schemaObj, "additionalProperties")?.Value is JValue { Type: JTokenType.Boolean } addlPropsBool &&
-            !addlPropsBool.Value<bool>())
+        if (TemplateHelpers.GetProperty(schemaObj, "additionalProperties") is { } addlPropsProp)
         {
-            decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(LanguageConstants.ParameterSealedPropertyName));
-            decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
+            if (addlPropsProp.Value is JValue { Type: JTokenType.Boolean } addlPropsBool)
+            {
+                if (!addlPropsBool.Value<bool>())
+                {
+                    decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(LanguageConstants.ParameterSealedPropertyName));
+                    decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
+                }
+            }
+            else if (addlPropsProp.Value is not JObject)
+            {
+                throw new ConversionFailedException("Expected \"additionalProperties\" to be a boolean or object.", addlPropsProp);
+            }
         }
 
         return decoratorsAndNewLines;
@@ -110,39 +161,56 @@ internal sealed class TypeSchemaConverter
 
     private SyntaxBase ParseCoreTypeSyntax(JObject schemaObj, bool useAllowedDecorator, bool isNullable, List<SyntaxBase> decoratorsAndNewLines)
     {
-        var typeProp = TemplateHelpers.GetProperty(schemaObj, "type")?.Value?.Value<string>();
+        string? typeProp = null;
+        if (TemplateHelpers.GetProperty(schemaObj, "type") is { } typeProperty)
+        {
+            typeProp = TemplateHelpers.AssertString(typeProperty.Value, "Expected \"type\" to be a string.");
+        }
 
         if (TryParseResourceDerivedType(schemaObj) is { } resourceDerivedTypeSyntax)
         {
             return resourceDerivedTypeSyntax;
         }
 
-        if (TemplateHelpers.GetProperty(schemaObj, "$ref")?.Value?.Value<string>() is { } refString)
+        if (TemplateHelpers.GetProperty(schemaObj, "$ref") is { } refProperty)
         {
+            var refString = TemplateHelpers.AssertString(refProperty.Value, "Expected \"$ref\" to be a string.");
             return ParseTypeRef(refString, schemaObj);
         }
 
-        if (TemplateHelpers.GetProperty(schemaObj, "discriminator")?.Value is JObject discriminatorObj)
+        if (TemplateHelpers.GetProperty(schemaObj, "discriminator") is { } discriminatorProp)
         {
+            var discriminatorObj = TemplateHelpers.AssertObject(discriminatorProp.Value, "Expected \"discriminator\" to be an object.");
             var propertyName = TemplateHelpers.AssertString(TemplateHelpers.AssertRequiredProperty(discriminatorObj, "propertyName"));
             var mappingObj = TemplateHelpers.AssertObject(TemplateHelpers.AssertRequiredProperty(discriminatorObj, "mapping"));
 
             decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(LanguageConstants.TypeDiscriminatorDecoratorName, SyntaxFactory.CreateStringLiteral(propertyName)));
             decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
 
-            var unionMembers = mappingObj.Properties()
-                .Select(p => ParseTypeSchema(TemplateHelpers.AssertObject(p.Value), allowAllowedValuesAsUnion: true, out _))
-                .ToArray();
-            return CreateUnionType(unionMembers);
+            var unionMembers = new List<SyntaxBase>();
+            foreach (var mappingProp in mappingObj.Properties())
+            {
+                var memberObj = TemplateHelpers.AssertObject(mappingProp.Value);
+                var memberType = ParseTypeSchema(memberObj, allowAllowedValuesAsUnion: true, out var memberDecorators);
+                if (memberDecorators.Count > 0)
+                {
+                    throw new ConversionFailedException($"Type decorators are not supported on discriminated union member '{mappingProp.Name}'.", memberObj);
+                }
+
+                unionMembers.Add(memberType);
+            }
+
+            return CreateUnionType(unionMembers, mappingObj);
         }
 
-        if (!useAllowedDecorator && TemplateHelpers.GetProperty(schemaObj, "allowedValues")?.Value is JArray allowedValuesArray)
+        if (!useAllowedDecorator && TemplateHelpers.GetProperty(schemaObj, "allowedValues") is { } allowedValuesProp)
         {
+            var allowedValuesArray = TemplateHelpers.AssertArray(allowedValuesProp.Value, "Expected \"allowedValues\" to be an array.");
             if (string.Equals(typeProp, "array", StringComparison.OrdinalIgnoreCase))
             {
                 return allowedValuesArray.Count > 0 && allowedValuesArray.All(x => x is JArray)
-                    ? CreateUnionType(allowedValuesArray.Select(ParseLiteralType))
-                    : CreateArrayType(CreateUnionType(allowedValuesArray.Select(ParseLiteralType)));
+                    ? CreateUnionType(allowedValuesArray.Select(ParseLiteralType), allowedValuesArray)
+                    : CreateArrayType(CreateUnionType(allowedValuesArray.Select(ParseLiteralType), allowedValuesArray));
             }
 
             // Older Bicep builds included `null` inside `allowedValues` when `nullable: true` was set;
@@ -150,11 +218,12 @@ internal sealed class TypeSchemaConverter
             var literalValues = isNullable
                 ? allowedValuesArray.Where(x => x.Type != JTokenType.Null)
                 : allowedValuesArray;
-            return CreateUnionType(literalValues.Select(ParseLiteralType));
+            return CreateUnionType(literalValues.Select(ParseLiteralType), allowedValuesArray);
         }
 
-        if (TemplateHelpers.GetProperty(schemaObj, "prefixItems")?.Value is JArray prefixItemsArray)
+        if (TemplateHelpers.GetProperty(schemaObj, "prefixItems") is { } prefixItemsProp)
         {
+            var prefixItemsArray = TemplateHelpers.AssertArray(prefixItemsProp.Value, "Expected \"prefixItems\" to be an array.");
             var children = new List<SyntaxBase> { SyntaxFactory.NewlineToken };
             foreach (var item in prefixItemsArray)
             {
@@ -166,18 +235,25 @@ internal sealed class TypeSchemaConverter
             return new TupleTypeSyntax(SyntaxFactory.LeftSquareToken, children, SyntaxFactory.RightSquareToken);
         }
 
-        if (TemplateHelpers.GetProperty(schemaObj, "items")?.Value is JObject itemsObj)
+        if (TemplateHelpers.GetProperty(schemaObj, "items") is { } itemsProp)
         {
-            var itemType = ParseTypeSchema(itemsObj, allowAllowedValuesAsUnion: true, out _);
+            var itemsObj = TemplateHelpers.AssertObject(itemsProp.Value, "Expected \"items\" to be an object.");
+            var itemType = ParseTypeSchema(itemsObj, allowAllowedValuesAsUnion: true, out var itemDecorators);
+            if (itemDecorators.Count > 0)
+            {
+                throw new ConversionFailedException("Type decorators are not supported on array item types.", itemsObj);
+            }
+
             return CreateArrayType(itemType);
         }
 
-        if (TemplateHelpers.GetProperty(schemaObj, "properties")?.Value is JObject ||
+        if (TemplateHelpers.GetProperty(schemaObj, "properties") is not null ||
             TemplateHelpers.GetProperty(schemaObj, "additionalProperties")?.Value is JObject)
         {
             var children = new List<SyntaxBase> { SyntaxFactory.NewlineToken };
-            if (TemplateHelpers.GetProperty(schemaObj, "properties")?.Value is JObject propsObj)
+            if (TemplateHelpers.GetProperty(schemaObj, "properties") is { } propsProp)
             {
+                var propsObj = TemplateHelpers.AssertObject(propsProp.Value, "Expected \"properties\" to be an object.");
                 foreach (var prop in propsObj.Properties())
                 {
                     var propType = ParseTypeSchema(TemplateHelpers.AssertObject(prop.Value), allowAllowedValuesAsUnion: true, out var propDecorators);
@@ -277,12 +353,12 @@ internal sealed class TypeSchemaConverter
         return new ArrayTypeSyntax(new ArrayTypeMemberSyntax(elementType), SyntaxFactory.LeftSquareToken, SyntaxFactory.RightSquareToken);
     }
 
-    private static SyntaxBase CreateUnionType(IEnumerable<SyntaxBase> members)
+    private static SyntaxBase CreateUnionType(IEnumerable<SyntaxBase> members, JToken sourceToken)
     {
         var memberArray = members.ToArray();
         if (memberArray.Length == 0)
         {
-            return new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier("any"));
+            throw new ConversionFailedException("Expected at least one union type member.", sourceToken);
         }
 
         if (memberArray.Length == 1)

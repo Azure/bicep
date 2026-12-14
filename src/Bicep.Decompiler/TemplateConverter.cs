@@ -19,6 +19,11 @@ namespace Bicep.Decompiler
 {
     public class TemplateConverter
     {
+        private static readonly HashSet<string> ParameterAllowedProperties = new(StringComparer.OrdinalIgnoreCase) { "defaultValue" };
+        private static readonly HashSet<string> OutputAllowedProperties = new(StringComparer.OrdinalIgnoreCase) { "value", LanguageConstants.CopyLoopIdentifier };
+        private static readonly HashSet<string> FunctionParameterAllowedProperties = new(StringComparer.OrdinalIgnoreCase) { "name" };
+        private static readonly HashSet<string> FunctionOutputAllowedProperties = new(StringComparer.OrdinalIgnoreCase) { "value" };
+
         private readonly TemplateConversionContext context;
         private readonly ExpressionConverter expressionConverter;
         private readonly TypeSchemaConverter typeSchemaConverter;
@@ -127,6 +132,12 @@ namespace Bicep.Decompiler
             if (targetScope != null)
             {
                 statements.Add(targetScope);
+            }
+
+            if (TemplateHelpers.GetProperty(context.Template, "asserts") is { } assertsProp &&
+                (assertsProp.Value is not JObject assertsObj || assertsObj.Properties().Any()))
+            {
+                throw new ConversionFailedException("Decompilation of top-level \"asserts\" is not currently supported.", assertsProp);
             }
 
             var metadata = (TemplateHelpers.GetProperty(context.Template, "metadata")?.Value as JObject ?? new JObject()).Properties();
@@ -323,6 +334,11 @@ namespace Bicep.Decompiler
                     }
                 }
 
+                if (TemplateHelpers.GetProperty(resource, "condition")?.Value is { } condVal)
+                {
+                    context.ResourceConditions[identifier] = ExpressionHelpers.ParseExpression(condVal.ToString());
+                }
+
                 if (StringComparer.OrdinalIgnoreCase.Equals(typeString, TemplateWriter.NestedDeploymentResourceType))
                 {
                     context.ModuleIdentifiers.Add(identifier);
@@ -456,7 +472,19 @@ namespace Bicep.Decompiler
         private ExtensionDeclarationSyntax ParseExtension(JProperty extensionProp, bool isExtensionsBlock)
         {
             var extObj = TemplateHelpers.AssertObject(extensionProp.Value, $"Expected extension '{extensionProp.Name}' to be an object");
+            var namePropKey = isExtensionsBlock ? "name" : "provider";
+            foreach (var prop in extObj.Properties())
+            {
+                if (!StringComparer.OrdinalIgnoreCase.Equals(prop.Name, namePropKey) &&
+                    !StringComparer.OrdinalIgnoreCase.Equals(prop.Name, "version") &&
+                    !StringComparer.OrdinalIgnoreCase.Equals(prop.Name, "config"))
+                {
+                    throw new ConversionFailedException($"Unrecognized extension property '{prop.Name}'.", prop);
+                }
+            }
+
             var providerName = TemplateConversionContext.GetExtensionProviderName(extObj, isExtensionsBlock);
+            var version = TemplateHelpers.GetProperty(extObj, "version")?.Value?.ToString();
 
             var alias = extensionProp.Name;
             string? builtInName = providerName switch
@@ -466,6 +494,7 @@ namespace Bicep.Decompiler
                 _ => null,
             };
 
+            var leadingNodes = new List<SyntaxBase>();
             SyntaxBase specSyntax;
             SyntaxBase asClause;
             if (builtInName is not null)
@@ -477,23 +506,42 @@ namespace Bicep.Decompiler
             }
             else
             {
+                var extensionSpec = !string.IsNullOrEmpty(providerName) && !string.IsNullOrEmpty(version)
+                    ? $"{providerName}@{version}"
+                    : providerName ?? alias;
+                leadingNodes.Add(CreateTodoComment($"Configure extension '{extensionSpec}' in bicepconfig.json or replace with a registry reference."));
                 specSyntax = SyntaxFactory.CreateIdentifier(UniqueNamingResolver.EscapeIdentifier(alias, isGenerated: false));
                 asClause = SyntaxFactory.EmptySkippedTrivia;
             }
 
             SyntaxBase withClause = SyntaxFactory.EmptySkippedTrivia;
-            if (TemplateHelpers.GetProperty(extObj, "config")?.Value is JObject configObj && configObj.Properties().Any())
+            if (TemplateHelpers.GetProperty(extObj, "config") is { } configProp)
             {
-                var configProps = new List<ObjectPropertySyntax>();
-                foreach (var prop in configObj.Properties())
+                var configObj = TemplateHelpers.AssertObject(configProp.Value, $"Expected \"config\" on extension '{extensionProp.Name}' to be an object.");
+                if (configObj.Properties().Any())
                 {
-                    var valToken = isExtensionsBlock && prop.Value is JObject valObj && TemplateHelpers.GetProperty(valObj, "defaultValue") is { } defaultValProp
-                        ? defaultValProp.Value
-                        : prop.Value;
-                    configProps.Add(SyntaxFactory.CreateObjectProperty(prop.Name, expressionConverter.ParseJToken(valToken)));
-                }
+                    var configProps = new List<ObjectPropertySyntax>();
+                    foreach (var prop in configObj.Properties())
+                    {
+                        JToken valToken;
+                        if (isExtensionsBlock && prop.Value is JObject valObj && TemplateHelpers.GetProperty(valObj, "defaultValue") is { } defaultValProp)
+                        {
+                            valToken = defaultValProp.Value;
+                        }
+                        else if (isExtensionsBlock && prop.Value is JObject schemaObj && TemplateHelpers.HasProperty(schemaObj, "type"))
+                        {
+                            throw new ConversionFailedException($"Extension config property '{prop.Name}' on '{extensionProp.Name}' is missing a 'defaultValue'.", prop);
+                        }
+                        else
+                        {
+                            valToken = prop.Value;
+                        }
 
-                withClause = new ExtensionWithClauseSyntax(SyntaxFactory.WithKeywordToken, SyntaxFactory.CreateObject(configProps));
+                        configProps.Add(SyntaxFactory.CreateObjectProperty(prop.Name, expressionConverter.ParseJToken(valToken)));
+                    }
+
+                    withClause = new ExtensionWithClauseSyntax(SyntaxFactory.WithKeywordToken, SyntaxFactory.CreateObject(configProps));
+                }
             }
 
             var hasTrailingClause = withClause is not SkippedTriviaSyntax || asClause is not SkippedTriviaSyntax;
@@ -502,7 +550,7 @@ namespace Bicep.Decompiler
                 specSyntax = SyntaxFactory.CreateIdentifierWithTrailingSpace(specId.IdentifierName);
             }
 
-            return new ExtensionDeclarationSyntax([], SyntaxFactory.ExtensionKeywordToken, specSyntax, withClause, asClause);
+            return new ExtensionDeclarationSyntax(leadingNodes, SyntaxFactory.ExtensionKeywordToken, specSyntax, withClause, asClause);
         }
 
         private MetadataDeclarationSyntax ParseMetadata(JProperty value)
@@ -516,7 +564,7 @@ namespace Bicep.Decompiler
         private ParameterDeclarationSyntax ParseParam(JProperty value)
         {
             var paramObj = TemplateHelpers.AssertObject(value.Value, $"Expected parameter '{value.Name}' to be an object");
-            var finalTypeSyntax = typeSchemaConverter.ParseTypeSchema(paramObj, allowAllowedValuesAsUnion: false, out var decoratorsAndNewLines);
+            var finalTypeSyntax = typeSchemaConverter.ParseTypeSchema(paramObj, allowAllowedValuesAsUnion: false, out var decoratorsAndNewLines, ParameterAllowedProperties);
 
             // If there are decorators, insert a NewLine token at the beginning to make it more readable.
             var leadingNodes = decoratorsAndNewLines.Count > 0
@@ -555,13 +603,21 @@ namespace Bicep.Decompiler
             foreach (var parameter in parametersArray)
             {
                 var parameterObj = TemplateHelpers.AssertObject(parameter);
-                var parameterName = TemplateHelpers.AssertRequiredProperty(parameterObj, "name");
-                var parameterType = typeSchemaConverter.ParseTypeSchema(parameterObj, allowAllowedValuesAsUnion: true, out _);
+                var parameterName = TemplateHelpers.AssertString(TemplateHelpers.AssertRequiredProperty(parameterObj, "name"));
+                var parameterType = typeSchemaConverter.ParseTypeSchema(parameterObj, allowAllowedValuesAsUnion: true, out var paramDecorators, FunctionParameterAllowedProperties);
+                if (paramDecorators.Count > 0)
+                {
+                    throw new ConversionFailedException($"Type decorators are not supported on function parameter '{parameterName}'.", parameterObj);
+                }
 
-                parameterData.Add((TemplateHelpers.AssertString(parameterName), parameterType));
+                parameterData.Add((parameterName, parameterType));
             }
 
-            var outputType = typeSchemaConverter.ParseTypeSchema(outputObj, allowAllowedValuesAsUnion: true, out _);
+            var outputType = typeSchemaConverter.ParseTypeSchema(outputObj, allowAllowedValuesAsUnion: true, out var outputDecorators, FunctionOutputAllowedProperties);
+            if (outputDecorators.Count > 0)
+            {
+                throw new ConversionFailedException($"Type decorators are not supported on function output for '{name}'.", outputObj);
+            }
             var outputBody = context.PerformScopedAction(
                 () => expressionConverter.ParseJToken(TemplateHelpers.AssertRequiredProperty(outputObj, "value")),
                 [],
@@ -634,7 +690,7 @@ namespace Bicep.Decompiler
         private OutputDeclarationSyntax ParseOutput(JProperty value)
         {
             var outputObj = TemplateHelpers.AssertObject(value.Value, $"Expected output '{value.Name}' to be an object");
-            var finalTypeSyntax = typeSchemaConverter.ParseTypeSchema(outputObj, allowAllowedValuesAsUnion: true, out var decoratorsAndNewLines);
+            var finalTypeSyntax = typeSchemaConverter.ParseTypeSchema(outputObj, allowAllowedValuesAsUnion: true, out var decoratorsAndNewLines, OutputAllowedProperties);
 
             var identifier = context.NameResolver.TryLookupName(NameType.Output, value.Name) ?? throw new ConversionFailedException($"Unable to find output {value.Name}", value);
 
@@ -712,6 +768,12 @@ namespace Bicep.Decompiler
         private static SyntaxBase CreateWarningComment(string message)
         {
             var commentTrivia = new SyntaxTrivia(SyntaxTriviaType.SingleLineComment, TextSpan.Nil, $"// WARNING: {message}");
+            return SyntaxFactory.GetNewlineToken(leadingTrivia: commentTrivia.AsEnumerable());
+        }
+
+        private static SyntaxBase CreateTodoComment(string message)
+        {
+            var commentTrivia = new SyntaxTrivia(SyntaxTriviaType.SingleLineComment, TextSpan.Nil, $"// TODO: {message}");
             return SyntaxFactory.GetNewlineToken(leadingTrivia: commentTrivia.AsEnumerable());
         }
 

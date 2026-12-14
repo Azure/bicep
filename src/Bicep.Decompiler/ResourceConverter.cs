@@ -362,9 +362,35 @@ internal sealed class ResourceConverter
 
     private ObjectSyntax ProcessExtensibleResourceBody(IReadOnlyDictionary<string, string> copyResourceLookup, JObject resource)
     {
-        var topLevelProperties = new List<ObjectPropertySyntax>();
-        if (TemplateHelpers.GetProperty(resource, "properties")?.Value is JObject propsObj)
+        var allowedExtensibleResourceProps = new HashSet<string>(new[]
         {
+            "type",
+            "apiVersion",
+            "import",
+            "extension",
+            "properties",
+            "dependsOn",
+            "condition",
+            LanguageConstants.CopyLoopIdentifier,
+            "existing",
+            "@options",
+            LanguageConstants.ResourceMethodPropertyName,
+            "metadata",
+            "comments",
+        }, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var prop in resource.Properties())
+        {
+            if (!allowedExtensibleResourceProps.Contains(prop.Name))
+            {
+                throw new ConversionFailedException($"Unrecognized top-level resource property '{prop.Name}'", prop);
+            }
+        }
+
+        var topLevelProperties = new List<ObjectPropertySyntax>();
+        if (TemplateHelpers.GetProperty(resource, "properties") is { } propsProp)
+        {
+            var propsObj = TemplateHelpers.AssertObject(propsProp.Value, "Expected \"properties\" to be an object.");
             var parsedProps = expressionConverter.ParseJObject(propsObj);
             topLevelProperties.AddRange(parsedProps.Properties);
         }
@@ -696,6 +722,12 @@ internal sealed class ResourceConverter
         if (TemplateHelpers.GetProperty(resource, "scope") is not JProperty scopeProperty)
         {
             return TryGetSubscriptionOrResourceGroupScope(resource);
+        }
+
+        if (TemplateHelpers.GetProperty(resource, "subscriptionId") is not null ||
+            TemplateHelpers.GetProperty(resource, "resourceGroup") is not null)
+        {
+            throw new ConversionFailedException("Cannot specify \"scope\" together with \"subscriptionId\" or \"resourceGroup\".", scopeProperty);
         }
 
         var scopeExpression = ExpressionHelpers.ParseExpression(scopeProperty.Value.ToString());

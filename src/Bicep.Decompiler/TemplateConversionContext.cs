@@ -46,6 +46,7 @@ internal sealed class TemplateConversionContext
     public DecompileOptions Options { get; }
     public INamingResolver NameResolver { get; private set; }
     public HashSet<string> ModuleIdentifiers { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, LanguageExpression> ResourceConditions { get; } = new(StringComparer.OrdinalIgnoreCase);
     public HashSet<string> ExtensibleResourceIdentifiers { get; } = new(StringComparer.OrdinalIgnoreCase);
     public HashSet<string> AzExtensionAliases { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, (JObject? TypeSchema, string? Description)> ExportedVariablesByName { get; } = new(StringComparer.OrdinalIgnoreCase);
