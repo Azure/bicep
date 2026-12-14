@@ -60,6 +60,8 @@ namespace Bicep.Core.Features
 
         public bool WaitUntilEnabled => configuration.ExperimentalFeaturesEnabled.WaitUntil;
 
+        public bool TimeoutEnabled => configuration.ExperimentalFeaturesEnabled.Timeout;
+
         public bool LocalDeployEnabled => configuration.ExperimentalFeaturesEnabled.LocalDeploy;
 
         public bool ResourceInfoCodegenEnabled => this.configuration.ExperimentalFeaturesEnabled.ResourceInfoCodegen;

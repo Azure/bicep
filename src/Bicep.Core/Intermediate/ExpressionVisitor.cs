@@ -226,6 +226,7 @@ public abstract class ExpressionVisitor : IExpressionVisitor
         Visit(expression.Parameters);
         Visit(expression.DependsOn);
         Visit(expression.ExtensionConfigs);
+        Visit(expression.DecoratorConfig);
     }
 
     public virtual void VisitResourceDependencyExpression(ResourceDependencyExpression expression)

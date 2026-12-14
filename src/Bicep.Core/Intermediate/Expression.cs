@@ -535,6 +535,7 @@ public record DeclaredModuleExpression(
     Expression? Parameters,
     Expression? ExtensionConfigs,
     ImmutableArray<ResourceDependencyExpression> DependsOn,
+    ImmutableDictionary<string, ArrayExpression> DecoratorConfig,
     Expression? Description = null
 ) : DescribableExpression(SourceSyntax, Description)
 {

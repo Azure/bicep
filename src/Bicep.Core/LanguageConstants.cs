@@ -166,6 +166,7 @@ namespace Bicep.Core
         public const string ImportMetadataOriginalIdentifierPropertyName = "originalIdentifier";
         public const string BatchSizePropertyName = "batchSize";
         public const string WaitUntilPropertyName = "waitUntil";
+        public const string TimeoutDecoratorName = "timeout";
         public const string RetryOnPropertyName = "retryOn";
         public const string ExportPropertyName = "export";
         public const string TypeDiscriminatorDecoratorName = "discriminator";

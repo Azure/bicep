@@ -1140,6 +1140,10 @@
           "type": "boolean",
           "description": "Allows to enable waitUntil feature on resource type. See https://aka.ms/bicep/experimental-features#waituntil"
         },
+        "timeout": {
+          "type": "boolean",
+          "description": "Enables the experimental 'timeout' decorator for Azure resource and module deployments. Requires ARM backend support. See https://aka.ms/bicep/experimental-features#timeout"
+        },
         "resourceInfoCodegen": {
           "type": "boolean",
           "description": "Enables the 'resourceInfo' function for simplified code generation. See https://aka.ms/bicep/experimental-features#resourceinfocodegen"

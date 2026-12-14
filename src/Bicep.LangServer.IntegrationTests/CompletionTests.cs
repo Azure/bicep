@@ -6663,6 +6663,40 @@ param foo string = 'bar'
         }
 
         [TestMethod]
+        [DataRow(true, false)]
+        [DataRow(false, false)]
+        [DataRow(true, true)]
+        [DataRow(false, true)]
+        public async Task TimeoutDecoratorCompletionRespectsFeatureAndDeclaration(bool enabled, bool module)
+        {
+            using var server = await MultiFileLanguageServerHelper.StartLanguageServer(
+                TestContext,
+                s => s.WithNamespaceProvider(BuiltInTestTypes.Create())
+                    .WithFeatureOverrides(new(TestContext, TimeoutEnabled: enabled)));
+            var helper = new ServerRequestHelper(TestContext, server);
+            await helper.OpenFile("/path/to/child.bicep", "");
+
+            var (text, cursor) = ParserHelper.GetFileWithSingleCursor(module
+                ? """
+                @|
+                module target 'child.bicep' = {
+                  name: 'child'
+                }
+                """
+                : """
+                @|
+                resource target 'Test.Rp/readWriteTests@2020-01-01' = {
+                  name: 'test'
+                }
+                """);
+
+            var file = await helper.OpenFile("/path/to/main.bicep", text);
+            var completions = await file.RequestAndResolveCompletions(cursor);
+
+            completions.Any(completion => completion.Label == "timeout").Should().Be(enabled);
+        }
+
+        [TestMethod]
         public async Task Decorator_completion_should_include_nullIfNotFound_for_existing_resources_when_feature_enabled()
         {
             using var server = await MultiFileLanguageServerHelper.StartLanguageServer(

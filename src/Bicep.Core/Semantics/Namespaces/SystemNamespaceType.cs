@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
+using System.Xml;
 using Azure.Deployments.Expression.Extensions;
 using Bicep.Core.Analyzers.Linter;
 using Bicep.Core.Diagnostics;
@@ -2074,7 +2075,18 @@ namespace Bicep.Core.Semantics.Namespaces
                             description: "Maximum time used to wait until the predicate is true. Please be cautious as max wait time adds to total deployment time. It cannot be a negative value. Use [ISO 8601 duration format](https://en.wikipedia.org/wiki/ISO_8601#Durations).",
                             flags: FunctionParameterFlags.Required | FunctionParameterFlags.Constant)
                         .WithFlags(FunctionFlags.ResourceDecorator)// the decorator is constrained to resources
-                        .WithEvaluator(AddDecoratorConfigToResource)
+                        .WithEvaluator(AddDecoratorConfig)
+                        .Build();
+                }
+
+                if (featureProvider.TimeoutEnabled)
+                {
+                    yield return new DecoratorBuilder(LanguageConstants.TimeoutDecoratorName)
+                        .WithDescription("Fails the resource or module deployment when its operation exceeds the specified duration. Requires ARM backend support. Unrelated resources continue; cancellation is best effort.")
+                        .WithParameter("duration", LanguageConstants.String, "A positive ISO 8601 duration, such as 'PT30M'. The budget includes retries and readiness checks and cannot extend platform limits.", FunctionParameterFlags.Required | FunctionParameterFlags.DeployTimeConstant)
+                        .WithFlags(FunctionFlags.ResourceOrModuleDecorator)
+                        .WithValidator(ValidateTimeoutDecorator)
+                        .WithEvaluator(AddDecoratorConfig)
                         .Build();
                 }
 
@@ -2083,13 +2095,13 @@ namespace Bicep.Core.Semantics.Namespaces
                     .WithParameter("exceptionCodes", LanguageConstants.StringArray, "List of exceptions.", FunctionParameterFlags.Required | FunctionParameterFlags.Constant)
                     .WithParameter("retryCount", TypeFactory.CreateIntegerType(minValue: 1), "Maximum number if retries on the exception.", FunctionParameterFlags.Constant)
                     .WithFlags(FunctionFlags.ResourceDecorator)// the decorator is constrained to resources
-                    .WithEvaluator(AddDecoratorConfigToResource)
+                    .WithEvaluator(AddDecoratorConfig)
                     .Build();
 
                 yield return new DecoratorBuilder(LanguageConstants.OnlyIfNotExistsPropertyName)
                     .WithDescription("Causes the resource deployment to be skipped if the resource already exists")
                     .WithFlags(FunctionFlags.ResourceDecorator)// the decorator is constrained to resources
-                    .WithEvaluator(AddDecoratorConfigToResource)
+                    .WithEvaluator(AddDecoratorConfig)
                     .Build();
 
                 if (featureProvider.PatchEnabled)
@@ -2097,7 +2109,7 @@ namespace Bicep.Core.Semantics.Namespaces
                     yield return new DecoratorBuilder(LanguageConstants.PatchDecoratorName)
                         .WithDescription("Causes the resource to be deployed using the PATCH HTTP method. This feature is restricted to Azure Policy DeployIfNotExists scenarios.")
                         .WithFlags(FunctionFlags.ResourceDecorator)
-                        .WithEvaluator(AddDecoratorConfigToResource)
+                        .WithEvaluator(AddDecoratorConfig)
                         .Build();
                 }
 
@@ -2112,7 +2124,7 @@ namespace Bicep.Core.Semantics.Namespaces
                             diagnosticWriter.Write(DiagnosticBuilder.ForPosition(decoratorSyntax).NullIfNotFoundOnlyValidOnExistingResources());
                         }
                     })
-                    .WithEvaluator(AddDecoratorConfigToResource)
+                    .WithEvaluator(AddDecoratorConfig)
                     .Build();
 
                 yield return new DecoratorBuilder(LanguageConstants.ParameterSealedPropertyName)
@@ -2374,16 +2386,50 @@ namespace Bicep.Core.Semantics.Namespaces
                 new EmptyResourceTypeProvider());
         }
 
-        private static Expression AddDecoratorConfigToResource(FunctionCallExpression functionCall, Expression decorated)
-        {
-            if (decorated is DeclaredResourceExpression declaredResourceExpression)
+        private static Expression AddDecoratorConfig(FunctionCallExpression functionCall, Expression decorated)
+            => decorated switch
             {
-                return declaredResourceExpression with
+                DeclaredResourceExpression resource => resource with
                 {
-                    DecoratorConfig = declaredResourceExpression.DecoratorConfig.Add(functionCall.Name, new ArrayExpression(functionCall.SourceSyntax, functionCall.Parameters))
-                };
+                    DecoratorConfig = resource.DecoratorConfig.Add(functionCall.Name, new ArrayExpression(functionCall.SourceSyntax, functionCall.Parameters)),
+                },
+                DeclaredModuleExpression module => module with
+                {
+                    DecoratorConfig = module.DecoratorConfig.Add(functionCall.Name, new ArrayExpression(functionCall.SourceSyntax, functionCall.Parameters)),
+                },
+                _ => decorated,
+            };
+
+        private static void ValidateTimeoutDecorator(string decoratorName, DecoratorSyntax decoratorSyntax, TypeSymbol targetType, ITypeManager typeManager, IBinder binder, IDiagnosticLookup parsingErrorLookup, IDiagnosticWriter diagnostics)
+        {
+            if (binder.TargetScope == ResourceScope.Local ||
+                binder.GetParent(decoratorSyntax) is ResourceDeclarationSyntax resource &&
+                (resource.IsExistingResource() || ResourceType.TryUnwrap(targetType)?.IsAzResource() is false))
+            {
+                diagnostics.Write(DiagnosticBuilder.ForPosition(decoratorSyntax).TimeoutRequiresAzureDeployment());
             }
-            return decorated;
+
+            var argument = decoratorSyntax.Arguments.Single().Expression;
+            if (typeManager.GetTypeInfo(argument) is not StringLiteralType literal)
+            {
+                return;
+            }
+
+            try
+            {
+                if (XmlConvert.ToTimeSpan(literal.RawStringValue) <= TimeSpan.Zero)
+                {
+                    diagnostics.Write(DiagnosticBuilder.ForPosition(argument).InvalidTimeoutDuration());
+                }
+            }
+            catch (FormatException)
+            {
+                diagnostics.Write(DiagnosticBuilder.ForPosition(argument).InvalidTimeoutDuration());
+            }
+            catch (OverflowException)
+            {
+                diagnostics.Write(DiagnosticBuilder.ForPosition(argument).InvalidTimeoutDuration());
+            }
         }
 
         private static FunctionResult LoadDirectoryFileInfoResultBuilder(SemanticModel model, IDiagnosticWriter diagnostics, FunctionCallSyntaxBase functionCall, ImmutableArray<TypeSymbol> argumentTypes)

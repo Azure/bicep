@@ -2133,6 +2133,14 @@ namespace Bicep.Core.Diagnostics
             public Diagnostic InvalidArtifactCacheDirEnvironmentVariable(string value) => CoreError(
                 "BCP469",
                 $"The {BicepEnvironmentVariables.ArtifactCacheDir} environment variable value \"{value}\" is not valid. Set it to an absolute path.");
+
+            public Diagnostic InvalidTimeoutDuration() => CoreError(
+                "BCP474",
+                "The timeout must be a positive ISO 8601 duration, such as \"PT30M\".");
+
+            public Diagnostic TimeoutRequiresAzureDeployment() => CoreError(
+                "BCP475",
+                "The \"timeout\" decorator can only be used on deployed Azure resources and ARM-backed modules. Existing resources, non-Azure extension resources, and local deployments are not supported.");
         }
 
         public static DiagnosticBuilderInternal ForPosition(TextSpan span)
