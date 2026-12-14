@@ -411,9 +411,10 @@ public abstract class ExpressionRewriteVisitor : IExpressionVisitor
             TryRewrite(expression.Parameters, out var parameters) |
             TryRewrite(expression.ExtensionConfigs, out var extensionConfigs) |
             TryRewriteStrict(expression.DependsOn, out var dependsOn) |
-            TryRewriteDescription(expression, out var description);
+            TryRewriteDescription(expression, out var description) |
+            TryRewriteDictionaryStrict(expression.DecoratorConfig, out var decoratorConfig);
 
-        return hasChanges ? expression with { Body = body, Parameters = parameters, ExtensionConfigs = extensionConfigs, DependsOn = dependsOn, Description = description } : expression;
+        return hasChanges ? expression with { Body = body, Parameters = parameters, ExtensionConfigs = extensionConfigs, DependsOn = dependsOn, Description = description, DecoratorConfig = decoratorConfig } : expression;
     }
 
     void IExpressionVisitor.VisitResourceDependencyExpression(ResourceDependencyExpression expression) => ReplaceCurrent(expression, ReplaceResourceDependencyExpression);

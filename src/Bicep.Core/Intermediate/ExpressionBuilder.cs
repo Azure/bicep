@@ -596,7 +596,8 @@ public class ExpressionBuilder
             bodyExpression,
             parameters is not null ? ConvertWithoutLowering(parameters.Value) : null,
             extensionConfigs is not null ? ConvertWithoutLowering(extensionConfigs.Value) : null,
-            BuildDependencyExpressions(symbol, body));
+            BuildDependencyExpressions(symbol, body),
+            []);
     }
 
     private ImmutableArray<ResourceDependencyExpression> BuildDependencyExpressions(DeclaredSymbol dependent, SyntaxBase body)

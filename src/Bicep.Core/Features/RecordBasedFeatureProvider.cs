@@ -20,6 +20,7 @@ namespace Bicep.Core.Features
         public bool TestFrameworkEnabled => features.TestFramework;
         public bool AssertsEnabled => features.Assertions;
         public bool WaitUntilEnabled => features.WaitUntil;
+        public bool TimeoutEnabled => features.Timeout;
         public bool LocalDeployEnabled => features.LocalDeploy;
         public bool ResourceInfoCodegenEnabled => features.ResourceInfoCodegen;
         public bool ModuleExtensionConfigsEnabled => features.ModuleExtensionConfigs;

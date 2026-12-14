@@ -37,6 +37,8 @@ public class OverriddenFeatureProvider : IFeatureProvider
 
     public bool WaitUntilEnabled => overrides.WaitUntilEnabled ?? features.WaitUntilEnabled;
 
+    public bool TimeoutEnabled => overrides.TimeoutEnabled ?? features.TimeoutEnabled;
+
     public bool LocalDeployEnabled => overrides.LocalDeployEnabled ?? features.LocalDeployEnabled;
 
     public bool ResourceInfoCodegenEnabled => overrides.ResourceInfoCodegenEnabled ?? features.ResourceInfoCodegenEnabled;

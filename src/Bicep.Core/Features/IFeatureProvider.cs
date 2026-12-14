@@ -27,6 +27,8 @@ public interface IFeatureProvider
 
     bool WaitUntilEnabled { get; }
 
+    bool TimeoutEnabled { get; }
+
     bool LocalDeployEnabled { get; }
 
     bool ResourceInfoCodegenEnabled { get; }
@@ -63,6 +65,7 @@ public interface IFeatureProvider
                 (TestFrameworkEnabled, CoreResources.ExperimentalFeatureNames_TestFramework, false, false),
                 (AssertsEnabled, CoreResources.ExperimentalFeatureNames_Asserts, true, true),
                 (WaitUntilEnabled, CoreResources.ExperimentalFeatureNames_WaitUntil, true, true),
+                (TimeoutEnabled, "Enable timeout decorator", true, true),
                 (LocalDeployEnabled, "Enable local deploy", true, true),
                 (ModuleExtensionConfigsEnabled, "Enable defining extension configs for modules", true, true),
                 (UserDefinedConstraintsEnabled, "Enable @validate() decorator", true, true),

@@ -1202,6 +1202,27 @@ namespace Bicep.Core.Emit
             }
         }
 
+        private static void EmitDecoratorOptions(ExpressionEmitter emitter, ImmutableDictionary<string, ArrayExpression> decoratorConfig)
+        {
+            var options = decoratorConfig.Where(kvp => kvp.Key != LanguageConstants.PatchDecoratorName);
+            if (options.Any())
+            {
+                emitter.EmitObjectProperty("@options", () =>
+                {
+                    foreach (var (name, arguments) in options)
+                    {
+                        emitter.EmitArrayProperty(name, () =>
+                        {
+                            foreach (var argument in arguments.Items)
+                            {
+                                emitter.EmitExpression(argument);
+                            }
+                        });
+                    }
+                });
+            }
+        }
+
         private void EmitResource(ExpressionEmitter emitter, ImmutableArray<ExtensionExpression> extensions, DeclaredResourceExpression resource)
         {
             var metadata = resource.ResourceMetadata;
@@ -1234,24 +1255,7 @@ namespace Bicep.Core.Emit
                 // Check for patch decorator once as it requires special handling separate from @options
                 var hasPatch = resource.DecoratorConfig.TryGetValue(LanguageConstants.PatchDecoratorName, out _);
 
-                // Emit the @options property for decorators (excluding patch which is handled separately)
-                var optionsDecorators = resource.DecoratorConfig.Where(kvp => kvp.Key != LanguageConstants.PatchDecoratorName);
-                if (optionsDecorators.Any())
-                {
-                    emitter.EmitObjectProperty("@options", () =>
-                    {
-                        foreach (var (name, items) in optionsDecorators)
-                        {
-                            emitter.EmitArrayProperty(name, () =>
-                            {
-                                foreach (var item in items.Items)
-                                {
-                                    emitter.EmitExpression(item);
-                                }
-                            });
-                        }
-                    });
-                }
+                EmitDecoratorOptions(emitter, resource.DecoratorConfig);
 
                 // Emit method: PATCH if patch decorator is present
                 if (hasPatch)
@@ -1526,6 +1530,8 @@ namespace Bicep.Core.Emit
 
                 emitter.EmitProperty("type", NestedDeploymentResourceType);
                 emitter.EmitProperty("apiVersion", EmitConstants.NestedDeploymentResourceApiVersion);
+
+                EmitDecoratorOptions(emitter, module.DecoratorConfig);
 
                 // emit all properties apart from 'params'. In practice, this currently only allows 'name', but we may choose to allow other top-level resource properties in future.
                 // params requires special handling (see below).

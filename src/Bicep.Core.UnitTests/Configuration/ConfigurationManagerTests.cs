@@ -127,7 +127,8 @@ namespace Bicep.Core.UnitTests.Configuration
           "runtimeValuesInTagsAndSku": false,
           "azExtensionConfig": false,
           "artifactAliasesAndRedirects": false,
-          "conditionalFlowAnalysis": false
+          "conditionalFlowAnalysis": false,
+          "timeout": false
         },
         "formatting": {
           "indentKind": "Space",
@@ -241,7 +242,8 @@ namespace Bicep.Core.UnitTests.Configuration
           "runtimeValuesInTagsAndSku": false,
           "azExtensionConfig": false,
           "artifactAliasesAndRedirects": false,
-          "conditionalFlowAnalysis": false
+          "conditionalFlowAnalysis": false,
+          "timeout": false
         },
         "formatting": {
           "indentKind": "Space",
@@ -377,7 +379,8 @@ namespace Bicep.Core.UnitTests.Configuration
           "runtimeValuesInTagsAndSku": false,
           "azExtensionConfig": false,
           "artifactAliasesAndRedirects": false,
-          "conditionalFlowAnalysis": false
+          "conditionalFlowAnalysis": false,
+          "timeout": false
         },
         "formatting": {
           "indentKind": "Space",
@@ -487,7 +490,8 @@ namespace Bicep.Core.UnitTests.Configuration
                 RuntimeValuesInTagsAndSku: false,
                 AzExtensionConfig: false,
                 ArtifactAliasesAndRedirects: false,
-                ConditionalFlowAnalysis: false);
+                ConditionalFlowAnalysis: false,
+                Timeout: false);
 
             configuration.WithExperimentalFeaturesEnabled(experimentalFeaturesEnabled).Should().HaveContents(/*lang=json,strict*/ """
             {
@@ -582,7 +586,8 @@ namespace Bicep.Core.UnitTests.Configuration
                 "runtimeValuesInTagsAndSku": false,
                 "azExtensionConfig": false,
                 "artifactAliasesAndRedirects": false,
-                "conditionalFlowAnalysis": false
+                "conditionalFlowAnalysis": false,
+                "timeout": false
             },
             "formatting": {
                 "indentKind": "Space",
@@ -972,7 +977,8 @@ namespace Bicep.Core.UnitTests.Configuration
                     "runtimeValuesInTagsAndSku": false,
                     "azExtensionConfig": false,
                     "artifactAliasesAndRedirects": false,
-                    "conditionalFlowAnalysis": false
+                    "conditionalFlowAnalysis": false,
+                    "timeout": false
                   },
                   "formatting": {
                     "indentKind": "Space",

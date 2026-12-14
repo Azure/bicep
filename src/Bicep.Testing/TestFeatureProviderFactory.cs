@@ -39,6 +39,8 @@ public static class TestFeatureProviderFactory
 
         public bool WaitUntilEnabled => features.WaitUntilEnabled;
 
+        public bool TimeoutEnabled => features.TimeoutEnabled;
+
         public bool LocalDeployEnabled => features.LocalDeployEnabled;
 
         public bool ResourceInfoCodegenEnabled => features.ResourceInfoCodegenEnabled;

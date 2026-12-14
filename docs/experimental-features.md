@@ -273,6 +273,27 @@ Allows the ARM template layer to use a new schema to represent resources as an o
 ### `testFramework`
 
 Should be enabled in tandem with `assertions` experimental feature flag for expected functionality. Allows you to author client-side, offline unit-test test blocks that reference Bicep files and mock deployment parameters in a separate `test.bicep` file using the new `test` keyword. Test blocks can be run with the command *bicep test <filepath_to_file_with_test_blocks>* which runs all `assert` statements in the Bicep files referenced by the test blocks. For more information, see [Bicep Experimental Test Framework](https://github.com/Azure/bicep/issues/11967).
+### `timeout`
+
+Enables the experimental `@timeout(duration)` decorator on deployed Azure resources and modules. This is a coordinated compiler and ARM deployment-engine feature: generated templates require backend support and must not be used in production before that support is available.
+
+The argument is a positive ISO 8601 duration such as `'PT30M'`, or a string parameter whose value is known at the start of deployment. ARM validates parameter-supplied durations. Existing resources, non-Azure extension resources, and local deployments are not supported.
+
+```bicep
+param duration string = 'PT30M'
+
+@timeout(duration)
+module database './database.bicep' = {
+  name: 'database'
+}
+```
+
+Each resource or module instance gets one budget from when it starts executing, excluding time waiting for its dependencies. The budget includes retries and readiness checks; retries do not restart it. For a loop, each instance has its own budget. A module wrapping a collection can provide an enclosing budget.
+
+On expiry, the target fails and cancellation is best effort. Unrelated resources continue, and normal ARM failure propagation ultimately marks the parent deployment as failed. There is no rollback or guarantee that provider work stops, and the deadline cannot extend existing platform limits. A target's timeout therefore does not bound the total duration of a deployment containing other resources.
+
+The decompiler does not yet support round-tripping this directive.
+
 ### `userDefinedConstraints`
 
 Enables the `@validate()` decorator on types, type properties, parameters, and outputs. The decorator takes two arguments: 1) a lambda function that accepts the decorator target's value and returns a boolean indicating if the value is valid (`true`) or not (`false`), and 2) an optional error message to use if the lambda returns `false`.
