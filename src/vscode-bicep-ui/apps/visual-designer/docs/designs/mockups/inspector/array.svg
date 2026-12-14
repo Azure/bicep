@@ -1,0 +1,78 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="476" viewBox="0 0 896 476" role="img" aria-labelledby="title desc">
+  <title id="title">Edit a nested disk without affecting its neighbors</title>
+  <desc id="desc">Search leads to LUN 1. A new managed disk storage type is added only to dataDisk02. The first disk is unchanged.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .code { font: 14px Consolas, monospace }
+      .white { fill: white }
+      .green { fill: #166036 }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="codicon-symbol-structure"><path fill-rule="evenodd" clip-rule="evenodd" d="M1 3C1 2.44772 1.44772 2 2 2H14C14.5523 2 15 2.44772 15 3V6C15 6.55228 14.5523 7 14 7H2C1.44772 7 1 6.55228 1 6V3ZM2 3H14V6H2L2 3Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M2 9C1.44772 9 1 9.44772 1 10V13C1 13.5523 1.44772 14 2 14H5C5.55228 14 6 13.5523 6 13V10C6 9.44772 5.55228 9 5 9H2ZM5 10H2V13H5V10Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M11 9C10.4477 9 10 9.44772 10 10V13C10 13.5523 10.4477 14 11 14H14C14.5523 14 15 13.5523 15 13V10C15 9.44772 14.5523 9 14 9H11ZM14 10H11V13H14V10Z"/></g>
+    <g id="codicon-chevron-right"><path d="M6.14601 3.14579C5.95101 3.34079 5.95101 3.65779 6.14601 3.85279L10.292 7.99879L6.14601 12.1448C5.95101 12.3398 5.95101 12.6568 6.14601 12.8518C6.34101 13.0468 6.65801 13.0468 6.85301 12.8518L11.353 8.35179C11.548 8.15679 11.548 7.83979 11.353 7.64478L6.85301 3.14479C6.65801 2.94979 6.34101 2.95079 6.14601 3.14579Z"/></g>
+    <g id="codicon-chevron-down"><path d="M3.14598 5.85423L7.64598 10.3542C7.84098 10.5492 8.15798 10.5492 8.35298 10.3542L12.853 5.85423C13.048 5.65923 13.048 5.34223 12.853 5.14723C12.658 4.95223 12.341 4.95223 12.146 5.14723L7.99998 9.29323L3.85398 5.14723C3.65898 4.95223 3.34198 4.95223 3.14698 5.14723C2.95198 5.34223 2.95098 5.65923 3.14598 5.85423Z"/></g>
+  </defs>
+  <rect width="896" height="476" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="476" fill="url(#dots)"/>
+  <path d="M448 0v476" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="440" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Data disks</text>
+    <text x="384" y="33" class="small" text-anchor="end">webVm</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="91" class="small link">Back to storage profile</text>
+    <use href="#codicon-symbol-structure" transform="translate(24 138)" fill="#515c6d"/>
+    <text x="52" y="151" class="bold">dataDisk01</text>
+    <text x="52" y="173" class="small">LUN 0 &#183; 256 GiB &#183; StandardSSD_LRS</text>
+    <use href="#codicon-chevron-right" transform="translate(362 139)" fill="#4b5563"/>
+    <rect x="12" y="204" width="380" height="62" rx="6" fill="#e5f2ff"/>
+    <use href="#codicon-symbol-structure" transform="translate(24 215)" fill="#005b9e"/>
+    <text x="52" y="228" class="bold link">dataDisk02</text>
+    <text x="52" y="250" class="small">LUN 1 &#183; 512 GiB &#183; Account type unset</text>
+    <use href="#codicon-chevron-right" transform="translate(362 216)" fill="#4b5563"/>
+    <path d="M20 283h364" class="rule"/>
+    <text x="20" y="325" class="bold">2 items</text>
+    <text x="384" y="325" class="small link" text-anchor="end">Add disk</text>
+    <text x="20" y="369" class="small">Select an item to edit its nested properties.</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="440" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">dataDisk02</text>
+    <text x="384" y="33" class="small" text-anchor="end">LUN 1</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="95" class="bold">Managed disk</text>
+    <text x="384" y="95" class="small link" text-anchor="end">Back to results</text>
+    <text x="20" y="145" class="small">Storage account type</text>
+    <rect x="20" y="155" width="364" height="36" rx="6" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="32" y="178">Premium_LRS</text>
+    <use href="#codicon-chevron-down" transform="translate(355 165)" fill="#4b5563"/>
+    <text x="20" y="224" class="small">Previously not configured</text>
+    <rect x="1" y="248" width="402" height="31" fill="#e4f6eb"/>
+    <rect x="1" y="248" width="33" height="31" fill="#c8ecd6"/>
+    <text x="17" y="268" class="code green" text-anchor="middle">+</text>
+    <text x="46" y="268" class="code">managedDisk: {</text>
+    <rect x="1" y="279" width="402" height="31" fill="#e4f6eb"/>
+    <rect x="1" y="279" width="33" height="31" fill="#c8ecd6"/>
+    <text x="17" y="299" class="code green" text-anchor="middle">+</text>
+    <text x="62" y="299" class="code">storageAccountType: 'Premium_LRS'</text>
+    <rect x="1" y="310" width="402" height="31" fill="#e4f6eb"/>
+    <rect x="1" y="310" width="33" height="31" fill="#c8ecd6"/>
+    <text x="17" y="330" class="code green" text-anchor="middle">+</text>
+    <text x="46" y="330" class="code">}</text>
+    <path d="M0 378h404" class="rule"/>
+    <text x="276" y="415" class="small link" text-anchor="end">Discard</text>
+    <rect x="296" y="392" width="88" height="34" rx="5" fill="#006bbe"/>
+    <text x="340" y="414" class="small bold white" text-anchor="middle">Apply</text>
+    <text x="20" y="415" class="small link">Review 1 change</text>
+  </g>
+</svg>

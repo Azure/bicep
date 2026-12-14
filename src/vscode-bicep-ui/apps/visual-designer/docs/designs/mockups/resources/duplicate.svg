@@ -1,0 +1,73 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="486" viewBox="0 0 896 486" role="img" aria-labelledby="title desc">
+  <title id="title">Duplicate a resource with a new identity or add an explicit child</title>
+  <desc id="desc">A copy needs its own symbolic and deployed names. A child records the chosen parent symbol instead of inferring it from position.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .code { font: 14px Consolas, monospace }
+      .white { fill: white }
+      .ink { fill: #1a1c20 }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="codicon-info"><path d="M8.49902 7.49998C8.49902 7.22384 8.27517 6.99998 7.99902 6.99998C7.72288 6.99998 7.49902 7.22384 7.49902 7.49998V10.5C7.49902 10.7761 7.72288 11 7.99902 11C8.27517 11 8.49902 10.7761 8.49902 10.5V7.49998ZM8.74807 5.50001C8.74807 5.91369 8.41271 6.24905 7.99903 6.24905C7.58535 6.24905 7.25 5.91369 7.25 5.50001C7.25 5.08633 7.58535 4.75098 7.99903 4.75098C8.41271 4.75098 8.74807 5.08633 8.74807 5.50001ZM8 1C4.13401 1 1 4.13401 1 8C1 11.866 4.13401 15 8 15C11.866 15 15 11.866 15 8C15 4.13401 11.866 1 8 1ZM2 8C2 4.68629 4.68629 2 8 2C11.3137 2 14 4.68629 14 8C14 11.3137 11.3137 14 8 14C4.68629 14 2 11.3137 2 8Z"/></g>
+    <g id="codicon-chevron-down"><path d="M3.14598 5.85423L7.64598 10.3542C7.84098 10.5492 8.15798 10.5492 8.35298 10.3542L12.853 5.85423C13.048 5.65923 13.048 5.34223 12.853 5.14723C12.658 4.95223 12.341 4.95223 12.146 5.14723L7.99998 9.29323L3.85398 5.14723C3.65898 4.95223 3.34198 4.95223 3.14698 5.14723C2.95198 5.34223 2.95098 5.65923 3.14598 5.85423Z"/></g>
+  </defs>
+  <rect width="896" height="486" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="486" fill="url(#dots)"/>
+  <path d="M448 0v486" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="450" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Duplicate resource</text>
+    <text x="384" y="33" class="small" text-anchor="end">storage.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="94">Copy of archive</text>
+    <text x="384" y="94" class="small" text-anchor="end">Storage account</text>
+    <text x="20" y="139" class="small">New symbolic name</text>
+    <rect x="20" y="149" width="364" height="36" rx="6" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="32" y="172">archiveCopy</text>
+    <text x="20" y="219" class="small">New resource name</text>
+    <rect x="20" y="229" width="364" height="36" rx="6" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="32" y="252">shoparchive02</text>
+    <rect x="16" y="304" width="372" height="60" rx="6" fill="#edf5fc"/>
+    <use href="#codicon-info" transform="translate(28 316)" fill="#005b9e"/>
+    <text x="54" y="328" class="small ink">Check name availability in Azure.</text>
+    <text x="54" y="349" class="small ink">References still point to archive.</text>
+    <path d="M0 388h404" class="rule"/>
+    <text x="232" y="425" class="small link" text-anchor="end">Cancel</text>
+    <rect x="252" y="402" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="424" class="small bold white" text-anchor="middle">Review copy</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="450" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Add child resource</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="90" class="small">Parent</text>
+    <rect x="20" y="100" width="364" height="36" rx="6" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="32" y="123">vnet</text>
+    <use href="#codicon-chevron-down" transform="translate(355 110)" fill="#4b5563"/>
+    <text x="20" y="165" class="small">Child type</text>
+    <rect x="20" y="175" width="364" height="36" rx="6" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="32" y="198">subnets</text>
+    <use href="#codicon-chevron-down" transform="translate(355 185)" fill="#4b5563"/>
+    <text x="20" y="240" class="small">Name</text>
+    <rect x="20" y="250" width="364" height="36" rx="6" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="32" y="273">apps</text>
+    <rect x="16" y="313" width="372" height="66" rx="6" fill="#f4f5f7"/>
+    <text x="28" y="338" class="code">parent: vnet</text>
+    <text x="28" y="362" class="code">name: 'apps'</text>
+    <path d="M0 388h404" class="rule"/>
+    <text x="232" y="425" class="small link" text-anchor="end">Cancel</text>
+    <rect x="252" y="402" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="424" class="small bold white" text-anchor="middle">Review child</text>
+  </g>
+</svg>

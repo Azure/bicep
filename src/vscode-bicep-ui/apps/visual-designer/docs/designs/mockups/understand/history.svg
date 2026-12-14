@@ -1,0 +1,49 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="990" height="314" viewBox="0 0 990 314" role="img" aria-labelledby="title desc">
+  <title id="title">Undo a move before undoing creation</title>
+  <desc id="desc">Three successive canvas states. Undo first restores the position. Undo again removes the independent source declaration without changing the camera.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="storage"><defs><linearGradient id="ad4c4f96-09aa-4f91-ba10-5cb8ad530f74" x1="9" y1="15.83" x2="9" y2="5.79" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#b3b3b3" /><stop offset="0.26" stop-color="#c1c1c1" /><stop offset="1" stop-color="#e6e6e6" /></linearGradient></defs><path d="M.5,5.79h17a0,0,0,0,1,0,0v9.48a.57.57,0,0,1-.57.57H1.07a.57.57,0,0,1-.57-.57V5.79A0,0,0,0,1,.5,5.79Z" fill="url(#ad4c4f96-09aa-4f91-ba10-5cb8ad530f74)" /><path d="M1.07,2.17H16.93a.57.57,0,0,1,.57.57V5.79a0,0,0,0,1,0,0H.5a0,0,0,0,1,0,0V2.73A.57.57,0,0,1,1.07,2.17Z" fill="#37c2b1" /><path d="M2.81,6.89H15.18a.27.27,0,0,1,.26.27v1.4a.27.27,0,0,1-.26.27H2.81a.27.27,0,0,1-.26-.27V7.16A.27.27,0,0,1,2.81,6.89Z" fill="#fff" /><path d="M2.82,9.68H15.19a.27.27,0,0,1,.26.27v1.41a.27.27,0,0,1-.26.27H2.82a.27.27,0,0,1-.26-.27V10A.27.27,0,0,1,2.82,9.68Z" fill="#37c2b1" /><path d="M2.82,12.5H15.19a.27.27,0,0,1,.26.27v1.41a.27.27,0,0,1-.26.27H2.82a.27.27,0,0,1-.26-.27V12.77A.27.27,0,0,1,2.82,12.5Z" fill="#258277" /></g>
+    <g id="codicon-discard"><path d="M3.00098 2.5C3.00098 2.22386 3.22483 2 3.50098 2C3.77712 2 4.00098 2.22386 4.00098 2.5V6.34262L7.17202 3.17157C8.73412 1.60948 11.2668 1.60948 12.8289 3.17157C14.391 4.73367 14.391 7.26633 12.8289 8.82843L7.80375 13.8536C7.60849 14.0488 7.2919 14.0488 7.09664 13.8536C6.90138 13.6583 6.90138 13.3417 7.09664 13.1464L12.1218 8.12132C13.2933 6.94975 13.2933 5.05025 12.1218 3.87868C10.9502 2.70711 9.0507 2.70711 7.87913 3.87868L4.75781 7H8.50098C8.77712 7 9.00098 7.22386 9.00098 7.5C9.00098 7.77614 8.77712 8 8.50098 8H3.60098C3.26961 8 3.00098 7.73137 3.00098 7.4V2.5Z"/></g>
+  </defs>
+  <rect width="990" height="314" rx="12" fill="#f4f5f7"/>
+  <rect width="990" height="314" fill="url(#dots)"/>
+  <path d="M330 0v314M660 0v314" fill="none" stroke="#cdd0d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="translate(0 0)">
+    <text x="165" y="43" class="bold" text-anchor="middle">After create and move</text>
+    <g transform="translate(55 141)">
+      <rect x="0" y="0" width="218" height="78" rx="8" fill="white" stroke="#0078d4" stroke-width="2"/>
+      <use href="#storage" transform="translate(16 21) scale(2)"/>
+      <text x="68" y="34" class="bold">archive</text>
+      <text x="68" y="55" class="label">STORAGE ACCOUNT</text>
+    </g>
+    <text x="165" y="275" class="small" text-anchor="middle">One declaration</text>
+  </g>
+  <g transform="translate(330 0)">
+    <text x="165" y="43" class="bold" text-anchor="middle">Undo move</text>
+    <g transform="translate(55 90)">
+      <rect x="0" y="0" width="218" height="78" rx="8" fill="white" stroke="#0078d4" stroke-width="2"/>
+      <use href="#storage" transform="translate(16 21) scale(2)"/>
+      <text x="68" y="34" class="bold">archive</text>
+      <text x="68" y="55" class="label">STORAGE ACCOUNT</text>
+    </g>
+    <text x="165" y="275" class="small" text-anchor="middle">Source unchanged</text>
+  </g>
+  <g transform="translate(660 0)">
+    <text x="165" y="43" class="bold" text-anchor="middle">Undo creation</text>
+    <text x="165" y="155" class="small" text-anchor="middle">No resources</text>
+    <text x="165" y="275" class="small" text-anchor="middle">Declaration removed</text>
+  </g>
+  <use href="#codicon-discard" transform="translate(322 30)" fill="#005b9e"/>
+  <use href="#codicon-discard" transform="translate(652 30)" fill="#005b9e"/>
+</svg>

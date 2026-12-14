@@ -14,14 +14,15 @@ consumer to its dependency. Don't infer orchestration order from the diagram. Ex
 dependencies [requested in #17614](https://github.com/Azure/bicep/issues/17614#issuecomment-3230279912)
 would need a separately labeled layer and data source, not invented Bicep edges.
 
+![Select a compiled relationship to see its contributing field and navigate to source. Change and Remove are available only with editing enabled.](./mockups/bindings/inspect-edge.svg)
+
 ## D02: Connect two properties
 
-**Property-level dependencies (stage 15).** Dragging from one node to another binds a property of the
-target to a property of the source, such as a network interface's subnet ID to a subnet's `id`: the user
-picks both properties, and the designer writes the reference expression. Edges then need to know their
-source and target properties. That is the largest language-server change in this list: dependency
-analysis today reports which declarations a declaration depends on, not through which properties. Edges
-would carry those property paths, and the canvas could show them when an edge is selected.
+Start on the **consumer**, not the provider. For example, drag from a network interface's
+subnet ID field to a subnet and choose `id`. The designer proposes a reference in the interface.
+See [drag from a field](./property-bindings.md#d02-drag-from-a-field),
+[connect two nodes](./property-bindings.md#d03-connect-from-the-canvas) and
+[edit a contributor](./property-bindings.md#d05-change-or-remove-a-binding).
 
 **Acceptance:** support the same choice through the [expression picker](./expression-editor.md)
 without a drag. Reject cycles and incompatible types. Preview replacing an existing value and

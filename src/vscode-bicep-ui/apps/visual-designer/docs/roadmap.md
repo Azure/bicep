@@ -13,7 +13,8 @@ The stages below describe dependencies, not release commitments.
 - **Find a task:** the [scenario inventory](./scenarios.md) shows what is shipped, what has a design,
   and what still needs a decision. Mockups live with the scenarios they illustrate.
 - **Walk through an example:** [inspect a template input](./designs/declarations.md#t01-view-template-parameters),
-  [change what a module receives](./designs/module-authoring.md#m07-change-a-binding), or
+  [change what a module receives](./designs/module-authoring.md#m07-change-a-binding),
+  [drag a field to a resource](./designs/property-bindings.md#d02-drag-from-a-field), or
   [review three VM edits](./designs/property-inspector.md#r06-review-changes-across-sections).
 - **Review the experience:** [shared interactions](./designs/interactions.md) covers navigation,
   drafts, accessibility, and validation across features.
@@ -74,7 +75,7 @@ canvas, and a shared inspector to the right. Each link opens the relevant design
 | 12. [Declarations](./designs/declarations.md) | 6b | Inspect file-level declarations, navigate to uses, and rename eligible symbols. |
 | 13. [Inspector](./designs/property-inspector.md) and [expressions](./designs/expression-editor.md) | 8, 12 | Review and apply one declaration's edits, including [module bindings](./designs/module-authoring.md#m05-inspect-the-call), without rewriting unrelated source. |
 | 14. [Collections and conditions](./designs/collections-and-conditions.md) | 8, 13 | Edit simple loops and conditions without flattening complex ones. |
-| 15. [Dependencies](./designs/dependencies.md) | 13 | Trace and bind properties across nodes. |
+| 15. [Dependencies](./designs/dependencies.md) and [property bindings](./designs/property-bindings.md) | 13 | Trace an edge to its expressions, then bind from a field or a node. |
 
 Rename (6b) and referenced resources (7) can proceed independently. The outline (12) needs rename,
 not the Add panel. Extraction (11) needs workspace modules but need not wait for registry browsing.

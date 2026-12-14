@@ -1,0 +1,89 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="528" viewBox="0 0 896 528" role="img" aria-labelledby="title desc">
+  <title id="title">Set a condition or repeat a declaration</title>
+  <desc id="desc">A workspace uses a Boolean condition. A repeated site declares a loop variable. Neither display claims a deployed instance count.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .card { fill: white; stroke: #cdd0d6 }
+      .rule { stroke: #dce0e5 }
+      .code { font: 14px Consolas, monospace }
+      .white { fill: white }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="logs" transform="scale(2)"><defs><linearGradient id="a997e203-1d7d-4cb9-b131-5dc44e029b46" x1="5.23" y1="17.45" x2="5.23" y2="8.09" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1988d9" /><stop offset="0.9" stop-color="#54aef0" /></linearGradient><linearGradient id="e122e9d8-aee5-4f1a-a60e-b1eae355daa5" x1="11.5" y1="12.45" x2="11.5" y2="0.55" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#198ab3" /><stop offset="0.01" stop-color="#198bb4" /><stop offset="0.44" stop-color="#27b2d7" /><stop offset="0.79" stop-color="#2fcbed" /><stop offset="1" stop-color="#32d4f5" /></linearGradient></defs><path d="M5.59,13.13H9.91v4.32H5.59ZM1.15,17.45H4.87V13.13H.55v3.72A.6.6,0,0,0,1.15,17.45Zm-.6-5H4.87V8.09H.55Z" fill="url(#a997e203-1d7d-4cb9-b131-5dc44e029b46)" /><path d="M11.5.55a5.89,5.89,0,0,1,5.95,6,5.89,5.89,0,0,1-5.95,5.95H5.55V6.5A5.89,5.89,0,0,1,11.5.55Z" fill-rule="evenodd" fill="url(#e122e9d8-aee5-4f1a-a60e-b1eae355daa5)" /><rect x="7.59" y="5.65" width="1.36" height="4.08" fill="#fff" /><rect x="10.31" y="7.01" width="1.36" height="2.72" fill="#fff" /><rect x="13.03" y="4.29" width="1.36" height="5.44" fill="#fff" /></g>
+    <g id="logsNode">
+      <rect width="218" height="78" rx="8" class="card"/>
+      <use href="#logs" x="18" y="22"/>
+      <text x="70" y="34" class="bold">logs</text>
+      <text x="70" y="55" class="label">WORKSPACE</text>
+      <rect x="172" y="12" width="32" height="24" rx="6" fill="#eceaf7"/>
+      <text x="188" y="29" class="small bold" text-anchor="middle" style="fill:#5c409c">if</text>
+    </g>
+    <g id="stack">
+      <rect x="10" y="10" width="218" height="78" rx="8" class="card"/>
+      <rect x="5" y="5" width="218" height="78" rx="8" class="card"/>
+    </g>
+    <g id="site" transform="scale(2)"><defs><radialGradient id="e2cf8746-c9a8-4eee-86c2-4951983c6032" cx="13428.81" cy="3518.86" r="56.67" gradientTransform="translate(-2005.33 -518.83) scale(0.15)" gradientUnits="userSpaceOnUse"><stop offset="0.18" stop-color="#5ea0ef" /><stop offset="1" stop-color="#0078d4" /></radialGradient><linearGradient id="bdd213dd-d313-473c-8ff4-0133fd3a9033" x1="4.4" y1="11.48" x2="4.37" y2="7.53" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ccc" /><stop offset="1" stop-color="#fcfcfc" /></linearGradient><linearGradient id="afcc63c5-3649-4476-a742-bcb53a569f3c" x1="10.13" y1="15.45" x2="10.13" y2="11.9" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ccc" /><stop offset="1" stop-color="#fcfcfc" /></linearGradient><linearGradient id="bd873f0b-9954-4aa5-a3df-9f4c64e8729d" x1="14.18" y1="11.15" x2="14.18" y2="7.38" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ccc" /><stop offset="1" stop-color="#fcfcfc" /></linearGradient></defs><path id="ee75dd06-1aca-4f76-9d11-d05a284020ad" d="M14.21,15.72A8.5,8.5,0,0,1,3.79,2.28l.09-.06a8.5,8.5,0,0,1,10.33,13.5" fill="url(#e2cf8746-c9a8-4eee-86c2-4951983c6032)" /><path d="M6.69,7.23A13,13,0,0,1,15.6,3.65a8.47,8.47,0,0,0-1.49-1.44,14.34,14.34,0,0,0-4.69,1.1A12.54,12.54,0,0,0,5.34,6.13,2.76,2.76,0,0,1,6.69,7.23Z" fill="#fff" opacity="0.6" /><path d="M2.48,10.65a17.86,17.86,0,0,0-.83,2.62,7.82,7.82,0,0,0,.62.92c.18.23.35.44.55.65A17.94,17.94,0,0,1,3.9,11.37,2.76,2.76,0,0,1,2.48,10.65Z" fill="#fff" opacity="0.6" /><path d="M3.46,6.11a12,12,0,0,1-.69-2.94,8.15,8.15,0,0,0-1.1,1.45A12.69,12.69,0,0,0,2.24,7,2.69,2.69,0,0,1,3.46,6.11Z" fill="#f2f2f2" opacity="0.55" /><circle cx="4.38" cy="8.68" r="2.73" fill="url(#bdd213dd-d313-473c-8ff4-0133fd3a9033)" /><path d="M8.36,13.67A1.77,1.77,0,0,1,8.9,12.4a11.88,11.88,0,0,1-2.53-1.86,2.74,2.74,0,0,1-1.49.83,13.1,13.1,0,0,0,1.45,1.28A12.12,12.12,0,0,0,8.38,13.9,1.79,1.79,0,0,1,8.36,13.67Z" fill="#f2f2f2" opacity="0.55" /><path d="M14.66,13.88a12,12,0,0,1-2.76-.32.41.41,0,0,1,0,.11,1.75,1.75,0,0,1-.51,1.24,13.69,13.69,0,0,0,3.42.24A8.21,8.21,0,0,0,16,13.81,11.5,11.5,0,0,1,14.66,13.88Z" fill="#f2f2f2" opacity="0.55" /><circle cx="10.13" cy="13.67" r="1.78" fill="url(#afcc63c5-3649-4476-a742-bcb53a569f3c)" /><path d="M12.32,8.93a1.83,1.83,0,0,1,.61-1A25.5,25.5,0,0,1,8.47,3.79a16.91,16.91,0,0,1-2-2.92,7.64,7.64,0,0,0-1.09.42A18.14,18.14,0,0,0,7.53,4.47,26.44,26.44,0,0,0,12.32,8.93Z" fill="#f2f2f2" opacity="0.7" /><circle cx="14.18" cy="9.27" r="1.89" fill="url(#bd873f0b-9954-4aa5-a3df-9f4c64e8729d)" /><path d="M17.35,10.54,17,10.37l0,0-.3-.16-.06,0L16.38,10l-.07,0L16,9.8a1.76,1.76,0,0,1-.64.92c.12.08.25.15.38.22l.08.05.35.19,0,0,.86.45h0a8.63,8.63,0,0,0,.29-1.11Z" fill="#f2f2f2" opacity="0.55" /><circle cx="4.38" cy="8.68" r="2.73" fill="url(#bdd213dd-d313-473c-8ff4-0133fd3a9033)" /><circle cx="10.13" cy="13.67" r="1.78" fill="url(#afcc63c5-3649-4476-a742-bcb53a569f3c)" /></g>
+    <g id="sitesText">
+      <use href="#site" x="18" y="21"/>
+      <text x="70" y="34" class="bold">sites</text>
+      <text x="70" y="55" class="label">WEB APPS</text>
+    </g>
+  </defs>
+  <rect width="896" height="528" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="528" fill="url(#dots)"/>
+  <path d="M448 0v528" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="492" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Deploy if</text>
+    <text x="384" y="33" class="small" text-anchor="end">shop.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <g transform="translate(92 78)">
+      <use href="#logsNode" transform="translate(0 0)"/>
+    </g>
+    <text x="20" y="198" class="small">Condition &#183; bool</text>
+    <rect x="20" y="208" width="364" height="36" rx="6" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="32" y="231" class="code">includeLogs</text>
+    <rect x="16" y="282" width="372" height="42" rx="6" fill="#f4f5f7"/>
+    <text x="28" y="307" class="code">if (includeLogs) {</text>
+    <text x="20" y="363" class="small">The marker means conditional, not deployed.</text>
+    <path d="M0 430h404" class="rule"/>
+    <text x="232" y="467" class="small link" text-anchor="end">Cancel</text>
+    <rect x="252" y="444" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="466" class="small bold white" text-anchor="middle">Review</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="492" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Repeat</text>
+    <text x="384" y="33" class="small" text-anchor="end">shop.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <g transform="translate(86 78)">
+      <use href="#stack" transform="translate(0 0)"/>
+      <rect x="0" y="0" width="218" height="78" rx="8" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+      <use href="#sitesText" transform="translate(0 0)"/>
+    </g>
+    <text x="20" y="198" class="small">Item</text>
+    <text x="110" y="198" class="small">Collection</text>
+    <rect x="20" y="208" width="78" height="36" rx="6" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="32" y="231" class="code">i</text>
+    <rect x="110" y="208" width="274" height="36" rx="6" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="122" y="231" class="code">range(1, siteCount)</text>
+    <rect x="16" y="282" width="372" height="66" rx="6" fill="#f4f5f7"/>
+    <text x="28" y="307" class="code">[for i in range(1, siteCount): {</text>
+    <text x="44" y="331" class="code">name: 'shop-web-${i}'</text>
+    <text x="20" y="382" class="small">Names must be distinct across iterations.</text>
+    <path d="M0 430h404" class="rule"/>
+    <text x="232" y="467" class="small link" text-anchor="end">Cancel</text>
+    <rect x="252" y="444" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="466" class="small bold white" text-anchor="middle">Review</text>
+  </g>
+</svg>

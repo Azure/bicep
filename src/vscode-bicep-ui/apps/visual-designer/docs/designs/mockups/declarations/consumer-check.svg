@@ -1,0 +1,74 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="440" viewBox="0 0 896 440" role="img" aria-labelledby="title desc">
+  <title id="title">Check consumers before changing a declaration</title>
+  <desc id="desc">A variable rename can follow local references. Removing a module output would break a caller and is blocked.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .code { font: 14px Consolas, monospace }
+      .white { fill: white }
+      .green { fill: #166036 }
+      .error { fill: #922f2f }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="codicon-error"><path d="M8 1C4.14 1 1 4.14 1 8C1 11.86 4.14 15 8 15C11.86 15 15 11.86 15 8C15 4.14 11.86 1 8 1ZM8 14C4.691 14 2 11.309 2 8C2 4.691 4.691 2 8 2C11.309 2 14 4.691 14 8C14 11.309 11.309 14 8 14ZM10.854 5.854L8.708 8L10.854 10.146C11.049 10.341 11.049 10.658 10.854 10.853C10.756 10.951 10.628 10.999 10.5 10.999C10.372 10.999 10.244 10.95 10.146 10.853L8 8.707L5.854 10.853C5.756 10.951 5.628 10.999 5.5 10.999C5.372 10.999 5.244 10.95 5.146 10.853C4.951 10.658 4.951 10.341 5.146 10.146L7.292 8L5.146 5.854C4.951 5.659 4.951 5.342 5.146 5.147C5.341 4.952 5.658 4.952 5.853 5.147L7.999 7.293L10.145 5.147C10.34 4.952 10.657 4.952 10.852 5.147C11.047 5.342 11.047 5.659 10.852 5.854H10.854Z"/></g>
+    <g id="codicon-go-to-file"><path fill-rule="evenodd" clip-rule="evenodd" d="M8.58594 1.00098C8.98394 1.00098 9.36646 1.15943 9.64746 1.44043L12.5605 4.35352C12.8415 4.63552 13.001 5.01704 13.001 5.41504V13.001C13.001 14.106 12.106 15.001 11.001 15.001H5.00098C3.89599 15.001 3.00098 14.106 3.00098 13.001V6.00098H4.00098V13.001C4.00098 13.553 4.44899 14.001 5.00098 14.001H11.001C11.553 14.001 12.001 13.553 12.001 13.001V6.00098H9.50098C8.67299 6.00096 8.00098 5.32897 8.00098 4.50098V2.00098C7.99198 1.97699 7.98265 1.9527 7.97266 1.92871C7.89674 1.74704 7.78717 1.5812 7.64746 1.44238L7.20605 1.00098H8.58594ZM9 4.5C9 4.776 9.224 5 9.5 5H11.793L9 2.20703V4.5Z"/><path d="M4.5 0C4.63299 0 4.75952 0.0534683 4.85352 0.147461L6.85352 2.14746C6.90042 2.19336 6.93789 2.24775 6.96289 2.30859C6.98789 2.36959 7.00097 2.43498 7.00098 2.50098C7.00098 2.56698 6.98789 2.63236 6.96289 2.69336C6.93789 2.75323 6.90043 2.80956 6.85352 2.85547L4.85352 4.85547C4.75956 4.94917 4.63278 5.00195 4.5 5.00195C4.36722 5.00195 4.24044 4.94917 4.14648 4.85547C4.05248 4.76147 3.99902 4.63398 3.99902 4.50098C3.99903 4.36799 4.05249 4.24146 4.14648 4.14746L5.29297 3.00098H2.5C2.10201 3.00098 1.72045 3.15944 1.43945 3.44043C1.15846 3.72242 1.00001 4.10298 1 4.50098V5.50098C1 5.63398 0.947516 5.76147 0.853516 5.85547C0.759563 5.94817 0.632774 6.00098 0.5 6.00098C0.367225 6.00098 0.240437 5.94917 0.146484 5.85547C0.0534844 5.76147 0 5.63398 0 5.50098V4.50098C6.17892e-06 3.83799 0.263427 3.20239 0.732422 2.7334C1.20142 2.26441 1.83701 2.00098 2.5 2.00098H5.29297L4.14648 0.855469C4.05248 0.761469 3.99902 0.633977 3.99902 0.500977C3.99903 0.367985 4.05249 0.241455 4.14648 0.147461C4.24048 0.0534683 4.36701 0 4.5 0Z"/></g>
+    <g id="codicon-chevron-right"><path d="M6.14601 3.14579C5.95101 3.34079 5.95101 3.65779 6.14601 3.85279L10.292 7.99879L6.14601 12.1448C5.95101 12.3398 5.95101 12.6568 6.14601 12.8518C6.34101 13.0468 6.65801 13.0468 6.85301 12.8518L11.353 8.35179C11.548 8.15679 11.548 7.83979 11.353 7.64478L6.85301 3.14479C6.65801 2.94979 6.34101 2.95079 6.14601 3.14579Z"/></g>
+  </defs>
+  <rect width="896" height="440" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="440" fill="url(#dots)"/>
+  <path d="M448 0v440" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="404" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Rename variable</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="91" class="small">New name for prefix</text>
+    <rect x="20" y="101" width="364" height="36" rx="6" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="32" y="124">sitePrefix</text>
+    <text x="20" y="183" class="label">1 LOCAL USE</text>
+    <rect x="1" y="204" width="402" height="31" fill="#fff0ee"/>
+    <rect x="1" y="204" width="33" height="31" fill="#ffdad6"/>
+    <text x="17" y="224" class="code error" text-anchor="middle">-</text>
+    <text x="46" y="224" class="code">name: <tspan class="error" font-weight="600">'${prefix}-web'</tspan></text>
+    <rect x="1" y="235" width="402" height="31" fill="#e4f6eb"/>
+    <rect x="1" y="235" width="33" height="31" fill="#c8ecd6"/>
+    <text x="17" y="255" class="code green" text-anchor="middle">+</text>
+    <text x="46" y="255" class="code">name: <tspan class="green" font-weight="600">'${sitePrefix}-web'</tspan></text>
+    <text x="20" y="308" class="small">The deployed name stays the same.</text>
+    <path d="M0 342h404" class="rule"/>
+    <text x="232" y="379" class="small link" text-anchor="end">Cancel</text>
+    <rect x="252" y="356" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="378" class="small bold white" text-anchor="middle">Review rename</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="404" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Remove output</text>
+    <text x="384" y="33" class="small" text-anchor="end">network.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="90" class="bold">id &#183; string</text>
+    <rect x="16" y="113" width="372" height="39" rx="6" fill="#fff0ee"/>
+    <use href="#codicon-error" transform="translate(28 125)" fill="#a12622"/>
+    <text x="54" y="137" class="small error">A caller still reads this output.</text>
+    <use href="#codicon-go-to-file" transform="translate(24 183)" fill="#515c6d"/>
+    <text x="52" y="196" class="bold">main.bicep &#183; networkId</text>
+    <text x="52" y="218" class="small">network.outputs.id</text>
+    <use href="#codicon-chevron-right" transform="translate(362 184)" fill="#4b5563"/>
+    <path d="M20 246h364" class="rule"/>
+    <text x="20" y="286" class="small">Update the caller first. Other projects may</text>
+    <text x="20" y="309" class="small">also depend on this output.</text>
+    <path d="M0 342h404" class="rule"/>
+    <text x="232" y="379" class="small link" text-anchor="end">Cancel</text>
+    <rect x="252" y="356" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="378" class="small bold white" text-anchor="middle">Open caller</text>
+  </g>
+</svg>

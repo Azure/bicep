@@ -14,6 +14,8 @@ as the effective value unless evaluation confirms it. A computed expression can 
 inputs: list them separately rather than inventing a linear chain. If a runtime function or
 unavailable source stops the trace, explain where it stops. Never surface protected values.
 
+![The selected plan's evaluated SKU leads back to the template default and the winning parameter assignment.](./mockups/preview/predicted-resources.svg)
+
 ## E04: Cross a module boundary
 
 In the [network example](./module-authoring.md#m04-inspect-the-definition), start at `vnet.location`.
@@ -29,6 +31,8 @@ Each row links to the owning file. Back returns to the same instance and field.
 If this call now passes `'eastus'` directly, stop at that literal. Other calls and the caller's
 default haven't changed. If a published module exposes only its interface, stop at the boundary.
 Offer [Find uses](./declarations.md#t07-find-uses) to follow the reverse direction.
+
+![Two versions of a location trace. Passing the caller parameter leads to its default; passing a literal stops at the argument.](./mockups/expressions/trace.svg)
 
 **Acceptance:** resolve symbols in the correct call and loop context, not by spelling. Don't
 confuse the property key with the reference. Stop on cycles with a diagnostic. Navigation never

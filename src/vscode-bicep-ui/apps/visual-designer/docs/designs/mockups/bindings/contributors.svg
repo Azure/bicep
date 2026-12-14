@@ -1,0 +1,68 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="448" viewBox="0 0 896 448" role="img" aria-labelledby="title desc">
+  <title id="title">Remove one contributor, not an entire edge</title>
+  <desc id="desc">Two references from webApp lead to plan. Removing the hosting tag preserves the server farm ID and the remaining edge.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .code { font: 14px Consolas, monospace }
+      .white { fill: white }
+      .ink { fill: #1a1c20 }
+      .error { fill: #922f2f }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="codicon-info"><path d="M8.49902 7.49998C8.49902 7.22384 8.27517 6.99998 7.99902 6.99998C7.72288 6.99998 7.49902 7.22384 7.49902 7.49998V10.5C7.49902 10.7761 7.72288 11 7.99902 11C8.27517 11 8.49902 10.7761 8.49902 10.5V7.49998ZM8.74807 5.50001C8.74807 5.91369 8.41271 6.24905 7.99903 6.24905C7.58535 6.24905 7.25 5.91369 7.25 5.50001C7.25 5.08633 7.58535 4.75098 7.99903 4.75098C8.41271 4.75098 8.74807 5.08633 8.74807 5.50001ZM8 1C4.13401 1 1 4.13401 1 8C1 11.866 4.13401 15 8 15C11.866 15 15 11.866 15 8C15 4.13401 11.866 1 8 1ZM2 8C2 4.68629 4.68629 2 8 2C11.3137 2 14 4.68629 14 8C14 11.3137 11.3137 14 8 14C4.68629 14 2 11.3137 2 8Z"/></g>
+  </defs>
+  <rect width="896" height="448" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="448" fill="url(#dots)"/>
+  <path d="M448 0v448" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="412" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Relationships</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="92" class="bold">webApp depends on plan</text>
+    <text x="20" y="119" class="small">2 property bindings</text>
+    <path d="M0 144h404" class="rule"/>
+    <text x="20" y="181" class="code">properties.serverFarmId</text>
+    <text x="20" y="208" class="code link">= plan.id</text>
+    <text x="20" y="241" class="small link">Change</text>
+    <text x="384" y="241" class="small link" text-anchor="end">Go to Source</text>
+    <path d="M0 263h404" class="rule"/>
+    <text x="20" y="300" class="code">tags.hosting</text>
+    <text x="20" y="327" class="code link">= plan.name</text>
+    <text x="20" y="365" class="small link">Change</text>
+    <text x="384" y="365" class="small link" text-anchor="end">Remove binding</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="412" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Review 1 change</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="93" class="bold">Hosting tag</text>
+    <text x="384" y="93" class="small link" text-anchor="end">Revert</text>
+    <text x="20" y="120" class="small">webApp.tags</text>
+    <rect x="1" y="140" width="402" height="31" fill="#fff0ee"/>
+    <rect x="1" y="140" width="33" height="31" fill="#ffdad6"/>
+    <text x="17" y="160" class="code error" text-anchor="middle">-</text>
+    <text x="46" y="160" class="code">hosting: plan.name</text>
+    <rect x="16" y="196" width="372" height="39" rx="6" fill="#edf5fc"/>
+    <use href="#codicon-info" transform="translate(28 208)" fill="#005b9e"/>
+    <text x="54" y="220" class="small ink">The dependency on plan remains.</text>
+    <text x="20" y="276" class="label">STILL IN USE</text>
+    <text x="20" y="311" class="code">serverFarmId: plan.id</text>
+    <path d="M0 350h404" class="rule"/>
+    <text x="274" y="387" class="small link" text-anchor="end">Discard</text>
+    <rect x="294" y="364" width="90" height="34" rx="5" fill="#006bbe"/>
+    <text x="339" y="386" class="small bold white" text-anchor="middle">Apply</text>
+  </g>
+</svg>

@@ -1,0 +1,72 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="474" viewBox="0 0 896 474" role="img" aria-labelledby="title desc">
+  <title id="title">Find a provider without dragging</title>
+  <desc id="desc">Find a network from a caller output field. A private symbol and a dependency cycle are unavailable. Only the public module output can be chosen.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .white { fill: white }
+      .ink { fill: #1a1c20 }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="codicon-folder"><path d="M2 4.5V6H5.58579C5.71839 6 5.84557 5.94732 5.93934 5.85355L7.29289 4.5L5.93934 3.14645C5.84557 3.05268 5.71839 3 5.58579 3H3.5C2.67157 3 2 3.67157 2 4.5ZM1 4.5C1 3.11929 2.11929 2 3.5 2H5.58579C5.98361 2 6.36514 2.15804 6.64645 2.43934L8.20711 4H12.5C13.8807 4 15 5.11929 15 6.5V11.5C15 12.8807 13.8807 14 12.5 14H3.5C2.11929 14 1 12.8807 1 11.5V4.5ZM2 7V11.5C2 12.3284 2.67157 13 3.5 13H12.5C13.3284 13 14 12.3284 14 11.5V6.5C14 5.67157 13.3284 5 12.5 5H8.20711L6.64645 6.56066C6.36514 6.84197 5.98361 7 5.58579 7H2Z"/></g>
+    <g id="codicon-chevron-right"><path d="M6.14601 3.14579C5.95101 3.34079 5.95101 3.65779 6.14601 3.85279L10.292 7.99879L6.14601 12.1448C5.95101 12.3398 5.95101 12.6568 6.14601 12.8518C6.34101 13.0468 6.65801 13.0468 6.85301 12.8518L11.353 8.35179C11.548 8.15679 11.548 7.83979 11.353 7.64478L6.85301 3.14479C6.65801 2.94979 6.34101 2.95079 6.14601 3.14579Z"/></g>
+    <g id="codicon-symbol-string"><path fill-rule="evenodd" clip-rule="evenodd" d="M8.00098 5.5C7.63498 5.5 7.29598 5.619 7.00098 5.813V4.5C7.00098 4.224 6.77698 4 6.50098 4C6.22498 4 6.00098 4.224 6.00098 4.5V9.5C6.00098 9.776 6.22498 10 6.50098 10C6.71798 10 6.89798 9.86 6.96698 9.666C7.26998 9.873 7.62098 10 8.00098 10C9.10398 10 10.001 8.991 10.001 7.75C10.001 6.509 9.10398 5.5 8.00098 5.5ZM8.00098 9C7.44898 9 7.00098 8.439 7.00098 7.75C7.00098 7.061 7.44898 6.5 8.00098 6.5C8.55298 6.5 9.00098 7.061 9.00098 7.75C9.00098 8.439 8.55298 9 8.00098 9Z"/><path d="M12.749 10C11.646 10 10.749 8.991 10.749 7.75C10.749 6.509 11.646 5.5 12.749 5.5C12.892 5.5 14.001 5.605 14.001 6.236C14.001 6.511 13.777 6.736 13.5 6.736C13.3671 6.736 13.2817 6.68604 13.1896 6.6321C13.0814 6.5688 12.9639 6.5 12.749 6.5C12.197 6.5 11.749 7.061 11.749 7.75C11.749 8.439 12.197 9 12.749 9C12.9613 9 13.0789 8.93181 13.1874 8.8689C13.2804 8.81502 13.3667 8.765 13.5 8.765C13.779 8.765 14.001 8.992 14.001 9.264C14.001 9.897 12.887 10 12.749 10Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M1.89798 5.646C1.99098 5.553 2.36398 5.25 3.25198 5.25C4.12198 5.25 5.00098 5.765 5.00098 6.75V9.5C5.00098 9.776 4.77698 10 4.50098 10C4.36198 10 4.23698 9.943 4.14598 9.851C3.91198 9.937 3.62298 10 3.25098 10C1.93798 10 1.25098 9.246 1.25098 8.5C1.25098 7.754 1.93798 7 3.25098 7C3.55298 7 3.79698 7.023 4.00098 7.056V6.75C4.00098 6.256 3.28098 6.25 3.25098 6.25C2.78847 6.25 2.60167 6.36312 2.57928 6.37668L2.57698 6.378C2.38098 6.573 2.07798 6.561 1.88398 6.365C1.68898 6.17 1.70298 5.841 1.89798 5.646ZM3.25198 8C2.60298 8 2.25198 8.258 2.25198 8.5C2.25198 8.742 2.60298 9 3.25198 9C3.69898 9 3.90898 8.885 4.00198 8.811V8.074C3.85798 8.038 3.62398 8 3.25198 8Z"/></g>
+    <g id="codicon-info"><path d="M8.49902 7.49998C8.49902 7.22384 8.27517 6.99998 7.99902 6.99998C7.72288 6.99998 7.49902 7.22384 7.49902 7.49998V10.5C7.49902 10.7761 7.72288 11 7.99902 11C8.27517 11 8.49902 10.7761 8.49902 10.5V7.49998ZM8.74807 5.50001C8.74807 5.91369 8.41271 6.24905 7.99903 6.24905C7.58535 6.24905 7.25 5.91369 7.25 5.50001C7.25 5.08633 7.58535 4.75098 7.99903 4.75098C8.41271 4.75098 8.74807 5.08633 8.74807 5.50001ZM8 1C4.13401 1 1 4.13401 1 8C1 11.866 4.13401 15 8 15C11.866 15 15 11.866 15 8C15 4.13401 11.866 1 8 1ZM2 8C2 4.68629 4.68629 2 8 2C11.3137 2 14 4.68629 14 8C14 11.3137 11.3137 14 8 14C4.68629 14 2 11.3137 2 8Z"/></g>
+  </defs>
+  <rect width="896" height="474" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="474" fill="url(#dots)"/>
+  <path d="M448 0v474" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="438" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Connect property</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="92" class="bold">Set webApp.tags.networkId &#183; string</text>
+    <rect x="20" y="111" width="364" height="36" rx="6" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="32" y="134">net</text>
+    <text x="20" y="180" class="label">PROVIDERS</text>
+    <rect x="12" y="195" width="380" height="62" rx="6" fill="#e5f2ff"/>
+    <use href="#codicon-folder" transform="translate(24 206)" fill="#005b9e"/>
+    <text x="52" y="219" class="bold link">network</text>
+    <text x="52" y="241" class="small">./network.bicep &#183; 2 outputs</text>
+    <use href="#codicon-chevron-right" transform="translate(362 207)" fill="#4b5563"/>
+    <text x="20" y="295" class="bold">network / vnet</text>
+    <text x="20" y="319" class="small">Private to the module. Use an output.</text>
+    <path d="M20 343h364" class="rule"/>
+    <text x="20" y="378" class="bold">networkLabel</text>
+    <text x="20" y="405" class="small">Already depends on webApp. Would form a cycle.</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="438" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Get from network</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="91" class="small link">Back to providers</text>
+    <text x="20" y="136" class="label">OUTPUTS</text>
+    <rect x="12" y="152" width="380" height="62" rx="6" fill="#e5f2ff"/>
+    <use href="#codicon-symbol-string" transform="translate(24 163)" fill="#005b9e"/>
+    <text x="52" y="176" class="bold link">id</text>
+    <text x="52" y="198" class="small">string &#183; network.outputs.id</text>
+    <use href="#codicon-chevron-right" transform="translate(362 164)" fill="#4b5563"/>
+    <text x="20" y="253" class="bold">addressPrefixes</text>
+    <text x="20" y="276" class="small">Array cannot supply a string.</text>
+    <rect x="16" y="300" width="372" height="60" rx="6" fill="#edf5fc"/>
+    <use href="#codicon-info" transform="translate(28 312)" fill="#005b9e"/>
+    <text x="54" y="324" class="small ink">Only declared outputs are available</text>
+    <text x="54" y="345" class="small ink">across the module boundary.</text>
+    <path d="M0 376h404" class="rule"/>
+    <text x="232" y="413" class="small link" text-anchor="end">Cancel</text>
+    <rect x="252" y="390" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="412" class="small bold white" text-anchor="middle">Choose id</text>
+  </g>
+</svg>

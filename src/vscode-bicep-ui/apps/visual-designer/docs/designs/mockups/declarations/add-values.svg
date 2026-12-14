@@ -1,0 +1,73 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="434" viewBox="0 0 896 434" role="img" aria-labelledby="title desc">
+  <title id="title">Create a variable or an output</title>
+  <desc id="desc">A variable infers its type. An output also requires a type. Neither form writes on entry.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .code { font: 14px Consolas, monospace }
+      .white { fill: white }
+      .green { fill: #166036 }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="codicon-chevron-down"><path d="M3.14598 5.85423L7.64598 10.3542C7.84098 10.5492 8.15798 10.5492 8.35298 10.3542L12.853 5.85423C13.048 5.65923 13.048 5.34223 12.853 5.14723C12.658 4.95223 12.341 4.95223 12.146 5.14723L7.99998 9.29323L3.85398 5.14723C3.65898 4.95223 3.34198 4.95223 3.14698 5.14723C2.95198 5.34223 2.95098 5.65923 3.14598 5.85423Z"/></g>
+  </defs>
+  <rect width="896" height="434" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="434" fill="url(#dots)"/>
+  <path d="M448 0v434" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="398" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Add variable</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="86" class="small">Symbolic name</text>
+    <rect x="20" y="96" width="364" height="36" rx="6" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="32" y="119">prefix</text>
+    <text x="20" y="160" class="small">Expression</text>
+    <rect x="20" y="170" width="364" height="36" rx="6" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="32" y="193" class="code">'shop'</text>
+    <text x="20" y="251" class="label">PREVIEW</text>
+    <rect x="1" y="267" width="402" height="31" fill="#e4f6eb"/>
+    <rect x="1" y="267" width="33" height="31" fill="#c8ecd6"/>
+    <text x="17" y="287" class="code green" text-anchor="middle">+</text>
+    <text x="46" y="287" class="code">var prefix = 'shop'</text>
+    <path d="M0 336h404" class="rule"/>
+    <text x="232" y="373" class="small link" text-anchor="end">Cancel</text>
+    <rect x="252" y="350" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="372" class="small bold white" text-anchor="middle">Add variable</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="398" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Add output</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="86" class="small">Symbolic name</text>
+    <rect x="20" y="96" width="364" height="36" rx="6" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="32" y="119">networkId</text>
+    <text x="20" y="161" class="small">Type</text>
+    <text x="155" y="161" class="small">Expression</text>
+    <rect x="20" y="171" width="117" height="36" rx="6" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="32" y="194">string</text>
+    <use href="#codicon-chevron-down" transform="translate(108 181)" fill="#4b5563"/>
+    <rect x="155" y="171" width="229" height="36" rx="6" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="167" y="194" class="code">network.outputs.id</text>
+    <text x="20" y="251" class="label">PREVIEW</text>
+    <rect x="1" y="267" width="402" height="31" fill="#e4f6eb"/>
+    <rect x="1" y="267" width="33" height="31" fill="#c8ecd6"/>
+    <text x="17" y="287" class="code green" text-anchor="middle">+</text>
+    <text x="46" y="287" class="code">output networkId string = network.outputs.id</text>
+    <path d="M0 336h404" class="rule"/>
+    <text x="232" y="373" class="small link" text-anchor="end">Cancel</text>
+    <rect x="252" y="350" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="372" class="small bold white" text-anchor="middle">Add output</text>
+  </g>
+</svg>

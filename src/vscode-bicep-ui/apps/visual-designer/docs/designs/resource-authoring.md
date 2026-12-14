@@ -29,6 +29,8 @@ chosen API version before inserting; never silently switch a draft between New a
 the visible canvas. This is the keyboard equivalent of dropping, not a shortcut to insert. The same
 form opens, with no inferred scope from whatever happens to be under the center point.
 
+![Keyboard placement in a resource-group template. A plus at the center and a New form identify the pending storage account before confirmation.](./mockups/resources/new.svg)
+
 **The drop form.** Dropping a type and dropping the placeholder open the same form beside a placeholder
 at the drop point, in screen space, following pan and zoom:
 
@@ -103,6 +105,43 @@ resource sharedStorage 'Microsoft.Storage/storageAccounts@2023-05-01' existing =
 
 Do not convert a deployed resource to `existing` in the form. That would stop deploying the resource
 and could require deleting configuration. Leave that change to the source editor.
+
+## R08 and R13: Change the resource contract
+
+**R08.** Start with a deployed `archive`. Compare its configured paths against the requested
+version, including nested and computed values. Review any missing, read-only or newly required
+fields before switching. Don't remove a value or guess that a computed expression is portable.
+If validation fails, keep the old version and offer the exact source location.
+
+**R13.** Converting that deployment to an `existing` declaration is a different operation.
+Explain which settings no longer apply and open the declaration in source. Never switch it
+as a side effect of selecting an API version or moving it between frames.
+
+![Check archive's properties against another API version, or inspect why conversion to an existing resource needs a source edit.](./mockups/resources/changes.svg)
+
+![Alternative API checks: review a version-only change after validation, or retry an unavailable schema without replacing the current version.](./mockups/resources/version-check.svg)
+
+## R09: Delete a declaration
+
+Before deleting `plan`, [check source impact](./change-review.md#v05-review-source-impact).
+Reveal `webApp.properties.serverFarmId` and block removal while a known reference remains.
+Repeat the check after any change. If the check is incomplete, explain the gap and use source.
+Confirm the symbol and file before removing only the declaration. This isn't a cloud operation.
+
+![A delete request reveals the app that still reads plan.id, with a link to the contributing expression.](./mockups/resources/impact.svg)
+
+## R10 and R11: Copy or add a child
+
+**R10.** Duplicate a single deployed account into the same scope. Require a distinct symbol
+and resource name before previewing the copy. Preserve the original references and don't
+claim a locally unique name is available in Azure. Cancel creates nothing.
+
+**R11.** Choose a compatible parent, child type and child name. The preview must explicitly
+show `parent: vnet` and the child segment `apps`, not a second copy of the parent name.
+Verify the type, API version and scope again before writing. Complete required properties
+in the inspector. The new child belongs to the parent because of source, not its drop point.
+
+![Separate creation forms for a copy of archive and a subnet with an explicit virtual network parent.](./mockups/resources/duplicate.svg)
 
 ## Placement and layout
 

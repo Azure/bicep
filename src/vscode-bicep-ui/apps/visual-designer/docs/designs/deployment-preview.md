@@ -121,6 +121,11 @@ property alone. Don't match a symbol by display name. No Apply, Add or Rename in
   Suppress secure values and sensitive derivatives before they reach the webview, including in
   diagnostics, traces, exports and diffs. If safe display can't be established, withhold the value.
 
+![A stale production preview keeps its input label and unknown condition. A failed development preview offers Retry, not the previous graph.](./mockups/preview/incomplete.svg)
+
+These are failure variants, not results of the successful example above. Switch files while
+the first refresh is in flight. A late response must not replace the second file's diagnostic.
+
 ## P05: Explain an exclusion
 
 At HEAD there are only two predicted resources. With condition evidence, **Show excluded** lists

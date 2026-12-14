@@ -1,0 +1,73 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="486" viewBox="0 0 896 486" role="img" aria-labelledby="title desc">
+  <title id="title">Recover from invalid and stale edits</title>
+  <desc id="desc">A hidden disk error blocks the batch. Separately an external change to the same field requires a reload instead of silently overwriting it.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .white { fill: white }
+      .error { fill: #922f2f }
+      .warn { fill: #77510b }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="codicon-error"><path d="M8 1C4.14 1 1 4.14 1 8C1 11.86 4.14 15 8 15C11.86 15 15 11.86 15 8C15 4.14 11.86 1 8 1ZM8 14C4.691 14 2 11.309 2 8C2 4.691 4.691 2 8 2C11.309 2 14 4.691 14 8C14 11.309 11.309 14 8 14ZM10.854 5.854L8.708 8L10.854 10.146C11.049 10.341 11.049 10.658 10.854 10.853C10.756 10.951 10.628 10.999 10.5 10.999C10.372 10.999 10.244 10.95 10.146 10.853L8 8.707L5.854 10.853C5.756 10.951 5.628 10.999 5.5 10.999C5.372 10.999 5.244 10.95 5.146 10.853C4.951 10.658 4.951 10.341 5.146 10.146L7.292 8L5.146 5.854C4.951 5.659 4.951 5.342 5.146 5.147C5.341 4.952 5.658 4.952 5.853 5.147L7.999 7.293L10.145 5.147C10.34 4.952 10.657 4.952 10.852 5.147C11.047 5.342 11.047 5.659 10.852 5.854H10.854Z"/></g>
+    <g id="codicon-chevron-right"><path d="M6.14601 3.14579C5.95101 3.34079 5.95101 3.65779 6.14601 3.85279L10.292 7.99879L6.14601 12.1448C5.95101 12.3398 5.95101 12.6568 6.14601 12.8518C6.34101 13.0468 6.65801 13.0468 6.85301 12.8518L11.353 8.35179C11.548 8.15679 11.548 7.83979 11.353 7.64478L6.85301 3.14479C6.65801 2.94979 6.34101 2.95079 6.14601 3.14579Z"/></g>
+    <g id="codicon-warning"><path d="M14.831 11.965L9.206 1.714C8.965 1.274 8.503 1 8 1C7.497 1 7.035 1.274 6.794 1.714L1.169 11.965C1.059 12.167 1 12.395 1 12.625C1 13.383 1.617 14 2.375 14H13.625C14.383 14 15 13.383 15 12.625C15 12.395 14.941 12.167 14.831 11.965ZM13.625 13H2.375C2.168 13 2 12.832 2 12.625C2 12.561 2.016 12.5 2.046 12.445L7.671 2.195C7.736 2.075 7.863 2 8 2C8.137 2 8.264 2.075 8.329 2.195L13.954 12.445C13.984 12.501 14 12.561 14 12.625C14 12.832 13.832 13 13.625 13ZM8.75 11.25C8.75 11.664 8.414 12 8 12C7.586 12 7.25 11.664 7.25 11.25C7.25 10.836 7.586 10.5 8 10.5C8.414 10.5 8.75 10.836 8.75 11.25ZM7.5 9V5.5C7.5 5.224 7.724 5 8 5C8.276 5 8.5 5.224 8.5 5.5V9C8.5 9.276 8.276 9.5 8 9.5C7.724 9.5 7.5 9.276 7.5 9Z"/></g>
+  </defs>
+  <rect width="896" height="486" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="486" fill="url(#dots)"/>
+  <path d="M448 0v486" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="450" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Review 3 changes</text>
+    <text x="384" y="33" class="small" text-anchor="end">webVm</text>
+    <path d="M0 54h404" class="rule"/>
+    <rect x="16" y="81" width="372" height="39" rx="6" fill="#fff0ee"/>
+    <use href="#codicon-error" transform="translate(28 93)" fill="#a12622"/>
+    <text x="54" y="105" class="small error">One error outside the current filter.</text>
+    <rect x="12" y="142" width="380" height="62" rx="6" fill="#e5f2ff"/>
+    <use href="#codicon-error" transform="translate(24 153)" fill="#005b9e"/>
+    <text x="52" y="166" class="bold link">OS disk &#183; diskSizeGB</text>
+    <text x="52" y="188" class="small">Enter a number, not a string.</text>
+    <use href="#codicon-chevron-right" transform="translate(362 154)" fill="#4b5563"/>
+    <text x="20" y="257" class="bold">Boot diagnostics</text>
+    <text x="384" y="257" class="small link" text-anchor="end">Revert</text>
+    <text x="20" y="301" class="bold">Environment tag</text>
+    <text x="384" y="301" class="small link" text-anchor="end">Revert</text>
+    <text x="20" y="353" class="small">Open the error to reveal its field.</text>
+    <path d="M0 388h404" class="rule"/>
+    <text x="260" y="425" class="small link" text-anchor="end">Discard</text>
+    <rect x="280" y="402" width="104" height="34" rx="5" fill="#e9ecf0"/>
+    <text x="332" y="424" class="small bold" text-anchor="middle">Apply all</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="450" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Source changed</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <rect x="16" y="78" width="372" height="60" rx="6" fill="#fff4d4"/>
+    <use href="#codicon-warning" transform="translate(28 90)" fill="#77510b"/>
+    <text x="54" y="102" class="small warn">Your draft is preserved. Review the</text>
+    <text x="54" y="123" class="small warn">current declaration before reloading.</text>
+    <text x="20" y="186" class="bold">webVm &#183; OS disk size</text>
+    <text x="20" y="227">When editing began</text>
+    <text x="384" y="227" class="small" text-anchor="end">128 GiB</text>
+    <text x="20" y="265">Current source</text>
+    <text x="384" y="265" class="bold" text-anchor="end">512 GiB</text>
+    <text x="20" y="303">Your draft</text>
+    <text x="384" y="303" class="bold link" text-anchor="end">256 GiB</text>
+    <text x="20" y="353" class="small">Reload discards this draft.</text>
+    <path d="M0 388h404" class="rule"/>
+    <text x="263" y="425" class="small link" text-anchor="end">Copy draft</text>
+    <rect x="283" y="402" width="101" height="34" rx="5" fill="#006bbe"/>
+    <text x="333.5" y="424" class="small bold white" text-anchor="middle">Reload</text>
+  </g>
+</svg>

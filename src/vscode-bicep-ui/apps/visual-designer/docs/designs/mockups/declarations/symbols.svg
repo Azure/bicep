@@ -1,0 +1,63 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="454" viewBox="0 0 896 454" role="img" aria-labelledby="title desc">
+  <title id="title">Read a type and follow an imported function</title>
+  <desc id="desc">Follow type uses or the origin of an imported function. Its local alias is not the exported name.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .code { font: 14px Consolas, monospace }
+      .white { fill: white }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+
+  </defs>
+  <rect width="896" height="454" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="454" fill="url(#dots)"/>
+  <path d="M448 0v454" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="418" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Type</text>
+    <text x="384" y="33" class="small" text-anchor="end">models.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="92" class="bold">NetworkConfig</text>
+    <text x="384" y="92" class="small" text-anchor="end">Object</text>
+    <rect x="16" y="115" width="372" height="114" rx="6" fill="#f4f5f7"/>
+    <text x="28" y="140" class="code">type NetworkConfig = {</text>
+    <text x="44" y="164" class="code">name: string</text>
+    <text x="44" y="188" class="code">tags: object?</text>
+    <text x="28" y="212" class="code">}</text>
+    <text x="20" y="265" class="bold">Used by 1 parameter</text>
+    <text x="384" y="265" class="small link" text-anchor="end">networkConfig</text>
+    <text x="20" y="303" class="small">name is required. tags is optional.</text>
+    <path d="M0 356h404" class="rule"/>
+    <rect x="252" y="370" width="132" height="34" rx="5" fill="#eceef1"/>
+    <text x="318" y="392" class="small bold" text-anchor="middle">Edit in source</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="418" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Import</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="92" class="bold">makeName</text>
+    <text x="384" y="92" class="small" text-anchor="end">Function alias</text>
+    <rect x="16" y="115" width="372" height="42" rx="6" fill="#f4f5f7"/>
+    <text x="28" y="140" class="code">buildName as makeName</text>
+    <text x="20" y="206">Origin</text>
+    <text x="384" y="206" class="small link" text-anchor="end">./names.bicep</text>
+    <text x="20" y="246" class="code">buildName(prefix string) string</text>
+    <text x="20" y="297" class="bold">Used by 1 variable</text>
+    <text x="384" y="297" class="small link" text-anchor="end">siteName</text>
+    <path d="M0 356h404" class="rule"/>
+    <text x="220" y="393" class="small link" text-anchor="end">Edit alias in source</text>
+    <rect x="240" y="370" width="144" height="34" rx="5" fill="#006bbe"/>
+    <text x="312" y="392" class="small bold white" text-anchor="middle">Open definition</text>
+  </g>
+</svg>

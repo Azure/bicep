@@ -58,8 +58,15 @@ sample** in a separate temporary view and **View declarations** for a file conta
 or outputs. With editing enabled, **Browse resources** opens Add; it doesn't insert a resource.
 When compilation fails, show diagnostics instead of implying that the file is empty.
 
+![Full Template view with one parameter and no graph nodes. The sample, declarations and resource catalog are separate choices.](./mockups/understand/empty.svg)
+
+**Acceptance:** closing the sample restores the original empty graph, selection and file.
+It must not create a file, dirty the editor or add an undo entry.
+
 ## H04: Learn a shortcut
 
 List actions for the current mode and platform, including Select (`V`), Hand (`H`), holding
 Space to pan, and returning to source. Show the same bindings in tooltips. Don't intercept typing
 in search or inspector fields. Closing Help returns focus to its launcher.
+
+![Keyboard shortcuts in the Help popover, with Windows bindings and Add available in an editable template.](./mockups/understand/shortcuts.svg)

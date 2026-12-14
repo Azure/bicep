@@ -20,8 +20,13 @@ picker. Show compatible suggestions first and explain why `locations` can't be u
 symbol's kind; the preview shows the exact Bicep that Apply would write. An incompatible value
 or a reference cycle explains why it cannot be applied.
 
+For a resource reference, [drag from a field](./property-bindings.md#d02-drag-from-a-field)
+or use the same picker without dragging. Both routes edit the consumer's draft.
+
 ## E02: Inspect a computed value
 
 Show `union(commonTags, extraTags)` as written and link to its source. Don't convert it to
 key/value rows, evaluate functions against Azure, or rewrite the inputs. If an expression is
 unsupported, opening and closing the editor must preserve it byte for byte.
+
+![The tags expression has Edit in source instead of editable rows. A separate change to accessTier never rewrites tags.](./mockups/inspector/remove.svg)

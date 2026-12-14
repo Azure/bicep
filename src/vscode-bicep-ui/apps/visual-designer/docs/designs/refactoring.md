@@ -15,6 +15,11 @@ while drafting. Enter commits once; Escape and clicking away cancel. A failed co
 draft, focus, and an inline error. Double-click still reveals source. A second click on a selected
 node must not start editing or interfere with dragging.
 
+![An invalid rename to webApp keeps the editor open. A valid hostingPlan rename also updates the app's serverFarmId reference.](./mockups/refactoring/rename.svg)
+
+Use the [bound web app](./property-bindings.md#d02-drag-from-a-field) after Apply. Check
+that the symbolic reference becomes `hostingPlan.id` while the deployed name stays `shop-plan`.
+
 Resolve the declaration and its references in the live compilation as Rename Symbol does. Reject
 invalid, reserved, taken, and shadowed names. A resource or module symbol is local to its declaring
 file, which may be a local module rather than the visualized document. Recheck the setting, file
@@ -34,3 +39,10 @@ dialog that names the module and folder and previews the parameters (what the se
 file), the outputs (what the file reads from the selection), and the edits, applied as one undoable
 workspace edit. Dragging resources into a module frame remains a **visual move only** unless the user
 explicitly invokes this refactoring.
+
+![Two selected resources and an extraction preview showing the new file, module name, location input and siteId output.](./mockups/refactoring/extract.svg)
+
+In this variant both resources read a `location` parameter and a caller output reads `webApp.id`.
+Review the new file and the replacement call before applying. The caller must now read
+`web.outputs.siteId`. Cancel leaves both declarations and the selection in place. Undo follows
+the [file safety rules](./module-authoring.md#m03-create-a-module-file).

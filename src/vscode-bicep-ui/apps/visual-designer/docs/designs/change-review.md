@@ -18,6 +18,8 @@ Start with prediction comparisons for [#17614](https://github.com/Azure/bicep/is
 Support a saved snapshot as a read-only baseline. Label absent input metadata **Unknown**.
 Comparing must never update that baseline or require a checkout.
 
+![Choose structural or prediction review. For an environment comparison the second step surfaces different resource groups before matching.](./mockups/review/inputs.svg)
+
 ## V02: Review a parameter change
 
 From a changed `.bicepparam` file in Source Control, choose **Compare deployment previews**.
@@ -87,12 +89,17 @@ Azure identity. For example, moving a resource to another resource group changes
 Show a removal and an addition in the identity comparison, even if the declaration is unchanged.
 Leave uncertain matches independently inspectable.
 
+In the [environment picker](./mockups/review/inputs.svg), `rg-dev` and `rg-shop` belong to
+different contexts. Switching back to a revision comparison must restore its own inputs.
+
 ## V05: Review source impact
 
 Before a rename or removal, list known consumers grouped by file and highlight them on the
 template graph. Distinguish direct references from transitive uses and flag unavailable callers.
 This is source analysis, not a deployment prediction. Link to the [refactoring preview](./refactoring.md)
 for the actual edit. Never apply a change from comparison mode.
+
+![Review source impact for plan. The link leads to the web app's serverFarmId expression, not a predicted deployment.](./mockups/resources/impact.svg)
 
 ## V06: Trace a removal to its cause
 
@@ -117,3 +124,5 @@ group for unexplained changes. Don't use a nearby source edit as evidence.
 - **Unmatched** entries stay visible outside the change totals, including with Changes only on.
   Keep missing, null, unknown and protected values distinct. Never reveal a protected value or
   infer equality from identical redaction labels.
+
+![A complete comparison with no predicted changes can still have a template diff. Incomplete evaluation withholds totals and offers diagnostics.](./mockups/review/results.svg)

@@ -1,0 +1,73 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="480" viewBox="0 0 896 480" role="img" aria-labelledby="title desc">
+  <title id="title">Inspect file-level declarations and deployment assignments</title>
+  <desc id="desc">Metadata, an assertion and an extension are inspected in their owner. A deployment value is supplied in a separate parameters file.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .code { font: 14px Consolas, monospace }
+      .white { fill: white }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="codicon-info"><path d="M8.49902 7.49998C8.49902 7.22384 8.27517 6.99998 7.99902 6.99998C7.72288 6.99998 7.49902 7.22384 7.49902 7.49998V10.5C7.49902 10.7761 7.72288 11 7.99902 11C8.27517 11 8.49902 10.7761 8.49902 10.5V7.49998ZM8.74807 5.50001C8.74807 5.91369 8.41271 6.24905 7.99903 6.24905C7.58535 6.24905 7.25 5.91369 7.25 5.50001C7.25 5.08633 7.58535 4.75098 7.99903 4.75098C8.41271 4.75098 8.74807 5.08633 8.74807 5.50001ZM8 1C4.13401 1 1 4.13401 1 8C1 11.866 4.13401 15 8 15C11.866 15 15 11.866 15 8C15 4.13401 11.866 1 8 1ZM2 8C2 4.68629 4.68629 2 8 2C11.3137 2 14 4.68629 14 8C14 11.3137 11.3137 14 8 14C4.68629 14 2 11.3137 2 8Z"/></g>
+    <g id="codicon-chevron-right"><path d="M6.14601 3.14579C5.95101 3.34079 5.95101 3.65779 6.14601 3.85279L10.292 7.99879L6.14601 12.1448C5.95101 12.3398 5.95101 12.6568 6.14601 12.8518C6.34101 13.0468 6.65801 13.0468 6.85301 12.8518L11.353 8.35179C11.548 8.15679 11.548 7.83979 11.353 7.64478L6.85301 3.14479C6.65801 2.94979 6.34101 2.95079 6.14601 3.14579Z"/></g>
+    <g id="codicon-check"><path d="M13.6572 3.13573C13.8583 2.9465 14.175 2.95614 14.3643 3.15722C14.5535 3.35831 14.5438 3.675 14.3428 3.86425L5.84277 11.8642C5.64597 12.0494 5.33756 12.0446 5.14648 11.8535L1.64648 8.35351C1.45121 8.15824 1.45121 7.84174 1.64648 7.64647C1.84174 7.45121 2.15825 7.45121 2.35351 7.64647L5.50976 10.8027L13.6572 3.13573Z"/></g>
+    <g id="codicon-extensions"><path d="M15 4.95703C15 4.58711 14.8563 4.24054 14.5949 3.97992L12.0096 1.39234C11.4879 0.86922 10.5788 0.86922 10.0571 1.39234L8 3.45119V3.32321C8 2.55068 7.37187 1.922 6.6 1.922H2.4C1.62813 1.922 1 2.55068 1 3.32321V13.5988C1 14.3713 1.62813 15 2.4 15H12.6667C13.4385 15 14.0667 14.3713 14.0667 13.5988V9.39514C14.0667 8.62261 13.4385 7.99393 12.6667 7.99393H12.5379L14.5949 5.93508C14.8553 5.67445 15 5.32602 15 4.95703ZM2.4 2.85521H6.6C6.85667 2.85521 7.06667 3.06446 7.06667 3.32228V7.99299H1.93333V3.32228C1.93333 3.06446 2.14333 2.85521 2.4 2.85521ZM1.93333 13.5979V8.92714H7.06667V14.0649H2.4C2.14333 14.0649 1.93333 13.8547 1.93333 13.5979ZM13.1333 9.39421V13.5979C13.1333 13.8547 12.9233 14.0649 12.6667 14.0649H8V8.92714H12.6667C12.9233 8.92714 13.1333 9.13638 13.1333 9.39421ZM8 7.99299V6.46287L9.5288 7.99299H8ZM13.9351 5.2737L11.3488 7.86221C11.1789 8.03223 10.8859 8.03223 10.716 7.86221L8.12973 5.2737C8.0448 5.18963 7.99813 5.07753 7.99813 4.95796C7.99813 4.83839 8.0448 4.7263 8.12973 4.64129L10.716 2.05278C10.8009 1.96777 10.9129 1.92106 11.0324 1.92106C11.1519 1.92106 11.2639 1.96777 11.3488 2.05278L13.9351 4.64129C14.02 4.72536 14.0667 4.83746 14.0667 4.95703C14.0667 5.0766 14.02 5.1887 13.9351 5.2737Z"/></g>
+  </defs>
+  <rect width="896" height="480" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="480" fill="url(#dots)"/>
+  <path d="M448 0v480" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="444" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Declarations</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <use href="#codicon-info" transform="translate(24 81)" fill="#515c6d"/>
+    <text x="52" y="94" class="bold">Metadata &#183; owner</text>
+    <text x="52" y="116" class="small">'networking'</text>
+    <use href="#codicon-chevron-right" transform="translate(362 82)" fill="#4b5563"/>
+    <path d="M20 138h364" class="rule"/>
+    <use href="#codicon-check" transform="translate(24 165)" fill="#515c6d"/>
+    <text x="52" y="178" class="bold">Assertion &#183; validCount</text>
+    <text x="52" y="200" class="small">siteCount &gt; 0</text>
+    <use href="#codicon-chevron-right" transform="translate(362 166)" fill="#4b5563"/>
+    <path d="M20 223h364" class="rule"/>
+    <use href="#codicon-extensions" transform="translate(24 250)" fill="#515c6d"/>
+    <text x="52" y="263" class="bold">Extension &#183; az</text>
+    <text x="52" y="285" class="small">Built-in &#183; No configuration supplied</text>
+    <use href="#codicon-chevron-right" transform="translate(362 251)" fill="#4b5563"/>
+    <text x="20" y="350" class="small">Select a declaration to reveal its source.</text>
+    <path d="M0 382h404" class="rule"/>
+    <rect x="252" y="396" width="132" height="34" rx="5" fill="#eceef1"/>
+    <text x="318" y="418" class="small bold" text-anchor="middle">Go to Source</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="444" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Deployment value</text>
+    <text x="384" y="33" class="small" text-anchor="end">prod.bicepparam</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="93" class="bold">Using</text>
+    <text x="384" y="93" class="small link" text-anchor="end">./main.bicep</text>
+    <text x="20" y="142" class="bold">location</text>
+    <text x="20" y="178">Template default</text>
+    <text x="384" y="178" class="small" text-anchor="end">'westus2'</text>
+    <text x="20" y="214">Supplied here</text>
+    <text x="384" y="214" class="bold" text-anchor="end">'eastus'</text>
+    <rect x="16" y="240" width="372" height="42" rx="6" fill="#f4f5f7"/>
+    <text x="28" y="265" class="code">param location = 'eastus'</text>
+    <text x="20" y="331" class="small">Edit the assignment in prod.bicepparam.</text>
+    <text x="20" y="354" class="small">The template default stays unchanged.</text>
+    <path d="M0 382h404" class="rule"/>
+    <text x="232" y="419" class="small link" text-anchor="end">Back</text>
+    <rect x="252" y="396" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="418" class="small bold white" text-anchor="middle">Edit in source</text>
+  </g>
+</svg>

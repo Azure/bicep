@@ -1,0 +1,76 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="500" viewBox="0 0 896 500" role="img" aria-labelledby="title desc">
+  <title id="title">Add an optional template input</title>
+  <desc id="desc">The parameter has a unique name, type, default and description. The review inserts a decorator and declaration together.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .code { font: 14px Consolas, monospace }
+      .white { fill: white }
+      .green { fill: #166036 }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="codicon-chevron-down"><path d="M3.14598 5.85423L7.64598 10.3542C7.84098 10.5492 8.15798 10.5492 8.35298 10.3542L12.853 5.85423C13.048 5.65923 13.048 5.34223 12.853 5.14723C12.658 4.95223 12.341 4.95223 12.146 5.14723L7.99998 9.29323L3.85398 5.14723C3.65898 4.95223 3.34198 4.95223 3.14698 5.14723C2.95198 5.34223 2.95098 5.65923 3.14598 5.85423Z"/></g>
+  </defs>
+  <rect width="896" height="500" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="500" fill="url(#dots)"/>
+  <path d="M448 0v500" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="464" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Add parameter</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="87" class="small">Symbolic name</text>
+    <rect x="20" y="97" width="364" height="36" rx="6" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="32" y="120">environment</text>
+    <text x="20" y="166" class="small">Type</text>
+    <rect x="20" y="176" width="364" height="36" rx="6" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="32" y="199">string</text>
+    <use href="#codicon-chevron-down" transform="translate(355 186)" fill="#4b5563"/>
+    <text x="20" y="245" class="small">Default value</text>
+    <rect x="20" y="255" width="364" height="36" rx="6" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="32" y="278" class="code">'dev'</text>
+    <text x="20" y="324" class="small">Description</text>
+    <rect x="20" y="334" width="364" height="36" rx="6" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="32" y="357">Deployment environment.</text>
+    <path d="M0 402h404" class="rule"/>
+    <text x="232" y="439" class="small link" text-anchor="end">Cancel</text>
+    <rect x="252" y="416" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="438" class="small bold white" text-anchor="middle">Review</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="464" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Review parameter</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="90" class="bold">environment</text>
+    <text x="384" y="90" class="small" text-anchor="end">Optional</text>
+    <text x="20" y="120" class="small">Default supplied &#183; No new required argument</text>
+    <rect x="1" y="148" width="402" height="31" fill="#e4f6eb"/>
+    <rect x="1" y="148" width="33" height="31" fill="#c8ecd6"/>
+    <text x="17" y="168" class="code green" text-anchor="middle">+</text>
+    <text x="46" y="168" class="code">@description('Deployment environment.')</text>
+    <rect x="1" y="179" width="402" height="31" fill="#e4f6eb"/>
+    <rect x="1" y="179" width="33" height="31" fill="#c8ecd6"/>
+    <text x="17" y="199" class="code green" text-anchor="middle">+</text>
+    <text x="46" y="199" class="code">param environment string = 'dev'</text>
+    <text x="20" y="256" class="label">CALLER IMPACT</text>
+    <text x="20" y="291" class="small">Existing callers can omit environment.</text>
+    <text x="20" y="320" class="small">Explicit overrides still take precedence.</text>
+    <text x="20" y="367" class="bold">Known callers</text>
+    <text x="384" y="367" class="small link" text-anchor="end">View uses</text>
+    <path d="M0 402h404" class="rule"/>
+    <text x="232" y="439" class="small link" text-anchor="end">Back</text>
+    <rect x="252" y="416" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="438" class="small bold white" text-anchor="middle">Add parameter</text>
+  </g>
+</svg>

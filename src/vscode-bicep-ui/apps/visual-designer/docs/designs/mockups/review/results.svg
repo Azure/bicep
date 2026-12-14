@@ -1,0 +1,62 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="436" viewBox="0 0 896 436" role="img" aria-labelledby="title desc">
+  <title id="title">Do not confuse incomplete results with a clean comparison</title>
+  <desc id="desc">Left: both predictions are complete after a module extraction. Right: the working tree is incomplete, so removals and totals are withheld.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .white { fill: white }
+      .warn { fill: #77510b }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="codicon-check"><path d="M13.6572 3.13573C13.8583 2.9465 14.175 2.95614 14.3643 3.15722C14.5535 3.35831 14.5438 3.675 14.3428 3.86425L5.84277 11.8642C5.64597 12.0494 5.33756 12.0446 5.14648 11.8535L1.64648 8.35351C1.45121 8.15824 1.45121 7.84174 1.64648 7.64647C1.84174 7.45121 2.15825 7.45121 2.35351 7.64647L5.50976 10.8027L13.6572 3.13573Z"/></g>
+    <g id="codicon-warning"><path d="M14.831 11.965L9.206 1.714C8.965 1.274 8.503 1 8 1C7.497 1 7.035 1.274 6.794 1.714L1.169 11.965C1.059 12.167 1 12.395 1 12.625C1 13.383 1.617 14 2.375 14H13.625C14.383 14 15 13.383 15 12.625C15 12.395 14.941 12.167 14.831 11.965ZM13.625 13H2.375C2.168 13 2 12.832 2 12.625C2 12.561 2.016 12.5 2.046 12.445L7.671 2.195C7.736 2.075 7.863 2 8 2C8.137 2 8.264 2.075 8.329 2.195L13.954 12.445C13.984 12.501 14 12.561 14 12.625C14 12.832 13.832 13 13.625 13ZM8.75 11.25C8.75 11.664 8.414 12 8 12C7.586 12 7.25 11.664 7.25 11.25C7.25 10.836 7.586 10.5 8 10.5C8.414 10.5 8.75 10.836 8.75 11.25ZM7.5 9V5.5C7.5 5.224 7.724 5 8 5C8.276 5 8.5 5.224 8.5 5.5V9C8.5 9.276 8.276 9.5 8 9.5C7.724 9.5 7.5 9.276 7.5 9Z"/></g>
+  </defs>
+  <rect width="896" height="436" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="436" fill="url(#dots)"/>
+  <path d="M448 0v436" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="400" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Compare predictions</text>
+    <text x="384" y="33" class="small" text-anchor="end">shop.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="93">HEAD</text>
+    <text x="384" y="93" class="small" text-anchor="end">Working tree</text>
+    <use href="#codicon-check" transform="translate(184 130) scale(2.2)" fill="#166036"/>
+    <text x="202" y="208" class="title" text-anchor="middle">No predicted changes</text>
+    <text x="202" y="245" class="small" text-anchor="middle">Both snapshots are complete.</text>
+    <text x="202" y="273" class="small" text-anchor="middle">The template structure may still differ.</text>
+    <path d="M0 338h404" class="rule"/>
+    <text x="198" y="375" class="small link" text-anchor="end">Back</text>
+    <rect x="218" y="352" width="166" height="34" rx="5" fill="#006bbe"/>
+    <text x="301" y="374" class="small bold white" text-anchor="middle">Compare templates</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="400" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Compare predictions</text>
+    <text x="384" y="33" class="small" text-anchor="end">shop.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="93">HEAD</text>
+    <text x="384" y="93" class="small" text-anchor="end">Working tree</text>
+    <rect x="16" y="127" width="372" height="39" rx="6" fill="#fff4d4"/>
+    <use href="#codicon-warning" transform="translate(28 139)" fill="#77510b"/>
+    <text x="54" y="151" class="small warn">Incomplete &#183; Working tree</text>
+    <text x="20" y="209" class="bold">Cannot confirm removals</text>
+    <text x="20" y="240" class="small">The condition for logs could not be evaluated.</text>
+    <text x="20" y="265" class="small">Change totals are unavailable.</text>
+    <text x="20" y="307" class="bold">1 unresolved result</text>
+    <text x="384" y="307" class="small link" text-anchor="end">View diagnostics</text>
+    <path d="M0 338h404" class="rule"/>
+    <text x="232" y="375" class="small link" text-anchor="end">Back</text>
+    <rect x="252" y="352" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="374" class="small bold white" text-anchor="middle">Retry</text>
+  </g>
+</svg>

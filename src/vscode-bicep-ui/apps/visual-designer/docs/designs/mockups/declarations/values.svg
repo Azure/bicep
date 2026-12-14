@@ -1,0 +1,77 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="444" viewBox="0 0 896 444" role="img" aria-labelledby="title desc">
+  <title id="title">Edit a variable or an output in its defining file</title>
+  <desc id="desc">These are independent drafts. The prefix is inferred as a string. The output has an explicit type and can follow its new producer.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .code { font: 14px Consolas, monospace }
+      .white { fill: white }
+      .green { fill: #166036 }
+      .error { fill: #922f2f }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+
+  </defs>
+  <rect width="896" height="444" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="444" fill="url(#dots)"/>
+  <path d="M448 0v444" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="408" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Variable</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="88" class="bold">prefix</text>
+    <text x="384" y="88" class="small" text-anchor="end">Inferred string</text>
+    <text x="20" y="137" class="small">Expression</text>
+    <rect x="20" y="147" width="364" height="36" rx="6" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="32" y="170" class="code">'shop-web'</text>
+    <rect x="1" y="206" width="402" height="31" fill="#fff0ee"/>
+    <rect x="1" y="206" width="33" height="31" fill="#ffdad6"/>
+    <text x="17" y="226" class="code error" text-anchor="middle">-</text>
+    <text x="46" y="226" class="code">var prefix = 'shop'</text>
+    <rect x="1" y="237" width="402" height="31" fill="#e4f6eb"/>
+    <rect x="1" y="237" width="33" height="31" fill="#c8ecd6"/>
+    <text x="17" y="257" class="code green" text-anchor="middle">+</text>
+    <text x="46" y="257" class="code">var prefix = 'shop-web'</text>
+    <text x="20" y="313" class="bold">Used by webApp</text>
+    <text x="384" y="313" class="small link" text-anchor="end">Go to Source</text>
+    <path d="M0 346h404" class="rule"/>
+    <text x="268" y="383" class="small link" text-anchor="end">Discard</text>
+    <rect x="288" y="360" width="96" height="34" rx="5" fill="#006bbe"/>
+    <text x="336" y="382" class="small bold white" text-anchor="middle">Apply</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="408" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Output</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="88" class="bold">region</text>
+    <text x="384" y="88" class="small" text-anchor="end">Declared string</text>
+    <text x="20" y="137" class="small">Expression</text>
+    <rect x="20" y="147" width="364" height="36" rx="6" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="32" y="170" class="code">webApp.location</text>
+    <rect x="1" y="206" width="402" height="31" fill="#fff0ee"/>
+    <rect x="1" y="206" width="33" height="31" fill="#ffdad6"/>
+    <text x="17" y="226" class="code error" text-anchor="middle">-</text>
+    <text x="46" y="226" class="code">output region string = location</text>
+    <rect x="1" y="237" width="402" height="31" fill="#e4f6eb"/>
+    <rect x="1" y="237" width="33" height="31" fill="#c8ecd6"/>
+    <text x="17" y="257" class="code green" text-anchor="middle">+</text>
+    <text x="46" y="257" class="code">output region string = webApp.location</text>
+    <text x="20" y="313" class="bold">Producer</text>
+    <text x="384" y="313" class="small link" text-anchor="end">webApp.location</text>
+    <path d="M0 346h404" class="rule"/>
+    <text x="268" y="383" class="small link" text-anchor="end">Discard</text>
+    <rect x="288" y="360" width="96" height="34" rx="5" fill="#006bbe"/>
+    <text x="336" y="382" class="small bold white" text-anchor="middle">Apply</text>
+  </g>
+</svg>

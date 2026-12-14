@@ -50,6 +50,12 @@ parameter's name (`'shared-rg'` and `sharedResourceGroup` both become `sharedRg`
 the file. A resource-group-scoped file can declare it this way too. The resulting declared group is
 still `existing`, so its border stays dashed. It is one source edit and one undo step.
 
+![Give the shared group a symbol and review the two matching scope edits. The file's subscription target is a separate source-only setting.](./mockups/resources/scope.svg)
+
+In the [storage example](./resource-authoring.md#r02-reference-an-existing-resource) both `logs`
+and `sharedStorage` must keep the same group and subscription. The preview summarizes the identical
+scope replacements; expand the count to inspect each location. Undo restores the implicit frame.
+
 ## S04: Change target scope
 
 The scope indicator shows the current file's target. Changing it can invalidate declarations and

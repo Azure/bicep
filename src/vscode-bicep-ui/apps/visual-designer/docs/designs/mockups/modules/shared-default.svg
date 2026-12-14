@@ -1,0 +1,79 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="452" viewBox="0 0 896 452" role="img" aria-labelledby="title desc">
+  <title id="title">Change a default shared by two calls</title>
+  <desc id="desc">One call inherits tags. The other passes an override. Review changes the local definition only.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .code { font: 14px Consolas, monospace }
+      .white { fill: white }
+      .ink { fill: #1a1c20 }
+      .green { fill: #166036 }
+      .error { fill: #922f2f }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="codicon-info"><path d="M8.49902 7.49998C8.49902 7.22384 8.27517 6.99998 7.99902 6.99998C7.72288 6.99998 7.49902 7.22384 7.49902 7.49998V10.5C7.49902 10.7761 7.72288 11 7.99902 11C8.27517 11 8.49902 10.7761 8.49902 10.5V7.49998ZM8.74807 5.50001C8.74807 5.91369 8.41271 6.24905 7.99903 6.24905C7.58535 6.24905 7.25 5.91369 7.25 5.50001C7.25 5.08633 7.58535 4.75098 7.99903 4.75098C8.41271 4.75098 8.74807 5.08633 8.74807 5.50001ZM8 1C4.13401 1 1 4.13401 1 8C1 11.866 4.13401 15 8 15C11.866 15 15 11.866 15 8C15 4.13401 11.866 1 8 1ZM2 8C2 4.68629 4.68629 2 8 2C11.3137 2 14 4.68629 14 8C14 11.3137 11.3137 14 8 14C4.68629 14 2 11.3137 2 8Z"/></g>
+  </defs>
+  <rect width="896" height="452" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="452" fill="url(#dots)"/>
+  <path d="M448 0v452" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="416" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Edit definition</text>
+    <text x="384" y="33" class="small" text-anchor="end">network.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="90" class="bold">tags &#183; object</text>
+    <text x="20" y="135" class="small">Default expression</text>
+    <rect x="20" y="145" width="364" height="36" rx="6" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="32" y="168" class="code">{ owner: 'networking' }</text>
+    <text x="20" y="226" class="label">2 CALLS IN MAIN.BICEP</text>
+    <text x="20" y="263">network</text>
+    <text x="384" y="263" class="small link" text-anchor="end">Uses default</text>
+    <text x="20" y="300">backup</text>
+    <text x="384" y="300" class="small" text-anchor="end">Explicit override</text>
+    <path d="M0 354h404" class="rule"/>
+    <text x="232" y="391" class="small link" text-anchor="end">Back</text>
+    <rect x="252" y="368" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="390" class="small bold white" text-anchor="middle">Review</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="416" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Review 1 change</text>
+    <text x="384" y="33" class="small" text-anchor="end">network.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="91" class="bold">Default tags</text>
+    <rect x="1" y="122" width="402" height="31" fill="#fff0ee"/>
+    <rect x="1" y="122" width="33" height="31" fill="#ffdad6"/>
+    <text x="17" y="142" class="code error" text-anchor="middle">-</text>
+    <text x="46" y="142" class="code">param tags object = {}</text>
+    <rect x="1" y="153" width="402" height="31" fill="#e4f6eb"/>
+    <rect x="1" y="153" width="33" height="31" fill="#c8ecd6"/>
+    <text x="17" y="173" class="code green" text-anchor="middle">+</text>
+    <text x="46" y="173" class="code">param tags object = {</text>
+    <rect x="1" y="184" width="402" height="31" fill="#e4f6eb"/>
+    <rect x="1" y="184" width="33" height="31" fill="#c8ecd6"/>
+    <text x="17" y="204" class="code green" text-anchor="middle">+</text>
+    <text x="62" y="204" class="code">owner: 'networking'</text>
+    <rect x="1" y="215" width="402" height="31" fill="#e4f6eb"/>
+    <rect x="1" y="215" width="33" height="31" fill="#c8ecd6"/>
+    <text x="17" y="235" class="code green" text-anchor="middle">+</text>
+    <text x="46" y="235" class="code">}</text>
+    <rect x="16" y="276" width="372" height="60" rx="6" fill="#edf5fc"/>
+    <use href="#codicon-info" transform="translate(28 288)" fill="#005b9e"/>
+    <text x="54" y="300" class="small ink">Only network inherits the new default.</text>
+    <text x="54" y="321" class="small ink">The override on backup stays intact.</text>
+    <path d="M0 354h404" class="rule"/>
+    <text x="274" y="391" class="small link" text-anchor="end">Discard</text>
+    <rect x="294" y="368" width="90" height="34" rx="5" fill="#006bbe"/>
+    <text x="339" y="390" class="small bold white" text-anchor="middle">Apply</text>
+  </g>
+</svg>

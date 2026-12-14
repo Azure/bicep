@@ -14,6 +14,12 @@ declaration in each loaded call path, regardless of folds. Explain missing modul
 Never turn a stack into an estimated instance count. For [preview](./deployment-preview.md)
 switch to predicted resources by scope and call out incomplete results.
 
+![Two states of the left panel. The resource count includes vnet even when its network call is folded. Find shows its call path before revealing it.](./mockups/understand/overview.svg)
+
+In the [network example](./module-authoring.md#m04-inspect-the-definition), select the resource
+count and find `vnet`. Count the child resource once and the call separately. Label counts of
+inputs and outputs that refer only to `main.bicep`.
+
 ## G02: Find a declaration
 
 **Find in graph** searches this graph, not the Add catalog. Search symbols, resource types and
@@ -44,6 +50,8 @@ path, selection, viewport, temporary reveals and panel state. If a symbol disapp
 its surviving container and explain the change. Temporary reveals don't enter Undo; explicit
 folds and node moves still do. Respect [pending drafts](./interactions.md#drafts-and-validation).
 
+![Back restores a search with a folded call. Problems offers field navigation for a missing argument and a source location for a file-only error.](./mockups/understand/return.svg)
+
 ## G05: Step through problems
 
 From the error count, offer **Next**, **Previous** and the existing VS Code Problems link.
@@ -57,3 +65,5 @@ At overview scale prioritize scope and module names, node icons and relationship
 symbols at normal scale and optional type detail closer in. Keep positions, accessible names,
 selection, error indicators and reference marks stable. Never make zooming the only way to
 read a detail.
+
+![The same collection and dependency at two zoom levels. Overview keeps icons and the active selection; detail restores names and types.](./mockups/understand/zoom.svg)

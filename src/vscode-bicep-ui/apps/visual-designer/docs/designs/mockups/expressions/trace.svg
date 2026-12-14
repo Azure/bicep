@@ -1,0 +1,72 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="504" viewBox="0 0 896 504" role="img" aria-labelledby="title desc">
+  <title id="title">Follow a location through a module instance</title>
+  <desc id="desc">Start at vnet.location in the network call. The caller passes a parameter with a default. In a second state it passes a literal, so the trace ends earlier.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .code { font: 14px Consolas, monospace }
+      .white { fill: white }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="codicon-symbol-property"><path d="M6.99989 5C6.99989 2.79086 8.79075 1 10.9999 1C11.5087 1 11.9964 1.09524 12.4454 1.26931C12.603 1.3304 12.719 1.46698 12.7539 1.63235C12.7888 1.79773 12.7377 1.96953 12.6182 2.08904L10.7072 4.00012L12.0001 5.29302L13.911 3.38207C14.0305 3.26254 14.2023 3.2115 14.3677 3.24637C14.5331 3.28125 14.6697 3.39732 14.7307 3.55493C14.9047 4.0038 14.9999 4.49138 14.9999 5C14.9999 7.20914 13.209 9 10.9999 9C10.6198 9 10.2514 8.94684 9.90215 8.84736L4.89566 13.9192C4.18171 14.6425 3.03692 14.7101 2.24289 14.0757C1.32876 13.3455 1.24088 11.9872 2.05327 11.1453L7.10411 5.91061C7.03588 5.61771 6.99989 5.31279 6.99989 5ZM10.9999 2C9.34303 2 7.99989 3.34315 7.99989 5C7.99989 5.31548 8.04841 5.61868 8.13805 5.90305C8.19313 6.07781 8.14821 6.26869 8.02099 6.40054L2.7729 11.8396C2.3696 12.2576 2.41323 12.9319 2.86703 13.2944C3.26123 13.6093 3.82955 13.5758 4.18398 13.2167L9.40817 7.9243C9.54702 7.78364 9.75569 7.73797 9.9406 7.80777C10.2693 7.93186 10.6261 8 10.9999 8C12.6567 8 13.9999 6.65685 13.9999 5C13.9999 4.9056 13.9955 4.81228 13.987 4.72023L12.3537 6.35368C12.2599 6.44745 12.1327 6.50013 12.0001 6.50013C11.8675 6.50013 11.7403 6.44745 11.6466 6.35368L9.64655 4.35368C9.45129 4.15842 9.45129 3.84185 9.64655 3.64658L11.2802 2.01289C11.188 2.00436 11.0945 2 10.9999 2Z"/></g>
+    <g id="codicon-chevron-right"><path d="M6.14601 3.14579C5.95101 3.34079 5.95101 3.65779 6.14601 3.85279L10.292 7.99879L6.14601 12.1448C5.95101 12.3398 5.95101 12.6568 6.14601 12.8518C6.34101 13.0468 6.65801 13.0468 6.85301 12.8518L11.353 8.35179C11.548 8.15679 11.548 7.83979 11.353 7.64478L6.85301 3.14479C6.65801 2.94979 6.34101 2.95079 6.14601 3.14579Z"/></g>
+    <g id="codicon-symbol-parameter"><path d="M4 3.5C4 3.22386 4.22386 3 4.5 3H11.5C11.7761 3 12 3.22386 12 3.5V4.5C12 4.77614 11.7761 5 11.5 5C11.2239 5 11 4.77614 11 4.5V4H8.5V12H9C9.27614 12 9.5 12.2239 9.5 12.5C9.5 12.7761 9.27614 13 9 13H7C6.72386 13 6.5 12.7761 6.5 12.5C6.5 12.2239 6.72386 12 7 12H7.5V4H5V4.5C5 4.77614 4.77614 5 4.5 5C4.22386 5 4 4.77614 4 4.5V3.5ZM4.35355 6.64645C4.54882 6.84171 4.54882 7.15829 4.35355 7.35355L2.20711 9.5L4.35355 11.6464C4.54882 11.8417 4.54882 12.1583 4.35355 12.3536C4.15829 12.5488 3.84171 12.5488 3.64645 12.3536L1.14645 9.85355C0.951184 9.65829 0.951184 9.34171 1.14645 9.14645L3.64645 6.64645C3.84171 6.45118 4.15829 6.45118 4.35355 6.64645ZM14.8536 9.14645L12.3536 6.64645C12.1583 6.45118 11.8417 6.45118 11.6464 6.64645C11.4512 6.84171 11.4512 7.15829 11.6464 7.35355L13.7929 9.5L11.6464 11.6464C11.4512 11.8417 11.4512 12.1583 11.6464 12.3536C11.8417 12.5488 12.1583 12.5488 12.3536 12.3536L14.8536 9.85355C15.0488 9.65829 15.0488 9.34171 14.8536 9.14645Z"/></g>
+  </defs>
+  <rect width="896" height="504" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="504" fill="url(#dots)"/>
+  <path d="M448 0v504" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="468" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Trace value</text>
+    <text x="384" y="33" class="small" text-anchor="end">network.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="90" class="bold">network / vnet.location</text>
+    <path d="M32 132v227" fill="none" stroke="#98bfde" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="32" cy="134" r="5" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="54" y="139" class="small link">Property &#183; network.bicep</text>
+    <text x="54" y="165" class="code">location: location</text>
+    <circle cx="32" cy="209" r="5" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="54" y="214" class="small link">Required input &#183; network.bicep</text>
+    <text x="54" y="240" class="code">param location string</text>
+    <circle cx="32" cy="284" r="5" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="54" y="289" class="small link">Argument &#183; main.bicep</text>
+    <text x="54" y="315" class="code">network.params.location: location</text>
+    <circle cx="32" cy="359" r="5" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="54" y="364" class="small link">Template default &#183; main.bicep</text>
+    <text x="54" y="390" class="code">param location string = 'westus2'</text>
+    <text x="20" y="434" class="small">Default only &#183; No deployment selected</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="468" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Trace value</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="90" class="bold">network / vnet.location</text>
+    <use href="#codicon-symbol-property" transform="translate(24 132)" fill="#515c6d"/>
+    <text x="52" y="145" class="bold">vnet.location</text>
+    <text x="52" y="167" class="small">network.bicep</text>
+    <use href="#codicon-chevron-right" transform="translate(362 133)" fill="#4b5563"/>
+    <use href="#codicon-symbol-parameter" transform="translate(24 202)" fill="#515c6d"/>
+    <text x="52" y="215" class="bold">location &#183; required</text>
+    <text x="52" y="237" class="small">network.bicep</text>
+    <use href="#codicon-chevron-right" transform="translate(362 203)" fill="#4b5563"/>
+    <text x="20" y="286" class="label">ARGUMENT ON THIS CALL</text>
+    <rect x="16" y="304" width="372" height="42" rx="6" fill="#f4f5f7"/>
+    <text x="28" y="329" class="code">location: 'eastus'</text>
+    <text x="20" y="382" class="small">This literal ends the trace.</text>
+    <path d="M0 406h404" class="rule"/>
+    <text x="232" y="443" class="small link" text-anchor="end">Back</text>
+    <rect x="252" y="420" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="442" class="small bold white" text-anchor="middle">Go to Source</text>
+  </g>
+</svg>

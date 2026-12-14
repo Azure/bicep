@@ -1,0 +1,82 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="490" viewBox="0 0 896 490" role="img" aria-labelledby="title desc">
+  <title id="title">Review a public parameter before renaming or deleting it</title>
+  <desc id="desc">Renaming affects both references and a deployment assignment. Removing the parameter would break both consumers.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .code { font: 14px Consolas, monospace }
+      .white { fill: white }
+      .green { fill: #166036 }
+      .error { fill: #922f2f }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="codicon-error"><path d="M8 1C4.14 1 1 4.14 1 8C1 11.86 4.14 15 8 15C11.86 15 15 11.86 15 8C15 4.14 11.86 1 8 1ZM8 14C4.691 14 2 11.309 2 8C2 4.691 4.691 2 8 2C11.309 2 14 4.691 14 8C14 11.309 11.309 14 8 14ZM10.854 5.854L8.708 8L10.854 10.146C11.049 10.341 11.049 10.658 10.854 10.853C10.756 10.951 10.628 10.999 10.5 10.999C10.372 10.999 10.244 10.95 10.146 10.853L8 8.707L5.854 10.853C5.756 10.951 5.628 10.999 5.5 10.999C5.372 10.999 5.244 10.95 5.146 10.853C4.951 10.658 4.951 10.341 5.146 10.146L7.292 8L5.146 5.854C4.951 5.659 4.951 5.342 5.146 5.147C5.341 4.952 5.658 4.952 5.853 5.147L7.999 7.293L10.145 5.147C10.34 4.952 10.657 4.952 10.852 5.147C11.047 5.342 11.047 5.659 10.852 5.854H10.854Z"/></g>
+    <g id="codicon-folder"><path d="M2 4.5V6H5.58579C5.71839 6 5.84557 5.94732 5.93934 5.85355L7.29289 4.5L5.93934 3.14645C5.84557 3.05268 5.71839 3 5.58579 3H3.5C2.67157 3 2 3.67157 2 4.5ZM1 4.5C1 3.11929 2.11929 2 3.5 2H5.58579C5.98361 2 6.36514 2.15804 6.64645 2.43934L8.20711 4H12.5C13.8807 4 15 5.11929 15 6.5V11.5C15 12.8807 13.8807 14 12.5 14H3.5C2.11929 14 1 12.8807 1 11.5V4.5ZM2 7V11.5C2 12.3284 2.67157 13 3.5 13H12.5C13.3284 13 14 12.3284 14 11.5V6.5C14 5.67157 13.3284 5 12.5 5H8.20711L6.64645 6.56066C6.36514 6.84197 5.98361 7 5.58579 7H2Z"/></g>
+    <g id="codicon-chevron-right"><path d="M6.14601 3.14579C5.95101 3.34079 5.95101 3.65779 6.14601 3.85279L10.292 7.99879L6.14601 12.1448C5.95101 12.3398 5.95101 12.6568 6.14601 12.8518C6.34101 13.0468 6.65801 13.0468 6.85301 12.8518L11.353 8.35179C11.548 8.15679 11.548 7.83979 11.353 7.64478L6.85301 3.14479C6.65801 2.94979 6.34101 2.95079 6.14601 3.14579Z"/></g>
+    <g id="codicon-symbol-variable"><path d="M11.279 5.78975L8.799 5.06575C8.59 5.00575 8.372 5.01475 8.168 5.08975L4.648 6.40975C4.26 6.55575 4 6.93175 4 7.34675V9.13975C4 9.57075 4.274 9.95175 4.684 10.0877L7.165 10.9147C7.268 10.9497 7.376 10.9667 7.483 10.9667C7.611 10.9667 7.739 10.9427 7.859 10.8937L11.376 9.46475C11.755 9.31175 12 8.94775 12 8.53875V6.74975C12 6.30775 11.703 5.91275 11.279 5.78975ZM11 8.53875L7.483 9.96775L5 9.13975V7.34675L8.521 6.02675L11 6.75075V8.53975V8.53875ZM7.48 7.46675L8.807 6.91375C9.06 6.80875 9.355 6.92775 9.461 7.18275C9.566 7.43775 9.446 7.73075 9.191 7.83675L7.999 8.33375V8.62575C7.999 8.90175 7.775 9.12575 7.499 9.12575C7.223 9.12575 6.999 8.90175 6.999 8.62575V8.36075L6.591 8.22475C6.329 8.13775 6.188 7.85475 6.275 7.59275C6.364 7.33075 6.647 7.19175 6.908 7.27675L7.48 7.46675Z"/><path d="M12.5 14H11.5C11.224 14 11 13.776 11 13.5C11 13.224 11.224 13 11.5 13H12.5C12.776 13 13 12.775 13 12.5V3.5C13 3.225 12.776 3 12.5 3H11.5C11.224 3 11 2.776 11 2.5C11 2.224 11.224 2 11.5 2H12.5C13.327 2 14 2.673 14 3.5V12.5C14 13.327 13.327 14 12.5 14ZM5 13.5C5 13.224 4.776 13 4.5 13H3.5C3.224 13 3 12.775 3 12.5V3.5C3 3.225 3.224 3 3.5 3H4.5C4.776 3 5 2.776 5 2.5C5 2.224 4.776 2 4.5 2H3.5C2.673 2 2 2.673 2 3.5V12.5C2 13.327 2.673 14 3.5 14H4.5C4.776 14 5 13.776 5 13.5Z"/></g>
+  </defs>
+  <rect width="896" height="490" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="490" fill="url(#dots)"/>
+  <path d="M448 0v490" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="454" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Rename parameter</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="88" class="small">New name for location</text>
+    <rect x="20" y="98" width="364" height="36" rx="6" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="32" y="121">regionName</text>
+    <text x="20" y="176" class="label">MAIN.BICEP</text>
+    <rect x="1" y="194" width="402" height="31" fill="#fff0ee"/>
+    <rect x="1" y="194" width="33" height="31" fill="#ffdad6"/>
+    <text x="17" y="214" class="code error" text-anchor="middle">-</text>
+    <text x="46" y="214" class="code">location: <tspan class="error" font-weight="600">location</tspan></text>
+    <rect x="1" y="225" width="402" height="31" fill="#e4f6eb"/>
+    <rect x="1" y="225" width="33" height="31" fill="#c8ecd6"/>
+    <text x="17" y="245" class="code green" text-anchor="middle">+</text>
+    <text x="46" y="245" class="code">location: <tspan class="green" font-weight="600">regionName</tspan></text>
+    <text x="20" y="282" class="code">output region string = regionName</text>
+    <text x="20" y="319" class="label">PROD.BICEPPARAM</text>
+    <text x="20" y="350" class="code">param regionName = 'eastus'</text>
+    <path d="M0 392h404" class="rule"/>
+    <text x="210" y="429" class="small link" text-anchor="end">Cancel</text>
+    <rect x="230" y="406" width="154" height="34" rx="5" fill="#006bbe"/>
+    <text x="307" y="428" class="small bold white" text-anchor="middle">Review in source</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="454" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Remove parameter</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="91" class="bold">location</text>
+    <rect x="16" y="111" width="372" height="39" rx="6" fill="#fff0ee"/>
+    <use href="#codicon-error" transform="translate(28 123)" fill="#a12622"/>
+    <text x="54" y="135" class="small error">Two declarations still use this input.</text>
+    <use href="#codicon-folder" transform="translate(24 183)" fill="#515c6d"/>
+    <text x="52" y="196" class="bold">network.params.location</text>
+    <text x="52" y="218" class="small">main.bicep</text>
+    <use href="#codicon-chevron-right" transform="translate(362 184)" fill="#4b5563"/>
+    <use href="#codicon-symbol-variable" transform="translate(24 252)" fill="#515c6d"/>
+    <text x="52" y="265" class="bold">region</text>
+    <text x="52" y="287" class="small">main.bicep</text>
+    <use href="#codicon-chevron-right" transform="translate(362 253)" fill="#4b5563"/>
+    <path d="M20 305h364" class="rule"/>
+    <text x="20" y="337" class="bold">1 known assignment</text>
+    <text x="384" y="337" class="small link" text-anchor="end">prod.bicepparam</text>
+    <text x="20" y="367" class="small">External callers may also use this name.</text>
+    <path d="M0 392h404" class="rule"/>
+    <text x="232" y="429" class="small link" text-anchor="end">Cancel</text>
+    <rect x="252" y="406" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="428" class="small bold white" text-anchor="middle">Find uses</text>
+  </g>
+</svg>

@@ -43,6 +43,15 @@ individual tags returned by `union(...)`, so it shows the expression and links d
 
 ![Required storage account fields and a nested access tier edit. Only properties.accessTier changes from Hot to Cool; the tags expression stays intact.](./mockups/inspector/edit-property.svg)
 
+**Edit an array item.** Continue the VM search from R04. The selected item has no `managedDisk`
+object in this example. Review the insertion on LUN 1 only. Going Back or changing the search
+must not append another disk, change array order or apply the draft.
+
+![Choose dataDisk02 and add its managed disk type. The other disk stays StandardSSD_LRS.](./mockups/inspector/array.svg)
+
+To use a value from another resource, [drag the field's link handle](./property-bindings.md#d02-drag-from-a-field)
+or choose the equivalent keyboard action. The result joins the same batch as a literal edit.
+
 | Property shape | Example | Editor |
 | --- | --- | --- |
 | Boolean | Boot diagnostics `enabled` | True or False; distinguish an omitted optional value from `false` |
@@ -53,6 +62,8 @@ individual tags returned by `union(...)`, so it shows the expression and links d
 | Dictionary | `tags` | Key/value rows for a literal object; flag duplicate keys |
 | Discriminated object | A typed object with a `kind` discriminator | Show fields for the active variant; use source if switching would discard values |
 | Computed collection | `dataDisks: [for disk in disks: ...]` | Show the expression and **Edit in source**, not editable rows for inferred instances |
+
+![Append a second address prefix without reordering the first. In a separate typed input, a destructive variant switch goes to source.](./mockups/inspector/shapes.svg)
 
 ## R06: Review changes across sections
 
@@ -76,3 +87,5 @@ returns to a clean inspector; there is nothing to apply. See [drafts and validat
 **Remove** previews the deletion of an optional property, not an assignment of `null`, `false`,
 or an empty string. Required properties cannot be removed. Don't delete a parent object, a sibling,
 or an attached comment by accident. If a minimal edit can't preserve them, offer **Edit in source**.
+
+![Remove the configured access tier. The single minus row omits that property and leaves computed tags intact.](./mockups/inspector/remove.svg)

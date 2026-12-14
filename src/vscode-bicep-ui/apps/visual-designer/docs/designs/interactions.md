@@ -9,6 +9,14 @@ and [hand cursor](../../src/ui/cursors.ts). [VS Code Codicons](https://github.co
 by Microsoft and contributors are scaled and colored under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 Keep SVGs self-contained so they render without the extension's icon font.
 
+**Working from a scenario.** Pick an [ID and mockup](../scenarios.md), then read the linked
+task before implementing. A paired illustration shows two states or alternatives, not two
+simultaneous inspectors. Full views establish anchors; panel details show content, not placement.
+Use the app's theme tokens and controls rather than copying SVG geometry into product code.
+Check entry, success, cancellation and recovery with the same example. When a decision changes,
+update the scenario, its illustration and the relevant acceptance check together. Keep earlier
+IDs and inbound links stable.
+
 ## Selection and source ownership
 
 - **Template** owns all visual authoring. **Deployment preview** and **Compare** are read-only.
@@ -37,6 +45,11 @@ dragging, visible focus in both high-contrast themes, and reduced-motion transit
 well as color to distinguish required, missing, overridden, and read-only values. Keep the
 [meaning of borders](./scopes-and-containment.md#s01-distinguish-references-from-deployments)
 independent of selection.
+
+**X04.** From a focused [Add result](./mockups/resources/add-panel.svg), press Enter to open
+[the centered form](./mockups/resources/new.svg). Tab through the fields. Enter chooses an
+open picker item without submitting. Escape dismisses the picker before the draft. After
+confirmation, focus the new node and make its inspector reachable without using the pointer.
 
 ## Panels and navigation
 
@@ -79,6 +92,12 @@ block Apply and keep the draft available for comparison with the current source.
 copy their proposed values before reloading the declaration and reapplying the changes they still
 want. Never replay a change against a different array item just because it now occupies the same index.
 
+![A hidden disk size error blocks the batch. A separate stale draft compares the old size, current source and proposed size before reloading.](./mockups/inspector/recovery.svg)
+
+**X01 and X02.** For the first case, activate the error to reveal and focus the disk size even
+if the current search hides it. For the second, copy the proposed value before reloading.
+Neither resolving a filter nor copying a draft creates a history step.
+
 ## Property diffs
 
 Use the same visual grammar for [draft review](./property-inspector.md#r06-review-changes-across-sections)
@@ -119,6 +138,11 @@ and [read-only comparison](./change-review.md#v03-inspect-a-difference). Keep th
 - A rename is a typed reversible transaction: undo renames back and redo renames again, each prepared
   against the current document. New module files (stage 9) and Extract to module (stage 11) span files
   and need multi-file validation before they can join the timeline.
+
+![X03: after creating and moving archive, the first Undo restores its position. The next removes the declaration.](./mockups/understand/history.svg)
+
+Redo both steps after panning. Check that the declaration returns before the move and the
+viewport never jumps back. Repeat with focus in a text field to check local text undo.
 
 ## Validation and release gates
 

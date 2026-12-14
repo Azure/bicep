@@ -1,0 +1,58 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="420" viewBox="0 0 896 420" role="img" aria-labelledby="title desc">
+  <title id="title">Select and move a module, then expand it</title>
+  <desc id="desc">A collapsed module and its toolbar on the left. On the right, expansion reveals vnet. Its toolbar opens the child declaration.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="folder"><defs><linearGradient id="ba550277-e5d9-459d-bfde-60aa3d6d8bb4" x1="9.252" y1="0.485" x2="8.842" y2="16.966" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffd400" /><stop offset="0.415" stop-color="#ffd000" /><stop offset="0.845" stop-color="#ffc301" /><stop offset="1" stop-color="#ffbd02" /></linearGradient></defs><g id="a2d6bd0e-ea40-44ec-b813-9a41f466150e"><g><path d="M17.579,3.283H9.727a.419.419,0,0,1-.233-.07L7.251,1.721a.42.42,0,0,0-.233-.071H.421A.42.42,0,0,0,0,2.07V15.93a.42.42,0,0,0,.421.42H17.579A.42.42,0,0,0,18,15.93V3.7A.42.42,0,0,0,17.579,3.283Z" fill="#dfa500" /><rect x="1.636" y="2.455" width="4.091" height="0.818" rx="0.172" fill="#fff" /><path d="M17.579,3.263H8.956a.421.421,0,0,0-.3.123L7.272,4.773a.42.42,0,0,1-.3.123H.421A.42.42,0,0,0,0,5.316V15.91a.42.42,0,0,0,.421.419H17.579A.42.42,0,0,0,18,15.91V3.683A.42.42,0,0,0,17.579,3.263Z" fill="url(#ba550277-e5d9-459d-bfde-60aa3d6d8bb4)" /></g></g></g>
+    <g id="codicon-go-to-file"><path fill-rule="evenodd" clip-rule="evenodd" d="M8.58594 1.00098C8.98394 1.00098 9.36646 1.15943 9.64746 1.44043L12.5605 4.35352C12.8415 4.63552 13.001 5.01704 13.001 5.41504V13.001C13.001 14.106 12.106 15.001 11.001 15.001H5.00098C3.89599 15.001 3.00098 14.106 3.00098 13.001V6.00098H4.00098V13.001C4.00098 13.553 4.44899 14.001 5.00098 14.001H11.001C11.553 14.001 12.001 13.553 12.001 13.001V6.00098H9.50098C8.67299 6.00096 8.00098 5.32897 8.00098 4.50098V2.00098C7.99198 1.97699 7.98265 1.9527 7.97266 1.92871C7.89674 1.74704 7.78717 1.5812 7.64746 1.44238L7.20605 1.00098H8.58594ZM9 4.5C9 4.776 9.224 5 9.5 5H11.793L9 2.20703V4.5Z"/><path d="M4.5 0C4.63299 0 4.75952 0.0534683 4.85352 0.147461L6.85352 2.14746C6.90042 2.19336 6.93789 2.24775 6.96289 2.30859C6.98789 2.36959 7.00097 2.43498 7.00098 2.50098C7.00098 2.56698 6.98789 2.63236 6.96289 2.69336C6.93789 2.75323 6.90043 2.80956 6.85352 2.85547L4.85352 4.85547C4.75956 4.94917 4.63278 5.00195 4.5 5.00195C4.36722 5.00195 4.24044 4.94917 4.14648 4.85547C4.05248 4.76147 3.99902 4.63398 3.99902 4.50098C3.99903 4.36799 4.05249 4.24146 4.14648 4.14746L5.29297 3.00098H2.5C2.10201 3.00098 1.72045 3.15944 1.43945 3.44043C1.15846 3.72242 1.00001 4.10298 1 4.50098V5.50098C1 5.63398 0.947516 5.76147 0.853516 5.85547C0.759563 5.94817 0.632774 6.00098 0.5 6.00098C0.367225 6.00098 0.240437 5.94917 0.146484 5.85547C0.0534844 5.76147 0 5.63398 0 5.50098V4.50098C6.17892e-06 3.83799 0.263427 3.20239 0.732422 2.7334C1.20142 2.26441 1.83701 2.00098 2.5 2.00098H5.29297L4.14648 0.855469C4.05248 0.761469 3.99902 0.633977 3.99902 0.500977C3.99903 0.367985 4.05249 0.241455 4.14648 0.147461C4.24048 0.0534683 4.36701 0 4.5 0Z"/></g>
+    <g id="codicon-move"><path d="M8.35355 1.14645C8.15829 0.951184 7.84171 0.951184 7.64645 1.14645L5.64645 3.14645C5.45118 3.34171 5.45118 3.65829 5.64645 3.85355C5.84171 4.04882 6.15829 4.04882 6.35355 3.85355L7.5 2.70711V5.5C7.5 5.77614 7.72386 6 8 6C8.27614 6 8.5 5.77614 8.5 5.5V2.70711L9.64645 3.85355C9.84171 4.04882 10.1583 4.04882 10.3536 3.85355C10.5488 3.65829 10.5488 3.34171 10.3536 3.14645L8.35355 1.14645ZM3.85355 5.64645C4.04882 5.84171 4.04882 6.15829 3.85355 6.35355L2.70711 7.5H5.5C5.77614 7.5 6 7.72386 6 8C6 8.27614 5.77614 8.5 5.5 8.5H2.70711L3.85355 9.64645C4.04882 9.84171 4.04882 10.1583 3.85355 10.3536C3.65829 10.5488 3.34171 10.5488 3.14645 10.3536L1.14645 8.35355C0.951184 8.15829 0.951184 7.84171 1.14645 7.64645L3.14645 5.64645C3.34171 5.45118 3.65829 5.45118 3.85355 5.64645ZM7.5 13.2929L6.35355 12.1464C6.15829 11.9512 5.84171 11.9512 5.64645 12.1464C5.45118 12.3417 5.45118 12.6583 5.64645 12.8536L7.64645 14.8536C7.84171 15.0488 8.15829 15.0488 8.35355 14.8536L10.3536 12.8536C10.5488 12.6583 10.5488 12.3417 10.3536 12.1464C10.1583 11.9512 9.84171 11.9512 9.64645 12.1464L8.5 13.2929V10.5C8.5 10.2239 8.27614 10 8 10C7.72386 10 7.5 10.2239 7.5 10.5V13.2929ZM12.1464 5.64645C12.3417 5.45118 12.6583 5.45118 12.8536 5.64645L14.8536 7.64645C15.0488 7.84171 15.0488 8.15829 14.8536 8.35355L12.8536 10.3536C12.6583 10.5488 12.3417 10.5488 12.1464 10.3536C11.9512 10.1583 11.9512 9.84171 12.1464 9.64645L13.2929 8.5H10.5C10.2239 8.5 10 8.27614 10 8C10 7.72386 10.2239 7.5 10.5 7.5H13.2929L12.1464 6.35355C11.9512 6.15829 11.9512 5.84171 12.1464 5.64645Z"/></g>
+    <g id="vnet" transform="scale(2)"><defs><linearGradient id="f020fb7e-2243-4501-8153-5d69bd3c34f7" x1="9.88" y1="8.59" x2="11.52" y2="10.23" gradientTransform="translate(2.03 -0.4) rotate(-0.08)" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#86d633" /><stop offset="1" stop-color="#5e9624" /></linearGradient><linearGradient id="b3c2bc94-8c7c-48a2-9719-6ee899a43a97" x1="6.18" y1="8.59" x2="7.81" y2="10.23" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#86d633" /><stop offset="1" stop-color="#5e9624" /></linearGradient><linearGradient id="e900c35d-0958-4d4f-b28f-302eeaaf52f5" x1="2.48" y1="8.59" x2="4.11" y2="10.23" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#86d633" /><stop offset="1" stop-color="#5e9624" /></linearGradient></defs><title>Icon-networking-61</title><circle cx="12.74" cy="8.99" r="1.16" fill="url(#f020fb7e-2243-4501-8153-5d69bd3c34f7)" /><circle cx="9.04" cy="9" r="1.16" fill="url(#b3c2bc94-8c7c-48a2-9719-6ee899a43a97)" /><circle cx="5.34" cy="9" r="1.16" fill="url(#e900c35d-0958-4d4f-b28f-302eeaaf52f5)" /><path d="M2.61,7.28h.94a.3.3,0,0,1,.3.3v6.94a.6.6,0,0,1-.6.6H2.31a0,0,0,0,1,0,0V7.58a.3.3,0,0,1,.3-.3Z" transform="translate(13.18 16.93) rotate(134.92)" fill="#50e6ff" /><path d="M2.56,2.91H3.5a.3.3,0,0,1,.3.3v7.43a0,0,0,0,1,0,0H2.86a.6.6,0,0,1-.6-.6V3.21a.3.3,0,0,1,.3-.3Z" transform="translate(5.66 -0.16) rotate(44.92)" fill="#1490df" /><path d="M14.15,7.28h.94a.6.6,0,0,1,.6.6v6.94a.3.3,0,0,1-.3.3h-.94a.3.3,0,0,1-.3-.3V7.28a0,0,0,0,1,0,0Z" transform="translate(12.32 -7.28) rotate(45.08)" fill="#50e6ff" /><path d="M14.81,2.91h.94a0,0,0,0,1,0,0v7.43a.3.3,0,0,1-.3.3H14.5a.3.3,0,0,1-.3-.3V3.51a.6.6,0,0,1,.6-.6Z" transform="translate(30.36 0.99) rotate(135.08)" fill="#1490df" /></g>
+  </defs>
+  <rect width="896" height="420" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="420" fill="url(#dots)"/>
+  <path d="M448 0v420" fill="none" stroke="#cdd0d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="30" y="50" class="title">Select</text>
+  <g transform="translate(102 169)">
+    <rect x="0" y="0" width="218" height="78" rx="8" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <use href="#folder" transform="translate(16 21) scale(2)"/>
+    <text x="68" y="34" class="bold">network</text>
+    <text x="68" y="55" class="label">MODULE</text>
+  </g>
+  <g transform="translate(177 123)">
+    <rect x="0" y="0" width="68" height="35" rx="7" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <use href="#codicon-go-to-file" transform="translate(9 9)" fill="#4b5563"/>
+    <g transform="translate(42 9)">
+      <path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9" fill="none" stroke="#4b5563" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <use href="#codicon-move" transform="translate(236 228)" fill="#4b5563"/>
+  <text x="224" y="316" class="small" text-anchor="middle">Drag the node to reposition it.</text>
+  <text x="224" y="345" class="small" text-anchor="middle">The toolbar opens source or expands the call.</text>
+  <text x="478" y="50" class="title">Inside network</text>
+  <g transform="translate(518 112)">
+    <rect x="0" y="0" width="308" height="185" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <use href="#folder" transform="translate(18 16) scale(1.3)"/>
+    <text x="54" y="34" class="bold">network</text>
+    <text x="151" y="34" class="label">MODULE</text>
+    <g transform="translate(35 75)">
+      <rect x="0" y="0" width="238" height="78" rx="8" fill="white" stroke="#0078d4" stroke-width="2"/>
+      <use href="#vnet" transform="translate(16 21)"/>
+      <text x="68" y="34" class="bold">vnet</text>
+      <text x="68" y="55" class="label">VIRTUAL NETWORK</text>
+    </g>
+  </g>
+  <rect x="646" y="145" width="38" height="34" rx="7" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+  <use href="#codicon-go-to-file" transform="translate(657 154)" fill="#4b5563"/>
+  <text x="672" y="346" class="small" text-anchor="middle">Go to Source opens vnet in network.bicep.</text>
+</svg>

@@ -1,0 +1,75 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="452" viewBox="0 0 896 452" role="img" aria-labelledby="title desc">
+  <title id="title">Return from a temporary reveal or step through problems</title>
+  <desc id="desc">Back restores the folded call and query. A separate Problems state offers the exact field and a file-only diagnostic.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .white { fill: white }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="codicon-arrow-left"><path d="M13.5 8.00023H3.70701L7.85301 3.85423C8.04801 3.65923 8.04801 3.34223 7.85301 3.14723C7.65801 2.95223 7.34101 2.95223 7.14601 3.14723L2.14601 8.14723C1.95101 8.34223 1.95101 8.65923 2.14601 8.85423L7.14601 13.8542C7.24401 13.9522 7.37201 14.0002 7.50001 14.0002C7.62801 14.0002 7.75601 13.9512 7.85401 13.8542C8.04901 13.6592 8.04901 13.3422 7.85401 13.1472L3.70801 9.00123H13.501C13.777 9.00123 14.001 8.77723 14.001 8.50123C14.001 8.22523 13.777 8.00123 13.501 8.00123L13.5 8.00023Z"/></g>
+    <g id="codicon-arrow-right"><path d="M13.854 8.14576L8.854 3.14576C8.659 2.95076 8.342 2.95076 8.147 3.14576C7.952 3.34076 7.952 3.65776 8.147 3.85276L12.293 7.99876H2.5C2.224 7.99876 2 8.22276 2 8.49876C2 8.77476 2.224 8.99876 2.5 8.99876H12.293L8.147 13.1448C7.952 13.3398 7.952 13.6568 8.147 13.8518C8.245 13.9498 8.373 13.9978 8.501 13.9978C8.629 13.9978 8.757 13.9488 8.855 13.8518L13.855 8.85176C14.05 8.65676 14.05 8.33976 13.855 8.14476L13.854 8.14576Z"/></g>
+    <g id="codicon-folder"><path d="M2 4.5V6H5.58579C5.71839 6 5.84557 5.94732 5.93934 5.85355L7.29289 4.5L5.93934 3.14645C5.84557 3.05268 5.71839 3 5.58579 3H3.5C2.67157 3 2 3.67157 2 4.5ZM1 4.5C1 3.11929 2.11929 2 3.5 2H5.58579C5.98361 2 6.36514 2.15804 6.64645 2.43934L8.20711 4H12.5C13.8807 4 15 5.11929 15 6.5V11.5C15 12.8807 13.8807 14 12.5 14H3.5C2.11929 14 1 12.8807 1 11.5V4.5ZM2 7V11.5C2 12.3284 2.67157 13 3.5 13H12.5C13.3284 13 14 12.3284 14 11.5V6.5C14 5.67157 13.3284 5 12.5 5H8.20711L6.64645 6.56066C6.36514 6.84197 5.98361 7 5.58579 7H2Z"/></g>
+    <g id="codicon-chevron-right"><path d="M6.14601 3.14579C5.95101 3.34079 5.95101 3.65779 6.14601 3.85279L10.292 7.99879L6.14601 12.1448C5.95101 12.3398 5.95101 12.6568 6.14601 12.8518C6.34101 13.0468 6.65801 13.0468 6.85301 12.8518L11.353 8.35179C11.548 8.15679 11.548 7.83979 11.353 7.64478L6.85301 3.14479C6.65801 2.94979 6.34101 2.95079 6.14601 3.14579Z"/></g>
+    <g id="codicon-error"><path d="M8 1C4.14 1 1 4.14 1 8C1 11.86 4.14 15 8 15C11.86 15 15 11.86 15 8C15 4.14 11.86 1 8 1ZM8 14C4.691 14 2 11.309 2 8C2 4.691 4.691 2 8 2C11.309 2 14 4.691 14 8C14 11.309 11.309 14 8 14ZM10.854 5.854L8.708 8L10.854 10.146C11.049 10.341 11.049 10.658 10.854 10.853C10.756 10.951 10.628 10.999 10.5 10.999C10.372 10.999 10.244 10.95 10.146 10.853L8 8.707L5.854 10.853C5.756 10.951 5.628 10.999 5.5 10.999C5.372 10.999 5.244 10.95 5.146 10.853C4.951 10.658 4.951 10.341 5.146 10.146L7.292 8L5.146 5.854C4.951 5.659 4.951 5.342 5.146 5.147C5.341 4.952 5.658 4.952 5.853 5.147L7.999 7.293L10.145 5.147C10.34 4.952 10.657 4.952 10.852 5.147C11.047 5.342 11.047 5.659 10.852 5.854H10.854Z"/></g>
+  </defs>
+  <rect width="896" height="452" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="452" fill="url(#dots)"/>
+  <path d="M448 0v452" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="416" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Find in graph</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <use href="#codicon-arrow-left" transform="translate(20 78)" fill="#005b9e"/>
+    <text x="47" y="91" class="small link">Back</text>
+    <use href="#codicon-arrow-right" transform="translate(116 78)" fill="#4b5563"/>
+    <text x="143" y="91" class="small">Forward</text>
+    <rect x="20" y="115" width="364" height="36" rx="6" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="32" y="138">vnet</text>
+    <rect x="12" y="182" width="380" height="62" rx="6" fill="#e5f2ff"/>
+    <use href="#codicon-folder" transform="translate(24 193)" fill="#005b9e"/>
+    <text x="52" y="206" class="bold link">network / vnet</text>
+    <text x="52" y="228" class="small">network.bicep &#183; Inside folded call</text>
+    <use href="#codicon-chevron-right" transform="translate(362 194)" fill="#4b5563"/>
+    <text x="20" y="280" class="small">Back restored your previous view.</text>
+    <text x="20" y="311" class="small">The module is folded again.</text>
+    <path d="M0 354h404" class="rule"/>
+    <text x="232" y="391" class="small link" text-anchor="end">Clear</text>
+    <rect x="252" y="368" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="390" class="small bold white" text-anchor="middle">Show on graph</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="416" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Problems</text>
+    <text x="384" y="33" class="small" text-anchor="end">2 errors</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="94">1 of 2</text>
+    <text x="384" y="94" class="small link" text-anchor="end">Previous &#183; Next</text>
+    <rect x="12" y="124" width="380" height="62" rx="6" fill="#e5f2ff"/>
+    <use href="#codicon-error" transform="translate(24 135)" fill="#005b9e"/>
+    <text x="52" y="148" class="bold link">network.params.addressPrefix</text>
+    <text x="52" y="170" class="small">main.bicep &#183; Missing required argument</text>
+    <use href="#codicon-chevron-right" transform="translate(362 136)" fill="#4b5563"/>
+    <use href="#codicon-error" transform="translate(24 220)" fill="#515c6d"/>
+    <text x="52" y="233" class="bold">Invalid parameter declaration</text>
+    <text x="52" y="255" class="small">inputs.bicep &#183; Line 4</text>
+    <use href="#codicon-chevron-right" transform="translate(362 221)" fill="#4b5563"/>
+    <path d="M20 283h364" class="rule"/>
+    <text x="20" y="323" class="bold">Selected problem</text>
+    <text x="384" y="323" class="small link" text-anchor="end">Reveal field</text>
+    <path d="M0 354h404" class="rule"/>
+    <text x="198" y="391" class="small link" text-anchor="end">Back</text>
+    <rect x="218" y="368" width="166" height="34" rx="5" fill="#006bbe"/>
+    <text x="301" y="390" class="small bold white" text-anchor="middle">VS Code Problems</text>
+  </g>
+</svg>

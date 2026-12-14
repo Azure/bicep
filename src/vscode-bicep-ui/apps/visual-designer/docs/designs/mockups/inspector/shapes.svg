@@ -1,0 +1,72 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="472" viewBox="0 0 896 472" role="img" aria-labelledby="title desc">
+  <title id="title">Edit a literal list or inspect an object variant</title>
+  <desc id="desc">Address prefixes keep their order. An object with a discriminator shows only its active fields, and a destructive switch stays in source.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .code { font: 14px Consolas, monospace }
+      .white { fill: white }
+      .green { fill: #166036 }
+      .warn { fill: #77510b }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="codicon-close"><path d="M8.70701 8.00001L12.353 4.35401C12.548 4.15901 12.548 3.84201 12.353 3.64701C12.158 3.45201 11.841 3.45201 11.646 3.64701L8.00001 7.29301L4.35401 3.64701C4.15901 3.45201 3.84201 3.45201 3.64701 3.64701C3.45201 3.84201 3.45201 4.15901 3.64701 4.35401L7.29301 8.00001L3.64701 11.646C3.45201 11.841 3.45201 12.158 3.64701 12.353C3.74501 12.451 3.87301 12.499 4.00101 12.499C4.12901 12.499 4.25701 12.45 4.35501 12.353L8.00101 8.70701L11.647 12.353C11.745 12.451 11.873 12.499 12.001 12.499C12.129 12.499 12.257 12.45 12.355 12.353C12.55 12.158 12.55 11.841 12.355 11.646L8.70901 8.00001H8.70701Z"/></g>
+    <g id="codicon-warning"><path d="M14.831 11.965L9.206 1.714C8.965 1.274 8.503 1 8 1C7.497 1 7.035 1.274 6.794 1.714L1.169 11.965C1.059 12.167 1 12.395 1 12.625C1 13.383 1.617 14 2.375 14H13.625C14.383 14 15 13.383 15 12.625C15 12.395 14.941 12.167 14.831 11.965ZM13.625 13H2.375C2.168 13 2 12.832 2 12.625C2 12.561 2.016 12.5 2.046 12.445L7.671 2.195C7.736 2.075 7.863 2 8 2C8.137 2 8.264 2.075 8.329 2.195L13.954 12.445C13.984 12.501 14 12.561 14 12.625C14 12.832 13.832 13 13.625 13ZM8.75 11.25C8.75 11.664 8.414 12 8 12C7.586 12 7.25 11.664 7.25 11.25C7.25 10.836 7.586 10.5 8 10.5C8.414 10.5 8.75 10.836 8.75 11.25ZM7.5 9V5.5C7.5 5.224 7.724 5 8 5C8.276 5 8.5 5.224 8.5 5.5V9C8.5 9.276 8.276 9.5 8 9.5C7.724 9.5 7.5 9.276 7.5 9Z"/></g>
+  </defs>
+  <rect width="896" height="472" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="472" fill="url(#dots)"/>
+  <path d="M448 0v472" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="436" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Address prefixes</text>
+    <text x="384" y="33" class="small" text-anchor="end">vnet</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="91" class="small">properties.addressSpace.addressPrefixes</text>
+    <rect x="20" y="118" width="326" height="36" rx="6" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="32" y="141" class="code">10.0.0.0/16</text>
+    <use href="#codicon-close" transform="translate(362 128)" fill="#4b5563"/>
+    <rect x="20" y="165" width="326" height="36" rx="6" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="32" y="188" class="code">10.1.0.0/16</text>
+    <use href="#codicon-close" transform="translate(362 175)" fill="#4b5563"/>
+    <text x="20" y="241" class="small link">+ Add prefix</text>
+    <text x="20" y="292" class="label">INSERT AFTER THE FIRST ITEM</text>
+    <rect x="1" y="311" width="402" height="31" fill="#e4f6eb"/>
+    <rect x="1" y="311" width="33" height="31" fill="#c8ecd6"/>
+    <text x="17" y="331" class="code green" text-anchor="middle">+</text>
+    <text x="46" y="331" class="code">'10.1.0.0/16'</text>
+    <path d="M0 374h404" class="rule"/>
+    <text x="274" y="411" class="small link" text-anchor="end">Discard</text>
+    <rect x="294" y="388" width="90" height="34" rx="5" fill="#006bbe"/>
+    <text x="339" y="410" class="small bold white" text-anchor="middle">Apply</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="436" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Object parameter</text>
+    <text x="384" y="33" class="small" text-anchor="end">config</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="91" class="small">Discriminator &#183; kind</text>
+    <rect x="20" y="101" width="364" height="36" rx="6" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="32" y="124" class="code">'basic'</text>
+    <text x="20" y="170" class="small">Active field &#183; capacity</text>
+    <rect x="20" y="180" width="364" height="36" rx="6" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="32" y="203" class="code">2</text>
+    <rect x="16" y="254" width="372" height="60" rx="6" fill="#fff4d4"/>
+    <use href="#codicon-warning" transform="translate(28 266)" fill="#77510b"/>
+    <text x="54" y="278" class="small warn">Switching to premium would remove</text>
+    <text x="54" y="299" class="small warn">capacity. Change the variant in source.</text>
+    <path d="M0 374h404" class="rule"/>
+    <text x="232" y="411" class="small link" text-anchor="end">Back</text>
+    <rect x="252" y="388" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="410" class="small bold white" text-anchor="middle">Edit in source</text>
+  </g>
+</svg>

@@ -67,6 +67,8 @@ call** to a literal. To change the fallback for all consumers of the caller's pa
 [edit the template default](./declarations.md#t04-edit-a-parameter). For optional `tags`, **Use
 module default** removes the argument rather than copying the default into the caller.
 
+![In a call with an explicit tags override, Use module default previews deleting just that argument.](./mockups/modules/clear.svg)
+
 **Acceptance for M06 and M07:** validate the draft against the selected module's current interface.
 Block Apply for missing required values or type mismatches. If the interface changes, retain the
 draft for review. Apply both edits to the caller in one undo step. Leave the definition and any
@@ -80,6 +82,8 @@ In the example, follow `networkId` to the caller's output. To create a new use, 
 compatible destination field and pick `network.outputs.id` in the [expression editor](./expression-editor.md).
 Preview the destination edit, not a change to `network.bicep`. Don't attempt to display a live Azure ID.
 
+![Inspect the id output in the definition, then select network.outputs.id from a caller's expression picker.](./mockups/modules/output.svg)
+
 ## M09: Edit a local definition
 
 Choose **View definition** and then **Edit definition** in a writable local file. Clearly identify
@@ -87,6 +91,8 @@ the affected file and known callers before editing a shared default. For example
 default for `tags` affects calls that omit it, not explicit overrides. Reuse the
 [parameter editor](./declarations.md#t04-edit-a-parameter). Offer no definition edits for published
 modules; changes requiring caller rewrites remain source-only.
+
+![With an additional backup call, only network inherits the new default. The proposed edit belongs to network.bicep.](./mockups/modules/shared-default.svg)
 
 ## M01: Browse modules
 
@@ -105,6 +111,12 @@ expressions best written in source or the inspector. The language server checks 
 relative, the file exists, is not the document, does not reference it, and targets the document's
 scope, then inserts `module <name> '<path>' = { params: { ... } }` after the last module or resource.
 The module arrives collapsed, with the stage 2 appearance, so the initial layout change stays small.
+
+![Two alternative drops in main.bicep: call network.bicep with two inputs to complete, or create security.bicep and its call together.](./mockups/modules/place.svg)
+
+**Acceptance:** start with a resource-group template before `network` exists. Confirming the
+left form adds one call, not another file. Both required arguments are visibly unfinished.
+Use [M06](#m06-supply-a-missing-argument) to complete them. Undo leaves the original module intact.
 
 ## M03: Create a module file
 
@@ -133,8 +145,23 @@ the draft intact; it must not insert a declaration with guessed parameters. Conf
 the versioned reference with empty required values, as for a workspace module. The node arrives
 collapsed; availability of published Bicep source for expansion is a separate stage 3 concern.
 
+![A restore failure keeps the registry choice and offers Retry. In a later upgrade review, incompatible bindings block the version change.](./mockups/modules/registry.svg)
+
+Here `team` is an illustrative registry alias. The version numbers and interface are examples,
+not a promise that a particular module is available. Confirming a call never changes the alias.
+
+![Browsing a template spec alias requires sign-in. A separately restored registry call has a read-only interface without published source.](./mockups/modules/remote.svg)
+
 ## M11: Change versions
 
 Before changing a pinned version, compare required inputs, removed arguments, and outputs used by
 the caller. Defer switching in the designer until it can explain breaking changes without removing
 bindings. For moving existing declarations into a new module, see [M12](./refactoring.md#m12-extract-a-module).
+
+## M13: Remove a call
+
+Start with `networkId` reading `network.outputs.id`. Reveal the blocking expression, then
+return after replacing it in source. Recheck the call and its consumers before confirmation.
+Removing `network` must leave `network.bicep` and any other call such as `backup` intact.
+
+![Remove is blocked until networkId stops reading the output. Confirmation then targets only the network call.](./mockups/modules/remove.svg)
