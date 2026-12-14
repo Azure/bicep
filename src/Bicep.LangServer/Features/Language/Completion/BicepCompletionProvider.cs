@@ -160,7 +160,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
                             yield return CreateKeywordCompletion(LanguageConstants.StackKeyword, "Stack keyword", context.ReplacementRange, priority: CompletionPriority.High);
                             yield return CreateKeywordCompletion(LanguageConstants.GroupKeyword, "Group keyword", context.ReplacementRange, priority: CompletionPriority.High);
                             yield return CreateKeywordCompletion(LanguageConstants.RuleKeyword, "Rule keyword", context.ReplacementRange, priority: CompletionPriority.High);
-                            yield return CreateKeywordCompletion(LanguageConstants.ConfigurationKeyword, "Configuration keyword", context.ReplacementRange, priority: CompletionPriority.High);
+                            yield return CreateKeywordCompletion(LanguageConstants.ConfigKeyword, "Config keyword", context.ReplacementRange, priority: CompletionPriority.High);
                         }
                         else
                         {

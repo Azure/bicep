@@ -213,6 +213,17 @@ namespace Bicep.Core.PrettyPrintV2
             this.LayoutLeadingNodes(syntax.LeadingNodes)
                 .Concat(this.Spread(syntax.Keyword, syntax.Name, syntax.Type, syntax.Assignment, syntax.Value));
 
+        private IEnumerable<Document> LayoutConfigDeclarationSyntax(ConfigDeclarationSyntax syntax)
+        {
+            var valueDoc = syntax.Value is IfConditionSyntax && syntax.Newlines.Any(SyntaxFacts.HasCommentOrDirective)
+                ? this.IndentGroup(syntax.Newlines.Append(syntax.Value))
+                : this.Layout(syntax.Value);
+            return this.LayoutLeadingNodes(syntax.LeadingNodes)
+                .Concat(syntax.Provider is not null
+                    ? this.Spread(syntax.Keyword, syntax.Name, syntax.Provider, syntax.Assignment, valueDoc)
+                    : this.Spread(syntax.Keyword, syntax.Name, syntax.Assignment, valueDoc));
+        }
+
         private IEnumerable<Document> LayoutTestDeclarationSyntax(TestDeclarationSyntax syntax)
         {
             return this.LayoutLeadingNodes(syntax.LeadingNodes)

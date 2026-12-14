@@ -130,6 +130,12 @@ namespace Bicep.Core.TypeSystem
                 case RuleDeclarationSyntax rule:
                     return GetRuleType(rule);
 
+                case ConfigDeclarationSyntax config:
+                    var configLayerType = LanguageConstants.CreateConfigLayerType();
+                    return new DeclaredTypeAssignment(
+                        config.Value is ForSyntax ? new TypedArrayType(configLayerType, TypeSymbolValidationFlags.Default) : configLayerType,
+                        config);
+
                 case TestDeclarationSyntax test:
                     return GetTestType(test);
 

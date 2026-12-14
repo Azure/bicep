@@ -184,6 +184,14 @@ namespace Bicep.Core.Semantics
             DeclareSymbol(symbol);
         }
 
+        public override void VisitConfigDeclarationSyntax(ConfigDeclarationSyntax syntax)
+        {
+            base.VisitConfigDeclarationSyntax(syntax);
+
+            var symbol = new ConfigSymbol(this.context, syntax.Name.IdentifierName, syntax);
+            DeclareSymbol(symbol);
+        }
+
         public override void VisitTestDeclarationSyntax(TestDeclarationSyntax syntax)
         {
             base.VisitTestDeclarationSyntax(syntax);

@@ -67,6 +67,7 @@ public class BuildOrchestrationCommand(
         }
 
         var rules = await BuildRulesAsync(compilation, template, parameters, CancellationToken.None);
+        await ValidateConfigurationsAsync(compilation, template, parameters, logger, CancellationToken.None);
 
         var payload = new JsonObject
         {
@@ -88,6 +89,114 @@ public class BuildOrchestrationCommand(
         }
 
         return 0;
+    }
+
+    private static async Task ValidateConfigurationsAsync(
+        Compilation compilation,
+        string template,
+        string parameters,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        var layers = Bicep.Core.Utils.Snapshots.OrchestrationConfigResolver.ParseLayersFromParametersJson(parameters);
+        if (layers.IsEmpty)
+        {
+            return;
+        }
+
+        var snapshot = await Bicep.Core.Utils.Snapshots.SnapshotHelper.GetSnapshot(
+            ResourceScope.Orchestrator,
+            template,
+            parameters,
+            tenantId: null,
+            managementGroupId: null,
+            subscriptionId: null,
+            resourceGroup: null,
+            deploymentName: null,
+            location: null,
+            externalInputs: [],
+            includeSymbolicNames: true,
+            cancellationToken: cancellationToken);
+
+        // Collect config<T>() structural contracts per stack symbolic base name from each stack's .bicepparam semantic model.
+        var contractsByStack = new Dictionary<string, List<Bicep.Core.TypeSystem.Types.ObjectType>>(StringComparer.Ordinal);
+        var referencedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (compilation.GetEntrypointSemanticModel().Root.TryGetBicepFileSemanticModelViaUsing().IsSuccess(out var model, out _) &&
+            model is SemanticModel orchestration)
+        {
+            foreach (var stack in orchestration.Root.AllStackDeclarations)
+            {
+                if (stack.TryGetSemanticModel().TryUnwrap() is not SemanticModel stackParamsModel)
+                {
+                    continue;
+                }
+
+                var configCalls = Bicep.Core.Syntax.Visitors.SyntaxAggregator
+                    .AggregateByType<FunctionCallSyntax>(stackParamsModel.SourceFile.ProgramSyntax)
+                    .Where(fc => string.Equals(fc.Name.IdentifierName, LanguageConstants.ConfigKeyword, StringComparison.Ordinal) && fc.TypeArgument is not null);
+
+                foreach (var call in configCalls)
+                {
+                    if (stackParamsModel.GetTypeInfo(call) is Bicep.Core.TypeSystem.Types.ObjectType objType)
+                    {
+                        if (!contractsByStack.TryGetValue(stack.SymbolicName, out var list))
+                        {
+                            contractsByStack[stack.SymbolicName] = list = [];
+                        }
+
+                        list.Add(objType);
+                        foreach (var propName in objType.Properties.Keys)
+                        {
+                            referencedKeys.Add(propName);
+                        }
+                    }
+                }
+            }
+        }
+
+        foreach (var resource in snapshot.PredictedResources)
+        {
+            var stackName = resource.TryGetProperty("symbolicName", out var sn) ? sn.GetString() ?? "stack" : "stack";
+            var labelsObj = resource.TryGetProperty("properties", out var props) &&
+                props.TryGetProperty("body", out var body) &&
+                body.TryGetProperty("labels", out var labelsEl)
+                ? Newtonsoft.Json.Linq.JObject.Parse(labelsEl.GetRawText())
+                : new Newtonsoft.Json.Linq.JObject();
+            var targetLabels = Bicep.Core.Utils.Snapshots.OrchestrationConfigResolver.ParseLabels(labelsObj);
+
+            var resolved = Bicep.Core.Utils.Snapshots.OrchestrationConfigResolver.Resolve(
+                layers,
+                namespaceName: string.Empty,
+                targetLabels,
+                $"stack '{stackName}'");
+
+            var baseName = System.Text.RegularExpressions.Regex.Replace(stackName, @"\[\d+\]", string.Empty);
+            if (contractsByStack.TryGetValue(baseName, out var contracts))
+            {
+                foreach (var contract in contracts)
+                {
+                    foreach (var (propName, prop) in contract.Properties)
+                    {
+                        if (prop.Flags.HasFlag(Bicep.Core.TypeSystem.Types.TypePropertyFlags.Required) &&
+                            resolved.Property(propName, StringComparison.OrdinalIgnoreCase) is null)
+                        {
+                            throw new CommandLineException(
+                                $"Configuration for stack '{stackName}' is missing required property '{propName}' (required by '{contract.Name}').");
+                        }
+                    }
+                }
+            }
+        }
+
+        if (referencedKeys.Count > 0)
+        {
+            var definedKeys = Bicep.Core.Utils.Snapshots.OrchestrationConfigResolver.CollectAllTopLevelKeys(layers);
+            var unused = definedKeys.Where(k => !referencedKeys.Contains(k)).Order(StringComparer.Ordinal).ToArray();
+            if (unused.Length > 0)
+            {
+                logger.LogWarning("Unused configuration key(s) not referenced by any stack config<T>() contract: {Keys}", string.Join(", ", unused));
+            }
+        }
     }
 
     private static JsonObject BuildSources(Compilation compilation)

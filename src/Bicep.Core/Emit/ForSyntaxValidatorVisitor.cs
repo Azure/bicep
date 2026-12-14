@@ -179,6 +179,14 @@ namespace Bicep.Core.Emit
             this.activeLoopCapableTopLevelDeclaration = null;
         }
 
+        public override void VisitConfigDeclarationSyntax(ConfigDeclarationSyntax syntax)
+        {
+            var previousDeclaration = this.activeLoopCapableTopLevelDeclaration;
+            this.activeLoopCapableTopLevelDeclaration = syntax;
+            base.VisitConfigDeclarationSyntax(syntax);
+            this.activeLoopCapableTopLevelDeclaration = previousDeclaration;
+        }
+
         public override void VisitVariableDeclarationSyntax(VariableDeclarationSyntax syntax)
         {
             if (this.inlineVariableVisitLevel == 0)
@@ -498,6 +506,7 @@ namespace Bicep.Core.Emit
                 case ModuleDeclarationSyntax module when ReferenceEquals(module.Value, syntax):
                 case StackDeclarationSyntax stack when ReferenceEquals(stack.Value, syntax):
                 case GroupDeclarationSyntax group when ReferenceEquals(group.Value, syntax):
+                case ConfigDeclarationSyntax config when ReferenceEquals(config.Value, syntax):
                 case OutputDeclarationSyntax output when ReferenceEquals(output.Value, syntax):
                 case VariableDeclarationSyntax variable when ReferenceEquals(variable.Value, syntax):
                 case ParameterAssignmentSyntax parameterAssignment when ReferenceEquals(parameterAssignment.Value, syntax):

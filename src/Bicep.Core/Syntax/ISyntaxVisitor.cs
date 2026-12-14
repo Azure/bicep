@@ -34,6 +34,7 @@ namespace Bicep.Core.Syntax
         void VisitGroupDeclarationSyntax(GroupDeclarationSyntax syntax) => throw new NotSupportedException("This visitor does not support group declarations.");
 
         void VisitRuleDeclarationSyntax(RuleDeclarationSyntax syntax) => throw new NotSupportedException("This visitor does not support rule declarations.");
+        void VisitConfigDeclarationSyntax(ConfigDeclarationSyntax syntax) => throw new NotSupportedException("This visitor does not support config declarations.");
 
         void VisitTestDeclarationSyntax(TestDeclarationSyntax syntax);
 

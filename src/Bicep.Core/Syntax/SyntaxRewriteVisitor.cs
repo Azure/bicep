@@ -376,6 +376,22 @@ namespace Bicep.Core.Syntax
         }
         void ISyntaxVisitor.VisitRuleDeclarationSyntax(RuleDeclarationSyntax syntax) => ReplaceCurrent(syntax, ReplaceRuleDeclarationSyntax);
 
+        protected virtual SyntaxBase ReplaceConfigDeclarationSyntax(ConfigDeclarationSyntax syntax)
+        {
+            var hasChanges = TryRewrite(syntax.LeadingNodes, out var leadingNodes);
+            hasChanges |= TryRewriteStrict(syntax.Keyword, out var keyword);
+            hasChanges |= TryRewriteStrict(syntax.Name, out var name);
+            hasChanges |= TryRewrite(syntax.Provider, out var provider);
+            hasChanges |= TryRewrite(syntax.Assignment, out var assignment);
+            hasChanges |= TryRewrite(syntax.Newlines, out var newlines);
+            hasChanges |= TryRewrite(syntax.Value, out var value);
+
+            return hasChanges
+                ? new ConfigDeclarationSyntax(leadingNodes, keyword, name, provider, assignment, newlines.Cast<Token>().ToImmutableArray(), value)
+                : syntax;
+        }
+        void ISyntaxVisitor.VisitConfigDeclarationSyntax(ConfigDeclarationSyntax syntax) => ReplaceCurrent(syntax, ReplaceConfigDeclarationSyntax);
+
         protected virtual SyntaxBase ReplaceTestDeclarationSyntax(TestDeclarationSyntax syntax)
         {
             var hasChanges = TryRewrite(syntax.LeadingNodes, out var leadingNodes);
@@ -937,6 +953,9 @@ namespace Bicep.Core.Syntax
         protected virtual SyntaxBase ReplaceFunctionCallSyntax(FunctionCallSyntax syntax)
         {
             var hasChanges = TryRewriteStrict(syntax.Name, out var name);
+            hasChanges |= TryRewrite(syntax.OpenChevron, out var openChevron);
+            hasChanges |= TryRewrite(syntax.TypeArgument, out var typeArgument);
+            hasChanges |= TryRewrite(syntax.CloseChevron, out var closeChevron);
             hasChanges |= TryRewriteStrict(syntax.OpenParen, out var openParen);
             hasChanges |= TryRewriteStrict(syntax.Children, out var children);
             hasChanges |= TryRewriteStrict(syntax.CloseParen, out var closeParen);
@@ -946,7 +965,7 @@ namespace Bicep.Core.Syntax
                 return syntax;
             }
 
-            return new FunctionCallSyntax(name, openParen, children, closeParen);
+            return new FunctionCallSyntax(name, openChevron as Token, typeArgument, closeChevron, openParen, children, closeParen);
         }
         void ISyntaxVisitor.VisitFunctionCallSyntax(FunctionCallSyntax syntax) => ReplaceCurrent(syntax, ReplaceFunctionCallSyntax);
 

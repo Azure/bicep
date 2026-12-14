@@ -22,4 +22,5 @@ public record EmitLimitationInfo(
     ImmutableDictionary<ParameterAssignmentSymbol, ParameterAssignmentValue> ParameterAssignments,
     ImmutableDictionary<ExtensionConfigAssignmentSymbol, ImmutableDictionary<string, ExtensionConfigAssignmentValue>> ExtensionConfigAssignments,
     ParameterAssignmentValue? UsingConfig,
-    ImmutableArray<ExternalInputDefinition>? ExternalInputDefinitions);
+    ImmutableArray<ExternalInputDefinition>? ExternalInputDefinitions,
+    ImmutableArray<JObject>? Configurations = null);

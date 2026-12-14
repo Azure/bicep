@@ -477,6 +477,34 @@ public class ParameterAssignmentEvaluator
         return Result.For(intermediate);
     }
 
+    public Result EvaluateConfig(ConfigSymbol config)
+    {
+        var context = GetExpressionEvaluationContext();
+        var valueSyntax = config.DeclaringConfig.Value;
+        try
+        {
+            if (valueSyntax is IfConditionSyntax ifCondition)
+            {
+                var condExpr = converter.ConvertToIntermediateExpression(ifCondition.ConditionExpression);
+                var condVal = EvaluateExpression(converter, condExpr, context);
+                if (condVal.Type != JTokenType.Boolean || !condVal.Value<bool>())
+                {
+                    return Result.For(new JArray());
+                }
+
+                valueSyntax = ifCondition.Body;
+            }
+
+            var intermediate = converter.ConvertToIntermediateExpression(valueSyntax);
+            return Result.For(EvaluateExpression(converter, intermediate, context));
+        }
+        catch (Exception ex)
+        {
+            return Result.For(DiagnosticBuilder.ForPosition(valueSyntax)
+                .FailedToEvaluateSubject("config", config.Name, ex.Message));
+        }
+    }
+
     public ImmutableDictionary<string, Result> EvaluateExtensionConfigAssignment(ExtensionConfigAssignmentSymbol inputExtConfigAssignment)
         => extensionConfigAssignmentResults.GetOrAdd(
             inputExtConfigAssignment,

@@ -64,8 +64,9 @@ namespace Bicep.Core.Emit
             var paramAssignmentEvaluator = new ParameterAssignmentEvaluator(model);
             var (paramAssignments, usingConfig, externalInputDefinitions) = CalculateParameterAssignments(model, paramAssignmentEvaluator, diagnostics);
             var extConfigAssignments = CalculateExtensionConfigAssignments(model, paramAssignmentEvaluator, diagnostics);
+            var configurations = CalculateConfigurations(model, paramAssignmentEvaluator, diagnostics);
 
-            return new(diagnostics.GetDiagnostics(), paramAssignments, extConfigAssignments, usingConfig, externalInputDefinitions);
+            return new(diagnostics.GetDiagnostics(), paramAssignments, extConfigAssignments, usingConfig, externalInputDefinitions, configurations);
         }
 
         private static void DetectDuplicateNames(SemanticModel semanticModel, IDiagnosticWriter diagnosticWriter, ImmutableDictionary<DeclaredResourceMetadata, ScopeHelper.ScopeData> resourceScopeData, ImmutableDictionary<ModuleSymbol, ScopeHelper.ScopeData> moduleScopeData)
@@ -707,6 +708,58 @@ namespace Bicep.Core.Emit
 
             return (generated.ToImmutableDictionary(), usingConfig, externalInputDefinitions);
         }
+
+        private static ImmutableArray<JObject>? CalculateConfigurations(
+            SemanticModel model,
+            ParameterAssignmentEvaluator evaluator,
+            IDiagnosticWriter diagnostics)
+        {
+            if (model.Root.ConfigDeclarations.IsEmpty)
+            {
+                return null;
+            }
+
+            var layers = ImmutableArray.CreateBuilder<JObject>();
+            foreach (var config in model.Root.ConfigDeclarations)
+            {
+                if (model.GetTypeInfo(config.DeclaringSyntax) is ErrorType)
+                {
+                    continue;
+                }
+
+                var result = evaluator.EvaluateConfig(config);
+                if (result.Diagnostic is { })
+                {
+                    diagnostics.Write(result.Diagnostic);
+                    continue;
+                }
+
+                if (result.Value is JArray array)
+                {
+                    for (var i = 0; i < array.Count; i++)
+                    {
+                        if (array[i] is JObject entry)
+                        {
+                            layers.Add(NormalizeConfigLayer($"{config.Name}[{i}]", entry));
+                        }
+                    }
+                }
+                else if (result.Value is JObject obj)
+                {
+                    layers.Add(NormalizeConfigLayer(config.Name, obj));
+                }
+            }
+
+            return layers.ToImmutable();
+        }
+
+        private static JObject NormalizeConfigLayer(string sourceName, JObject obj) => new()
+        {
+            ["source"] = sourceName,
+            ["namespace"] = obj["namespace"]?.DeepClone() ?? JValue.CreateNull(),
+            ["labels"] = obj["labels"]?.DeepClone() ?? new JObject(),
+            ["values"] = obj["values"]?.DeepClone() ?? new JObject(),
+        };
 
         private static ImmutableDictionary<ExtensionConfigAssignmentSymbol, ImmutableDictionary<string, ExtensionConfigAssignmentValue>> CalculateExtensionConfigAssignments(
             SemanticModel model,

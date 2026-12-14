@@ -17,6 +17,8 @@ public class ParametersJsonWriter
 {
     public const string UsingConfigPropertyName = "usingConfig";
 
+    public const string ConfigurationsPropertyName = "configurations";
+
     private ExpressionBuilder ExpressionBuilder { get; }
 
     private EmitterContext Context => ExpressionBuilder.Context;
@@ -106,6 +108,11 @@ public class ParametersJsonWriter
                     throw new UnreachableException();
                 }
             });
+        }
+
+        if (this.Context.SemanticModel.EmitLimitationInfo.Configurations is { Length: > 0 } configurations)
+        {
+            emitter.EmitProperty(ConfigurationsPropertyName, () => new JArray(configurations).WriteTo(jsonWriter));
         }
 
         jsonWriter.WriteEndObject();

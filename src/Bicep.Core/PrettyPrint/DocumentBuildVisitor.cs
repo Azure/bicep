@@ -229,6 +229,21 @@ namespace Bicep.Core.PrettyPrint
                 this.Visit(syntax.Value);
             });
 
+        public override void VisitConfigDeclarationSyntax(ConfigDeclarationSyntax syntax) =>
+            this.BuildStatement(syntax, () =>
+            {
+                this.VisitNodes(syntax.LeadingNodes);
+                this.Visit(syntax.Keyword);
+                this.documentStack.Push(Nil);
+                this.Visit(syntax.Name);
+                if (syntax.Provider is not null)
+                {
+                    this.Visit(syntax.Provider);
+                }
+                this.Visit(syntax.Assignment);
+                this.VisitOrchestrationBody(syntax.Assignment, syntax.Newlines, syntax.Value);
+            });
+
         public override void VisitTestDeclarationSyntax(TestDeclarationSyntax syntax) =>
             this.BuildStatement(syntax, () =>
             {

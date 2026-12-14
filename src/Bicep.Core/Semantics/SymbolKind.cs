@@ -28,5 +28,6 @@ namespace Bicep.Core.Semantics
         Stack,
         Group,
         Rule,
+        Config,
     }
 }

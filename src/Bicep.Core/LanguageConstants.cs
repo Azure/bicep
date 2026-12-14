@@ -73,7 +73,7 @@ namespace Bicep.Core
         public const string StackKeyword = "stack";
         public const string GroupKeyword = "group";
         public const string RuleKeyword = "rule";
-        public const string ConfigurationKeyword = "configuration";
+        public const string ConfigKeyword = "config";
         public const string TestKeyword = "test";
         public const string FunctionKeyword = "func";
         public const string ExistingKeyword = "existing";
@@ -430,6 +430,15 @@ namespace Bicep.Core
             TypeSymbolValidationFlags.Default,
             [new("labels", CreateLabelsType(), TypePropertyFlags.None, "String-valued labels shared by stacks in the group.")]);
 
+        public static ObjectType CreateConfigLayerType() => new(
+            ConfigKeyword,
+            TypeSymbolValidationFlags.Default,
+            [
+                new("namespace", String, TypePropertyFlags.None, "Optional namespace identifier for this configuration layer."),
+                new("labels", CreateLabelsType(), TypePropertyFlags.None, "String-valued labels controlling which stacks this layer applies to."),
+                new("values", Object, TypePropertyFlags.Required, "Configuration key-value pairs contributed by this layer."),
+            ]);
+
         private static ObjectType CreateLabelsType() => new("labels", TypeSymbolValidationFlags.Default, [],
             new TypeProperty(String, TypePropertyFlags.None));
 
@@ -476,10 +485,15 @@ namespace Bicep.Core
                 new("mode", denySettingsModeEnum, requiredPropFlags, "denySettings Mode."),
             ], null);
 
+            var deployModeEnum = TypeHelper.CreateTypeUnion(
+                TypeFactory.CreateStringLiteralType("onChange"),
+                TypeFactory.CreateStringLiteralType("always"));
+
             var stack = new ObjectType("StackConfig", TypeSymbolValidationFlags.Default, [
                 ..commonProps,
                 new("description", LanguageConstants.String, optionalPropFlags, "Deployment stack description."),
                 new("mode", TypeFactory.CreateStringLiteralType("stack"), requiredPropFlags),
+                new("deploy", deployModeEnum, optionalPropFlags, "Controls whether the orchestrator deploys this stack only when changes are predicted ('onChange') or on every rollout ('always')."),
                 new("actionOnUnmanage", actionOnUnmanage, requiredPropFlags, "Defines the behavior of resources that are not managed immediately after the stack is updated."),
                 new("denySettings", denySettings, requiredPropFlags, "Defines how resources deployed by the deployment stack are locked."),
                 new("preChecks", new TypedArrayType(LanguageConstants.Object, TypeSymbolValidationFlags.Default), optionalPropFlags),

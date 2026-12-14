@@ -22,15 +22,6 @@ namespace Bicep.Core.TypeSystem
 {
     public sealed class TypeAssignmentVisitor : AstVisitor
     {
-        private static readonly ObjectType configurationBodyType = new(
-            "configuration",
-            TypeSymbolValidationFlags.Default,
-            [
-                new NamedTypeProperty("labels", new ObjectType("labels", TypeSymbolValidationFlags.Default, [], new(LanguageConstants.String)), TypePropertyFlags.None),
-                new NamedTypeProperty("values", LanguageConstants.Object, TypePropertyFlags.Required),
-            ],
-            new(LanguageConstants.Any));
-
         private readonly IFeatureProvider features;
         private readonly ITypeManager typeManager;
         private readonly IBinder binder;
@@ -505,10 +496,77 @@ namespace Bicep.Core.TypeSystem
                         .Concat(linkedModel.Outputs.Select(md => md.TypeReference))
                         .SelectMany(resourceDerivedTypeDiagnosticReporter.ReportResourceDerivedTypeDiagnostics)
                         .Select(builder => builder(DiagnosticBuilder.ForPosition(syntax.Path))));
+
+                    if (linkedModel is SemanticModel paramsModel)
+                    {
+                        ValidateStackLabelContracts(syntax, symbol, paramsModel, diagnostics);
+                    }
                 }
 
                 return TypeValidator.NarrowTypeAndCollectDiagnostics(typeManager, binder, this.parsingErrorLookup, diagnostics, syntax.Value, declaredType);
             });
+
+        private void ValidateStackLabelContracts(
+            StackDeclarationSyntax syntax,
+            StackSymbol symbol,
+            SemanticModel paramsModel,
+            IDiagnosticWriter diagnostics)
+        {
+            var labelCalls = SyntaxAggregator.AggregateByType<FunctionCallSyntax>(paramsModel.SourceFile.ProgramSyntax)
+                .Where(fc => string.Equals(fc.Name.IdentifierName, "labels", StringComparison.Ordinal) && fc.TypeArgument is not null)
+                .ToArray();
+            if (labelCalls.Length == 0)
+            {
+                return;
+            }
+
+            // Collect effective label property types from group.labels + stack.labels.
+            var effectiveProps = new Dictionary<string, TypeSymbol>(StringComparer.OrdinalIgnoreCase);
+            void CollectLabelsFrom(ObjectSyntax? obj)
+            {
+                if (obj?.TryGetPropertyByName("labels")?.Value is ObjectSyntax labelsObj)
+                {
+                    foreach (var prop in labelsObj.Properties)
+                    {
+                        if (prop.TryGetKeyText() is { } key)
+                        {
+                            effectiveProps[key] = typeManager.GetTypeInfo(prop.Value);
+                        }
+                    }
+                }
+            }
+
+            CollectLabelsFrom(symbol.DeclaringGroup?.TryGetBody());
+            CollectLabelsFrom(syntax.TryGetBody());
+
+            var diagTarget = (SyntaxBase?)syntax.TryGetBody()?.TryGetPropertyByName("labels") ?? syntax.Name;
+            foreach (var call in labelCalls)
+            {
+                if (paramsModel.GetTypeInfo(call) is not ObjectType expectedLabels)
+                {
+                    continue;
+                }
+
+                var missing = expectedLabels.Properties.Values
+                    .Where(p => p.Flags.HasFlag(TypePropertyFlags.Required) && !effectiveProps.ContainsKey(p.Name))
+                    .Select(p => p.Name)
+                    .Order(StringComparer.Ordinal)
+                    .ToArray();
+                if (missing.Length > 0)
+                {
+                    diagnostics.Write(DiagnosticBuilder.ForPosition(diagTarget).StackMissingRequiredLabels(symbol.SymbolicName, missing));
+                }
+
+                foreach (var (key, expectedProp) in expectedLabels.Properties)
+                {
+                    if (effectiveProps.TryGetValue(key, out var actualType) &&
+                        TypeValidator.AreTypesAssignable(actualType, expectedProp.TypeReference.Type) == false)
+                    {
+                        diagnostics.Write(DiagnosticBuilder.ForPosition(diagTarget).StackLabelTypeMismatch(symbol.SymbolicName, key, expectedProp.TypeReference.Type, actualType));
+                    }
+                }
+            }
+        }
 
         public override void VisitGroupDeclarationSyntax(GroupDeclarationSyntax syntax)
             => AssignTypeWithDiagnostics(syntax, diagnostics =>
@@ -578,6 +636,31 @@ namespace Bicep.Core.TypeSystem
                 diagnostics.WriteMultiple(GetDeclarationAssignmentDiagnostics(declaredType, syntax.Value));
 
                 return declaredType;
+            });
+
+        public override void VisitConfigDeclarationSyntax(ConfigDeclarationSyntax syntax)
+            => AssignTypeWithDiagnostics(syntax, diagnostics =>
+            {
+                var configLayerType = LanguageConstants.CreateConfigLayerType();
+                var valueType = typeManager.GetTypeInfo(syntax.Value);
+                var targetType = syntax.Value is ForSyntax || valueType is ArrayType
+                    ? new TypedArrayType(configLayerType, TypeSymbolValidationFlags.Default)
+                    : (TypeSymbol)configLayerType;
+
+                if (syntax.TryGetBody()?.TryGetPropertyByName("namespace") is { } nsProp)
+                {
+                    if (nsProp.Value is not StringSyntax nsStr ||
+                        nsStr.TryGetLiteralValue() is not { } literal ||
+                        !Bicep.Core.Parsing.Lexer.IsValidIdentifier(literal))
+                    {
+                        diagnostics.Write(DiagnosticBuilder.ForPosition(nsProp.Value).ConfigNamespaceMustBeConstantIdentifier());
+                    }
+                }
+
+                TypeValidator.NarrowTypeAndCollectDiagnostics(typeManager, binder, parsingErrorLookup, diagnostics, syntax.Value, targetType);
+                this.ValidateDecorators(syntax.Decorators, valueType, diagnostics);
+
+                return valueType;
             });
 
         public override void VisitParameterDeclarationSyntax(ParameterDeclarationSyntax syntax)
@@ -1289,14 +1372,6 @@ namespace Bicep.Core.TypeSystem
                 if (TypeValidator.AreTypesAssignable(valueType, LanguageConstants.Any) != true)
                 {
                     return ErrorType.Create(DiagnosticBuilder.ForPosition(syntax.Value).VariableTypeAssignmentDisallowed(valueType));
-                }
-
-                if (syntax.Keyword.Text == LanguageConstants.ConfigurationKeyword)
-                {
-                    var targetType = valueType is ArrayType
-                        ? new TypedArrayType(configurationBodyType, TypeSymbolValidationFlags.Default)
-                        : (TypeSymbol)configurationBodyType;
-                    TypeValidator.NarrowTypeAndCollectDiagnostics(typeManager, binder, parsingErrorLookup, diagnostics, syntax.Value, targetType);
                 }
 
                 this.ValidateDecorators(syntax.Decorators, valueType, diagnostics);
@@ -2335,7 +2410,32 @@ namespace Bicep.Core.TypeSystem
                         return ErrorType.Create(errors.Concat(errorSymbol.GetDiagnostics()));
 
                     case FunctionSymbol function:
-                        return GetFunctionSymbolType(function, syntax, errors, diagnostics);
+                        var returnType = GetFunctionSymbolType(function, syntax, errors, diagnostics);
+                        if (syntax.TypeArgument is { } typeArgSyntax)
+                        {
+                            var typeArgType = typeManager.GetTypeInfo(typeArgSyntax);
+                            if (typeArgType is ErrorType)
+                            {
+                                return typeArgType;
+                            }
+
+                            var unwrapped = typeArgType is TypeType tt ? tt.Unwrapped : typeArgType;
+                            if (returnType is ErrorType)
+                            {
+                                return returnType;
+                            }
+
+                            if (!string.Equals(function.Name, "labels", StringComparison.Ordinal) &&
+                                !string.Equals(function.Name, LanguageConstants.ConfigKeyword, StringComparison.Ordinal))
+                            {
+                                diagnostics.Write(DiagnosticBuilder.ForPosition(typeArgSyntax).GenericTypeArgumentNotSupportedOnFunction(function.Name));
+                                return returnType;
+                            }
+
+                            return unwrapped;
+                        }
+
+                        return returnType;
 
                     case DeclaredFunctionSymbol declaredFunction:
                         return GetFunctionSymbolType(declaredFunction, syntax, errors, diagnostics);

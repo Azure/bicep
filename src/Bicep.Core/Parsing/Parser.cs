@@ -74,7 +74,7 @@ namespace Bicep.Core.Parsing
                             LanguageConstants.StackKeyword when orchestrationEnabled => this.StackDeclaration(leadingNodes),
                             LanguageConstants.GroupKeyword when orchestrationEnabled => this.GroupDeclaration(leadingNodes),
                             LanguageConstants.RuleKeyword when orchestrationEnabled => this.RuleDeclaration(leadingNodes),
-                            LanguageConstants.ConfigurationKeyword when orchestrationEnabled => this.ConfigurationDeclaration(leadingNodes),
+                            LanguageConstants.ConfigKeyword when orchestrationEnabled => this.ConfigDeclaration(leadingNodes),
                             LanguageConstants.TestKeyword => this.TestDeclaration(leadingNodes),
                             LanguageConstants.ImportKeyword => this.ImportDeclaration(leadingNodes),
                             LanguageConstants.ExtensionKeyword => this.ExtensionDeclaration(ExpectKeyword(current.Text), leadingNodes),

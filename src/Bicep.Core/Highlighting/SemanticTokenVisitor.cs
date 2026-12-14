@@ -207,6 +207,13 @@ public class SemanticTokenVisitor : CstVisitor
         base.VisitRuleDeclarationSyntax(syntax);
     }
 
+    public override void VisitConfigDeclarationSyntax(ConfigDeclarationSyntax syntax)
+    {
+        AddTokenType(syntax.Keyword, SemanticTokenType.Keyword);
+        AddTokenType(syntax.Name, SemanticTokenType.Variable);
+        base.VisitConfigDeclarationSyntax(syntax);
+    }
+
     public override void VisitTestDeclarationSyntax(TestDeclarationSyntax syntax)
     {
         AddTokenType(syntax.Keyword, SemanticTokenType.Keyword);

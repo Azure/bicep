@@ -55,12 +55,9 @@ internal static class OrchestrationSyntaxValidator
             WriteDiagnostic(syntax.Keyword);
         }
 
-        public override void VisitVariableDeclarationSyntax(VariableDeclarationSyntax syntax)
+        public override void VisitConfigDeclarationSyntax(ConfigDeclarationSyntax syntax)
         {
-            if (syntax.Keyword.Text == LanguageConstants.ConfigurationKeyword)
-            {
-                WriteDiagnostic(syntax.Keyword);
-            }
+            WriteDiagnostic(syntax.Keyword);
         }
 
         private void WriteDiagnostic(Token keyword) => diagnostics.Write(

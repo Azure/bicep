@@ -218,6 +218,18 @@ namespace Bicep.Core.Semantics
             allowedFlags = FunctionFlags.Default;
         }
 
+        public override void VisitConfigDeclarationSyntax(ConfigDeclarationSyntax syntax)
+        {
+            this.VisitNodes(syntax.LeadingNodes);
+            this.Visit(syntax.Keyword);
+            this.Visit(syntax.Name);
+            this.Visit(syntax.Provider);
+            this.Visit(syntax.Assignment);
+            allowedFlags = FunctionFlags.RequiresInlining;
+            this.Visit(syntax.Value);
+            allowedFlags = FunctionFlags.Default;
+        }
+
         public override void VisitTestDeclarationSyntax(TestDeclarationSyntax syntax)
         {
             this.VisitNodes(syntax.LeadingNodes);
@@ -341,6 +353,7 @@ namespace Bicep.Core.Semantics
         {
             FunctionFlags currentFlags = allowedFlags;
             this.Visit(syntax.Name);
+            this.Visit(syntax.TypeArgument);
             this.Visit(syntax.OpenParen);
             allowedFlags = allowedFlags.HasAnyDecoratorFlag() ? FunctionFlags.Default : allowedFlags;
             this.VisitNodes(syntax.Children);

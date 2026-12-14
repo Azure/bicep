@@ -25,15 +25,18 @@ With the feature enabled, Bicep parses, formats, and highlights these declaratio
 ```bicep
 targetScope = 'orchestrator'
 
-configuration settings = {
-  regions: ['eastus', 'westus']
+config settings = {
+  labels: {}
+  values: {
+    regions: ['eastus', 'westus']
+  }
 }
 
 stack global 'global.bicepparam' = {
   labels: { stage: 'global' }
 }
 
-group regional = [for region in settings.regions: {
+group regional = [for region in config.regions: {
   stack app 'app.bicepparam' = {
     inputs: { location: region }
   }

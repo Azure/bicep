@@ -66,14 +66,39 @@ public partial class Parser
         return new(leadingNodes, keyword, name, type, assignment, value);
     }
 
-    private VariableDeclarationSyntax ConfigurationDeclaration(IEnumerable<SyntaxBase> leadingNodes)
+    private ConfigDeclarationSyntax ConfigDeclaration(IEnumerable<SyntaxBase> leadingNodes)
     {
-        var keyword = ExpectKeyword(LanguageConstants.ConfigurationKeyword);
+        var keyword = ExpectKeyword(LanguageConstants.ConfigKeyword);
         var name = IdentifierWithRecovery(b => b.ExpectedOrchestrationIdentifier(keyword.Text), RecoveryFlags.None,
-            TokenType.Assignment, TokenType.NewLine);
-        var assignment = WithRecovery(Assignment, GetSuppressionFlag(name), TokenType.NewLine);
-        var value = WithRecovery(() => Expression(ExpressionFlags.AllowComplexLiterals), GetSuppressionFlag(assignment), TokenType.NewLine);
+            TokenType.StringComplete, TokenType.StringLeftPiece, TokenType.Assignment, TokenType.NewLine);
+        SyntaxBase? provider = null;
+        if (!name.IsSkipped && reader.Peek().Type is TokenType.StringComplete or TokenType.StringLeftPiece)
+        {
+            provider = WithRecovery(
+                () => ThrowIfSkipped(InterpolableString, b => b.ExpectedRuleTypeString()),
+                RecoveryFlags.None, TokenType.Assignment, TokenType.NewLine);
+        }
+        var assignment = WithRecovery(Assignment, GetSuppressionFlag(provider ?? name), TokenType.LeftBrace, TokenType.NewLine);
+        var newlines = !assignment.IsSkipped && reader.Peek(skipNewlines: true).IsKeyword(LanguageConstants.IfKeyword)
+            ? NewLines().ToImmutableArray()
+            : [];
+        var value = WithRecovery(() =>
+        {
+            if (reader.Peek().IsKeyword(LanguageConstants.IfKeyword))
+            {
+                return IfCondition(ExpressionFlags.AllowComplexLiterals, insideForExpression: false);
+            }
 
-        return new(leadingNodes, keyword, name, null, assignment, value);
+            if (reader.Peek().Type == TokenType.LeftSquare &&
+                reader.PeekAhead(skipNewlines: true) is { } next &&
+                next.IsKeyword(LanguageConstants.ForKeyword))
+            {
+                return ForExpression(ExpressionFlags.AllowComplexLiterals, isResourceOrModuleContext: true);
+            }
+
+            return Expression(ExpressionFlags.AllowComplexLiterals);
+        }, GetSuppressionFlag(assignment), TokenType.NewLine);
+
+        return new(leadingNodes, keyword, name, provider, assignment, newlines, value);
     }
 }

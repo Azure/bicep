@@ -43,6 +43,7 @@ namespace Bicep.Core.Semantics
             var stackDeclarations = ImmutableArray.CreateBuilder<StackSymbol>();
             var groupDeclarations = ImmutableArray.CreateBuilder<GroupSymbol>();
             var ruleDeclarations = ImmutableArray.CreateBuilder<RuleSymbol>();
+            var configDeclarations = ImmutableArray.CreateBuilder<ConfigSymbol>();
             var outputDeclarations = ImmutableArray.CreateBuilder<OutputSymbol>();
             var assertDeclarations = ImmutableArray.CreateBuilder<AssertSymbol>();
             var parameterAssignments = ImmutableArray.CreateBuilder<ParameterAssignmentSymbol>();
@@ -98,6 +99,9 @@ namespace Bicep.Core.Semantics
                     case RuleSymbol rule:
                         ruleDeclarations.Add(rule);
                         break;
+                    case ConfigSymbol config:
+                        configDeclarations.Add(config);
+                        break;
                     case OutputSymbol output:
                         outputDeclarations.Add(output);
                         break;
@@ -144,6 +148,7 @@ namespace Bicep.Core.Semantics
             StackDeclarations = stackDeclarations.ToImmutable();
             GroupDeclarations = groupDeclarations.ToImmutable();
             RuleDeclarations = ruleDeclarations.ToImmutable();
+            ConfigDeclarations = configDeclarations.ToImmutable();
             OutputDeclarations = outputDeclarations.ToImmutable();
             AssertDeclarations = assertDeclarations.ToImmutable();
             ParameterAssignments = parameterAssignments.ToImmutable();
@@ -175,6 +180,7 @@ namespace Bicep.Core.Semantics
             .Concat(this.StackDeclarations)
             .Concat(this.GroupDeclarations)
             .Concat(this.RuleDeclarations)
+            .Concat(this.ConfigDeclarations)
             .Concat(this.OutputDeclarations)
             .Concat(this.AssertDeclarations)
             .Concat(this.ParameterAssignments)
@@ -231,6 +237,8 @@ namespace Bicep.Core.Semantics
                 .OfType<StackSymbol>());
 
         public ImmutableArray<RuleSymbol> RuleDeclarations { get; }
+
+        public ImmutableArray<ConfigSymbol> ConfigDeclarations { get; }
 
         public ImmutableArray<OutputSymbol> OutputDeclarations { get; }
 

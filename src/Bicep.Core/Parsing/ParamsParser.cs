@@ -68,6 +68,7 @@ namespace Bicep.Core.Parsing
                             LanguageConstants.ExtensionConfigKeyword => this.ExtensionConfigAssignment(leadingNodes),
                             LanguageConstants.ExtensionKeyword => this.ExtensionDeclaration(ExpectKeyword(current.Text), leadingNodes),
                             LanguageConstants.TypeKeyword => this.TypeDeclaration(leadingNodes),
+                            LanguageConstants.ConfigKeyword when featureProvider.OrchestrationEnabled => this.ConfigDeclaration(leadingNodes),
                             _ => throw new ExpectedTokenException(current, b => b.UnrecognizedParamsFileDeclaration(featureProvider.ModuleExtensionConfigsEnabled)),
                         },
                         TokenType.NewLine => this.NewLine(),
@@ -138,6 +139,42 @@ namespace Bicep.Core.Parsing
             var config = this.WithRecovery(() => this.Object(ExpressionFlags.AllowComplexLiterals), RecoveryFlags.None, TokenType.NewLine);
 
             return new(keyword, config);
+        }
+
+        private ConfigDeclarationSyntax ConfigDeclaration(ImmutableArray<SyntaxBase> leadingNodes)
+        {
+            var keyword = ExpectKeyword(LanguageConstants.ConfigKeyword);
+            var name = this.IdentifierWithRecovery(b => b.ExpectedOrchestrationIdentifier(keyword.Text), RecoveryFlags.None,
+                TokenType.StringComplete, TokenType.StringLeftPiece, TokenType.Assignment, TokenType.NewLine);
+            SyntaxBase? provider = null;
+            if (!name.IsSkipped && reader.Peek().Type is TokenType.StringComplete or TokenType.StringLeftPiece)
+            {
+                provider = this.WithRecovery(
+                    () => ThrowIfSkipped(this.InterpolableString, b => b.ExpectedRuleTypeString()),
+                    RecoveryFlags.None, TokenType.Assignment, TokenType.NewLine);
+            }
+            var assignment = this.WithRecovery(this.Assignment, GetSuppressionFlag(provider ?? name), TokenType.LeftBrace, TokenType.NewLine);
+            var newlines = !assignment.IsSkipped && reader.Peek(skipNewlines: true).IsKeyword(LanguageConstants.IfKeyword)
+                ? this.NewLines().ToImmutableArray()
+                : [];
+            var value = this.WithRecovery(() =>
+            {
+                if (reader.Peek().IsKeyword(LanguageConstants.IfKeyword))
+                {
+                    return this.IfCondition(ExpressionFlags.AllowComplexLiterals, insideForExpression: false);
+                }
+
+                if (reader.Peek().Type == TokenType.LeftSquare &&
+                    reader.PeekAhead(skipNewlines: true) is { } next &&
+                    next.IsKeyword(LanguageConstants.ForKeyword))
+                {
+                    return this.ForExpression(ExpressionFlags.AllowComplexLiterals, isResourceOrModuleContext: true);
+                }
+
+                return this.Expression(ExpressionFlags.AllowComplexLiterals);
+            }, GetSuppressionFlag(assignment), TokenType.NewLine);
+
+            return new(leadingNodes, keyword, name, provider, assignment, newlines, value);
         }
 
         private UsingWithClauseSyntax UsingWithClause()

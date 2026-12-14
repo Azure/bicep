@@ -2177,6 +2177,34 @@ namespace Bicep.Core.Diagnostics
             public Diagnostic NestedStackLoopInGroupLoop() => CoreError(
                 "BCP481",
                 "A stack cannot use a loop inside a looping group.");
+
+            public Diagnostic ConfigReferenceNotAllowedInLabels(string name) => CoreError(
+                "BCP482",
+                $"""Configuration "{name}" cannot be referenced inside a stack or group 'labels' property.""");
+
+            public Diagnostic ConfigNamespaceMustBeConstantIdentifier() => CoreError(
+                "BCP483",
+                "The 'namespace' property of a config declaration must be a compile-time constant identifier string.");
+
+            public Diagnostic ConfigNamespaceNameConflict(string name) => CoreError(
+                "BCP484",
+                $"""The config namespace "{name}" conflicts with another declaration of the same name.""");
+
+            public Diagnostic AmbiguousConfigKey(string key, string namespaceDisplay, string firstSource, string secondSource) => CoreError(
+                "BCP485",
+                $"""Ambiguous config key "{key}" in {namespaceDisplay}: set by both "{firstSource}" and "{secondSource}" with overlapping non-dominated labels.""");
+
+            public Diagnostic StackMissingRequiredLabels(string stackName, IEnumerable<string> missingLabels) => CoreError(
+                "BCP486",
+                $"""Stack "{stackName}" is missing required label(s): {string.Join(", ", missingLabels.Select(l => $"\"{l}\""))}.""");
+
+            public Diagnostic StackLabelTypeMismatch(string stackName, string labelName, TypeSymbol expected, TypeSymbol actual) => CoreError(
+                "BCP487",
+                $"""Label "{labelName}" on stack "{stackName}" has type "{actual}", which is not assignable to expected type "{expected}".""");
+
+            public Diagnostic GenericTypeArgumentNotSupportedOnFunction(string functionName) => CoreError(
+                "BCP488",
+                $"""Function "{functionName}" does not accept a generic type argument.""");
         }
 
         public static DiagnosticBuilderInternal ForPosition(TextSpan span)

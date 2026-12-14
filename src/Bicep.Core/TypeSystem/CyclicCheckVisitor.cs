@@ -78,6 +78,9 @@ namespace Bicep.Core.TypeSystem
         public override void VisitRuleDeclarationSyntax(RuleDeclarationSyntax syntax)
             => VisitDeclaration(syntax, base.VisitRuleDeclarationSyntax);
 
+        public override void VisitConfigDeclarationSyntax(ConfigDeclarationSyntax syntax)
+            => VisitDeclaration(syntax, base.VisitConfigDeclarationSyntax);
+
         public override void VisitTestDeclarationSyntax(TestDeclarationSyntax syntax)
             => VisitDeclaration(syntax, base.VisitTestDeclarationSyntax);
 

@@ -458,10 +458,112 @@ namespace Bicep.Core.Parsing
             return (functionName, openParen, itemsOrTokens, closeParen);
         }
 
+        private bool LooksLikeGenericFunctionCall()
+        {
+            if (reader.Peek().Type != TokenType.LeftChevron)
+            {
+                return false;
+            }
+
+            var angleDepth = 0;
+            var braceDepth = 0;
+            var bracketDepth = 0;
+            var parenDepth = 0;
+            for (var i = 0; ; i++)
+            {
+                var token = reader.PeekAhead(i);
+                if (token is null || token.Type == TokenType.EndOfFile)
+                {
+                    return false;
+                }
+
+                switch (token.Type)
+                {
+                    case TokenType.LeftChevron:
+                        angleDepth++;
+                        break;
+                    case TokenType.RightChevron:
+                        angleDepth--;
+                        if (angleDepth == 0 && braceDepth == 0 && bracketDepth == 0 && parenDepth == 0)
+                        {
+                            return reader.PeekAhead(i + 1)?.Type == TokenType.LeftParen;
+                        }
+                        break;
+                    case TokenType.LeftBrace:
+                        braceDepth++;
+                        break;
+                    case TokenType.RightBrace:
+                        if (--braceDepth < 0)
+                        {
+                            return false;
+                        }
+                        break;
+                    case TokenType.LeftSquare:
+                        bracketDepth++;
+                        break;
+                    case TokenType.RightSquare:
+                        if (--bracketDepth < 0)
+                        {
+                            return false;
+                        }
+                        break;
+                    case TokenType.LeftParen:
+                        parenDepth++;
+                        break;
+                    case TokenType.RightParen:
+                        if (--parenDepth < 0)
+                        {
+                            return false;
+                        }
+                        break;
+                    case TokenType.LogicalAnd:
+                    case TokenType.LogicalOr:
+                    case TokenType.Equals:
+                    case TokenType.NotEquals:
+                    case TokenType.EqualsInsensitive:
+                    case TokenType.NotEqualsInsensitive:
+                    case TokenType.LessThanOrEqual:
+                    case TokenType.GreaterThanOrEqual:
+                    case TokenType.Assignment:
+                    case TokenType.Plus:
+                    case TokenType.Minus:
+                    case TokenType.Slash:
+                    case TokenType.Modulo:
+                    case TokenType.Arrow:
+                        return false;
+                    case TokenType.NewLine:
+                        if (braceDepth == 0 && bracketDepth == 0 && parenDepth == 0)
+                        {
+                            return false;
+                        }
+                        break;
+                }
+            }
+        }
+
         private SyntaxBase FunctionCallOrVariableAccess(ExpressionFlags expressionFlags)
         {
             var identifierToken = Expect(TokenType.Identifier, b => b.ExpectedVariableOrFunctionName());
             var identifier = new IdentifierSyntax(identifierToken);
+
+            if (Check(TokenType.LeftChevron) && LooksLikeGenericFunctionCall())
+            {
+                var openChevron = Expect(TokenType.LeftChevron, b => b.ExpectedCharacter("<"));
+                var typeArgument = WithRecovery(() => Type(allowOptionalResourceType: false), RecoveryFlags.None, TokenType.RightChevron, TokenType.LeftParen, TokenType.NewLine);
+                SyntaxBase closeChevron = Check(TokenType.RightChevron)
+                    ? reader.Read()
+                    : SkipEmpty(b => b.ExpectedCharacter(">"));
+                var functionCall = FunctionCallAccess(identifier, expressionFlags);
+
+                return new FunctionCallSyntax(
+                    functionCall.Identifier,
+                    openChevron,
+                    typeArgument,
+                    closeChevron,
+                    functionCall.OpenParen,
+                    functionCall.ArgumentNodes,
+                    functionCall.CloseParen);
+            }
 
             if (Check(TokenType.LeftParen))
             {

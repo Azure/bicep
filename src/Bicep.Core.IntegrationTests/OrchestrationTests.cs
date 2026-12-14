@@ -31,7 +31,7 @@ public class OrchestrationTests : TestBase
             ("main.bicep", """
                 targetScope = 'orchestrator'
 
-                configuration settings = {
+                config settings = {
                   labels: { env: 'prod' }
                   values: { region: 'eastus' }
                 }
@@ -149,18 +149,20 @@ public class OrchestrationTests : TestBase
                 param regions array = ['westus', 'eastus']
                 param isDogfood bool = false
 
-                configuration global = {
+                config global = {
+                  labels: {}
                   values: { environment: 'production' }
                 }
-                configuration regional = [for region in regions: {
+                config regional = [for region in regions: {
                   labels: { region: region }
                   values: { location: region }
                 }]
                 group apps = [for (region, i) in regions: {
+                  labels: { region: region }
                   stack backend './stack.bicepparam' = {
-                    labels: {
-                      environment: global.values.environment
-                      region: regional[i].values.location
+                    inputs: {
+                      environment: config.environment
+                      location: config.location
                     }
                   }
                 }]
@@ -171,11 +173,11 @@ public class OrchestrationTests : TestBase
                 """));
 
         result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
-        result.Template!["variables"]!["global"]!["values"]!["environment"]!.Value<string>().Should().Be("production");
-        result.Template["variables"]!["copy"]!.Children().Should().Contain(item => item["name"]!.Value<string>() == "regional");
-        var labels = result.Template["resources"]!["apps::backend"]!["properties"]!["body"]!["labels"]!;
-        labels["environment"]!.Value<string>().Should().Contain("variables('global')");
-        labels["region"]!.Value<string>().Should().Contain("variables('regional')");
+        result.Template!["resources"]!["__bicepConfig_global"]!["type"]!.Value<string>().Should().Be("OrchestrationConfig");
+        result.Template["resources"]!["__bicepConfig_regional"]!["copy"]!["name"]!.Value<string>().Should().Be("__bicepConfig_regional");
+        var inputs = result.Template["resources"]!["apps::backend"]!["properties"]!["body"]!["inputs"]!;
+        inputs["environment"]!.Value<string>().Should().Contain("__bicep.__resolveConfig");
+        inputs["location"]!.Value<string>().Should().Contain("__bicep.__resolveConfig");
     }
 
     [TestMethod]
@@ -189,19 +191,20 @@ public class OrchestrationTests : TestBase
                 targetScope = 'orchestrator'
                 param regions array = ['westus', 'eastus']
 
-                configuration global = {
+                config global = {
+                  labels: {}
                   values: { environment: 'production' }
                 }
-                configuration regional = [for region in regions: {
+                config regional = [for region in regions: {
                   labels: { region: region }
                   values: { location: region }
                 }]
                 group apps = [for (region, i) in regions: {
                   labels: { region: region }
                   stack backend './stack.bicepparam' = {
-                    labels: {
-                      environment: global.values.environment
-                      location: regional[i].values.location
+                    inputs: {
+                      environment: config.environment
+                      location: config.location
                     }
                   }
                 }]
@@ -386,23 +389,23 @@ public class OrchestrationTests : TestBase
             ("main.bicep", """
                 targetScope = 'orchestrator'
 
-                configuration validSingle = {
+                config validSingle = {
                   labels: { env: 'prod' }
                   values: { count: 1 }
                 }
 
-                configuration validArray = [
+                config validArray = [
                   {
                     labels: { env: 'dev' }
                     values: { count: 2 }
                   }
                 ]
 
-                configuration missingValues = {
+                config missingValues = {
                   labels: { env: 'prod' }
                 }
 
-                configuration badLabelType = {
+                config badLabelType = {
                   labels: { env: 123 }
                   values: {}
                 }

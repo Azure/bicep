@@ -75,6 +75,7 @@ namespace Bicep.Core.PrettyPrintV2
         public void VisitGroupDeclarationSyntax(GroupDeclarationSyntax syntax) => this.Apply(syntax, this.LayoutGroupDeclarationSyntax);
 
         public void VisitRuleDeclarationSyntax(RuleDeclarationSyntax syntax) => this.Apply(syntax, this.LayoutRuleDeclarationSyntax);
+        public void VisitConfigDeclarationSyntax(ConfigDeclarationSyntax syntax) => this.Apply(syntax, this.LayoutConfigDeclarationSyntax);
 
         public void VisitTestDeclarationSyntax(TestDeclarationSyntax syntax) => this.Apply(syntax, this.LayoutTestDeclarationSyntax);
 

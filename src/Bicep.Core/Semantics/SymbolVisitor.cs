@@ -72,6 +72,11 @@ namespace Bicep.Core.Semantics
             VisitDescendants(symbol);
         }
 
+        public virtual void VisitConfigSymbol(ConfigSymbol symbol)
+        {
+            VisitDescendants(symbol);
+        }
+
         public virtual void VisitTestSymbol(TestSymbol symbol)
         {
             VisitDescendants(symbol);

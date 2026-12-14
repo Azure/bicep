@@ -137,6 +137,17 @@ namespace Bicep.Core.Syntax
             this.Visit(syntax.Value);
         }
 
+        public override void VisitConfigDeclarationSyntax(ConfigDeclarationSyntax syntax)
+        {
+            this.VisitNodes(syntax.LeadingNodes);
+            this.Visit(syntax.Keyword);
+            this.Visit(syntax.Name);
+            this.Visit(syntax.Provider);
+            this.Visit(syntax.Assignment);
+            this.VisitNodes(syntax.Newlines);
+            this.Visit(syntax.Value);
+        }
+
         public override void VisitTestDeclarationSyntax(TestDeclarationSyntax syntax)
         {
             this.VisitNodes(syntax.LeadingNodes);
@@ -406,6 +417,9 @@ namespace Bicep.Core.Syntax
         public override void VisitFunctionCallSyntax(FunctionCallSyntax syntax)
         {
             this.Visit(syntax.Name);
+            this.Visit(syntax.OpenChevron);
+            this.Visit(syntax.TypeArgument);
+            this.Visit(syntax.CloseChevron);
             this.Visit(syntax.OpenParen);
             this.VisitNodes(syntax.Children);
             this.Visit(syntax.CloseParen);
