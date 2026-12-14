@@ -967,7 +967,8 @@ namespace Bicep.Decompiler
                     return (name, expression);
                 }));
 
-            var typeSyntax = TryParseType(value.Value?["type"]) ?? throw new ConversionFailedException($"Unable to locate 'type' for parameter '{value.Name}'", value);
+            var typeSyntax = TryParseType(value.Value?["type"])
+                ?? throw new ConversionFailedException($"Parameter '{value.Name}' is missing the required 'type' property. ARM template parameters must declare a type, for example \"type\": \"string\".", value);
 
             switch (typeSyntax.Name.IdentifierName)
             {
