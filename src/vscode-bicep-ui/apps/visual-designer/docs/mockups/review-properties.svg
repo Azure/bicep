@@ -1,0 +1,113 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="600" viewBox="0 0 896 600" role="img" aria-labelledby="title desc">
+  <title id="title">Review and apply three edits to webVm</title>
+  <desc id="desc">The inspector has scrolled past storage to boot diagnostics and tags. Review shows all three changes, including the offscreen disk size. Each can be reverted separately before applying them together.</desc>
+  <defs>
+    <style>
+      text { font: 15px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .strong { font-weight: 600 }
+      .hint { font-size: 13px; fill: #515c6d }
+      .blue { fill: #005b9e }
+      .old, .new { font: 14px Consolas, monospace }
+      .old { fill: #922f2f }
+      .new { fill: #166036 }
+      .line { fill: none; stroke: #515c6d; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+      .field { fill: #fff; stroke: #b8bfca }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <path id="down" d="M0 0l5 5 5-5" class="line"/>
+    <g id="panel">
+      <rect width="400" height="564" rx="12" fill="#fff" stroke="#cdd0d6"/>
+      <path d="M0 502h400" stroke="#cdd0d6"/>
+      <rect x="192" y="516" width="84" height="34" rx="5" fill="#eceef1"/>
+      <text x="234" y="538" text-anchor="middle">Discard</text>
+      <rect x="284" y="516" width="96" height="34" rx="5" fill="#006bbe"/>
+      <text x="332" y="538" text-anchor="middle" class="strong" style="fill:#fff">Apply all</text>
+    </g>
+    <g id="diff">
+      <text x="380" y="0" class="hint blue" text-anchor="end">Revert</text>
+      <rect x="20" y="14" width="360" height="31" rx="4" fill="#fff0ee"/>
+      <rect x="20" y="46" width="360" height="31" rx="4" fill="#e4f6eb"/>
+    </g>
+    <g id="tag">
+      <rect width="148" height="35" rx="6" class="field"/>
+      <rect x="156" width="172" height="35" rx="6" class="field"/>
+      <path d="M344 13l9 9m0-9-9 9" class="line"/>
+    </g>
+  </defs>
+  <rect width="896" height="600" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="600" fill="url(#dots)"/>
+  <path d="M448 0v600" stroke="#d4d6db"/>
+  <g transform="translate(24 18)">
+    <use href="#panel"/>
+    <rect x="20" y="18" width="32" height="22" rx="3" fill="#0078d4"/>
+    <path d="M24 22h24v14H24z" fill="#b6d9fa"/>
+    <path d="M30 29l6-5 6 5-6 5zM32 40v4h-5v3h18v-3h-5v-4z" fill="#0078d4"/>
+    <text x="65" y="30" class="strong">webVm</text>
+    <text x="65" y="49" class="hint">virtualMachines</text>
+    <path d="M325 26l-5 5 5 5m8-10 5 5-5 5m-2-13-4 16M369 26l10 10m0-10-10 10" class="line"/>
+    <rect x="20" y="65" width="360" height="36" rx="6" class="field"/>
+    <circle cx="39" cy="81" r="6" class="line"/>
+    <path d="M44 86l5 5" class="line"/>
+    <text x="60" y="88" class="hint">Search all properties</text>
+    <text x="20" y="131" class="strong blue">Configured</text>
+    <text x="130" y="131" class="hint">All</text>
+    <path d="M0 144h400" stroke="#dce0e5"/>
+    <path d="M20 144h78" stroke="#0078d4" stroke-width="2"/>
+    <rect x="392" y="394" width="4" height="99" rx="2" fill="#a9b2be"/>
+    <use href="#down" x="20" y="168"/>
+    <text x="42" y="176" class="strong">Diagnostics profile</text>
+    <text x="380" y="176" class="hint blue" text-anchor="end">1 change</text>
+    <text x="20" y="218">Boot diagnostics</text>
+    <rect x="218" y="195" width="162" height="36" rx="6" fill="#eceef1"/>
+    <text x="259" y="218" text-anchor="middle" class="hint">False</text>
+    <rect x="299" y="198" width="78" height="30" rx="5" class="field"/>
+    <path d="M312 213l4 4 7-9" class="line"/>
+    <text x="332" y="218" class="strong">True</text>
+    <text x="20" y="252" class="hint">Capture console output and screenshots for this VM.</text>
+    <path d="M20 274h360" stroke="#dce0e5"/>
+    <use href="#down" x="20" y="298"/>
+    <text x="42" y="306" class="strong">Tags</text>
+    <text x="380" y="306" class="hint blue" text-anchor="end">1 change</text>
+    <text x="20" y="338" class="hint">Key</text>
+    <text x="176" y="338" class="hint">Value</text>
+    <use href="#tag" x="20" y="348"/>
+    <text x="31" y="371">team</text>
+    <text x="187" y="371">platform</text>
+    <use href="#tag" x="20" y="393"/>
+    <text x="31" y="416">environment</text>
+    <rect x="176" y="393" width="172" height="35" rx="6" fill="none" stroke="#0078d4" stroke-width="1.5"/>
+    <text x="187" y="416">prod</text>
+    <text x="20" y="462" class="blue">+ Add tag</text>
+    <text x="20" y="538" class="blue">Review 3 changes</text>
+  </g>
+  <g transform="translate(472 18)">
+    <use href="#panel"/>
+    <path d="M32 22l-9 9 9 9m-9-9h18" class="line"/>
+    <text x="55" y="36" class="strong">Review 3 changes</text>
+    <text x="20" y="73" class="strong">webVm</text>
+    <text x="380" y="73" class="hint" text-anchor="end">main.bicep</text>
+    <path d="M20 92h360" stroke="#dce0e5"/>
+    <g transform="translate(0 124)">
+      <text x="20" class="hint blue">properties.storageProfile.osDisk.diskSizeGB</text>
+      <use href="#diff"/>
+      <text x="32" y="35" class="old">-  diskSizeGB: 128</text>
+      <text x="32" y="67" class="new">+  diskSizeGB: 256</text>
+    </g>
+    <g transform="translate(0 245)">
+      <text x="20" class="hint blue">properties.diagnosticsProfile.bootDiagnostics.enabled</text>
+      <use href="#diff"/>
+      <text x="32" y="35" class="old">-  enabled: false</text>
+      <text x="32" y="67" class="new">+  enabled: true</text>
+    </g>
+    <g transform="translate(0 366)">
+      <text x="20" class="hint blue">tags.environment</text>
+      <use href="#diff"/>
+      <text x="32" y="35" class="old">-  environment: 'dev'</text>
+      <text x="32" y="67" class="new">+  environment: 'prod'</text>
+    </g>
+    <text x="20" y="538" class="hint">One undo step</text>
+  </g>
+</svg>

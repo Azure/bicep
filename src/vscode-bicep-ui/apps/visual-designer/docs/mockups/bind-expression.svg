@@ -1,0 +1,85 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="524" viewBox="0 0 896 524" role="img" aria-labelledby="title desc">
+  <title id="title">Bind the storage account location to a parameter</title>
+  <desc id="desc">The Location expression picker suggests compatible strings, explains why a string array is unavailable, and offers a source editor. Selecting the location parameter previews the change from a quoted literal to an unquoted reference.</desc>
+  <defs>
+    <style>
+      text { font: 15px "Segoe UI", sans-serif; fill: #e4e4e7 }
+      .strong { font-weight: 600 }
+      .hint { font-size: 13px; fill: #b3b7c0 }
+      .code { font: 14px Consolas, monospace }
+      .blue { fill: #82c3ff }
+      .line { fill: none; stroke: #c1c4cc; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#343434"/>
+    </pattern>
+    <path id="source" d="M5 3L0 8l5 5M13 3l5 5-5 5M11 0L7 16" class="line"/>
+    <g id="panel">
+      <rect width="400" height="488" rx="12" fill="#262626" stroke="#474747"/>
+      <text x="20" y="31" class="strong">Properties</text>
+      <path d="M369 19l11 11m0-11-11 11" class="line"/>
+      <path d="M0 48h400M20 124h360M0 440h400" stroke="#474747"/>
+      <rect x="20" y="70" width="32" height="30" rx="3" fill="#4da6ff"/>
+      <path d="M20 78h32M20 89h32M31 78v22M42 78v22" stroke="#173859" stroke-width="2"/>
+      <text x="66" y="81" class="strong">archive</text>
+      <text x="66" y="102" class="hint">storageAccounts @ 2023-05-01</text>
+      <text x="20" y="154" class="strong">Location</text>
+      <text x="380" y="154" class="hint" text-anchor="end">Required string</text>
+      <rect x="20" y="168" width="360" height="36" rx="7" fill="#1a1a1a" stroke="#555"/>
+      <text x="110" y="191" class="hint" text-anchor="middle">Literal</text>
+      <rect x="200" y="171" width="177" height="30" rx="5" fill="#404040"/>
+      <text x="288" y="191" text-anchor="middle" class="strong">Expression</text>
+      <rect x="20" y="218" width="360" height="38" rx="6" fill="#1a1a1a" stroke="#4da6ff" stroke-width="1.5"/>
+      <use href="#source" x="318" y="17"/>
+    </g>
+  </defs>
+  <rect width="896" height="524" rx="12" fill="#1a1a1a"/>
+  <rect width="896" height="524" fill="url(#dots)"/>
+  <path d="M448 0v524" stroke="#474747"/>
+  <g transform="translate(24 18)">
+    <use href="#panel"/>
+    <circle cx="39" cy="235" r="6" class="line"/>
+    <path d="M44 240l5 5" class="line"/>
+    <text x="60" y="242">loc</text>
+    <path d="M81 228v18" stroke="#e4e4e7"/>
+    <path d="M356 233l8 8m0-8-8 8" class="line"/>
+    <rect x="20" y="262" width="360" height="166" rx="7" fill="#303030" stroke="#555"/>
+    <rect x="25" y="267" width="350" height="30" rx="4" fill="#224566"/>
+    <text x="36" y="287" class="hint blue">param:</text>
+    <text x="103" y="287" class="strong">location</text>
+    <text x="364" y="287" text-anchor="end" class="hint">string</text>
+    <text x="36" y="318" class="hint blue">var:</text>
+    <text x="103" y="318">fallbackLocation</text>
+    <text x="364" y="318" text-anchor="end" class="hint">string</text>
+    <text x="36" y="349" class="hint blue">resource:</text>
+    <text x="103" y="349">primary.location</text>
+    <text x="364" y="349" text-anchor="end" class="hint">string</text>
+    <text x="36" y="380" class="hint blue">function:</text>
+    <text x="103" y="380">resourceGroup().location</text>
+    <text x="364" y="380" text-anchor="end" class="hint">string</text>
+    <path d="M32 391h336" stroke="#555"/>
+    <text x="36" y="414" class="hint">param:</text>
+    <text x="103" y="414" class="hint">locations</text>
+    <text x="364" y="414" text-anchor="end" class="hint">Array, not a string</text>
+    <text x="20" y="469" class="hint">No pending changes</text>
+    <text x="380" y="469" class="hint" text-anchor="end">storage.bicep</text>
+  </g>
+  <g transform="translate(472 18)">
+    <use href="#panel"/>
+    <rect x="26" y="224" width="148" height="26" rx="5" fill="#224566" stroke="#426b91"/>
+    <text x="36" y="242" class="hint blue">param: location</text>
+    <path d="M154 233l8 8m0-8-8 8M354 235l5 5 5-5" class="line"/>
+    <text x="20" y="284" class="hint">Preview in storage.bicep</text>
+    <rect x="20" y="296" width="360" height="32" rx="4" fill="#492929"/>
+    <rect x="20" y="329" width="360" height="32" rx="4" fill="#1c3d2a"/>
+    <text x="32" y="317" class="code" style="fill:#ffb6b6">-  location: 'westus2'</text>
+    <text x="32" y="350" class="code" style="fill:#a5e9bb">+  location: location</text>
+    <text x="20" y="398" class="hint">Only this field will use the parameter.</text>
+    <text x="20" y="469" class="blue">Review 1 change</text>
+    <rect x="212" y="448" width="80" height="32" rx="5" fill="#404040"/>
+    <text x="252" y="469" text-anchor="middle">Discard</text>
+    <rect x="300" y="448" width="80" height="32" rx="5" fill="#82c3ff"/>
+    <text x="340" y="469" text-anchor="middle" class="strong" style="fill:#102538">Apply</text>
+  </g>
+</svg>

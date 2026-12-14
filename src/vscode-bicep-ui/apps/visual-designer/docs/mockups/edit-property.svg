@@ -1,0 +1,102 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="588" viewBox="0 0 896 588" role="img" aria-labelledby="title desc">
+  <title id="title">Edit a nested storage account property</title>
+  <desc id="desc">The inspector for archive shows required fields, a collapsed properties object and tags managed in source. Expanding properties and choosing Cool shows only the accessTier change, ready to apply.</desc>
+  <defs>
+    <style>
+      text { font: 15px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .strong { font-weight: 600 }
+      .hint { font-size: 13px; fill: #515c6d }
+      .code { font: 14px Consolas, monospace }
+      .blue { fill: #005b9e }
+      .field { fill: #fff; stroke: #b8bfca }
+      .line { fill: none; stroke: #515c6d; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <path id="down" d="M0 0l5 5 5-5" class="line"/>
+    <path id="right" d="M0 0l5 5-5 5" class="line"/>
+    <path id="source" d="M5 3L0 8l5 5M13 3l5 5-5 5M11 0L7 16" class="line"/>
+    <g id="field">
+      <rect width="360" height="36" rx="6" class="field"/>
+      <path d="M319 6v24" stroke="#dce0e5"/>
+      <text x="332" y="23" class="blue" style="font-style:italic">fx</text>
+    </g>
+    <g id="panel">
+      <rect width="400" height="552" rx="12" fill="#fff" stroke="#cdd0d6"/>
+      <text x="20" y="31" class="strong">Properties</text>
+      <path d="M369 19l11 11m0-11-11 11" class="line"/>
+      <path d="M0 48h400M20 124h360M0 504h400" stroke="#dce0e5"/>
+      <rect x="20" y="70" width="32" height="30" rx="3" fill="#0078d4"/>
+      <path d="M20 78h32M20 89h32M31 78v22M42 78v22" stroke="#fff" stroke-width="2"/>
+      <text x="66" y="81" class="strong">archive</text>
+      <text x="66" y="102" class="hint">storageAccounts @ 2023-05-01</text>
+      <use href="#source" x="318" y="17"/>
+    </g>
+    <g id="tags">
+      <path d="M20 0h360" stroke="#dce0e5"/>
+      <text x="20" y="29" class="strong">Tags</text>
+      <text x="380" y="29" text-anchor="end" class="hint blue">Edit in source</text>
+      <text x="20" y="53" class="code" style="fill:#515c6d">union(commonTags, extraTags)</text>
+    </g>
+  </defs>
+  <rect width="896" height="588" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="588" fill="url(#dots)"/>
+  <path d="M448 0v588" stroke="#d4d6db"/>
+  <g transform="translate(24 18)">
+    <use href="#panel"/>
+    <use href="#down" x="20" y="146"/>
+    <text x="42" y="153" class="strong">Required</text>
+    <text x="380" y="153" class="hint" text-anchor="end">4 of 4 set</text>
+    <text x="20" y="182" class="hint">Name</text>
+    <use href="#field" x="20" y="190"/>
+    <rect x="26" y="195" width="154" height="26" rx="5" fill="#e1f0ff" stroke="#b6d9fa"/>
+    <text x="36" y="213" class="hint blue">param: accountName</text>
+    <text x="20" y="251" class="hint">Location</text>
+    <use href="#field" x="20" y="259"/>
+    <text x="32" y="282">westus2</text>
+    <text x="20" y="321" class="hint">Kind</text>
+    <text x="208" y="321" class="hint">SKU name</text>
+    <rect x="20" y="329" width="172" height="36" rx="6" class="field"/>
+    <text x="32" y="352">StorageV2</text>
+    <use href="#down" x="168" y="345"/>
+    <rect x="208" y="329" width="172" height="36" rx="6" class="field"/>
+    <text x="220" y="352">Standard_LRS</text>
+    <use href="#down" x="356" y="345"/>
+    <rect x="12" y="381" width="376" height="38" rx="6" fill="#edf6ff" stroke="#0078d4"/>
+    <use href="#right" x="23" y="395"/>
+    <text x="42" y="405" class="strong">Properties</text>
+    <text x="380" y="405" class="hint" text-anchor="end">1 set</text>
+    <use href="#tags" y="432"/>
+    <text x="20" y="533" class="hint">No pending changes</text>
+    <text x="380" y="533" class="hint" text-anchor="end">storage.bicep</text>
+  </g>
+  <g transform="translate(472 18)">
+    <use href="#panel"/>
+    <use href="#right" x="23" y="143"/>
+    <text x="42" y="153" class="strong">Required</text>
+    <text x="380" y="153" class="hint" text-anchor="end">4 of 4 set</text>
+    <path d="M20 171h360" stroke="#dce0e5"/>
+    <use href="#down" x="20" y="190"/>
+    <text x="42" y="198" class="strong">Properties</text>
+    <text x="380" y="198" class="hint blue" text-anchor="end">1 change</text>
+    <text x="20" y="230" class="hint">Access tier</text>
+    <text x="380" y="230" class="hint blue" text-anchor="end">Use expression</text>
+    <rect x="20" y="238" width="360" height="36" rx="6" fill="#fff" stroke="#0078d4" stroke-width="2"/>
+    <text x="32" y="261">Cool</text>
+    <use href="#down" x="356" y="254"/>
+    <text x="20" y="296" class="hint">Default access tier for blobs in this account.</text>
+    <rect x="20" y="312" width="360" height="31" rx="4" fill="#fff0ee"/>
+    <rect x="20" y="344" width="360" height="31" rx="4" fill="#e4f6eb"/>
+    <text x="32" y="332" class="code" style="fill:#922f2f">-  accessTier: 'Hot'</text>
+    <text x="32" y="364" class="code" style="fill:#166036">+  accessTier: 'Cool'</text>
+    <text x="20" y="406" class="hint">properties.accessTier</text>
+    <use href="#tags" y="432"/>
+    <text x="20" y="533" class="blue">Review 1 change</text>
+    <rect x="212" y="512" width="80" height="32" rx="5" fill="#eceef1"/>
+    <text x="252" y="533" text-anchor="middle">Discard</text>
+    <rect x="300" y="512" width="80" height="32" rx="5" fill="#006bbe"/>
+    <text x="340" y="533" text-anchor="middle" class="strong" style="fill:#fff">Apply</text>
+  </g>
+</svg>

@@ -1,8 +1,10 @@
 # Visual Designer Roadmap (Proposed)
 
-This document records completed foundations and proposed directions, dependencies, and acceptance
-criteria. Uncompleted stages are not a commitment to a particular release. See
-[Architecture](./architecture.md) for the current graph, layout, and resource-creation contracts.
+This document describes the proposed [authoring experience](#target-experience) and its
+[delivery plan](#delivery-plan). Stages 0 through 5 and the node toolbar (6a) have shipped.
+The remaining stages are proposals, not release commitments. See [Shipped stages](#shipped-stages)
+for the decisions the proposals build on and
+[Architecture](./architecture.md) for the current graph, layout, and source-edit contracts.
 
 ## Product principles
 
@@ -10,9 +12,16 @@ criteria. Uncompleted stages are not a commitment to a particular release. See
   repositioning, double-click-to-source, reset layout, and export must continue to work.
 - Keep Bicep source as the source of truth for resources and modules. Visual graph positions and
   transient creation previews must not silently modify it.
-- Keep creation **drag-first**. Do not add click-to-create as an alternate mouse gesture; a dragged
-  placeholder may open a chooser after drop, but does not become a resource until the user selects a
-  valid type and version.
+- Keep creation **drag-first, and confirm every drop.** Dropping a resource type, a placeholder, or a
+  module opens a small form beside a placeholder at the drop point, and nothing edits Bicep until the
+  form is confirmed. Enter accepts valid defaults, so the fast path stays drag and Enter. Do not add
+  click-to-create as an alternate mouse gesture.
+- **Dashed means referenced, not deployed.** Solid nodes and frames are declarations the file deploys;
+  dashed ones are resources it only references (`existing`) and resource groups it reaches into but does
+  not declare. A preview has a plus sign, a focus-colored outline, and a tint, never a dashed border.
+- Keep forms small. The drop form settles what a declaration is: its type, symbolic name, whether it is
+  new or existing, and where it lives. The property inspector edits the rest, and raw Bicep stays one
+  click away for anything a form does not model.
 - Distinguish local visual-layout changes from Bicep edits in both UI and undo behavior. Do not
   imply that moving a node in the graph changes its deployment scope or module membership.
 - Prefer focused, reversible edits with explicit errors and a source preview where the change could
@@ -20,9 +29,8 @@ criteria. Uncompleted stages are not a commitment to a particular release. See
 
 ## Current baseline
 
-- `bicep.visualizer.experimental.enableResourceEditing` defaults to false and controls only the
-  dock's Resources tool; resource creation is the only implemented resource-editing feature so far.
-- The dock has only a working Resources tool; unimplemented tools are not shown. The resource palette is
+- `bicep.visualizer.experimental.enableResourceEditing` defaults to false and controls the
+  dock's Resources tool. Resource creation is the only source edit available today. The palette is
   drag-only, with a type catalog, API-version choice, and Featured, Recent (session-local), and All
   browsing views; search covers the whole catalog.
 - The dock also offers Select (`V`) and Hand (`H`), whatever the setting: click, modifier-click,
@@ -44,9 +52,9 @@ criteria. Uncompleted stages are not a commitment to a particular release. See
   focus or selection.
 - Bicep source edits use a version-checked `WorkspaceEdit` and VS Code's dirty-file/undo behavior;
   the host also rejects resource creation when editing is disabled. Resource creation, node drags,
-  and Reset Layout share a session-local **Undo/Redo** timeline through the history-bar buttons
-  and shortcuts while the designer has focus.
-  Source replay validates document version and contents; visual layout is not persisted.
+  folds, and Reset Layout share a session-local **Undo/Redo** timeline through the history-bar buttons
+  and shortcuts while the designer has focus. Source replay validates document version and contents;
+  visual layout is not persisted.
 - Graph nodes do not currently distinguish deployed from `existing` resources (stage 7 adds this).
   Node IDs contain symbolic names; a rename can look like removal and addition to the graph.
 - Local modules, and registry modules whose published Bicep source is in the local module cache,
@@ -62,35 +70,489 @@ These details are documented in [Architecture](./architecture.md), the
 [color theme matching](../src/ui/theme/color-theme.ts), and the
 [graph builder](../../../../Bicep.LangServer/Features/Custom/Visualization/VisualGraphBuilder.cs).
 
-## Recommended delivery order
+## Target experience
 
-Stages 0 through 5, and the node toolbar that starts stage 6 (6a), are complete. Dependencies, not calendar dates, gate the remaining stages. Stage 4
-is viewer-only: it makes no source edits, does not depend on the editing setting, and benefits
-everyone who views a graph, so it comes first.
+The proposed designer has four regions:
 
-Module presentation (stage 2) precedes the editing stages. It changes what is shown without moving
-the camera or unaffected nodes, and keeps the positions of hidden nodes, which structural drops in
-stage 7 also need; they still need layout that keeps placed nodes fixed, which stage 2 does not
-provide. A collapsed module also gives module drops (stages 7 and 8) a compact initial form that
-avoids a large reflow (a module can be marked collapsed before its node arrives), and lets rename
-(stage 6) preserve collapsed state from the start. Stage 4 is merged.
+- **The dock** holds Select, Hand, and one **Add** tool (`A`). Its panel has two tabs, **Resources** and
+  **Modules**, and replaces the Resources palette. Browse in the panel, then place a draft by drag or
+  keyboard and confirm it on the canvas (stages 8 to 10).
+- **The canvas** draws the graph. Solid nodes and frames are what the file deploys; dashed nodes are
+  `existing` resources, and dashed frames are resource groups the file reaches into without declaring
+  them (stage 7). The node toolbar and context menu keep viewing actions first and editing actions after
+  a separator: Go to Source, Collapse or Expand, Rename, then actions such as **Declare as existing
+  resource** on a dashed frame (stage 8) or **Extract to module** on a multiple selection (stage 11).
+- **The declarations outline**, on the left, lists what is not a graph node: parameters, variables,
+  outputs, types, functions, and imports (stage 12).
+- **The property inspector**, on the right, edits the selected node's properties with forms whose
+  values can be literals or references. See [editing a field](#mockups-editing-properties),
+  [navigating a large schema](#mockups-navigating-a-large-schema), and
+  [applying several changes](#mockups-applying-several-changes).
 
-Resource placeholders in stage 7 depend only on the stage 0 mutation and layout rules, so they can
-proceed alongside stages 5 and 6; module references also build on stage 2. The order within stages
-6 and 7 can respond to user feedback.
+### Mockups: adding a reference
 
-| Stage                                 | Deliverable                                                                 | Depends on | Exit criterion                                                                                    |
-| ------------------------------------- | --------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------- |
-| 0. Foundations (complete)             | Viewer regression coverage, gesture fix, mutation rules, undo/layout rules  | —          | Disabled editing still behaves as before; every source mutation is version-checked and reversible |
-| 1. Low-risk discovery (complete)      | Optional VS Code theme matching; Featured/All and then Recent palette views | —          | Theme and palette changes do not create source edits or surprise existing viewers                 |
-| 2. Module presentation (complete)     | Distinct collapsed-module styling and manual collapse/expand                | 0          | Local modules toggle without source edits or loss of graph context                                |
-| 3. Remote-module expansion (complete) | Linked-source remote modules with child resources                           | 2          | Remote children and source links work; unavailable source is explicit                             |
-| 4. Resource containers (complete)     | Source-defined RG/MG/VNet/subnet containers                                 | 2          | Agreed containment rules yield readable nested containers in themes and exports                   |
-| 5. Interaction model (complete)       | Select/Hand, multi-selection, and node context menu                         | 0          | Gestures and shortcuts are predictable, and every viewing action keeps a gesture                  |
-| 6. Node actions and rename            | Node toolbar (complete), then LSP-backed rename                             | 5          | Explicit edits validate correctly, preserve graph context, and undo/redo in the editor            |
-| 7. Drag-first creation                | Placeholder-first new or `existing` resources; existing local modules       | 0, 2       | Cancel does not edit or lay out the graph; commit honors the placement/layout contract            |
-| 8. Module authoring                   | New local module files                                                      | 7          | The new file and parent declaration are one previewed, undoable operation                         |
-| 9. Module refactoring                 | Extract to Module from a multiple selection                                 | 5, 8       | A language-server refactoring safely rewrites files and references in one operation               |
+These are proposed states, not screenshots. In this example a subscription-scoped file already deploys
+the `logs` module with `scope: resourceGroup(sharedGroup)`. The author wants to **read** a storage
+account in that group, not deploy another one.
+
+**1. Find a type.** Two views of the same Add panel, once workspace modules are available. The grip
+starts placement; choosing a version or a source doesn't insert anything. Storage accounts are still
+discoverable even though this file can't deploy one directly. The existing `logs` call sets its scope
+in source; stage 9 can't supply that scope for a new call.
+
+![Resources shows storageAccounts marked Existing only. Modules lists workspace paths and explains why a file at another scope is disabled.](./mockups/add-panel.svg)
+
+**2. Confirm the reference.** Dropping into the frame suggests its scope. The author can check the
+resource group and the destination file before committing. The plus sign distinguishes the draft
+from a reference even without color.
+
+![A storage draft beside the logs module. The form shows Existing, the storageName parameter, the sharedGroup parameter, and Add reference.](./mockups/confirm-reference.svg)
+
+**3. Inspect the result.** With the later authoring panels open, the outline shows where the two
+values come from. The inspector shows only what can be set on this reference, not a form for
+reconfiguring the remote account. The solid module and dashed account share a dashed frame.
+
+![The new sharedStorage reference selected between the declarations outline and its inspector. The logs module is still solid.](./mockups/inspect-reference.svg)
+
+The only source change in this example is:
+
+```bicep
+resource sharedStorage 'Microsoft.Storage/storageAccounts@2023-05-01' existing = {
+  name: storageName
+  scope: resourceGroup(sharedGroup)
+}
+```
+
+On a narrow editor, show one side panel at a time. While confirming a drop, give the form priority:
+flip it to the other side or let it scroll rather than moving the camera. Restore the previous panel
+and its scroll position on dismissal.
+
+## Delivery plan
+
+Rather than add separate tools for placeholders, resources, and modules, extend one Add panel in
+stages: resources first, then workspace modules, then registry modules. This moves the earlier
+placeholder proposal from stage 7 to stage 8. Stage 7 now gives viewers a way to recognize the
+references that the drop form will create.
+
+Rename (6b) and referenced resources (7) can proceed independently. The outline (12) needs rename,
+not the Add panel. Extraction (11) needs workspace modules but need not wait for registry browsing.
+
+| Stage                           | Deliverable                                                                                   | Depends on | Exit criterion                                                                                    |
+| ------------------------------- | --------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------- |
+| 0 to 6a (shipped)               | Foundations, theme and palette, modules, containers, navigation, selection, and node toolbar  | —          | See [Shipped stages](#shipped-stages)                                                             |
+| 6b. Rename                     | Rename resources and modules from the toolbar, context menu, or `F2`                         | 6a         | A rename and its undo preserve selection, positions, and collapse state across graph ID changes    |
+| 7. Referenced resources         | Dashed `existing` resources, and dashed frames for resource groups the file does not declare  | 4          | Dashed always means referenced, never deployed; frames group only identical scope expressions     |
+| 8. Add panel: resources         | The Add tool and its Resources tab, replacing the palette; one drop form for new and existing | 7          | Every drop is confirmed in one form; nothing edits Bicep until then; placement keeps the camera   |
+| 9. Add panel: workspace modules | The Modules tab for this workspace: reference a Bicep file, or create a new one               | 2, 8       | A new file and its declaration are one undoable action; modules arrive collapsed                  |
+| 10. Add panel: registry modules | Modules from `br/public`, `bicepconfig.json` aliases, template specs, and typed references    | 3, 9       | Browsing never reads as configuring a registry; an unreachable source says why and can be retried |
+| 11. Extract to module           | Move a multiple selection into a new module file                                              | 5, 9       | One language-server refactoring rewrites files and references, previewed and undone as one step   |
+| 12. Declarations outline        | Parameters, variables, outputs, types, functions, and imports beside the graph                | 6b         | All are navigable; only declarations with a safe rename are editable                             |
+| 13. Property inspector          | Edit literal or expression values across one declaration                                      | 8, 12      | Apply and undo a batch as one edit, preserving comments, formatting, and unknown properties      |
+| 14. Collections and conditions  | Repeat (count or for-each) and deploy-if, from the drop form and the inspector                | 8, 13      | Loops and conditions round-trip without losing source the designer does not understand            |
+| 15. Property-level dependencies | Drag between nodes to bind a target property to a source property                             | 13         | Edges know their source and target properties, and dragging writes one reference expression       |
+
+### Stage 6b: rename symbolic names
+
+With resource editing enabled, add Rename to the [node toolbar](#stage-6a-node-toolbar-complete)
+and context menu for resources and modules in writable files. A registry-module declaration in a
+local file is editable; a declaration inside its published source isn't. `F2` opens the same editor
+for a single eligible selection in Select with canvas focus. Don't intercept typing, composition,
+focused controls, or modified shortcuts.
+
+Select the current symbolic name in place, including in a container header. Keep the node's size
+while drafting. Enter commits once; Escape and clicking away cancel. A failed commit keeps the
+draft, focus, and an inline error. Double-click still reveals source. A second click on a selected
+node must not start editing or interfere with dragging.
+
+Resolve the declaration and its references in the live compilation as Rename Symbol does. Reject
+invalid, reserved, taken, and shadowed names. A resource or module symbol is local to its declaring
+file, which may be a local module rather than the visualized document. Recheck the setting, file
+writability, document version, and old text at every range before applying a single workspace edit.
+
+Return the old and new graph IDs for **every instance** of that declaration, including descendants
+of renamed modules and affected edges. Remap selection, placement, and collapse state, including
+hidden descendants, before the graph update arrives. Undo and redo must reverse the source edit
+and the ID mapping together so earlier history steps still work without a reflow.
+
+### Stage 7: referenced resources and scopes
+
+Viewer-only: no source edits and no setting.
+
+**Dashed existing resources.** Carry an `isExisting` flag from the declaration through the graph
+protocol, graph comparison, and rendering. Changing the flag alone is metadata,
+not topology, so it never invalidates layout. Draw a dashed border on the node or expanded container,
+with "existing" in its tooltip and accessible name instead of a badge. Keep the dashes visible under
+selection, focus and error styling, and in grayscale exports. Selection thickens the existing border
+and uses the theme's focus color, without a second outline or a tinted fill. Deployed nodes stay solid;
+references keep their dashed borders. Use slightly rounded dash ends and space the dashes evenly around
+the outline so each corner gets a single, centered dash. Apply the same treatment to frames.
+
+**Referenced resource groups.** An `existing` resource or a module whose `scope` names a resource group
+the file does not declare, such as `resourceGroup(sharedSubscription, 'shared-rg')` or
+`resourceGroup(rgName)`, is drawn inside a dashed frame for that resource group. Its header shows the
+resource group (a literal, or `param:`/`var:` and a name) and, below it, the subscription or "this
+subscription"; the tooltip shows the full scope expression. The frame identifies a reference, not
+proof that the group exists in Azure or that this file deploys it. Members keep their own borders,
+so a module the file deploys stays solid inside a dashed frame.
+
+Group **within one module instance** by the tokens of the resolved `resourceGroup(...)` call, ignoring
+whitespace and comments between tokens, never changing literal contents. Include both arguments when
+present. Two different parameters stay separate even if they hold the same value at deployment.
+Keep stage 4's parent and declared-scope precedence. Don't group unresolved scopes, `resourceGroup()`
+(the current scope), or expressions that depend on loop-local bindings. Frames join layout like
+containers; dragging a node in or out stays visual-only, and membership comes only from source. Frames
+for subscriptions or management groups are out of scope; the subscription is shown in the label instead.
+Give frames their own node kind and stable IDs distinct from declaration IDs. A frame has no declaration
+to rename or reveal. Offer Collapse/Expand, not Rename or Go to Source; retain source navigation on
+each member.
+
+### Stage 8: Add panel, resources
+
+**The Add tool.** Select and Hand stay visible. Editing adds **Add** (`A`) after the divider.
+Its panel opens with **Resources**. Keep whole-catalog search pinned at the top. Directly below it,
+offer **Resource placeholder** for authors who want to place a resource before choosing its type.
+Keep it above Featured, Recent, and All because it doesn't belong to a particular view. While a query
+is active, hide the placeholder and the browse tabs so the first row is a match. Clearing the query
+restores the previous view. Keep API version selection as today.
+
+Show the Resources and Modules tabs only once Modules arrives in stage 9. The panel steps aside while
+a drop is being confirmed and returns with the same query, version choices, scroll position, and focused row.
+
+**Discoverability.** The [catalog](../../../../Bicep.LangServer/Features/Custom/Visualization/ResourceTypeCatalog.cs)
+currently filters by where a type can be deployed. Both the panel and the form must also include types
+that can be read at a supported scope. For example, in a subscription-scoped file, show storage
+accounts as **Existing only**, select Existing on drop, and explain why New is unavailable. Recheck the
+chosen API version before inserting; never silently switch a draft between New and Existing.
+
+**Keyboard placement.** With focus on a result's drag handle, Enter starts a draft at the center of
+the visible canvas. This is the keyboard equivalent of dropping, not a shortcut to insert. The same
+form opens, with no inferred scope from whatever happens to be under the center point.
+
+**The drop form.** Dropping a type and dropping the placeholder open the same form beside a placeholder
+at the drop point, in screen space, following pan and zoom:
+
+- The **type is the form's heading**: a select-only dropdown showing the type's icon and name, with the
+  API version beside it. Its searchable list overlays the form, so the form keeps its size, and opens
+  upward near the bottom of the window. A dropped type fills it in; for the placeholder, the list opens
+  first. The default symbolic name comes from the type, which is why the type comes first.
+- **Symbolic name** is the first field, pre-filled from the type and selected, and has focus, so typing
+  replaces it and Enter accepts it.
+- **New** or **Existing.** Both have a **Name**: for New it follows the symbolic name until edited; for
+  Existing it is required and starts empty.
+- **Resource group**, for Existing only, since Bicep lets `scope` name another resource group only for
+  `existing` resources and modules. It suggests the resource groups the file declares (choosing one
+  writes `scope: rg`, so the node lands in that container), and dropping onto a resource group container
+  or a referenced frame (stage 7) in the destination file fills it in. Preserve the subscription as
+  well as the group. Never substitute the current subscription for an expression the form can't
+  represent; show the full scope or require an explicit choice. If the file doesn't declare the group,
+  the resource joins the frame with the identical scope, or creates one. In a
+  subscription-scoped file the field is required for resource-group-level types.
+- **Value fields** take literal text, or `param:` and `var:` to reference the file's declarations: typing
+  either suggests the matching declarations (those of a fitting type first; others are marked and
+  refused), and choosing one shows it as a chip that keeps focus, so Enter still adds and Backspace
+  removes it.
+- **Confirm.** Show the destination file and label the action **Add resource** or **Add reference**.
+  Enter in an open picker accepts only the highlighted choice; Escape closes that picker first.
+  Otherwise Enter submits a valid form once. Cancel, Escape, or a click outside dismisses an unsubmitted
+  draft without an edit, layout, or history step. A pan isn't a click. On rejection keep the draft,
+  show the reason inline, and return focus to the field that needs attention.
+
+**Language server.** Generate `resource <name> '<type>@<version>' existing = { name: ..., scope: ... }`
+through the same version-checked creation, correlated placement, and undo as a new resource. Validate
+before inserting: the type can be read at the scope, a referenced parameter or variable exists and is a
+string, and the file's target scope allows the resource group (resource-group- or subscription-scoped
+files only).
+
+**Declare as existing resource.** For a frame in a writable file, preview the declaration and every affected
+`scope` before applying. Only offer the rewrite if the expression is valid at file scope and every
+member can use the new symbol without changing its target. The action adds
+`resource <name> 'Microsoft.Resources/resourceGroups@<version>' existing = { scope: subscription(...), name: ... }`
+and rewrites its members' `scope` to `<name>`. The frame then becomes an ordinary declared resource group
+and stage 4's containment applies. The symbolic name comes from the resource group's literal name or its
+parameter's name (`'shared-rg'` and `sharedResourceGroup` both become `sharedRg`), avoiding every name in
+the file. A resource-group-scoped file can declare it this way too. The resulting declared group is
+still `existing`, so its border stays dashed. It is one source edit and one undo step.
+
+Do not convert a deployed resource to `existing` in the form. That would stop deploying the resource
+and could require deleting configuration. Leave that change to the source editor.
+
+**Placement and layout.** The placeholder is a temporary overlay outside the authoritative graph:
+dragging, choosing, Escape, and cancellation neither modify Bicep nor request graph layout. A committed
+form becomes a pending declaration at the drop point, then a position. Dropping inside a container is
+visual placement only; it must not set a parent, scope, or network relationship, except through the
+Resource group field the user confirms.
+
+| Event                                                       | Intended outcome                                                                                                |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Drag, fill in, or cancel a drop form                        | No graph layout, code edit, or camera movement                                                                  |
+| Commit an independent explicitly placed resource            | Place it where dropped; do not reflow or auto-fit                                                               |
+| Undo an independent explicitly placed resource              | Remove that node; do not reflow surviving nodes or move the camera                                              |
+| Commit edges, a module subtree, or other structural changes | Lay out affected nodes if possible; preserve the drop point and camera, with explicit Tidy Layout as a fallback |
+| Reset/Tidy Layout requested by the user                     | Recompute layout as requested, with the existing viewport-preservation contract                                 |
+
+Layout already stays put for an independent resource placed by a drop and removed by undo.
+Structural changes, such as a resource joining a frame, can still trigger reflow under a fixed
+camera. Review those cases before shipping.
+
+### Stage 9: Add panel, workspace modules
+
+**The Modules tab** has a **Source** picker; this stage adds its first source, **This workspace**. It
+lists **New module file** first, then the workspace's other Bicep files as paths relative to the
+document (capped, so a large workspace cannot stall the panel). A file that targets another scope is
+shown disabled, with the reason.
+
+**Referencing a file.** The drop form confirms the symbolic name, from the file's name, and names the
+required parameters that will be inserted empty, rather than asking for values: they are usually
+expressions best written in source or the inspector. The language server checks that the path is
+relative, the file exists, is not the document, does not reference it, and targets the document's
+scope, then inserts `module <name> '<path>' = { params: { ... } }` after the last module or resource.
+The module arrives collapsed, with the stage 2 appearance, so the initial layout change stays small.
+
+**New module file.** Ask for the file name and folder. Show the resulting relative path and inherit
+the caller's target scope, just as for a workspace reference. A blank Bicep file targets a resource
+group; for other targets, show and write the matching `targetScope` declaration. Defer other targets
+until the form can also express the module's deployment scope. A module without children is a leaf.
+
+Creating the file and declaring the module are one undo step, but file operations aren't atomic.
+Before create or redo, check the parent version and require an unused path. Before undo, verify the
+parent edit and that the created file is unchanged and not dirty. Never delete a user's subsequent
+work. On partial failure, identify which change succeeded and how to recover; don't report success
+or record a completed step.
+
+### Stage 10: Add panel, registry modules
+
+The Source picker adds `br/public`, each registry alias in `bicepconfig.json`, and each template spec
+alias. Calling it a source, inside the Modules tab, keeps browsing a registry from reading as adding
+one. A registry's modules load as the list scrolls, search filters them, and the search box also accepts
+a typed `br:` or `ts:` reference. A module's version is chosen before it is dropped. A source that
+cannot be reached says why and offers Retry; template specs need Azure sign-in to list.
+
+Resolve the chosen version's target scope and required parameters before enabling confirmation.
+If this needs a restore, make it explicit in the form, with Retry and Cancel. A failed lookup leaves
+the draft intact; it must not insert a declaration with guessed parameters. Confirmation inserts
+the versioned reference with empty required values, as for a workspace module. The node arrives
+collapsed; availability of published Bicep source for expansion is a separate stage 3 concern.
+
+### Stage 11: Extract to module
+
+Implement and test the language-server refactoring first. It must handle references across the
+selection boundary, module parameters and outputs, dependencies, scopes, file creation, and stale
+documents. Then expose it from a multiple selection of local declarations, in the node toolbar, as a
+dialog that names the module and folder and previews the parameters (what the selection reads from the
+file), the outputs (what the file reads from the selection), and the edits, applied as one undoable
+workspace edit. Dragging resources into a module frame remains a **visual move only** unless the user
+explicitly invokes this refactoring.
+
+### Stages 12 to 15: authoring beyond the graph
+
+These are captured now because they shape the canvas layout described in
+[Target experience](#target-experience). Each needs its own design before it is built.
+
+**Declarations outline (stage 12).** Parameters, variables, outputs, user-defined types, functions, and
+imported members are not graph nodes, but authoring needs them. A collapsible outline lists them with
+their types and decorators, reveals them in source, and is where new ones are added. Unlike a resource
+symbol, a module parameter or output can have callers in other files. Reuse stage 6 rename only for
+file-local changes; defer renames that need coordinated edits until multi-file replay is available.
+The language server's semantic model already knows these declarations; the graph protocol does not.
+
+**Property inspector (stage 13).** Selecting a node shows a form generated from its resource type: required
+properties first, enums as choices, nested objects and arrays as sections, and descriptions from the type
+schema. Each field holds a literal or an **expression**, using the same `param:` and `var:` references as the
+drop form (stage 8), extended with other declarations' properties; the expression editor offers parameters,
+variables, other declarations' properties, and functions (including `list*` functions on resources that
+support them), and raw Bicep remains available. Keep a draft for **one declaration**, not one field
+or a selection of resources. List unsupported properties without rewriting them. For `existing`,
+offer only properties allowed on the reference, not the deployment form. Keep published source read-only.
+
+#### Mockups: editing properties
+
+Here `archive` is a **deployed** storage account in a resource-group-scoped file, unlike the
+[`existing` account above](#mockups-adding-a-reference). Each pair shows the same inspector at two
+points in an edit.
+
+**Change a nested value.** Expand **Properties** and choose **Cool** for **Access tier**. Show the
+Bicep path and a preview next to the field, not in a second dialog. The inspector can't edit the
+individual tags returned by `union(...)`, so it shows the expression and links directly to it in source.
+
+![Required storage account fields and a nested access tier edit. Only properties.accessTier changes from Hot to Cool; the tags expression stays intact.](./mockups/edit-property.svg)
+
+**Replace a literal with a reference.** Choose **fx** beside **Location** to open the expression
+picker. Show compatible suggestions first and explain why `locations` can't be used. Choosing
+`param: location` previews an unquoted identifier, not the string `'location'`. Switching back to
+**Literal** before applying restores the original `westus2` draft.
+
+![The Location picker offers parameters, variables, resource properties and functions. Choosing the location parameter previews replacing the westus2 literal before Apply.](./mockups/bind-expression.svg)
+
+#### Mockups: navigating a large schema
+
+**Scroll between related fields.** Use one vertical scroll area for the inspector body. Keep the
+resource name, search, and pending actions visible. Wheel and touchpad gestures over the inspector
+never zoom or pan the canvas, even at the ends of the list. Tabbing to a field brings it fully into
+view. No scrollbars inside individual sections or arrays.
+
+**Find a field without scrolling through the whole schema.** Start with configured properties and
+missing required fields. **All** also shows optional fields. Search both labels and Bicep paths across
+the schema, including collapsed and unset fields. Show each result's parent path, not just its name.
+Opening a result reveals the field; Back restores the query, focus, and scroll position. Browsing an
+unset object creates nothing in source.
+
+![A VM inspector scrolled to storage settings and data disks. Searching storageAccountType distinguishes the OS disk from two data disks by name and LUN.](./mockups/browse-properties.svg)
+
+Keep short groups inline. Open a large object or array item at full panel width with a breadcrumb
+and Back, rather than indenting fields at every level. Load children on demand. Preserve drafts and
+expanded sections when moving between levels.
+
+| Property shape | Example | Editor |
+| --- | --- | --- |
+| Boolean | Boot diagnostics `enabled` | True or False; distinguish an omitted optional value from `false` |
+| Integer | OS disk `diskSizeGB` | Number field with units and inline validation; write a number, not a string |
+| Enum | `accessTier` | Choice list, with an expression alternative |
+| String array | VNet `addressSpace.addressPrefixes` | One editable CIDR per row, e.g. `10.0.0.0/16`; preserve order |
+| Object array | VM `storageProfile.dataDisks` | Summarize by name and LUN; open one disk to edit it |
+| Dictionary | `tags` | Key/value rows for a literal object; flag duplicate keys |
+| Discriminated object | A typed object with a `kind` discriminator | Show fields for the active variant; use source if switching would discard values |
+| Computed collection | `dataDisks: [for disk in disks: ...]` | Show the expression and **Edit in source**, not editable rows for inferred instances |
+
+#### Mockups: applying several changes
+
+**Edit across sections.** In `webVm`, increase the OS disk size, enable boot diagnostics, and update
+an environment tag. The footer counts changed values, not keystrokes. Restoring a value removes it
+from the count. **Review** shows each path and its Bicep change, including fields hidden by a filter.
+Select a path to revisit it or **Revert** just that change. A single edit can use its inline preview
+without a separate review step.
+
+![A scrolled VM inspector with three pending edits. Review shows disk size, boot diagnostics and a tag as Bicep diffs, with individual Revert actions and one Apply all button.](./mockups/review-properties.svg)
+
+**Apply together or not at all.** Moving focus, choosing a suggestion, and scrolling never write to
+source. Validate the whole draft, including interactions between fields. Link errors to their fields
+even in collapsed sections. Apply one version-checked workspace edit with minimal changes to the
+declaring file. Merge edits under a missing parent into one insertion; never replace the entire
+resource body. One undo restores the whole batch, including original expressions and formatting.
+
+**Protect unfinished work.** Discard clears the draft. Before changing the selected declaration or
+closing a dirty inspector, offer **Apply**, **Discard**, or **Keep editing**. If the document changed,
+block Apply and keep the draft available for comparison with the current source. Never replay a
+change against a different array item just because it now occupies the same index.
+
+#### Later authoring stages
+
+**Collections and conditions (stage 14).** Repeat a resource or module a number of times or for each item
+of an array (`[for ... in ...: {...}]`), or deploy it only if a condition holds (`if (...)`), from the drop
+form and the inspector. Collections already draw as stacked nodes; conditions need a subtle marker of
+their own. Editing an existing loop must keep the parts the designer does not understand, such as a
+filtered or nested loop, editable only in source.
+
+**Property-level dependencies (stage 15).** Dragging from one node to another binds a property of the
+target to a property of the source, such as a network interface's subnet ID to a subnet's `id`: the user
+picks both properties, and the designer writes the reference expression. Edges then need to know their
+source and target properties. That is the largest language-server change in this list: dependency
+analysis today reports which declarations a declaration depends on, not through which properties. Edges
+would carry those property paths, and the canvas could show them when an edge is selected.
+
+## Undo and redo
+
+- Creations (resources, `existing` references, module references, and new module files), Declare as
+  existing resource, renames, applied property batches, node drags, folds, and Reset Layout share one
+  chronological undo history.
+  A source action applies a normal VS Code edit; undo/redo applies a _new_ minimal
+  version- and content-checked edit to the bound Bicep document. This does not pop the native
+  editor's original undo element. Direct source changes invalidate designer source replay;
+  unaffected layout steps remain available. Reconciliation reads the document, never a
+  synthetic webview graph edit. See [Undo and redo](./undo-redo.md).
+- A node drag and Reset/Tidy Layout each contribute one layout step at gesture boundaries, not
+  per pointer event or animation frame. Keep redo snapshots for nodes absent because their
+  designer creation was undone; discard stale IDs after unrelated graph changes. Undo/redo of
+  layout steps animates positions without moving the camera, or snaps under reduced motion.
+  History lasts for the visualizer session unless persistent layout is separately designed.
+- Pan, zoom, focus/selection, opening a drop form, and cancelling an uncommitted placeholder are not
+  undo steps. Inline text fields retain normal text-entry undo while focused.
+- Do not forward Ctrl/Cmd+Z from a focused webview to VS Code's global Undo: it might affect a
+  different editor. While the designer has focus, Ctrl/Cmd+Z calls designer Undo directly, Ctrl/Cmd+Shift+Z
+  (or Ctrl+Y on Windows/Linux) calls designer Redo. Do not intercept shortcuts in text fields or
+  the source editor. Designer replay is disabled at a conflicting source step after external
+  changes; it never guesses which editor undo entry belongs to the designer.
+- A rename is a typed reversible transaction: undo renames back and redo renames again, each prepared
+  against the current document. New module files (stage 9) and Extract to module (stage 11) span files
+  and need multi-file validation before they can join the timeline.
+
+## Validation and release gates
+
+- **Viewer:** with editing off, the Add tool and every source edit are absent, and navigation,
+  selection, graph interactions, export, and double-click-to-source still work. Stage 7's dashed
+  resources and frames show with editing on or off.
+- **Gestures:** one-pixel pointer moves accumulating past the threshold do not select; true
+  clicks select; cancelled drags do not; Hand never moves nodes; V/H/A do not fire while typing.
+  Double-click reveals source in Select with editing on or off; a second click on a selected node does
+  not rename, and a second click that becomes a drag only moves it. Toolbar buttons, inline inputs, and
+  drop forms do not initiate graph gestures.
+- **Node actions:** one bar follows the hovered node or a single selection without changing layout or
+  camera, remains usable under zoom and near viewport edges, and is absent from exports, Hand, active
+  gestures, and a multiple selection the pointer is not on; a hovered node's bar settles before it
+  shows, and outlasts the trip into it. Its fold button and the context menu share one action and its
+  states, and containers keep only their status icons. Rename entry points share eligibility checks;
+  Enter commits, Escape/click-away cancel without edits, and failures preserve an editable draft with
+  an explicit error. Keyboard focus and text-entry undo remain local.
+- **Creation/layout:** a drop form cancelled under pan/zoom creates no file edit, graph node, or
+  layout request. Enter alone adds a dropped type with valid defaults. Exercise the
+  [mockup flow](#mockups-adding-a-reference) by drag and keyboard: picking a parameter must not submit;
+  confirmation must write exactly the declaration shown, once. Undo removes only that reference.
+  Placing an independent resource doesn't move the camera; module children and edge changes follow
+  the documented structural-layout policy.
+- **Mutations:** rename, `existing` creation, Declare as existing resource, module references, and new
+  module files handle stale documents and invalid input explicitly, preserve correct graph metadata,
+  and undo/redo through VS Code. Check interleaving with visual drags and direct edits in the source
+  editor.
+- **Inspector:** exercise the [single edits](#mockups-editing-properties) and the
+  [three-field batch](#mockups-applying-several-changes). Check that scroll, search, and Back preserve
+  the draft and camera. Revert one field and apply the other two; one undo restores both, preserving
+  comments and untouched expressions. An invalid hidden field, a stale document, or Discard must
+  leave every field unchanged in source.
+- **Presentation:** light/dark custom themes, both high-contrast modes, export overrides, dashed
+  `existing` resources, and referenced frames remain legible, stay distinct from drag previews, and
+  reflect actual source state.
+- **Scope identity:** whitespace-only edits between tokens keep the same frame. Different subscriptions,
+  two instances of the same module, or distinct loop bindings must never merge. A group declared
+  `existing` stays dashed after collapse and expansion.
+- **Module presentation (stage 2):** available module children can be manually collapsed and expanded
+  without source edits. Collapsed modules are recognizable as modules, with accessible names and
+  controls, and stay legible in themes and exports. Toggles animate, respect reduced motion, and
+  preserve boundary dependencies, camera context, and unaffected node positions.
+- **Remote modules (stage 3):** linked remote source supplies child resources with working source links
+  and the same collapse/expand controls as local modules. Unavailable source is explained explicitly,
+  graph refreshes respect the user's collapsed state, and remote modules carry the cloud emblem.
+- **Resource containers (stage 4):** containers follow the agreed containment rules, including nested
+  containers, and remain distinct from modules. Node IDs survive reparenting, edges that cross a
+  container boundary stay visible and lay out sensibly, and containers stay legible in themes and
+  exports with editing disabled. A resource without children stays a resource node.
+
+Use focused language-server and extension tests for source edits and gates; Vitest for graph
+metadata, layout, and history; and Playwright for viewer compatibility, pointer/keyboard
+interactions, theme/export, and source/visual undo scenarios.
+
+## Decisions to confirm before implementation
+
+1. The proposal extends the existing resource-editing opt-in to module rename and references. Is
+   that boundary clear enough, and should creating a new file require a separate opt-in?
+2. Should "Match VS Code theme" become the default or remain optional after contrast/export testing?
+3. If a module drop introduces edges or child nodes, when is limited reflow acceptable versus an
+   explicit Tidy Layout prompt?
+4. Should Recent persist beyond the designer session, and if Favorites are added, are both
+   user-wide or workspace-specific?
+5. Resource containers follow the shipped parent and RG/MG scope rules. Should extension resources
+   scoped to a resource (role assignments, locks, diagnostic settings) ever be contained?
+6. Which resource types need more than the default fields to make a confirmed drop useful?
+7. Should the Modules tab remember the last source per workspace?
+8. Which [property editors](#mockups-navigating-a-large-schema) should ship first, and which
+   should initially link to source?
+9. Should referenced frames (stage 7) also group by resolved constant values (`var rg = 'shared-rg'` and
+   the literal `'shared-rg'`), and should a referenced subscription ever get a frame of its own?
+10. Should Existing also offer resources found in Azure, which needs sign-in?
+11. Beyond a required `targetScope`, should a new module file offer starter content such as a `location` parameter?
+
+## Shipped stages
+
+These stages are complete. Their write-ups record the decisions behind the shipped contracts, which the
+remaining stages must keep.
 
 ### Stage 0: viewer safety and undo foundation (complete)
 
@@ -102,9 +564,8 @@ proceed alongside stages 5 and 6; module references also build on stage 2. The o
 3. Resource creation is not rendered when the setting is off. The extension
    rechecks the setting before applying a resource edit, preserves document-version validation,
    and logs failures without showing canvas notifications.
-4. The resource-editing opt-in gates resource actions. Module source editing is not implicitly
-   covered by this resource-only setting; a broader experimental opt-in must be chosen before
-   adding it. All new source-changing actions default to off.
+4. The resource-editing opt-in gates resource actions. It does not currently enable module edits.
+   All new source-changing actions default to off.
 5. Designer-created source edits and local graph movements share a session history with Undo/Redo
    buttons in the control bar and shortcuts while the designer has focus. Source replay applies
    a validated minimal `WorkspaceEdit`, not a focus-dependent VS Code Undo command. Editor and
@@ -148,7 +609,7 @@ header follows (see [stage 4](#stage-4-resource-containers-complete)). An expand
 than an object, so it casts no shadow: only nodes and collapsed containers stand above the canvas.
 A trailing toggle uses VS Code's `unfold` (expand) and `fold` (collapse) codicons, the same vocabulary as
 editor folding. (Stage 6 replaced this toggle with the node toolbar's fold button; see
-[stage 6](#stage-6-node-actions-and-rename).) The toggle appears while the module is hovered or selected, or when it has keyboard focus, so
+[stage 6a](#stage-6a-node-toolbar-complete).) The toggle appears while the module is hovered or selected, or when it has keyboard focus, so
 graphs with many modules stay uncluttered. The same focus, error, collection, theme, and export
 treatment applies in either state, and exports omit the toggle.
 
@@ -212,7 +673,8 @@ configuration.
 The first version deliberately excludes these; each keeps its dependency edge, if any:
 
 - A scope that only computes a matching name, such as `resourceGroup(rg.name)`: the name can
-  resolve to a resource group in another subscription, so it is a reference, not identity.
+  resolve to a resource group in another subscription, so it is a reference, not identity. Stage 7
+  draws these as dashed referenced frames rather than containers.
 - An extension resource scoped to another resource (a role assignment, lock, or diagnostic
   setting with `scope: storageAccount`). These attach to many resources and would turn most of
   them into containers.
@@ -347,10 +809,10 @@ high-contrast themes, theme matching, and exports.
   The stage 6 proposal keeps this gesture in both viewing and editing mode, and introduces explicit
   rename actions instead of making a second click on a selected node start editing.
 
-### Stage 6: node actions and rename
+### Stage 6a: node toolbar (complete)
 
-Stage 6 is delivered in two steps. **6a**, the node toolbar (complete), is viewer-only: it makes no source
-edits and does not depend on the editing setting. **6b** adds rename to it. Keep selection,
+The node toolbar is viewer-only: it makes no source edits and does not depend on the editing
+setting. [Stage 6b](#stage-6b-rename-symbolic-names) proposes adding rename to it. Keep selection,
 navigation, source editing, and container presentation as separate intentions: a familiar gesture
 must not change meaning when the editing setting changes.
 
@@ -359,7 +821,6 @@ must not change meaning when the editing setting changes.
 | Select               | Click a node; clicking it again keeps it selected    | Existing selection and context-menu controls      |
 | Go to Source         | Double-click a node, or use its toolbar              | Toolbar button or context menu                    |
 | Collapse/expand      | The container's toolbar, shown on hover or selection | Toolbar button or context menu                    |
-| Rename symbolic name | Rename in the node's toolbar (6b)                    | `F2` on the canvas, or Rename in the context menu |
 
 Double-click continues to reveal the declaration in Select with editing on or off. It does not
 rename, expand a container, or reveal source in Hand. A second click on a selected node does not
@@ -411,185 +872,3 @@ as a status icon rather than a control: a progress ring while a module is restor
 with the message as its tooltip, when its source could not be loaded. Exports omit both. A container
 is recognizable as one without the toggle: an expanded one is a frame around its children, and a
 collapsed one is a module folder or a resource with a type label.
-
-**Rename symbolic name (6b).** The toolbar, the context menu, and `F2` open the same inline editor in
-the node's symbolic-name label, including an expanded container's header. Focus the input and select
-the current name. Keep the node's size while drafting so typing does not trigger layout. Enter
-commits; Escape cancels. Clicking away cancels an uncommitted draft; blur never changes source.
-Invalid input or a failed commit keeps the draft, focus, and an inline error so the user can correct
-it. A pending commit cannot be submitted twice.
-
-Show Rename only when the relevant editing opt-in is enabled and the declaration is in writable
-source. Do not show a permanently disabled editing button to viewers or for nodes declared inside
-published module source. Availability comes from the declaring document, not the node's cloud
-icon: a registry-module declaration in a local file is different from a declaration inside its
-published source.
-
-Resolve the node's current source location on demand and use the existing Bicep LSP prepare-rename
-and rename operations, not text replacement or a synthetic graph rename. Recheck eligibility at the
-host, validate every affected document's version and writability, and apply the result as a normal
-VS Code workspace edit. Preview edits that span files before applying them. `F2` is scoped to a
-single eligible selection with canvas focus in Select; it does not intercept typing, focused
-controls, composition, or modified shortcuts.
-
-Preserve selection, placement, and collapse state across the graph ID change. Reconcile every
-visible instance of a declaration when a local module file is referenced more than once, not just
-the node that started the rename. A module rename must also remap its descendants and edges whose
-IDs embed the module path. Carry those mappings into layout and history state, including hidden
-descendants, so a rename is not mistaken for a removal and addition or an excuse to reflow the
-graph. Undo/redo must reverse the source edit and identity mapping together; multi-file rename needs
-the typed reversible transaction described in [Undo and redo](#undo-and-redo).
-
-**Click-to-rename, later.** A click on the name of an already selected node could later become a
-faster way into rename, as in file explorers, but not as the first or only one: it is
-undiscoverable, a press on the name still drags the node, and it competes with double-click. If
-users ask for it, it applies only in Select with editing on, to a single selected node whose name
-was clicked without travel past the drag threshold, and enters rename only once the double-click
-interval passes without a second click. A subtle highlight of the name, not a text cursor after a
-hover delay, would hint at it, since the press still moves the node.
-
-**Delivery boundary.** Ship 6a for everyone. Then add resource rename under the existing
-resource-editing opt-in, including resources declared in writable local module files. Module
-symbolic-name editing waits for an explicitly chosen broader opt-in; do not silently extend the
-resource-only setting. Complete rename's identity reconciliation and undo contract before adding
-another source mutation.
-
-Converting a resource to `existing` is not planned for now. It stops a declaration from deploying,
-must strip properties `existing` does not allow, and must check whatever depends on it, which is a
-risky edit for a rare need; editing the source is a fine fallback. Referencing a resource that
-already exists is what users need, and stage 7 creates `existing` resources directly.
-
-### Stage 7: drag-first creation and its layout contract
-
-**Resource placeholder.** Drag a generic resource placeholder onto the canvas, then open the
-existing searchable type/API-version picker anchored to the drop point. The picker also asks whether
-to create a new resource or reference an **existing** one. The placeholder is a
-temporary overlay outside the authoritative graph: dragging, choosing, Escape, and cancellation
-neither modify Bicep nor request graph layout. After a valid choice, reuse the existing
-version-checked creation flow and correlate the returned node with the original graph coordinate.
-Do not add click-to-create. The post-choice pending node remains distinct from the pre-choice
-placeholder. If resource containers (stage 4) are present, dropping inside one is visual placement
-only; it must not set a parent, scope, or network relationship.
-
-**Existing resources.** Choosing existing generates
-`resource <name> '<type>@<version>' existing = { name: ... }` through the same version-checked
-creation, correlated placement, and undo as a new resource. It needs input a new resource does
-not: the resource's `name`, which the picker asks for (a parameter reference or a literal), and a
-`scope` when the resource lives outside the file's target scope. Validate both before inserting.
-Graph nodes then need to tell deployed from referenced resources, which no node does today: add
-an `isExisting` field through the server graph, graph comparison, client protocol, and node
-rendering, drawn as a subtle badge that stays legible in every theme and export. It is metadata,
-not topology, so it never invalidates layout. It benefits every viewer, so it can ship ahead of the
-placeholder, for `existing` resources already in source.
-
-**Module reference.** Start with dragging a module affordance and choosing an existing local
-`.bicep` file. Validate the relative path, required parameters, scope, and generated symbolic
-name before inserting a declaration. Make opening its source and handling its child nodes clear:
-the graph can expand local modules, so module creation is not always a single-leaf add. Inserting
-the module collapsed with the stage 2 appearance keeps the initial layout change small. Follow
-with creating a new local module file and its parent declaration as one reviewed, undoable
-workspace operation. Registry-module authoring and Extract to Module are separate workflows.
-
-**Placement/layout policy.**
-
-| Event                                                       | Intended outcome                                                                                                |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Drag, choose a type/path, or cancel a placeholder           | No graph layout, code edit, or camera movement                                                                  |
-| Commit an independent explicitly placed resource            | Place it where dropped; do not reflow or auto-fit                                                               |
-| Undo an independent explicitly placed resource              | Remove that node; do not reflow surviving nodes or move the camera                                              |
-| Commit edges, a module subtree, or other structural changes | Lay out affected nodes if possible; preserve the drop point and camera, with explicit Tidy Layout as a fallback |
-| Reset/Tidy Layout requested by the user                     | Recompute layout as requested, with the existing viewport-preservation contract                                 |
-
-Layout invalidation already exempts a correlated `addNode` and the matching independent resource
-removal on undo. Edges can still trigger reflow, which moves nodes
-under a fixed camera. Review those cases before introducing placeholders or module drops; do not
-present the entire policy as shipped behavior.
-
-### Stage 8: new module files
-
-Add a distinct "Create module file" path once existing-file references work. A
-valid file, parent declaration, required parameters, and scope are a single user action with a
-clear preview and undo behavior. An empty module may render as a leaf until it has children; do not
-promise it behaves like a visual group before its source exists.
-
-### Stage 9: Extract to Module
-
-Implement and test the language-server refactoring first. It must handle references across the
-selection boundary, module parameters/outputs, dependencies, scopes, file creation, and stale
-documents. Then expose it from multi-selection as a previewable, undoable workspace edit. Dragging
-resources into a module box remains a **visual move only** unless the user explicitly invokes this
-refactoring.
-
-## Undo and redo
-
-- Resource creation, node drags, and Reset Layout now share one chronological undo history.
-  A source action applies a normal VS Code edit; undo/redo applies a _new_ minimal
-  version- and content-checked edit to the bound Bicep document. This does not pop the native
-  editor's original undo element. Direct source changes invalidate designer source replay;
-  unaffected layout steps remain available. Reconciliation reads the document, never a
-  synthetic webview graph edit. See [Undo and redo](./undo-redo.md).
-- A node drag and Reset/Tidy Layout each contribute one layout step at gesture boundaries, not
-  per pointer event or animation frame. Keep redo snapshots for nodes absent because their
-  designer creation was undone; discard stale IDs after unrelated graph changes. Undo/redo of
-  layout steps animates positions without moving the camera, or snaps under reduced motion.
-  History lasts for the visualizer session unless persistent layout is separately designed.
-- Pan, zoom, focus/selection, opening a chooser, and cancelling an uncommitted placeholder are not
-  undo steps. Inline text fields retain normal text-entry undo while focused.
-- Do not forward Ctrl/Cmd+Z from a focused webview to VS Code's global Undo: it might affect a
-  different editor. While the designer has focus, Ctrl/Cmd+Z calls designer Undo directly, Ctrl/Cmd+Shift+Z
-  (or Ctrl+Y on Windows/Linux) calls designer Redo. Do not intercept shortcuts in text fields or
-  the source editor. Designer replay is disabled at a conflicting source step after external
-  changes; it never guesses which editor undo entry belongs to the designer.
-  Rename and module edits need typed reversible transactions and multi-file validation before
-  they can join the same timeline.
-
-## Validation and release gates
-
-- **Viewer:** with editing off, the Resources tool and resource edits are absent, and navigation,
-  selection, graph interactions, export, and double-click-to-source still work.
-- **Gestures:** one-pixel pointer moves accumulating past the threshold do not select; true
-  clicks select; cancelled drags do not; Hand never moves nodes; V/H do not fire while typing.
-  Stage 6 must retain double-click-to-source in Select with editing on or off; a second click on a
-  selected node does not rename, and a second click that becomes a drag only moves it. Toolbar
-  buttons and inline inputs do not initiate graph gestures.
-- **Node actions (stage 6):** one bar follows the hovered node or a single selection without changing layout or
-  camera, remains usable under zoom and near viewport edges, and is absent from exports, Hand,
-  active gestures, and a multiple selection the pointer is not on, and a hovered node's bar settles before it shows, and outlasts the trip into it. Its fold button and the context menu share one action and
-  its states, and containers keep only their status icons. Rename entry points
-  share eligibility checks; Enter commits, Escape/click-away cancel without edits, and failures
-  preserve an editable draft with an explicit error. Keyboard focus and text-entry undo remain local.
-- **Creation/layout:** a placeholder cancelled under pan/zoom creates no file edit, graph node, or
-  layout request. An independent placed resource does not move the camera; module children and
-  edge changes follow the documented structural-layout policy.
-- **Mutations:** rename, `existing` creation, and module insertion handle stale documents
-  and invalid input explicitly, preserve correct graph metadata, and undo/redo through VS Code.
-  Check interleaving with visual drags and direct edits in the source editor.
-- **Presentation:** light/dark custom themes, both high-contrast modes, export overrides, and
-  `existing` resource badges remain legible and reflect actual source state.
-- **Module presentation (stage 2):** available module children can be manually collapsed and expanded
-  without source edits. Collapsed modules are recognizable as modules, with accessible names and
-  controls, and stay legible in themes and exports. Toggles animate, respect reduced motion, and
-  preserve boundary dependencies, camera context, and unaffected node positions.
-- **Remote modules (stage 3):** linked remote source supplies child resources with working source links
-  and the same collapse/expand controls as local modules. Unavailable source is explained explicitly,
-  graph refreshes respect the user's collapsed state, and remote modules carry the cloud emblem.
-- **Resource containers (stage 4):** containers follow the agreed containment rules, including nested
-  containers, and remain distinct from modules. Node IDs survive reparenting, edges that cross a
-  container boundary stay visible and lay out sensibly, and containers stay legible in themes and
-  exports with editing disabled. A resource without children stays a resource node.
-
-Use focused language-server and extension tests for source edits and gates; Vitest for graph
-metadata, layout, and history; and Playwright for viewer compatibility, pointer/keyboard
-interactions, theme/export, and source/visual undo scenarios.
-
-## Decisions to confirm before implementation
-
-1. Which broader experimental opt-in should gate module editing? It must not implicitly share the
-   resource-only editing setting; decide on its exact form before introducing module edits.
-2. Should "Match VS Code theme" become the default or remain optional after contrast/export testing?
-3. If a module drop introduces edges or child nodes, when is limited reflow acceptable versus an
-   explicit Tidy Layout prompt?
-4. Should Recent persist beyond the designer session, and if Favorites are added, are both
-   user-wide or workspace-specific?
-5. Resource containers follow the shipped parent and RG/MG scope rules. Should extension resources
-   scoped to a resource (role assignments, locks, diagnostic settings) ever be contained?

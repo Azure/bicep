@@ -1,0 +1,120 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="968" height="468" viewBox="0 0 968 468" role="img" aria-labelledby="title desc">
+  <title id="title">Inspect a reference without editing the deployed account</title>
+  <desc id="desc">Two string parameters in main.bicep supply the name and scope. A solid logs module and a dashed sharedStorage node share a dashed group. A thicker blue dashed border marks the selected account. The inspector shows the two parameter bindings.</desc>
+  <defs>
+    <style>
+      text { font: 15px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .strong { font-weight: 600 }
+      .hint { font-size: 13px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .surface { fill: #fff; stroke: #cdd0d6 }
+      .blue { fill: #005b9e }
+      .line { fill: none; stroke: #515c6d; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <filter id="shadow" x="-15%" y="-20%" width="130%" height="150%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#203451" flood-opacity=".12"/>
+    </filter>
+    <path id="next" d="M0 0l5 5-5 5" class="line"/>
+    <path id="down" d="M0 0l5 5 5-5" class="line"/>
+    <path id="code" d="M5 3L0 8l5 5M13 3l5 5-5 5M11 0L7 16" class="line"/>
+    <g id="storage">
+      <rect width="34" height="31" rx="3" fill="#0078d4"/>
+      <path d="M0 8h34M0 19h34M11 8v23M23 8v23" stroke="#fff" stroke-width="2"/>
+    </g>
+    <g id="binding">
+      <rect width="260" height="38" rx="6" class="surface"/>
+      <rect x="6" y="6" width="182" height="26" rx="5" fill="#e1f0ff" stroke="#b6d9fa"/>
+      <path d="M169 15l8 8m0-8-8 8" class="line"/>
+      <use href="#down" x="236" y="17"/>
+    </g>
+  </defs>
+  <rect width="968" height="468" rx="12" fill="#f4f5f7"/>
+  <rect width="968" height="468" fill="url(#dots)"/>
+  <g transform="translate(12 12)">
+    <rect width="220" height="444" rx="12" class="surface"/>
+    <text x="16" y="31" class="strong">Declarations</text>
+    <path d="M190 19v14m12-13-6 6 6 6" class="line"/>
+    <path d="M0 48h220" stroke="#dce0e5"/>
+    <text x="16" y="76" class="hint">main.bicep</text>
+    <use href="#down" x="16" y="104"/>
+    <text x="36" y="112" class="strong">Parameters</text>
+    <text x="36" y="145">sharedGroup</text>
+    <text x="202" y="145" class="hint" text-anchor="end">string</text>
+    <text x="36" y="177">storageName</text>
+    <text x="202" y="177" class="hint" text-anchor="end">string</text>
+    <path d="M16 197h188" stroke="#dce0e5"/>
+    <use href="#next" x="18" y="219"/>
+    <text x="36" y="229">Variables</text>
+    <use href="#next" x="18" y="255"/>
+    <text x="36" y="265">Outputs</text>
+    <use href="#next" x="18" y="291"/>
+    <text x="36" y="301">Types</text>
+    <use href="#next" x="18" y="327"/>
+    <text x="36" y="337">Functions</text>
+    <use href="#next" x="18" y="363"/>
+    <text x="36" y="373">Imports</text>
+  </g>
+  <g transform="translate(266 60)">
+    <path d="M-6-27l6-6a6 6 0 1 1 3 3l-2 2h-3v3h-4z" fill="#b77a00"/>
+    <text x="21" y="-27" class="label">SUBSCRIPTION</text>
+    <rect width="356" height="326" rx="14" fill="#f9fafb" stroke="#858f9d" stroke-width="1.5"
+          pathLength="1334" stroke-dasharray="7.5 7" stroke-linecap="round"/>
+    <path d="M28 21h-5v24h5M42 21h5v24h-5" class="line"/>
+    <path d="M27 29l8-5 8 5v9l-8 5-8-5z" fill="#0078d4"/>
+    <path d="M27 29l8 5 8-5-8-5z" fill="#60b9fb"/>
+    <path d="M35 34l8-5v9l-8 5z" fill="#00589c"/>
+    <text x="62" y="29" class="strong">param: sharedGroup</text>
+    <text x="62" y="49" class="hint">This subscription</text>
+    <g transform="translate(60 82)">
+      <rect width="236" height="76" rx="8" class="surface" filter="url(#shadow)"/>
+      <path d="M21 24h13l5 5h16v22H21z" fill="#cf8d1c"/>
+      <rect x="21" y="32" width="34" height="19" rx="2" fill="#ffca59"/>
+      <text x="70" y="35" class="strong">logs</text>
+      <text x="70" y="55" class="label">MODULE</text>
+    </g>
+    <g transform="translate(224 162)">
+      <rect width="72" height="34" rx="9" class="surface" filter="url(#shadow)"/>
+      <use href="#code" x="10" y="9"/>
+      <path d="M36 7v20" stroke="#cdd0d6"/>
+      <path d="M46 24l1-5 10-10 4 4-10 10zM55 11l4 4" class="line"/>
+    </g>
+    <g transform="translate(60 208)">
+      <rect width="236" height="76" rx="8" fill="#fff" stroke="#0078d4" stroke-width="2"
+            pathLength="609" stroke-dasharray="7.5 7" stroke-dashoffset="10" stroke-linecap="round"/>
+      <use href="#storage" x="21" y="23"/>
+      <text x="70" y="35" class="strong">sharedStorage</text>
+      <text x="70" y="55" class="label">STORAGE ACCOUNTS</text>
+    </g>
+    <g transform="translate(118 344)">
+      <rect width="120" height="48" rx="15" class="surface" filter="url(#shadow)"/>
+      <rect x="8" y="8" width="32" height="32" rx="6" fill="#e7e9ed"/>
+      <path d="M17 15l15 11-7 1-4 6zM51 26v-8q2-3 3 0v5-8q2-3 3 0v8-7q2-3 3 0v7-5q3-2 3 1v8q0 6-6 6h-1q-4 0-9-9 1-3 4 2zM88 24h16m-8-8v16" class="line"/>
+      <path d="M76 12v24" stroke="#cdd0d6"/>
+    </g>
+  </g>
+  <g transform="translate(656 12)">
+    <rect width="300" height="444" rx="12" class="surface"/>
+    <text x="20" y="31" class="strong">Properties</text>
+    <path d="M270 19l11 11m0-11-11 11" class="line"/>
+    <path d="M0 48h300M20 176h260M0 394h300" stroke="#dce0e5"/>
+    <use href="#storage" transform="translate(20 71) scale(.85)"/>
+    <text x="62" y="80" class="strong">sharedStorage</text>
+    <text x="62" y="100" class="hint">storageAccounts @ 2023-05-01</text>
+    <text x="20" y="133" class="hint">Existing resource. Changes here edit</text>
+    <text x="20" y="153" class="hint">the reference, not the Azure account.</text>
+    <text x="20" y="206" class="strong">Name</text>
+    <use href="#binding" x="20" y="217"/>
+    <text x="36" y="241" class="hint blue">param: storageName</text>
+    <text x="20" y="289" class="strong">Resource group</text>
+    <use href="#binding" x="20" y="300"/>
+    <text x="36" y="324" class="hint blue">param: sharedGroup</text>
+    <text x="20" y="362" class="hint">This subscription</text>
+    <use href="#code" x="20" y="411"/>
+    <text x="50" y="424" class="blue">Go to Source</text>
+    <text x="280" y="424" class="hint" text-anchor="end">main.bicep</text>
+  </g>
+</svg>

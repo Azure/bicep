@@ -1,0 +1,92 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="600" viewBox="0 0 896 600" role="img" aria-labelledby="title desc">
+  <title id="title">Browse or search a large VM schema</title>
+  <desc id="desc">The left inspector is scrolled to the OS disk and two data disks. The right inspector searches all properties for storageAccountType. The pending OS disk size change remains in the footer in both views.</desc>
+  <defs>
+    <style>
+      text { font: 15px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .strong { font-weight: 600 }
+      .hint { font-size: 13px; fill: #515c6d }
+      .blue { fill: #005b9e }
+      .line { fill: none; stroke: #515c6d; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+      .field { fill: #fff; stroke: #b8bfca }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <path id="down" d="M0 0l5 5 5-5" class="line"/>
+    <path id="right" d="M0 0l5 5-5 5" class="line"/>
+    <g id="panel">
+      <rect width="400" height="564" rx="12" fill="#fff" stroke="#cdd0d6"/>
+      <rect x="20" y="18" width="32" height="22" rx="3" fill="#0078d4"/>
+      <path d="M24 22h24v14H24z" fill="#b6d9fa"/>
+      <path d="M30 29l6-5 6 5-6 5zM32 40v4h-5v3h18v-3h-5v-4z" fill="#0078d4"/>
+      <text x="65" y="30" class="strong">webVm</text>
+      <text x="65" y="49" class="hint">virtualMachines</text>
+      <path d="M325 26l-5 5 5 5m8-10 5 5-5 5m-2-13-4 16M369 26l10 10m0-10-10 10" class="line"/>
+      <rect x="20" y="65" width="360" height="36" rx="6" class="field"/>
+      <circle cx="39" cy="81" r="6" class="line"/>
+      <path d="M44 86l5 5" class="line"/>
+      <path d="M0 502h400" stroke="#cdd0d6"/>
+      <text x="20" y="538" class="blue">Review 1 change</text>
+      <rect x="204" y="516" width="84" height="34" rx="5" fill="#eceef1"/>
+      <text x="246" y="538" text-anchor="middle">Discard</text>
+      <rect x="296" y="516" width="84" height="34" rx="5" fill="#006bbe"/>
+      <text x="338" y="538" text-anchor="middle" class="strong" style="fill:#fff">Apply</text>
+    </g>
+  </defs>
+  <rect width="896" height="600" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="600" fill="url(#dots)"/>
+  <path d="M448 0v600" stroke="#d4d6db"/>
+  <g transform="translate(24 18)">
+    <use href="#panel"/>
+    <text x="60" y="88" class="hint">Search all properties</text>
+    <text x="20" y="131" class="strong blue">Configured</text>
+    <text x="130" y="131" class="hint">All</text>
+    <path d="M0 144h400" stroke="#dce0e5"/>
+    <path d="M20 144h78" stroke="#0078d4" stroke-width="2"/>
+    <rect x="392" y="247" width="4" height="99" rx="2" fill="#a9b2be"/>
+    <use href="#down" x="20" y="168"/>
+    <text x="42" y="176" class="strong">Storage profile</text>
+    <text x="380" y="176" class="hint blue" text-anchor="end">1 change</text>
+    <text x="20" y="210" class="hint">OS disk size</text>
+    <text x="380" y="210" class="hint blue" text-anchor="end">Was 128 GiB</text>
+    <rect x="20" y="220" width="360" height="36" rx="6" fill="#fff" stroke="#0078d4" stroke-width="1.5"/>
+    <text x="32" y="243">256</text>
+    <text x="366" y="243" class="hint" text-anchor="end">GiB</text>
+    <text x="20" y="286">Managed disk</text>
+    <text x="354" y="286" class="hint" text-anchor="end">Premium_LRS</text>
+    <use href="#right" x="370" y="276"/>
+    <path d="M20 304h360M20 406h360" stroke="#e1e5eb"/>
+    <text x="20" y="333" class="strong">Data disks</text>
+    <text x="380" y="333" class="hint blue" text-anchor="end">+ Add disk</text>
+    <text x="20" y="362">dataDisk01</text>
+    <text x="20" y="384" class="hint">LUN 0 &#183; 256 GiB &#183; StandardSSD_LRS</text>
+    <use href="#right" x="370" y="367"/>
+    <text x="20" y="437">dataDisk02</text>
+    <text x="20" y="459" class="hint">LUN 1 &#183; 512 GiB</text>
+    <use href="#right" x="370" y="442"/>
+    <path d="M20 479h360" stroke="#e1e5eb"/>
+  </g>
+  <g transform="translate(472 18)">
+    <use href="#panel"/>
+    <rect x="20" y="65" width="360" height="36" rx="6" fill="none" stroke="#0078d4" stroke-width="1.5"/>
+    <text x="60" y="88">storageAccountType</text>
+    <path d="M355 79l8 8m0-8-8 8" class="line"/>
+    <text x="20" y="131" class="hint">3 matches across all properties</text>
+    <path d="M0 144h400" stroke="#dce0e5"/>
+    <text x="20" y="176" class="strong">Configured</text>
+    <rect x="12" y="190" width="376" height="78" rx="7" fill="#edf6ff" stroke="#0078d4"/>
+    <text x="24" y="219" class="strong">storageAccountType</text>
+    <text x="376" y="219" class="hint" text-anchor="end">Premium_LRS</text>
+    <text x="24" y="246" class="hint">Storage profile &#8250; OS disk &#8250; Managed disk</text>
+    <text x="24" y="304" class="strong">storageAccountType</text>
+    <text x="376" y="304" class="hint" text-anchor="end">StandardSSD_LRS</text>
+    <text x="24" y="331" class="hint">Storage profile &#8250; dataDisk01 (LUN 0) &#8250; Managed disk</text>
+    <path d="M20 359h360" stroke="#dce0e5"/>
+    <text x="20" y="391" class="strong">Not configured</text>
+    <text x="24" y="430" class="strong">storageAccountType</text>
+    <text x="376" y="430" class="blue" text-anchor="end">+ Add</text>
+    <text x="24" y="457" class="hint">Storage profile &#8250; dataDisk02 (LUN 1) &#8250; Managed disk</text>
+  </g>
+</svg>
