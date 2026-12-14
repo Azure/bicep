@@ -11,7 +11,7 @@
       .hint { font-size: 13px; fill: #b3b7c0 }
       .link { fill: #82c3ff }
       .error { fill: #ffabab }
-      .code { font: 14px Consolas, monospace; fill: #a5e9bb }
+      .code { font: 14px Consolas, monospace }
     </style>
     <g id="panel">
       <rect width="400" height="440" rx="12" fill="#262626" stroke="#474747"/>
@@ -47,14 +47,20 @@
     <text x="54" y="32" class="bold">Review 2 changes</text>
     <text x="20" y="86" class="bold">network.params.addressPrefix</text>
     <text x="380" y="86" text-anchor="end" class="hint link">Revert</text>
-    <rect x="20" y="102" width="360" height="36" rx="4" fill="#1c3d2a"/>
-    <text x="32" y="125" class="code">+  addressPrefix: addressPrefix</text>
+    <rect x="1" y="102" width="398" height="36" fill="#1c3d2a"/>
+    <rect x="1" y="102" width="33" height="36" fill="#245436"/>
+    <text x="17" y="125" class="code" text-anchor="middle" style="fill:#a5e9bb">+</text>
+    <text x="48" y="125" class="code" style="fill:#a5e9bb">addressPrefix: addressPrefix</text>
     <text x="20" y="185" class="bold">network.params.location</text>
     <text x="380" y="185" text-anchor="end" class="hint link">Revert</text>
-    <rect x="20" y="201" width="360" height="36" rx="4" fill="#492929"/>
-    <rect x="20" y="239" width="360" height="36" rx="4" fill="#1c3d2a"/>
-    <text x="32" y="224" class="code" style="fill:#ffb6b6">-  location: location</text>
-    <text x="32" y="262" class="code">+  location: 'eastus'</text>
+    <rect x="1" y="201" width="398" height="36" fill="#492929"/>
+    <rect x="1" y="237" width="398" height="36" fill="#1c3d2a"/>
+    <rect x="1" y="201" width="33" height="36" fill="#633333"/>
+    <rect x="1" y="237" width="33" height="36" fill="#245436"/>
+    <text x="17" y="224" class="code" text-anchor="middle" style="fill:#ffb6b6">-</text>
+    <text x="17" y="260" class="code" text-anchor="middle" style="fill:#a5e9bb">+</text>
+    <text x="48" y="224" class="code">location: <tspan fill="#ffb6b6" font-weight="600">location</tspan></text>
+    <text x="48" y="260" class="code">location: <tspan fill="#a5e9bb" font-weight="600">'eastus'</tspan></text>
     <text x="20" y="321" class="bold">Only this call changes.</text>
     <text x="20" y="346" class="hint">The definition in network.bicep stays unchanged.</text>
     <text x="20" y="417" class="hint">One undo step</text>

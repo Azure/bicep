@@ -1,11 +1,9 @@
 <!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
 <!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="620" viewBox="0 0 1120 620" role="img" aria-labelledby="title desc">
+<svg fill="#4b5563" xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" role="img" aria-labelledby="title desc">
   <title id="title">Compare predicted resources before and after a parameter change</title>
   <desc id="desc">HEAD and the working tree show aligned plans and first sites. Two additions on the right are shop-logs and shop-web-2. The selected plan's sku.name changes from B1 to P1v3. No resources leave the prediction.</desc>
   <defs>
-    <g id="codicon-arrow-left"><path d="M13.5 8.00023H3.70701L7.85301 3.85423C8.04801 3.65923 8.04801 3.34223 7.85301 3.14723C7.65801 2.95223 7.34101 2.95223 7.14601 3.14723L2.14601 8.14723C1.95101 8.34223 1.95101 8.65923 2.14601 8.85423L7.14601 13.8542C7.24401 13.9522 7.37201 14.0002 7.50001 14.0002C7.62801 14.0002 7.75601 13.9512 7.85401 13.8542C8.04901 13.6592 8.04901 13.3422 7.85401 13.1472L3.70801 9.00123H13.501C13.777 9.00123 14.001 8.77723 14.001 8.50123C14.001 8.22523 13.777 8.00123 13.501 8.00123L13.5 8.00023Z"/></g>
-    <g id="codicon-check"><path d="M13.6572 3.13573C13.8583 2.9465 14.175 2.95614 14.3643 3.15722C14.5535 3.35831 14.5438 3.675 14.3428 3.86425L5.84277 11.8642C5.64597 12.0494 5.33756 12.0446 5.14648 11.8535L1.64648 8.35351C1.45121 8.15824 1.45121 7.84174 1.64648 7.64647C1.84174 7.45121 2.15825 7.45121 2.35351 7.64647L5.50976 10.8027L13.6572 3.13573Z"/></g>
     <style>
       text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
       .title { font-size: 19px; font-weight: 600 }
@@ -16,17 +14,54 @@
       .card { fill: white; stroke: #cdd0d6 }
       .active { fill: white; stroke: #0078d4; stroke-width: 2 }
       .tint { fill: #e5f2ff }
-      .line { fill: none; stroke: #515c6d; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
       .rule { stroke: #dce0e5 }
+      .code { font: 15px Consolas, monospace }
+      .add { fill: #19633a }
+      .remove { fill: #922f2f }
+      .modify { fill: #915600 }
     </style>
     <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
       <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
     </pattern>
-    <g id="down" transform="translate(-2 -4.5) scale(0.875)" fill="#4b5563"><path d="M3.14598 5.85423L7.64598 10.3542C7.84098 10.5492 8.15798 10.5492 8.35298 10.3542L12.853 5.85423C13.048 5.65923 13.048 5.34223 12.853 5.14723C12.658 4.95223 12.341 4.95223 12.146 5.14723L7.99998 9.29323L3.85398 5.14723C3.65898 4.95223 3.34198 4.95223 3.14698 5.14723C2.95198 5.34223 2.95098 5.65923 3.14598 5.85423Z"/></g>
+    <g id="arrow-left"><path d="M13.5 8.00023H3.70701L7.85301 3.85423C8.04801 3.65923 8.04801 3.34223 7.85301 3.14723C7.65801 2.95223 7.34101 2.95223 7.14601 3.14723L2.14601 8.14723C1.95101 8.34223 1.95101 8.65923 2.14601 8.85423L7.14601 13.8542C7.24401 13.9522 7.37201 14.0002 7.50001 14.0002C7.62801 14.0002 7.75601 13.9512 7.85401 13.8542C8.04901 13.6592 8.04901 13.3422 7.85401 13.1472L3.70801 9.00123H13.501C13.777 9.00123 14.001 8.77723 14.001 8.50123C14.001 8.22523 13.777 8.00123 13.501 8.00123L13.5 8.00023Z"/></g>
+    <g id="chevron-down"><path d="M3.14598 5.85423L7.64598 10.3542C7.84098 10.5492 8.15798 10.5492 8.35298 10.3542L12.853 5.85423C13.048 5.65923 13.048 5.34223 12.853 5.14723C12.658 4.95223 12.341 4.95223 12.146 5.14723L7.99998 9.29323L3.85398 5.14723C3.65898 4.95223 3.34198 4.95223 3.14698 5.14723C2.95198 5.34223 2.95098 5.65923 3.14598 5.85423Z"/></g>
+    <g id="arrow-swap"><path d="M11.3536 1.64645C11.1583 1.45118 10.8417 1.45118 10.6464 1.64645C10.4512 1.84171 10.4512 2.15829 10.6464 2.35355L12.2929 4H2.5C2.22386 4 2 4.22386 2 4.5C2 4.77614 2.22386 5 2.5 5H12.2929L10.6464 6.64645C10.4512 6.84171 10.4512 7.15829 10.6464 7.35355C10.8417 7.54882 11.1583 7.54882 11.3536 7.35355L13.8536 4.85355C14.0488 4.65829 14.0488 4.34171 13.8536 4.14645L11.3536 1.64645ZM5.35355 9.35355C5.54882 9.15829 5.54882 8.84171 5.35355 8.64645C5.15829 8.45118 4.84171 8.45118 4.64645 8.64645L2.14645 11.1464C1.95118 11.3417 1.95118 11.6583 2.14645 11.8536L4.64645 14.3536C4.84171 14.5488 5.15829 14.5488 5.35355 14.3536C5.54882 14.1583 5.54882 13.8417 5.35355 13.6464L3.70711 12H13.5C13.7761 12 14 11.7761 14 11.5C14 11.2239 13.7761 11 13.5 11H3.70711L5.35355 9.35355Z"/></g>
+    <g id="ellipsis"><path d="M5 8C5 8.55229 4.55228 9 4 9C3.44772 9 3 8.55229 3 8C3 7.44772 3.44772 7 4 7C4.55228 7 5 7.44772 5 8ZM9 8C9 8.55229 8.55229 9 8 9C7.44772 9 7 8.55229 7 8C7 7.44772 7.44772 7 8 7C8.55229 7 9 7.44772 9 8ZM12 9C12.5523 9 13 8.55229 13 8C13 7.44772 12.5523 7 12 7C11.4477 7 11 7.44772 11 8C11 8.55229 11.4477 9 12 9Z"/></g>
+    <g id="list-tree"><path d="M2 3.5C2 3.22386 2.22386 3 2.5 3H13.5C13.7761 3 14 3.22386 14 3.5C14 3.77614 13.7761 4 13.5 4H6V6H13.5C13.7761 6 14 6.22386 14 6.5C14 6.77614 13.7761 7 13.5 7H6V9H13.5C13.7761 9 14 9.22386 14 9.5C14 9.77614 13.7761 10 13.5 10H6V12H13.5C13.7761 12 14 12.2239 14 12.5C14 12.7761 13.7761 13 13.5 13H5.5C5.22386 13 5 12.7761 5 12.5V4H2.5C2.22386 4 2 3.77614 2 3.5Z"/></g>
+    <g id="link"><path d="M9.49999 4H10.5C12.433 4 14 5.567 14 7.5C14 9.36856 12.5357 10.8951 10.6941 10.9948L10.5023 11L9.5023 11.0046C9.22616 11.0059 9.00127 10.783 8.99999 10.5069C8.99888 10.2614 9.17481 10.0565 9.40787 10.0131L9.4977 10.0046L10.5 10C11.8807 10 13 8.88071 13 7.5C13 6.17452 11.9685 5.08996 10.6644 5.00532L10.5 5H9.49999C9.22386 5 8.99999 4.77614 8.99999 4.5C8.99999 4.25454 9.17687 4.05039 9.41012 4.00806L9.49999 4H10.5H9.49999ZM5.5 4H6.5C6.77614 4 7 4.22386 7 4.5C7 4.74546 6.82312 4.94961 6.58988 4.99194L6.5 5H5.5C4.11929 5 3 6.11929 3 7.5C3 8.82548 4.03154 9.91004 5.33562 9.99468L5.5 10H6.5C6.77614 10 7 10.2239 7 10.5C7 10.7455 6.82312 10.9496 6.58988 10.9919L6.5 11H5.5C3.567 11 2 9.433 2 7.5C2 5.63144 3.46428 4.10487 5.30796 4.00518L5.5 4H6.5H5.5ZM5.50023 7L10.5002 7.0023C10.7764 7.00242 11.0001 7.22638 11 7.50252C10.9999 7.74798 10.8229 7.95205 10.5897 7.99428L10.4998 8.0023L5.49977 8C5.22363 7.99987 4.99987 7.77591 5 7.49977C5.00011 7.25431 5.17708 7.05024 5.41035 7.00801L5.50023 7Z"/></g>
+    <g id="chevron-left"><path d="M9.14601 3.14623L4.64601 7.64623C4.45101 7.84123 4.45101 8.15823 4.64601 8.35323L9.14601 12.8532C9.34101 13.0482 9.65801 13.0482 9.85301 12.8532C10.048 12.6582 10.048 12.3412 9.85301 12.1462L5.70701 8.00023L9.85301 3.85423C10.048 3.65923 10.048 3.34223 9.85301 3.14723C9.65801 2.95223 9.34101 2.95223 9.14601 3.14723V3.14623Z"/></g>
+    <g id="chevron-right"><path d="M6.14601 3.14579C5.95101 3.34079 5.95101 3.65779 6.14601 3.85279L10.292 7.99879L6.14601 12.1448C5.95101 12.3398 5.95101 12.6568 6.14601 12.8518C6.34101 13.0468 6.65801 13.0468 6.85301 12.8518L11.353 8.35179C11.548 8.15679 11.548 7.83979 11.353 7.64478L6.85301 3.14479C6.65801 2.94979 6.34101 2.95079 6.14601 3.14579Z"/></g>
+    <g id="codicon-zoom-in"><path d="M6.5 4C6.77614 4 7 4.22386 7 4.5V6H8.5C8.77614 6 9 6.22386 9 6.5C9 6.77614 8.77614 7 8.5 7H7V8.5C7 8.77614 6.77614 9 6.5 9C6.22386 9 6 8.77614 6 8.5V7H4.5C4.22386 7 4 6.77614 4 6.5C4 6.22386 4.22386 6 4.5 6H6V4.5C6 4.22386 6.22386 4 6.5 4ZM6.5 1C9.53757 1 12 3.46243 12 6.5C12 7.83875 11.5216 9.06578 10.7266 10.0195L13.8535 13.1465C14.0488 13.3417 14.0488 13.6583 13.8535 13.8535C13.6583 14.0488 13.3417 14.0488 13.1465 13.8535L10.0195 10.7266C9.06578 11.5216 7.83875 12 6.5 12C3.46243 12 1 9.53757 1 6.5C1 3.46243 3.46243 1 6.5 1ZM6.5 2C4.01472 2 2 4.01472 2 6.5C2 8.98528 4.01472 11 6.5 11C8.98528 11 11 8.98528 11 6.5C11 4.01472 8.98528 2 6.5 2Z"/></g>
+    <g id="codicon-zoom-out"><path d="M8.5 6C8.77614 6 9 6.22386 9 6.5C9 6.77614 8.77614 7 8.5 7H4.5C4.22386 7 4 6.77614 4 6.5C4 6.22386 4.22386 6 4.5 6H8.5ZM6.5 1C9.53757 1 12 3.46243 12 6.5C12 7.83875 11.5216 9.06578 10.7266 10.0195L13.8535 13.1465C14.0488 13.3417 14.0488 13.6583 13.8535 13.8535C13.6583 14.0488 13.3417 14.0488 13.1465 13.8535L10.0195 10.7266C9.06578 11.5216 7.83875 12 6.5 12C3.46243 12 1 9.53757 1 6.5C1 3.46243 3.46243 1 6.5 1ZM6.5 2C4.01472 2 2 4.01472 2 6.5C2 8.98528 4.01472 11 6.5 11C8.98528 11 11 8.98528 11 6.5C11 4.01472 8.98528 2 6.5 2Z"/></g>
+    <g id="codicon-screen-full"><path d="M3.75 3C3.33579 3 3 3.33579 3 3.75V5.5C3 5.77614 2.77614 6 2.5 6C2.22386 6 2 5.77614 2 5.5V3.75C2 2.7835 2.7835 2 3.75 2H5.5C5.77614 2 6 2.22386 6 2.5C6 2.77614 5.77614 3 5.5 3H3.75ZM10 2.5C10 2.22386 10.2239 2 10.5 2H12.25C13.2165 2 14 2.7835 14 3.75V5.5C14 5.77614 13.7761 6 13.5 6C13.2239 6 13 5.77614 13 5.5V3.75C13 3.33579 12.6642 3 12.25 3H10.5C10.2239 3 10 2.77614 10 2.5ZM2.5 10C2.77614 10 3 10.2239 3 10.5V12.25C3 12.6642 3.33579 13 3.75 13H5.5C5.77614 13 6 13.2239 6 13.5C6 13.7761 5.77614 14 5.5 14H3.75C2.7835 14 2 13.2165 2 12.25V10.5C2 10.2239 2.22386 10 2.5 10ZM13.5 10C13.7761 10 14 10.2239 14 10.5V12.25C14 13.2165 13.2165 14 12.25 14H10.5C10.2239 14 10 13.7761 10 13.5C10 13.2239 10.2239 13 10.5 13H12.25C12.6642 13 13 12.6642 13 12.25V10.5C13 10.2239 13.2239 10 13.5 10Z"/></g>
+    <g id="codicon-type-hierarchy-sub"><path d="M13 10H11.76L8.96 6H9C9.552 6 10 5.552 10 5V2C10 1.448 9.552 1 9 1H6C5.448 1 5 1.448 5 2V5C5 5.552 5.448 6 6 6H6.04L3.24 10H2C1.448 10 1 10.448 1 11V14C1 14.552 1.448 15 2 15H5C5.552 15 6 14.552 6 14V11C6 10.448 5.552 10 5 10H4.46L7.26 6H7.74L10.54 10H10C9.448 10 9 10.448 9 11V14C9 14.552 9.448 15 10 15H13C13.552 15 14 14.552 14 14V11C14 10.448 13.552 10 13 10ZM5.001 14H2.001V11H5.001V14ZM6 2H9V5H6V2ZM13 14H10V11H13V14Z"/></g>
+    <g id="codicon-desktop-download"><path d="M16 13.5C16 13.565 15.987 13.63 15.961 13.69C15.935 13.751 15.897 13.805 15.85 13.85L13.85 15.85C13.804 15.897 13.75 15.935 13.69 15.961C13.63 15.987 13.565 16 13.5 16C13.435 16 13.371 15.987 13.31 15.961C13.249 15.935 13.195 15.897 13.15 15.85L11.15 13.85C11.103 13.804 11.065 13.75 11.039 13.69C11.013 13.63 11 13.565 11 13.5C11 13.435 11.013 13.37 11.039 13.31C11.065 13.249 11.103 13.195 11.15 13.15C11.196 13.103 11.25 13.065 11.31 13.039C11.37 13.013 11.435 13 11.5 13C11.565 13 11.629 13.013 11.69 13.039C11.751 13.065 11.805 13.103 11.85 13.15L13 14.29V9.5C13 9.367 13.052 9.24 13.146 9.146C13.24 9.053 13.367 9 13.5 9C13.633 9 13.76 9.052 13.854 9.146C13.947 9.24 14 9.367 14 9.5V14.29L15.15 13.15C15.196 13.103 15.25 13.065 15.31 13.039C15.37 13.013 15.435 13 15.5 13C15.565 13 15.629 13.013 15.69 13.039C15.751 13.065 15.805 13.103 15.85 13.15C15.897 13.196 15.935 13.25 15.961 13.31C15.987 13.37 16 13.435 16 13.5ZM11 12H12V11H3C2.448 11 2 10.552 2 10V3C2 2.448 2.448 2 3 2H13C13.552 2 14 2.448 14 3V8H15V3C15 1.895 14.105 1 13 1H3C1.895 1 1 1.895 1 3V10C1 11.105 1.895 12 3 12H5V14H3.5C3.224 14 3 14.224 3 14.5C3 14.776 3.224 15 3.5 15H10V14H6V12H10V13.5C10 13.295 10.041 13.097 10.122 12.91C10.203 12.723 10.319 12.559 10.466 12.421C10.565 12.317 10.725 12.204 10.905 12.125C10.936 12.111 10.968 12.106 11 12.095V12Z"/></g>
+    <g id="codicon-cursor"><path d="M4.00165 2.99863C4.00165 2.17447 4.94264 1.70412 5.60184 2.19877L13.5993 8.19993C14.3679 8.77665 13.96 9.99978 12.9991 9.99978H9.05388C8.74293 9.99978 8.44968 10.1444 8.26043 10.3911L5.7951 13.6051C5.21352 14.3633 4.00165 13.952 4.00165 12.9964V2.99863ZM12.9991 8.99978L5.00165 2.99863V12.9964L7.46698 9.78251C7.84548 9.28907 8.43199 8.99978 9.05388 8.99978L12.9991 8.99978Z"/></g>
+    <g id="codicon-question"><path d="M8 11C8.41421 11 8.75 11.3358 8.75 11.75C8.75 12.1642 8.41421 12.5 8 12.5C7.58579 12.5 7.25 12.1642 7.25 11.75C7.25 11.3358 7.58579 11 8 11Z"/><path d="M8 4C9.262 4 10.25 4.988 10.25 6.25C10.25 7.333 9.68352 7.89852 9.22852 8.35352C8.82052 8.76052 8.5 9.082 8.5 9.75C8.5 10.026 8.276 10.25 8 10.25C7.724 10.25 7.5 10.026 7.5 9.75C7.5 8.667 8.06648 8.10148 8.52148 7.64648C8.92948 7.23948 9.25 6.918 9.25 6.25C9.25 5.538 8.712 5 8 5C7.288 5 6.75 5.538 6.75 6.25C6.75 6.526 6.526 6.75 6.25 6.75C5.974 6.75 5.75 6.526 5.75 6.25C5.75 4.988 6.738 4 8 4Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M8 1C11.86 1 15 4.14 15 8C15 11.86 11.86 15 8 15C4.14 15 1 11.86 1 8C1 4.14 4.14 1 8 1ZM8 2C4.691 2 2 4.691 2 8C2 11.309 4.691 14 8 14C11.309 14 14 11.309 14 8C14 4.691 11.309 2 8 2Z"/></g>
     <g id="scope" transform="translate(3 2)"><g><g><path d="M.5,15.08a.16.16,0,0,0,.08.14l1.16.65L3.7,17a.17.17,0,0,0,.23-.06l.66-1.12a.16.16,0,0,0-.06-.21l-2.3-1.3a.17.17,0,0,1-.08-.14V3.85a.16.16,0,0,1,.08-.14l2.3-1.3a.16.16,0,0,0,.06-.21L3.93,1.08A.17.17,0,0,0,3.7,1L1.78,2.11l-1.2.67a.16.16,0,0,0-.08.14V15.08Z" fill="#949494" /><path d="M2.14,3.77l.06-.06,2.3-1.3a.14.14,0,0,0,.06-.21L3.9,1.08A.15.15,0,0,0,3.68,1L1.75,2.11.56,2.78s-.05,0-.06.06l.9.51Z" fill="#a3a3a3" /><path d="M4.5,15.59l-2.3-1.3a.22.22,0,0,1-.07-.09l-1.62,1,.05,0,1.15.65,2,1.11a.15.15,0,0,0,.22-.06l.66-1.12A.14.14,0,0,0,4.5,15.59Z" fill="#a3a3a3" /></g><path d="M17.5,15.08a.16.16,0,0,1-.08.14l-1.16.65L14.3,17a.17.17,0,0,1-.23-.06l-.66-1.12a.16.16,0,0,1,.06-.21l2.3-1.3a.17.17,0,0,0,.08-.14V3.85a.16.16,0,0,0-.08-.14l-2.3-1.3a.16.16,0,0,1-.06-.21l.66-1.12A.17.17,0,0,1,14.3,1l1.92,1.09,1.2.67a.16.16,0,0,1,.08.14V15.08Z" fill="#949494" /><path d="M15.86,3.77l-.06-.06-2.3-1.3a.14.14,0,0,1-.06-.21l.66-1.12A.15.15,0,0,1,14.32,1l1.93,1.09,1.19.67s0,0,.06.06l-.9.51Z" fill="#a3a3a3" /><path d="M13.5,15.59l2.3-1.3a.22.22,0,0,0,.07-.09l1.62,1,0,0-1.15.65-2,1.11a.15.15,0,0,1-.22-.06l-.66-1.12A.14.14,0,0,1,13.5,15.59Z" fill="#a3a3a3" /><polygon points="14.31 5.93 14.31 12.07 8.99 15.16 8.99 9.01 14.31 5.93" fill="#32bedd" /><polygon points="14.31 5.93 9 9.02 3.68 5.93 9 2.84 14.31 5.93" fill="#9cebff" /><polygon points="8.99 9.02 8.99 15.16 3.68 12.07 3.68 5.93 8.99 9.02" fill="#50e6ff" /><polygon points="3.68 12.07 8.99 9.01 8.99 15.16 3.68 12.07" fill="#9cebff" /><polygon points="14.31 12.07 8.99 9.01 8.99 15.16 14.31 12.07" fill="#50e6ff" /></g></g>
     <g id="site" transform="scale(2)"><defs><radialGradient id="e2cf8746-c9a8-4eee-86c2-4951983c6032" cx="13428.81" cy="3518.86" r="56.67" gradientTransform="translate(-2005.33 -518.83) scale(0.15)" gradientUnits="userSpaceOnUse"><stop offset="0.18" stop-color="#5ea0ef" /><stop offset="1" stop-color="#0078d4" /></radialGradient><linearGradient id="bdd213dd-d313-473c-8ff4-0133fd3a9033" x1="4.4" y1="11.48" x2="4.37" y2="7.53" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ccc" /><stop offset="1" stop-color="#fcfcfc" /></linearGradient><linearGradient id="afcc63c5-3649-4476-a742-bcb53a569f3c" x1="10.13" y1="15.45" x2="10.13" y2="11.9" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ccc" /><stop offset="1" stop-color="#fcfcfc" /></linearGradient><linearGradient id="bd873f0b-9954-4aa5-a3df-9f4c64e8729d" x1="14.18" y1="11.15" x2="14.18" y2="7.38" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ccc" /><stop offset="1" stop-color="#fcfcfc" /></linearGradient></defs><path id="ee75dd06-1aca-4f76-9d11-d05a284020ad" d="M14.21,15.72A8.5,8.5,0,0,1,3.79,2.28l.09-.06a8.5,8.5,0,0,1,10.33,13.5" fill="url(#e2cf8746-c9a8-4eee-86c2-4951983c6032)" /><path d="M6.69,7.23A13,13,0,0,1,15.6,3.65a8.47,8.47,0,0,0-1.49-1.44,14.34,14.34,0,0,0-4.69,1.1A12.54,12.54,0,0,0,5.34,6.13,2.76,2.76,0,0,1,6.69,7.23Z" fill="#fff" opacity="0.6" /><path d="M2.48,10.65a17.86,17.86,0,0,0-.83,2.62,7.82,7.82,0,0,0,.62.92c.18.23.35.44.55.65A17.94,17.94,0,0,1,3.9,11.37,2.76,2.76,0,0,1,2.48,10.65Z" fill="#fff" opacity="0.6" /><path d="M3.46,6.11a12,12,0,0,1-.69-2.94,8.15,8.15,0,0,0-1.1,1.45A12.69,12.69,0,0,0,2.24,7,2.69,2.69,0,0,1,3.46,6.11Z" fill="#f2f2f2" opacity="0.55" /><circle cx="4.38" cy="8.68" r="2.73" fill="url(#bdd213dd-d313-473c-8ff4-0133fd3a9033)" /><path d="M8.36,13.67A1.77,1.77,0,0,1,8.9,12.4a11.88,11.88,0,0,1-2.53-1.86,2.74,2.74,0,0,1-1.49.83,13.1,13.1,0,0,0,1.45,1.28A12.12,12.12,0,0,0,8.38,13.9,1.79,1.79,0,0,1,8.36,13.67Z" fill="#f2f2f2" opacity="0.55" /><path d="M14.66,13.88a12,12,0,0,1-2.76-.32.41.41,0,0,1,0,.11,1.75,1.75,0,0,1-.51,1.24,13.69,13.69,0,0,0,3.42.24A8.21,8.21,0,0,0,16,13.81,11.5,11.5,0,0,1,14.66,13.88Z" fill="#f2f2f2" opacity="0.55" /><circle cx="10.13" cy="13.67" r="1.78" fill="url(#afcc63c5-3649-4476-a742-bcb53a569f3c)" /><path d="M12.32,8.93a1.83,1.83,0,0,1,.61-1A25.5,25.5,0,0,1,8.47,3.79a16.91,16.91,0,0,1-2-2.92,7.64,7.64,0,0,0-1.09.42A18.14,18.14,0,0,0,7.53,4.47,26.44,26.44,0,0,0,12.32,8.93Z" fill="#f2f2f2" opacity="0.7" /><circle cx="14.18" cy="9.27" r="1.89" fill="url(#bd873f0b-9954-4aa5-a3df-9f4c64e8729d)" /><path d="M17.35,10.54,17,10.37l0,0-.3-.16-.06,0L16.38,10l-.07,0L16,9.8a1.76,1.76,0,0,1-.64.92c.12.08.25.15.38.22l.08.05.35.19,0,0,.86.45h0a8.63,8.63,0,0,0,.29-1.11Z" fill="#f2f2f2" opacity="0.55" /><circle cx="4.38" cy="8.68" r="2.73" fill="url(#bdd213dd-d313-473c-8ff4-0133fd3a9033)" /><circle cx="10.13" cy="13.67" r="1.78" fill="url(#afcc63c5-3649-4476-a742-bcb53a569f3c)" /></g>
     <g id="plan" transform="scale(2)"><defs><linearGradient id="a773af38-43e4-4fd2-9485-f8aac63ca91b" x1="5.57" y1="17.5" x2="5.57" y2="0.5" gradientUnits="userSpaceOnUse"><stop offset="0.05" stop-color="#949494" /><stop offset="0.36" stop-color="#979797" /><stop offset="0.54" stop-color="#9f9f9f" /><stop offset="0.69" stop-color="#adadad" /><stop offset="0.73" stop-color="#b3b3b3" /></linearGradient><linearGradient id="b4779ae6-74a5-486d-8aad-cd011859785a" x1="10.56" y1="6.02" x2="10.56" y2="19.71" gradientUnits="userSpaceOnUse"><stop offset="0.18" stop-color="#5ea0ef" /><stop offset="1" stop-color="#0078d4" /></linearGradient></defs><path d="M10.56,16.93a.56.56,0,0,1-.57.57H1.14a.56.56,0,0,1-.56-.57V1.07A.56.56,0,0,1,1.14.5H10a.56.56,0,0,1,.57.57Z" fill="url(#a773af38-43e4-4fd2-9485-f8aac63ca91b)" /><path d="M2,6.46A1.08,1.08,0,0,1,3.13,5.38h5A1.08,1.08,0,0,1,9.18,6.46h0A1.08,1.08,0,0,1,8.1,7.55h-5A1.09,1.09,0,0,1,2,6.46Z" fill="#003067" /><path d="M2,3.24A1.09,1.09,0,0,1,3.13,2.15h5A1.08,1.08,0,0,1,9.18,3.24h0A1.08,1.08,0,0,1,8.1,4.32h-5A1.08,1.08,0,0,1,2,3.24Z" fill="#003067" /><circle cx="3.17" cy="3.24" r="0.73" fill="#50e6ff" /><circle cx="3.17" cy="6.46" r="0.73" fill="#50e6ff" /><path d="M17.42,14.38a3.12,3.12,0,0,0-2.67-3,3.93,3.93,0,0,0-4-3.8,4,4,0,0,0-3.83,2.66A3.7,3.7,0,0,0,3.7,13.83,3.77,3.77,0,0,0,7.56,17.5l.34,0h6.26l.17,0A3.15,3.15,0,0,0,17.42,14.38Z" fill="url(#b4779ae6-74a5-486d-8aad-cd011859785a)" /><rect width="18" height="18" fill="none" /></g>
     <g id="logs" transform="scale(2)"><defs><linearGradient id="a997e203-1d7d-4cb9-b131-5dc44e029b46" x1="5.23" y1="17.45" x2="5.23" y2="8.09" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1988d9" /><stop offset="0.9" stop-color="#54aef0" /></linearGradient><linearGradient id="e122e9d8-aee5-4f1a-a60e-b1eae355daa5" x1="11.5" y1="12.45" x2="11.5" y2="0.55" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#198ab3" /><stop offset="0.01" stop-color="#198bb4" /><stop offset="0.44" stop-color="#27b2d7" /><stop offset="0.79" stop-color="#2fcbed" /><stop offset="1" stop-color="#32d4f5" /></linearGradient></defs><path d="M5.59,13.13H9.91v4.32H5.59ZM1.15,17.45H4.87V13.13H.55v3.72A.6.6,0,0,0,1.15,17.45Zm-.6-5H4.87V8.09H.55Z" fill="url(#a997e203-1d7d-4cb9-b131-5dc44e029b46)" /><path d="M11.5.55a5.89,5.89,0,0,1,5.95,6,5.89,5.89,0,0,1-5.95,5.95H5.55V6.5A5.89,5.89,0,0,1,11.5.55Z" fill-rule="evenodd" fill="url(#e122e9d8-aee5-4f1a-a60e-b1eae355daa5)" /><rect x="7.59" y="5.65" width="1.36" height="4.08" fill="#fff" /><rect x="10.31" y="7.01" width="1.36" height="2.72" fill="#fff" /><rect x="13.03" y="4.29" width="1.36" height="5.44" fill="#fff" /></g>
+    <g id="tools">
+      <rect width="34" height="159" rx="7" class="card"/>
+      <use href="#codicon-zoom-in" x="9" y="9" fill="#4b5563"/>
+      <use href="#codicon-zoom-out" x="9" y="39" fill="#4b5563"/>
+      <use href="#codicon-screen-full" x="9" y="69" fill="#4b5563"/>
+      <use href="#codicon-type-hierarchy-sub" x="9" y="99" fill="#4b5563"/>
+      <path d="M7 124.5h20" class="rule"/>
+      <use href="#codicon-desktop-download" x="9" y="134" fill="#4b5563"/>
+    </g>
+    <g id="dock">
+      <rect width="80" height="48" rx="15" class="card"/>
+      <rect x="8" y="8" width="32" height="32" rx="5" fill="#e7e9ed"/>
+      <use href="#codicon-cursor" transform="translate(15 15) scale(1.125)" fill="#4b5563"/>
+      <path transform="translate(47 15) scale(.75)" d="M8 13V7a1.5 1.5 0 0 1 3 0v5V5.5a1.5 1.5 0 0 1 3 0V12V7a1.5 1.5 0 0 1 3 0v6V10a1.5 1.5 0 0 1 3 0v5c0 4-2.5 6-6 6h-1c-2 0-3.5-1-4.5-2.5L4 13a1.5 1.5 0 0 1 2.5-1.5L8 13Z" fill="none" stroke="#4b5563" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="help">
+      <rect width="86" height="40" rx="12" class="card"/>
+      <use href="#codicon-question" transform="translate(13 11) scale(1.125)" fill="#4b5563"/>
+      <text x="40" y="25" class="small bold">Help</text>
+    </g>
     <g id="group">
       <rect width="510" height="280" rx="14" fill="#fafbfd" stroke="#b3bdcb"/>
       <use href="#scope" x="18" y="18"/>
@@ -34,36 +69,56 @@
       <rect x="18" y="62" width="226" height="86" rx="8" class="active"/>
       <use href="#plan" x="34" y="87"/>
       <text x="84" y="99" class="bold">shop-plan</text>
-      <text x="84" y="122" class="small link">Changed</text>
+      <text x="84" y="122" class="small bold modify">~ Modified</text>
       <rect x="264" y="62" width="226" height="86" rx="8" class="card"/>
       <use href="#site" x="280" y="87"/>
       <text x="330" y="99" class="bold">shop-web-1</text>
-      <text x="330" y="122" class="small">Unchanged</text>
+      <text x="330" y="122" class="small">Web app</text>
     </g>
   </defs>
-  <rect width="1120" height="620" rx="12" fill="#f4f5f7"/>
-  <rect y="118" width="1120" height="342" fill="url(#dots)"/>
-  <rect width="1120" height="118" fill="white"/>
-  <path d="M0 62h1120M0 118h1120M560 62v558" class="rule"/>
-  <use href="#codicon-arrow-left" transform="translate(23 22) scale(1.25)" fill="#4b5563"/>
-  <text x="60" y="39" class="title">Compare predictions</text>
-  <text x="280" y="38" class="small">prod.bicepparam</text>
-  <rect x="696" y="22" width="18" height="18" rx="4" fill="#0078d4"/>
-  <use href="#codicon-check" x="697" y="23" fill="white"/>
-  <text x="724" y="36" class="small">Sync views</text>
-  <rect x="825" y="22" width="18" height="18" rx="4" class="card"/>
-  <text x="853" y="36" class="small">Changes only</text>
-  <rect x="973" y="13" width="123" height="36" rx="7" class="card"/>
-  <text x="1034" y="36" class="small link" text-anchor="middle">List changes</text>
-  <text x="24" y="96" class="bold">HEAD</text>
-  <use href="#down" x="84" y="89"/>
-  <text x="531" y="96" text-anchor="end" class="small">2 predicted resources</text>
-  <text x="584" y="96" class="bold">Working tree</text>
-  <use href="#down" x="700" y="89"/>
-  <text x="1091" y="96" text-anchor="end" class="small">4 predicted resources</text>
-  <use href="#group" x="25" y="148"/>
-  <use href="#group" x="585" y="148"/>
-  <g transform="translate(603 320)">
+  <rect width="1200" height="700" fill="#f4f5f7"/>
+  <rect y="116" width="1200" height="426" fill="url(#dots)"/>
+  <rect width="1200" height="116" fill="white"/>
+  <path d="M0 64h1200M0 116h1200" class="rule"/>
+  <use href="#arrow-left" transform="translate(21 22) scale(1.25)"/>
+  <text x="57" y="39" class="title">Compare predictions</text>
+  <text x="270" y="38" class="small">prod.bicepparam</text>
+  <rect x="441" y="14" width="124" height="36" rx="6" class="card"/>
+  <text x="455" y="38" class="small bold">HEAD</text>
+  <use href="#chevron-down" x="537" y="24"/>
+  <use href="#arrow-swap" transform="translate(582 22) scale(1.25)"/>
+  <rect x="619" y="14" width="164" height="36" rx="6" class="card"/>
+  <text x="633" y="38" class="small bold">Working tree</text>
+  <use href="#chevron-down" x="755" y="24"/>
+  <rect x="924" y="13" width="218" height="38" rx="7" fill="#edeff2"/>
+  <rect x="1022" y="16" width="117" height="32" rx="5" class="card"/>
+  <text x="974" y="37" class="small" text-anchor="middle">Unified</text>
+  <text x="1080" y="37" class="small bold link" text-anchor="middle">Side by side</text>
+  <use href="#ellipsis" transform="translate(1160 22) scale(1.25)"/>
+  <use href="#list-tree" x="22" y="82" fill="#005b9e"/>
+  <text x="48" y="95" class="small bold link">Changes</text>
+  <path d="M132 79v22M933 79v22" class="rule"/>
+  <text x="156" y="95" class="small bold add">+ 2 added</text>
+  <text x="250" y="95" class="small bold modify">~ 1 modified</text>
+  <text x="360" y="95" class="small">- 0 removed</text>
+  <text x="470" y="95" class="small">1 unchanged</text>
+  <use href="#link" x="688" y="82" fill="#005b9e"/>
+  <text x="713" y="95" class="small link">Synced</text>
+  <rect x="787" y="82" width="16" height="16" rx="3" fill="white" stroke="#949cac"/>
+  <text x="814" y="95" class="small">Changes only</text>
+  <use href="#chevron-left" x="958" y="82"/>
+  <text x="1067" y="95" text-anchor="middle" class="small bold">Change 3 of 3</text>
+  <use href="#chevron-right" x="1162" y="82"/>
+  <use href="#tools" x="1150" y="132"/>
+  <text x="20" y="510" class="small">Snapshots &#183; Not Azure What-If</text>
+  <path d="M600 116v426" stroke="#bcc4ce"/>
+  <text x="45" y="150" class="bold">HEAD</text>
+  <text x="555" y="150" text-anchor="end" class="small">2 predicted resources</text>
+  <text x="624" y="150" class="bold">Working tree</text>
+  <text x="1134" y="150" text-anchor="end" class="small">4 predicted resources</text>
+  <use href="#group" x="45" y="170"/>
+  <use href="#group" x="624" y="170"/>
+  <g transform="translate(642 342)">
     <rect width="226" height="86" rx="8" fill="#edfaf1" stroke="#63a77c"/>
     <use href="#logs" x="16" y="26"/>
     <text x="66" y="37" class="bold">shop-logs</text>
@@ -73,17 +128,27 @@
     <text x="312" y="37" class="bold">shop-web-2</text>
     <text x="312" y="60" class="small bold" style="fill:#19633a">+ Added</text>
   </g>
-  <rect y="458" width="1120" height="162" fill="white"/>
-  <path d="M0 458h1120M0 565h1120M560 458v107" class="rule"/>
-  <text x="25" y="494" class="bold">shop-plan</text>
-  <text x="25" y="536" class="small">sku.name</text>
-  <text x="155" y="536" class="bold">B1</text>
-  <text x="531" y="536" text-anchor="end" class="small">Template default</text>
-  <text x="585" y="494" class="bold">shop-plan</text>
-  <text x="585" y="536" class="small">sku.name</text>
-  <rect x="705" y="512" width="66" height="34" rx="6" class="tint"/>
-  <text x="738" y="535" text-anchor="middle" class="bold link">P1v3</text>
-  <text x="1091" y="536" text-anchor="end" class="small link">View assignment</text>
-  <text x="25" y="599" class="bold">2 added &#183; 1 changed &#183; 0 removed</text>
-  <text x="1091" y="599" text-anchor="end" class="small">Snapshot comparison &#183; Not Azure What-If</text>
+  <use href="#dock" x="560" y="478"/>
+  <use href="#help" x="1098" y="486"/>
+  <g transform="translate(0 542)">
+    <rect width="1200" height="158" fill="white"/>
+    <path d="M0 0h1200" class="rule"/>
+    <use href="#chevron-down" x="20" y="20"/>
+    <text x="48" y="33" class="bold">shop-plan</text>
+    <text x="152" y="33" class="small">1 changed property</text>
+    <text x="1176" y="33" text-anchor="end" class="small link">View source diff</text>
+    <rect y="52" width="600" height="42" fill="#fff0ee"/>
+    <rect x="600" y="52" width="600" height="42" fill="#e4f6eb"/>
+    <rect y="52" width="34" height="42" fill="#ffdad6"/>
+    <rect x="600" y="52" width="34" height="42" fill="#c8ecd6"/>
+    <text x="17" y="78" text-anchor="middle" class="code remove">-</text>
+    <text x="617" y="78" text-anchor="middle" class="code add">+</text>
+    <text x="48" y="78" class="code">sku.name: <tspan class="bold remove">'B1'</tspan></text>
+    <text x="648" y="78" class="code">sku.name: <tspan class="bold add">'P1v3'</tspan></text>
+    <text x="48" y="130" class="small">Template default for <tspan class="bold">skuName</tspan></text>
+    <text x="576" y="130" class="small link" text-anchor="end">shop.bicep</text>
+    <text x="648" y="130" class="small">Override for <tspan class="bold">skuName</tspan></text>
+    <text x="1176" y="130" class="small link" text-anchor="end">prod.bicepparam</text>
+    <path d="M600 52v106" class="rule"/>
+  </g>
 </svg>

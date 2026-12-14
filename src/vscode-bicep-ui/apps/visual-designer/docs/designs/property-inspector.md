@@ -64,7 +64,10 @@ inspector scrolls independently while the dependency path and pending actions st
 **Edit across sections.** In `webVm`, increase the OS disk size, enable boot diagnostics, and update
 an environment tag. Scrolling past the disk must not lose its edit. **Review** shows all three
 changes. Revert the tag, then Apply and Undo to verify both remaining values move together.
-See [drafts and validation](./interactions.md#drafts-and-validation).
+
+Each [property diff](./interactions.md#property-diffs) keeps its location and Revert action above
+the two lines. Back returns to the same field and scroll position. Reverting the last change
+returns to a clean inspector; there is nothing to apply. See [drafts and validation](./interactions.md#drafts-and-validation).
 
 ![A scrolled VM inspector with three pending edits. Review shows disk size, boot diagnostics and a tag as Bicep diffs, with individual Revert actions and one Apply all button.](./mockups/inspector/review-properties.svg)
 

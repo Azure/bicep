@@ -89,10 +89,14 @@
     <text x="32" y="261">Cool</text>
     <use href="#down" x="356" y="254"/>
     <text x="20" y="296" class="hint">Default access tier for blobs in this account.</text>
-    <rect x="20" y="312" width="360" height="31" rx="4" fill="#fff0ee"/>
-    <rect x="20" y="344" width="360" height="31" rx="4" fill="#e4f6eb"/>
-    <text x="32" y="332" class="code" style="fill:#922f2f">-  accessTier: 'Hot'</text>
-    <text x="32" y="364" class="code" style="fill:#166036">+  accessTier: 'Cool'</text>
+    <rect x="1" y="312" width="398" height="32" fill="#fff0ee"/>
+    <rect x="1" y="344" width="398" height="32" fill="#e4f6eb"/>
+    <rect x="1" y="312" width="33" height="32" fill="#ffdad6"/>
+    <rect x="1" y="344" width="33" height="32" fill="#c8ecd6"/>
+    <text x="17" y="333" class="code" text-anchor="middle" style="fill:#922f2f">-</text>
+    <text x="17" y="365" class="code" text-anchor="middle" style="fill:#166036">+</text>
+    <text x="48" y="333" class="code">accessTier: <tspan fill="#922f2f" font-weight="600">'Hot'</tspan></text>
+    <text x="48" y="365" class="code">accessTier: <tspan fill="#166036" font-weight="600">'Cool'</tspan></text>
     <text x="20" y="406" class="hint">properties.accessTier</text>
     <use href="#tags" y="432"/>
     <text x="20" y="533" class="blue">Review 1 change</text>

@@ -15,9 +15,9 @@
       .strong { font-weight: 600 }
       .hint { font-size: 13px; fill: #515c6d }
       .blue { fill: #005b9e }
-      .old, .new { font: 14px Consolas, monospace }
-      .old { fill: #922f2f }
-      .new { fill: #166036 }
+      .code { font: 14px Consolas, monospace }
+      .old { fill: #922f2f; font-weight: 600 }
+      .new { fill: #166036; font-weight: 600 }
       .line { fill: none; stroke: #515c6d; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
       .field { fill: #fff; stroke: #b8bfca }
     </style>
@@ -34,9 +34,13 @@
       <text x="332" y="538" text-anchor="middle" class="strong" style="fill:#fff">Apply all</text>
     </g>
     <g id="diff">
-      <text x="380" y="0" class="hint blue" text-anchor="end">Revert</text>
-      <rect x="20" y="14" width="360" height="31" rx="4" fill="#fff0ee"/>
-      <rect x="20" y="46" width="360" height="31" rx="4" fill="#e4f6eb"/>
+      <text x="380" class="hint blue" text-anchor="end">Revert</text>
+      <rect x="1" y="36" width="398" height="30" fill="#fff0ee"/>
+      <rect x="1" y="66" width="398" height="30" fill="#e4f6eb"/>
+      <rect x="1" y="36" width="33" height="30" fill="#ffdad6"/>
+      <rect x="1" y="66" width="33" height="30" fill="#c8ecd6"/>
+      <text x="17" y="56" class="code old" text-anchor="middle">-</text>
+      <text x="17" y="86" class="code new" text-anchor="middle">+</text>
     </g>
     <g id="tag">
       <rect width="148" height="35" rx="6" class="field"/>
@@ -92,26 +96,29 @@
     <use href="#panel"/>
     <use href="#codicon-arrow-left" transform="translate(22 21) scale(1.25)" fill="#4b5563"/>
     <text x="55" y="36" class="strong">Review 3 changes</text>
-    <text x="20" y="73" class="strong">webVm</text>
-    <text x="380" y="73" class="hint" text-anchor="end">main.bicep</text>
-    <path d="M20 92h360" stroke="#dce0e5"/>
-    <g transform="translate(0 124)">
-      <text x="20" class="hint blue">properties.storageProfile.osDisk.diskSizeGB</text>
+    <text x="20" y="70" class="strong">webVm</text>
+    <text x="380" y="70" class="hint" text-anchor="end">main.bicep</text>
+    <path d="M0 86h400" stroke="#dce0e5"/>
+    <g transform="translate(0 115)">
+      <text x="20" class="strong">OS disk size</text>
+      <text x="20" y="21" class="hint">properties.storageProfile.osDisk</text>
       <use href="#diff"/>
-      <text x="32" y="35" class="old">-  diskSizeGB: 128</text>
-      <text x="32" y="67" class="new">+  diskSizeGB: 256</text>
+      <text x="48" y="56" class="code">diskSizeGB: <tspan class="old">128</tspan></text>
+      <text x="48" y="86" class="code">diskSizeGB: <tspan class="new">256</tspan></text>
     </g>
-    <g transform="translate(0 245)">
-      <text x="20" class="hint blue">properties.diagnosticsProfile.bootDiagnostics.enabled</text>
+    <g transform="translate(0 248)">
+      <text x="20" class="strong">Boot diagnostics</text>
+      <text x="20" y="21" class="hint">properties.diagnosticsProfile.bootDiagnostics</text>
       <use href="#diff"/>
-      <text x="32" y="35" class="old">-  enabled: false</text>
-      <text x="32" y="67" class="new">+  enabled: true</text>
+      <text x="48" y="56" class="code">enabled: <tspan class="old">false</tspan></text>
+      <text x="48" y="86" class="code">enabled: <tspan class="new">true</tspan></text>
     </g>
-    <g transform="translate(0 366)">
-      <text x="20" class="hint blue">tags.environment</text>
+    <g transform="translate(0 381)">
+      <text x="20" class="strong">Environment tag</text>
+      <text x="20" y="21" class="hint">tags</text>
       <use href="#diff"/>
-      <text x="32" y="35" class="old">-  environment: 'dev'</text>
-      <text x="32" y="67" class="new">+  environment: 'prod'</text>
+      <text x="48" y="56" class="code">environment: <tspan class="old">'dev'</tspan></text>
+      <text x="48" y="86" class="code">environment: <tspan class="new">'prod'</tspan></text>
     </g>
     <text x="20" y="538" class="hint">One undo step</text>
   </g>

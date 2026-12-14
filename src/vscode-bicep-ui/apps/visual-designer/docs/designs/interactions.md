@@ -79,6 +79,21 @@ block Apply and keep the draft available for comparison with the current source.
 copy their proposed values before reloading the declaration and reapplying the changes they still
 want. Never replay a change against a different array item just because it now occupies the same index.
 
+## Property diffs
+
+Use the same visual grammar for [draft review](./property-inspector.md#r06-review-changes-across-sections)
+and [read-only comparison](./change-review.md#v03-inspect-a-difference). Keep the actions distinct.
+
+- Group by field. Show the parent path once, then the property and its value in monospace.
+  Use contiguous, square-edged rows across the available width with a fixed `-` / `+` gutter.
+  Tint the row lightly and emphasize the changed value, not the unchanged key. In split view align
+  before and after on one baseline. Use just one row for a pure addition or removal.
+- Wrap long values under the start of the code, not under the sign. Keep the path available when
+  drilling into nested objects. Show surrounding lines only when needed to identify the change.
+  Announce Before, After and the full field path. Preserve signs and labels in high contrast.
+- A draft shows Bicep source; **Revert** restores one field, not one line. Comparison shows
+  evaluated properties or graph changes; source navigation is read-only within the review.
+
 ## Undo and redo
 
 - Creations (resources, `existing` references, module references, and new module files), Declare as

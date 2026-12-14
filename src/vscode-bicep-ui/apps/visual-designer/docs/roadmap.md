@@ -8,7 +8,8 @@ The stages below describe dependencies, not release commitments.
 
 - **See the full designer:** follow the same template from [reading the graph](./designs/onboarding-and-discoverability.md#h01-read-the-legend)
   to [exploring a parameterized preview](./designs/deployment-preview.md#p02-explore-predicted-resources)
-  and [reviewing a change](./designs/change-review.md#v02-review-a-parameter-change).
+  and reviewing the same change [in one graph](./designs/change-review.md#v02-review-a-parameter-change)
+  or [side by side](./designs/change-review.md#v03-inspect-a-difference).
 - **Find a task:** the [scenario inventory](./scenarios.md) shows what is shipped, what has a design,
   and what still needs a decision. Mockups live with the scenarios they illustrate.
 - **Walk through an example:** [inspect a template input](./designs/declarations.md#t01-view-template-parameters),

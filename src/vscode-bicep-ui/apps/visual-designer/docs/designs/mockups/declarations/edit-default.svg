@@ -42,10 +42,14 @@
     <use href="#codicon-arrow-left" transform="translate(21 17) scale(1.25)" fill="#4b5563"/>
     <text x="54" y="32" class="bold">Review 1 change</text>
     <text x="20" y="86" class="bold">location &#183; Default value</text>
-    <rect x="20" y="106" width="372" height="36" rx="4" fill="#fff0ee"/>
-    <rect x="20" y="144" width="372" height="36" rx="4" fill="#e4f6eb"/>
-    <text x="30" y="129" class="code" style="fill:#922f2f">- param location string = 'westus2'</text>
-    <text x="30" y="167" class="code" style="fill:#166036">+ param location string = 'eastus'</text>
+    <rect x="1" y="106" width="410" height="36" fill="#fff0ee"/>
+    <rect x="1" y="142" width="410" height="36" fill="#e4f6eb"/>
+    <rect x="1" y="106" width="33" height="36" fill="#ffdad6"/>
+    <rect x="1" y="142" width="33" height="36" fill="#c8ecd6"/>
+    <text x="17" y="129" class="code" text-anchor="middle" style="fill:#922f2f">-</text>
+    <text x="17" y="165" class="code" text-anchor="middle" style="fill:#166036">+</text>
+    <text x="48" y="129" class="code">param location string = <tspan fill="#922f2f" font-weight="600">'westus2'</tspan></text>
+    <text x="48" y="165" class="code">param location string = <tspan fill="#166036" font-weight="600">'eastus'</tspan></text>
     <text x="20" y="217" class="bold">When no value is supplied</text>
     <text x="20" y="243" class="hint">The network call and region output will use 'eastus'.</text>
     <text x="20" y="266" class="hint">An explicit deployment value still takes precedence.</text>

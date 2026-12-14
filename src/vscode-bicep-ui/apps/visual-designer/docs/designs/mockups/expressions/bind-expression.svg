@@ -75,10 +75,14 @@
     <use href="#codicon-close" transform="translate(151 230) scale(0.875)" fill="#a1a1aa"/>
     <use href="#codicon-chevron-down" transform="translate(352 230) scale(0.875)" fill="#a1a1aa"/>
     <text x="20" y="284" class="hint">Preview in storage.bicep</text>
-    <rect x="20" y="296" width="360" height="32" rx="4" fill="#492929"/>
-    <rect x="20" y="329" width="360" height="32" rx="4" fill="#1c3d2a"/>
-    <text x="32" y="317" class="code" style="fill:#ffb6b6">-  location: 'westus2'</text>
-    <text x="32" y="350" class="code" style="fill:#a5e9bb">+  location: location</text>
+    <rect x="1" y="296" width="398" height="32" fill="#492929"/>
+    <rect x="1" y="328" width="398" height="32" fill="#1c3d2a"/>
+    <rect x="1" y="296" width="33" height="32" fill="#633333"/>
+    <rect x="1" y="328" width="33" height="32" fill="#245436"/>
+    <text x="17" y="317" class="code" text-anchor="middle" style="fill:#ffb6b6">-</text>
+    <text x="17" y="349" class="code" text-anchor="middle" style="fill:#a5e9bb">+</text>
+    <text x="48" y="317" class="code">location: <tspan fill="#ffb6b6" font-weight="600">'westus2'</tspan></text>
+    <text x="48" y="349" class="code">location: <tspan fill="#a5e9bb" font-weight="600">location</tspan></text>
     <text x="20" y="398" class="hint">Only this field will use the parameter.</text>
     <text x="20" y="469" class="blue">Review 1 change</text>
     <rect x="212" y="448" width="80" height="32" rx="5" fill="#404040"/>
