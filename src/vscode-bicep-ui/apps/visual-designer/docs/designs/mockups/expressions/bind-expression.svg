@@ -1,8 +1,13 @@
 <!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="896" height="524" viewBox="0 0 896 524" role="img" aria-labelledby="title desc">
   <title id="title">Bind the storage account location to a parameter</title>
   <desc id="desc">The Location expression picker suggests compatible strings, explains why a string array is unavailable, and offers a source editor. Selecting the location parameter previews the change from a quoted literal to an unquoted reference.</desc>
   <defs>
+    <g id="storage"><defs><linearGradient id="ad4c4f96-09aa-4f91-ba10-5cb8ad530f74" x1="9" y1="15.83" x2="9" y2="5.79" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#b3b3b3" /><stop offset="0.26" stop-color="#c1c1c1" /><stop offset="1" stop-color="#e6e6e6" /></linearGradient></defs><path d="M.5,5.79h17a0,0,0,0,1,0,0v9.48a.57.57,0,0,1-.57.57H1.07a.57.57,0,0,1-.57-.57V5.79A0,0,0,0,1,.5,5.79Z" fill="url(#ad4c4f96-09aa-4f91-ba10-5cb8ad530f74)" /><path d="M1.07,2.17H16.93a.57.57,0,0,1,.57.57V5.79a0,0,0,0,1,0,0H.5a0,0,0,0,1,0,0V2.73A.57.57,0,0,1,1.07,2.17Z" fill="#37c2b1" /><path d="M2.81,6.89H15.18a.27.27,0,0,1,.26.27v1.4a.27.27,0,0,1-.26.27H2.81a.27.27,0,0,1-.26-.27V7.16A.27.27,0,0,1,2.81,6.89Z" fill="#fff" /><path d="M2.82,9.68H15.19a.27.27,0,0,1,.26.27v1.41a.27.27,0,0,1-.26.27H2.82a.27.27,0,0,1-.26-.27V10A.27.27,0,0,1,2.82,9.68Z" fill="#37c2b1" /><path d="M2.82,12.5H15.19a.27.27,0,0,1,.26.27v1.41a.27.27,0,0,1-.26.27H2.82a.27.27,0,0,1-.26-.27V12.77A.27.27,0,0,1,2.82,12.5Z" fill="#258277" /></g>
+    <g id="codicon-search"><path d="M10.0195 10.7266C9.06578 11.5217 7.83875 12 6.5 12C3.46243 12 1 9.53757 1 6.5C1 3.46243 3.46243 1 6.5 1C9.53757 1 12 3.46243 12 6.5C12 7.83875 11.5217 9.06578 10.7266 10.0195L13.8535 13.1464C14.0488 13.3417 14.0488 13.6583 13.8535 13.8536C13.6583 14.0488 13.3417 14.0488 13.1464 13.8536L10.0195 10.7266ZM11 6.5C11 4.01472 8.98528 2 6.5 2C4.01472 2 2 4.01472 2 6.5C2 8.98528 4.01472 11 6.5 11C8.98528 11 11 8.98528 11 6.5Z"/></g>
+    <g id="codicon-close"><path d="M8.70701 8.00001L12.353 4.35401C12.548 4.15901 12.548 3.84201 12.353 3.64701C12.158 3.45201 11.841 3.45201 11.646 3.64701L8.00001 7.29301L4.35401 3.64701C4.15901 3.45201 3.84201 3.45201 3.64701 3.64701C3.45201 3.84201 3.45201 4.15901 3.64701 4.35401L7.29301 8.00001L3.64701 11.646C3.45201 11.841 3.45201 12.158 3.64701 12.353C3.74501 12.451 3.87301 12.499 4.00101 12.499C4.12901 12.499 4.25701 12.45 4.35501 12.353L8.00101 8.70701L11.647 12.353C11.745 12.451 11.873 12.499 12.001 12.499C12.129 12.499 12.257 12.45 12.355 12.353C12.55 12.158 12.55 11.841 12.355 11.646L8.70901 8.00001H8.70701Z"/></g>
+    <g id="codicon-chevron-down"><path d="M3.14598 5.85423L7.64598 10.3542C7.84098 10.5492 8.15798 10.5492 8.35298 10.3542L12.853 5.85423C13.048 5.65923 13.048 5.34223 12.853 5.14723C12.658 4.95223 12.341 4.95223 12.146 5.14723L7.99998 9.29323L3.85398 5.14723C3.65898 4.95223 3.34198 4.95223 3.14698 5.14723C2.95198 5.34223 2.95098 5.65923 3.14598 5.85423Z"/></g>
     <style>
       text { font: 15px "Segoe UI", sans-serif; fill: #e4e4e7 }
       .strong { font-weight: 600 }
@@ -14,14 +19,13 @@
     <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
       <circle cx="10" cy="10" r="1.2" fill="#343434"/>
     </pattern>
-    <path id="source" d="M5 3L0 8l5 5M13 3l5 5-5 5M11 0L7 16" class="line"/>
+    <g id="source" transform="translate(1 0)" fill="#a1a1aa"><path fill-rule="evenodd" clip-rule="evenodd" d="M8.58594 1.00098C8.98394 1.00098 9.36646 1.15943 9.64746 1.44043L12.5605 4.35352C12.8415 4.63552 13.001 5.01704 13.001 5.41504V13.001C13.001 14.106 12.106 15.001 11.001 15.001H5.00098C3.89599 15.001 3.00098 14.106 3.00098 13.001V6.00098H4.00098V13.001C4.00098 13.553 4.44899 14.001 5.00098 14.001H11.001C11.553 14.001 12.001 13.553 12.001 13.001V6.00098H9.50098C8.67299 6.00096 8.00098 5.32897 8.00098 4.50098V2.00098C7.99198 1.97699 7.98265 1.9527 7.97266 1.92871C7.89674 1.74704 7.78717 1.5812 7.64746 1.44238L7.20605 1.00098H8.58594ZM9 4.5C9 4.776 9.224 5 9.5 5H11.793L9 2.20703V4.5Z"/><path d="M4.5 0C4.63299 0 4.75952 0.0534683 4.85352 0.147461L6.85352 2.14746C6.90042 2.19336 6.93789 2.24775 6.96289 2.30859C6.98789 2.36959 7.00097 2.43498 7.00098 2.50098C7.00098 2.56698 6.98789 2.63236 6.96289 2.69336C6.93789 2.75323 6.90043 2.80956 6.85352 2.85547L4.85352 4.85547C4.75956 4.94917 4.63278 5.00195 4.5 5.00195C4.36722 5.00195 4.24044 4.94917 4.14648 4.85547C4.05248 4.76147 3.99902 4.63398 3.99902 4.50098C3.99903 4.36799 4.05249 4.24146 4.14648 4.14746L5.29297 3.00098H2.5C2.10201 3.00098 1.72045 3.15944 1.43945 3.44043C1.15846 3.72242 1.00001 4.10298 1 4.50098V5.50098C1 5.63398 0.947516 5.76147 0.853516 5.85547C0.759563 5.94817 0.632774 6.00098 0.5 6.00098C0.367225 6.00098 0.240437 5.94917 0.146484 5.85547C0.0534844 5.76147 0 5.63398 0 5.50098V4.50098C6.17892e-06 3.83799 0.263427 3.20239 0.732422 2.7334C1.20142 2.26441 1.83701 2.00098 2.5 2.00098H5.29297L4.14648 0.855469C4.05248 0.761469 3.99902 0.633977 3.99902 0.500977C3.99903 0.367985 4.05249 0.241455 4.14648 0.147461C4.24048 0.0534683 4.36701 0 4.5 0Z"/></g>
     <g id="panel">
       <rect width="400" height="488" rx="12" fill="#262626" stroke="#474747"/>
       <text x="20" y="31" class="strong">Properties</text>
-      <path d="M369 19l11 11m0-11-11 11" class="line"/>
+      <use href="#codicon-close" x="366.5" y="16.5" fill="#a1a1aa"/>
       <path d="M0 48h400M20 124h360M0 440h400" stroke="#474747"/>
-      <rect x="20" y="70" width="32" height="30" rx="3" fill="#4da6ff"/>
-      <path d="M20 78h32M20 89h32M31 78v22M42 78v22" stroke="#173859" stroke-width="2"/>
+      <use href="#storage" transform="translate(20 69) scale(1.777778)"/>
       <text x="66" y="81" class="strong">archive</text>
       <text x="66" y="102" class="hint">storageAccounts @ 2023-05-01</text>
       <text x="20" y="154" class="strong">Location</text>
@@ -39,11 +43,10 @@
   <path d="M448 0v524" stroke="#474747"/>
   <g transform="translate(24 18)">
     <use href="#panel"/>
-    <circle cx="39" cy="235" r="6" class="line"/>
-    <path d="M44 240l5 5" class="line"/>
+    <use href="#codicon-search" x="33" y="229" fill="#a1a1aa"/>
     <text x="60" y="242">loc</text>
     <path d="M81 228v18" stroke="#e4e4e7"/>
-    <path d="M356 233l8 8m0-8-8 8" class="line"/>
+    <use href="#codicon-close" x="352" y="229" fill="#a1a1aa"/>
     <rect x="20" y="262" width="360" height="166" rx="7" fill="#303030" stroke="#555"/>
     <rect x="25" y="267" width="350" height="30" rx="4" fill="#224566"/>
     <text x="36" y="287" class="hint blue">param:</text>
@@ -69,7 +72,8 @@
     <use href="#panel"/>
     <rect x="26" y="224" width="148" height="26" rx="5" fill="#224566" stroke="#426b91"/>
     <text x="36" y="242" class="hint blue">param: location</text>
-    <path d="M154 233l8 8m0-8-8 8M354 235l5 5 5-5" class="line"/>
+    <use href="#codicon-close" transform="translate(151 230) scale(0.875)" fill="#a1a1aa"/>
+    <use href="#codicon-chevron-down" transform="translate(352 230) scale(0.875)" fill="#a1a1aa"/>
     <text x="20" y="284" class="hint">Preview in storage.bicep</text>
     <rect x="20" y="296" width="360" height="32" rx="4" fill="#492929"/>
     <rect x="20" y="329" width="360" height="32" rx="4" fill="#1c3d2a"/>

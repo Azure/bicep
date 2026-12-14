@@ -4,6 +4,11 @@ These rules apply across the [proposed designs](../roadmap.md#delivery-plan). Mo
 individual states, not separate implementations. For current behavior see the
 [shipped viewer](../shipped-stages.md).
 
+The mockups embed the designer's [Azure icons](../../../../packages/components/src/azure-icon/useAzureSvg.ts)
+and [hand cursor](../../src/ui/cursors.ts). [VS Code Codicons](https://github.com/microsoft/vscode-codicons)
+by Microsoft and contributors are scaled and colored under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Keep SVGs self-contained so they render without the extension's icon font.
+
 ## Selection and source ownership
 
 - **Template** owns all visual authoring. **Deployment preview** and **Compare** are read-only.
@@ -35,10 +40,15 @@ independent of selection.
 
 ## Panels and navigation
 
-The [full canvas examples](./graph-exploration.md#g02-find-a-declaration) show a proposed layout:
-keep scope and view choice above the graph, the tool dock below it and Help at bottom right.
-Move the control column inside the available canvas when the inspector opens. A panel must not
-hide the control that closes it. Fit View uses the remaining canvas, not the entire webview.
+**Keep canvas controls in place.** Anchor zoom, Fit View, Reset Layout and Export to the top
+right of the designer, with Undo and Redo below when available. Open the [inspector](./graph-exploration.md#g02-find-a-declaration),
+[legend](./onboarding-and-discoverability.md#h01-read-the-legend) or [preview picker](./deployment-preview.md#p01-open-a-preview)
+to the **left** of that column. Keep the view switch at top center, the tool dock at bottom
+center and Help at bottom right. Opening, replacing or closing a panel doesn't move these controls.
+
+Size a short results panel to its contents. Long panels scroll between their header and footer.
+Keep panel actions inside their panel, not floating over the graph. Opening a panel doesn't
+rearrange nodes or trigger a zoom. **Fit View** uses the space clear of panels and controls.
 
 On a narrow editor, show one side panel at a time. While confirming a drop, give the form priority:
 flip it to the other side or let it scroll rather than moving the camera. Restore the previous panel

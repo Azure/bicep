@@ -29,11 +29,13 @@ leaving the file.
 
 ## G03: Focus on a neighborhood
 
-Choose **Depends on**, **Used by** or both. Start one hop away. Offer **Expand one level** when
+In **Relationships**, choose **Depends on**, **Used by** or both. Keep the active direction and
+**Exit focus** together in the panel. Start one hop away. Offer **Expand one level** when
 there is more to see. Keep the containing frames, dim unrelated nodes, and don't rearrange the
 graph. Provide the same relationships as keyboard-navigable lists. Selecting an entry reveals
 the [contributing expressions](./dependencies.md#d01-trace-a-dependency) when available, not an
-inferred deployment sequence. Exit restores the prior view.
+inferred deployment sequence. **Exit focus** restores the prior view without closing the panel.
+Closing Relationships also exits focus. Neither action clears the search.
 
 ## G04: Return to where I was
 

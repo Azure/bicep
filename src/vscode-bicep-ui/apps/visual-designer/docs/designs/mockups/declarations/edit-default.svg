@@ -1,8 +1,10 @@
 <!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="896" height="414" viewBox="0 0 896 414" role="img" aria-labelledby="title desc">
   <title id="title">Change the default of a template parameter</title>
   <desc id="desc">Edit the default of location in main.bicep. Review changes only the quoted literal, leaving the module call and deployment overrides intact.</desc>
   <defs>
+    <g id="codicon-arrow-left"><path d="M13.5 8.00023H3.70701L7.85301 3.85423C8.04801 3.65923 8.04801 3.34223 7.85301 3.14723C7.65801 2.95223 7.34101 2.95223 7.14601 3.14723L2.14601 8.14723C1.95101 8.34223 1.95101 8.65923 2.14601 8.85423L7.14601 13.8542C7.24401 13.9522 7.37201 14.0002 7.50001 14.0002C7.62801 14.0002 7.75601 13.9512 7.85401 13.8542C8.04901 13.6592 8.04901 13.3422 7.85401 13.1472L3.70801 9.00123H13.501C13.777 9.00123 14.001 8.77723 14.001 8.50123C14.001 8.22523 13.777 8.00123 13.501 8.00123L13.5 8.00023Z"/></g>
     <style>
       text { font: 15px "Segoe UI", sans-serif; fill: #1a1c20 }
       .bold { font-weight: 600 }
@@ -37,7 +39,7 @@
   </g>
   <g transform="translate(466 18)">
     <use href="#panel"/>
-    <path d="M31 18l-9 9 9 9m-9-9h18" fill="none" stroke="#515c6d" stroke-width="1.6"/>
+    <use href="#codicon-arrow-left" transform="translate(21 17) scale(1.25)" fill="#4b5563"/>
     <text x="54" y="32" class="bold">Review 1 change</text>
     <text x="20" y="86" class="bold">location &#183; Default value</text>
     <rect x="20" y="106" width="372" height="36" rx="4" fill="#fff0ee"/>
