@@ -6,6 +6,9 @@ The stages below describe dependencies, not release commitments.
 
 ## Where to start
 
+- **See the full designer:** follow the same template from [reading the graph](./designs/onboarding-and-discoverability.md#h01-read-the-legend)
+  to [exploring a parameterized preview](./designs/deployment-preview.md#p02-explore-predicted-resources)
+  and [reviewing a change](./designs/change-review.md#v02-review-a-parameter-change).
 - **Find a task:** the [scenario inventory](./scenarios.md) shows what is shipped, what has a design,
   and what still needs a decision. Mockups live with the scenarios they illustrate.
 - **Walk through an example:** [inspect a template input](./designs/declarations.md#t01-view-template-parameters),
@@ -38,6 +41,22 @@ The stages below describe dependencies, not release commitments.
   stop deploying or remove existing configuration.
 
 ## Delivery plan
+
+Four tracks can progress independently. The numbered stages below are the original authoring
+sequence, not prerequisites for improving the viewer.
+
+| Track | Start with | Build toward |
+| --- | --- | --- |
+| Understand | [Legend and guided tours](./designs/onboarding-and-discoverability.md), [search and focus](./designs/graph-exploration.md) | [Value tracing](./designs/value-tracing.md), [presentation and sharing](./designs/presentation-and-sharing.md) |
+| Author | [Reversible changes to one declaration](./designs/property-inspector.md#r06-review-changes-across-sections) | Cross-file refactoring and property bindings |
+| Preview | [Read-only snapshot from a parameters file](./designs/deployment-preview.md) | Link predicted instances and exclusions to source |
+| Review | [Compare predictions](./designs/change-review.md) from two input sets | Compare revisions, explain changes and inspect source impact |
+
+For [#17614](https://github.com/Azure/bicep/issues/17614), keep the template graph and evaluated
+deployment topology distinct. Design the identity and source mapping between them early. Neither
+one describes live Azure state. A review of predicted resources needs snapshots, not editing.
+
+### Authoring stages
 
 Stages 0 through 5 and the node toolbar (6a) have shipped. Today, only resource creation edits
 source. The proposals below build on one Add panel, a declarations outline to the left of the

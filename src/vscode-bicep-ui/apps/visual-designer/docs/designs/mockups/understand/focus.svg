@@ -1,0 +1,167 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="620" viewBox="0 0 1120 620" role="img" aria-labelledby="title desc">
+  <title id="title">Search the template and isolate a dependency</title>
+  <desc id="desc">The left panel finds sites. The middle canvas keeps its dependency on plan in focus and dims logs. The right panel explains that properties.serverFarmId references plan.id and links to the source.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .card { fill: white; stroke: #cdd0d6 }
+      .active { fill: white; stroke: #0078d4; stroke-width: 2 }
+      .tint { fill: #e5f2ff }
+      .line { fill: none; stroke: #515c6d; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+      .rule { stroke: #dce0e5 }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <path id="close" d="M0 0l11 11m0-11L0 11" class="line"/>
+    <path id="down" d="M0 0l5 5 5-5" class="line"/>
+    <path id="next" d="M0 0l5 5-5 5" class="line"/>
+    <g id="scope">
+      <path d="M3 1H0v20h3M21 1h3v20h-3" class="line"/>
+      <path d="M4 7l8-5 8 5v9l-8 5-8-5z" fill="#0078d4"/>
+      <path d="M4 7l8 5 8-5-8-5z" fill="#60b9fb"/>
+      <path d="M12 12l8-5v9l-8 5z" fill="#00589c"/>
+    </g>
+    <g id="site">
+      <circle cx="18" cy="18" r="17" fill="#0078d4"/>
+      <path d="M1 18h34M5 9q13 6 26 0M5 27q13-6 26 0M18 1q-16 17 0 34M18 1q16 17 0 34" stroke="white" stroke-width="1.6" fill="none"/>
+      <circle cx="25" cy="11" r="4" fill="#b3f5ff"/>
+    </g>
+    <g id="plan">
+      <rect x="1" y="2" width="30" height="25" rx="3" fill="#005b9e"/>
+      <path d="M1 9h30" stroke="#8cddff" stroke-width="2"/>
+      <circle cx="23" cy="22" r="13" fill="#008ad6" stroke="#fff" stroke-width="1.5"/>
+      <path d="M11 22h24M23 10q-12 12 0 24M23 10q12 12 0 24" fill="none" stroke="white" stroke-width="1.6"/>
+    </g>
+    <g id="logs">
+      <path d="M0 8l9-6h23L22 8v23H0z" fill="#0096d8"/>
+      <path d="M22 8l10-6v23l-10 6z" fill="#005b9e"/>
+      <path d="M0 8l9-6h23L22 8z" fill="#77d5ee"/>
+      <path d="M5 25v-6m6 6V13m6 12v-9" stroke="white" stroke-width="3"/>
+    </g>
+    <g id="stack">
+      <rect x="10" y="10" width="218" height="78" rx="8" class="card"/>
+      <rect x="5" y="5" width="218" height="78" rx="8" class="card"/>
+    </g>
+    <g id="sitesText">
+      <use href="#site" x="18" y="21"/>
+      <text x="70" y="34" class="bold">sites</text>
+      <text x="70" y="55" class="label">WEB APPS</text>
+    </g>
+    <g id="planText">
+      <use href="#plan" x="18" y="21"/>
+      <text x="70" y="34" class="bold">plan</text>
+      <text x="70" y="55" class="label">APP SERVICE PLAN</text>
+    </g>
+    <g id="logsNode">
+      <rect width="218" height="78" rx="8" class="card"/>
+      <use href="#logs" x="18" y="22"/>
+      <text x="70" y="34" class="bold">logs</text>
+      <text x="70" y="55" class="label">WORKSPACE</text>
+      <rect x="172" y="12" width="32" height="24" rx="6" fill="#eceaf7"/>
+      <text x="188" y="29" class="small bold" text-anchor="middle" style="fill:#5c409c">if</text>
+    </g>
+    <g id="template">
+      <use href="#scope" x="20" y="27"/>
+      <text x="55" y="43" class="label">RESOURCE GROUP</text>
+      <rect x="406" y="16" width="308" height="44" rx="12" class="card"/>
+      <rect x="411" y="21" width="112" height="34" rx="8" class="tint"/>
+      <text x="467" y="43" class="bold link" text-anchor="middle">Template</text>
+      <text x="616" y="43" text-anchor="middle">Deployment preview</text>
+    </g>
+    <g id="tools">
+      <rect width="42" height="190" rx="12" class="card"/>
+      <g class="line">
+        <circle cx="19" cy="21" r="7"/>
+        <circle cx="19" cy="55" r="7"/>
+        <path d="M24 26l6 6m-14-11h6m-3-3v6M24 60l6 6m-14-11h6M12 86v-5h5m8 0h5v5m0 7v5h-5m-8 0h-5v-5"/>
+        <path d="M18 116h6v5h-6zM13 128h6v5h-6zM24 128h6v5h-6zM21 121v4m-5 3v-3h11v3"/>
+        <path d="M21 155v12m-5-5 5 5 5-5m-14 6v5h18v-5"/>
+      </g>
+      <path d="M8 144h26" class="rule"/>
+    </g>
+    <g id="history">
+      <rect width="42" height="80" rx="12" class="card"/>
+      <path d="M12 25q15-10 18 6M12 18v7h7m11 32q-15-10-18 6m18-13v7h-7" class="line" opacity=".55"/>
+    </g>
+    <g id="dock">
+      <rect width="84" height="48" rx="15" class="card"/>
+      <rect x="8" y="8" width="32" height="32" rx="6" fill="#e7e9ed"/>
+      <path d="M17 15l15 11-7 1-4 6zM51 26v-8q2-3 3 0v5-8q2-3 3 0v8-7q2-3 3 0v7-5q3-2 3 1v8q0 6-6 6h-1q-4 0-9-9 1-3 4 2z" class="line"/>
+    </g>
+    <g id="help">
+      <rect width="86" height="40" rx="12" class="card"/>
+      <circle cx="22" cy="20" r="9" class="line"/>
+      <text x="22" y="25" class="small bold" text-anchor="middle">?</text>
+      <text x="40" y="25" class="small bold">Help</text>
+    </g>
+  </defs>
+  <rect width="1120" height="620" rx="12" fill="#f4f5f7"/>
+  <rect width="1120" height="620" fill="url(#dots)"/>
+  <use href="#template"/>
+  <g transform="translate(16 82)">
+    <rect width="262" height="464" rx="12" class="card"/>
+    <text x="18" y="34" class="title">Find in graph</text>
+    <use href="#close" x="230" y="21"/>
+    <rect x="16" y="56" width="230" height="38" rx="6" class="card"/>
+    <circle cx="36" cy="74" r="6" class="line"/>
+    <path d="M40 78l6 6" class="line"/>
+    <text x="56" y="80">sites</text>
+    <use href="#close" x="219" y="70"/>
+    <text x="18" y="126" class="small">All scopes</text>
+    <use href="#down" x="90" y="119"/>
+    <text x="244" y="126" class="small link" text-anchor="end">Filters</text>
+    <path d="M0 147h262" class="rule"/>
+    <text x="18" y="177" class="label">1 MATCH</text>
+    <rect x="12" y="191" width="238" height="72" rx="7" class="tint"/>
+    <use href="#site" transform="translate(24 212) scale(.8)"/>
+    <text x="68" y="220" class="bold link">sites</text>
+    <text x="68" y="243" class="small">shop.bicep</text>
+  </g>
+  <rect x="361" y="83" width="280" height="40" rx="12" class="card"/>
+  <path d="M381 96v-4h4m10 0h4v4m0 12v4h-4m-10 0h-4v-4" class="line"/>
+  <text x="412" y="108" class="small bold">Focus: Depends on</text>
+  <use href="#down" x="543" y="101"/>
+  <text x="620" y="108" text-anchor="end" class="small link">Exit</text>
+  <use href="#tools" x="707" y="82"/>
+  <use href="#history" x="707" y="284"/>
+  <g transform="translate(391 164)">
+    <use href="#stack"/>
+    <rect width="218" height="78" rx="8" class="active"/>
+    <use href="#sitesText"/>
+    <path d="M109 89v76m-7-8 7 8 7-8" stroke="#0078d4" stroke-width="2" fill="none"/>
+    <text x="123" y="132" class="small link">depends on</text>
+  </g>
+  <g transform="translate(391 330)">
+    <rect width="218" height="78" rx="8" class="card"/>
+    <use href="#planText"/>
+  </g>
+  <use href="#logsNode" x="391" y="450" opacity=".42"/>
+  <use href="#dock" x="458" y="556"/>
+  <g transform="translate(765 82)">
+    <rect width="339" height="464" rx="12" class="card"/>
+    <text x="20" y="34" class="title">Relationships</text>
+    <use href="#close" x="307" y="21"/>
+    <path d="M0 54h339M20 158h299M0 410h339" class="rule"/>
+    <use href="#site" x="20" y="87"/>
+    <text x="73" y="100" class="bold">sites</text>
+    <text x="73" y="123" class="small">Collection &#183; shop.bicep</text>
+    <text x="20" y="193" class="bold">Depends on (1)</text>
+    <text x="318" y="193" text-anchor="end" class="small">Used by (0)</text>
+    <rect x="16" y="213" width="307" height="150" rx="8" fill="#f4f6f9"/>
+    <use href="#plan" transform="translate(31 230) scale(.8)"/>
+    <text x="72" y="251" class="bold link">plan</text>
+    <use href="#next" x="296" y="241"/>
+    <text x="31" y="288" class="small">Implicit property reference</text>
+    <text x="31" y="315">properties.serverFarmId</text>
+    <text x="31" y="339" class="bold link">plan.id</text>
+    <text x="20" y="443" class="link">Reveal expression in source</text>
+  </g>
+  <use href="#help" x="1018" y="564"/>
+</svg>

@@ -1,0 +1,179 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="700" viewBox="0 0 1120 700" role="img" aria-labelledby="title desc">
+  <title id="title">Edit a VM while keeping its dependencies in view</title>
+  <desc id="desc">The outline selects webVm. Its graph shows dependencies on nic and then subnet. The right inspector has scrolled to diagnostics and tags. The footer keeps all three edits available for review, including the offscreen disk change.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .card { fill: white; stroke: #cdd0d6 }
+      .active { fill: white; stroke: #0078d4; stroke-width: 2 }
+      .tint { fill: #e5f2ff }
+      .line { fill: none; stroke: #515c6d; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+      .rule { stroke: #dce0e5 }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <path id="close" d="M0 0l11 11m0-11L0 11" class="line"/>
+    <path id="down" d="M0 0l5 5 5-5" class="line"/>
+    <path id="next" d="M0 0l5 5-5 5" class="line"/>
+    <g id="scope">
+      <path d="M3 1H0v20h3M21 1h3v20h-3" class="line"/>
+      <path d="M4 7l8-5 8 5v9l-8 5-8-5z" fill="#0078d4"/>
+      <path d="M4 7l8 5 8-5-8-5z" fill="#60b9fb"/>
+      <path d="M12 12l8-5v9l-8 5z" fill="#00589c"/>
+    </g>
+    <g id="template">
+      <use href="#scope" x="20" y="27"/>
+      <text x="55" y="43" class="label">RESOURCE GROUP</text>
+      <rect x="406" y="16" width="308" height="44" rx="12" class="card"/>
+      <rect x="411" y="21" width="112" height="34" rx="8" class="tint"/>
+      <text x="467" y="43" class="bold link" text-anchor="middle">Template</text>
+      <text x="616" y="43" text-anchor="middle">Deployment preview</text>
+    </g>
+    <g id="tools">
+      <rect width="42" height="190" rx="12" class="card"/>
+      <g class="line">
+        <circle cx="19" cy="21" r="7"/>
+        <circle cx="19" cy="55" r="7"/>
+        <path d="M24 26l6 6m-14-11h6m-3-3v6M24 60l6 6m-14-11h6M12 86v-5h5m8 0h5v5m0 7v5h-5m-8 0h-5v-5"/>
+        <path d="M18 116h6v5h-6zM13 128h6v5h-6zM24 128h6v5h-6zM21 121v4m-5 3v-3h11v3"/>
+        <path d="M21 155v12m-5-5 5 5 5-5m-14 6v5h18v-5"/>
+      </g>
+      <path d="M8 144h26" class="rule"/>
+    </g>
+    <g id="history">
+      <rect width="42" height="80" rx="12" class="card"/>
+      <path d="M12 25q15-10 18 6M12 18v7h7m11 32q-15-10-18 6m18-13v7h-7" class="line" opacity=".55"/>
+    </g>
+    <g id="dock">
+      <rect width="84" height="48" rx="15" class="card"/>
+      <rect x="8" y="8" width="32" height="32" rx="6" fill="#e7e9ed"/>
+      <path d="M17 15l15 11-7 1-4 6zM51 26v-8q2-3 3 0v5-8q2-3 3 0v8-7q2-3 3 0v7-5q3-2 3 1v8q0 6-6 6h-1q-4 0-9-9 1-3 4 2z" class="line"/>
+    </g>
+    <g id="help">
+      <rect width="86" height="40" rx="12" class="card"/>
+      <circle cx="22" cy="20" r="9" class="line"/>
+      <text x="22" y="25" class="small bold" text-anchor="middle">?</text>
+      <text x="40" y="25" class="small bold">Help</text>
+    </g>
+    <g id="vm">
+      <rect width="32" height="22" rx="3" fill="#0078d4"/>
+      <path d="M4 4h24v14H4z" fill="#b6d9fa"/>
+      <path d="M10 11l6-5 6 5-6 5zM12 22v4H7v3h18v-3h-5v-4z" fill="#0078d4"/>
+    </g>
+    <g id="panel">
+      <rect width="400" height="564" rx="12" fill="#fff" stroke="#cdd0d6"/>
+      <path d="M0 502h400" stroke="#cdd0d6"/>
+      <rect x="192" y="516" width="84" height="34" rx="5" fill="#eceef1"/>
+      <text x="234" y="538" text-anchor="middle">Discard</text>
+      <rect x="284" y="516" width="96" height="34" rx="5" fill="#006bbe"/>
+      <text x="332" y="538" text-anchor="middle" class="bold" style="fill:#fff">Apply all</text>
+    </g>
+    <g id="tag">
+      <rect width="148" height="35" rx="6" class="card"/>
+      <rect x="156" width="172" height="35" rx="6" class="card"/>
+      <path d="M344 13l9 9m0-9-9 9" class="line"/>
+    </g>
+  </defs>
+  <rect width="1120" height="700" rx="12" fill="#f4f5f7"/>
+  <rect width="1120" height="700" fill="url(#dots)"/>
+  <use href="#template"/>
+  <g transform="translate(16 82)">
+    <rect width="238" height="564" rx="12" class="card"/>
+    <text x="18" y="34" class="title">Declarations</text>
+    <use href="#close" x="206" y="21"/>
+    <path d="M0 54h238" class="rule"/>
+    <text x="18" y="86" class="small">main.bicep</text>
+    <use href="#next" x="20" y="115"/>
+    <text x="42" y="125">Parameters</text>
+    <use href="#next" x="20" y="157"/>
+    <text x="42" y="167">Variables</text>
+    <use href="#down" x="18" y="201"/>
+    <text x="42" y="208" class="bold">Resources</text>
+    <rect x="12" y="224" width="214" height="40" rx="6" class="tint"/>
+    <text x="43" y="250" class="bold link">webVm</text>
+    <text x="211" y="250" text-anchor="end" class="small link">3 edits</text>
+    <text x="43" y="292">nic</text>
+    <text x="43" y="334">subnet</text>
+    <use href="#next" x="20" y="366"/>
+    <text x="42" y="376">Modules</text>
+    <use href="#next" x="20" y="408"/>
+    <text x="42" y="418">Outputs</text>
+  </g>
+  <use href="#tools" x="646" y="82"/>
+  <use href="#history" x="646" y="284"/>
+  <g transform="translate(330 135)">
+    <rect width="246" height="78" rx="8" class="active"/>
+    <use href="#vm" x="21" y="24"/>
+    <text x="70" y="34" class="bold">webVm</text>
+    <text x="70" y="55" class="label">VIRTUAL MACHINE</text>
+    <path d="M123 80v84m-6-7 6 7 6-7M123 244v85m-6-7 6 7 6-7" class="line"/>
+    <rect y="165" width="246" height="78" rx="8" class="card"/>
+    <rect x="20" y="190" width="34" height="24" rx="2" fill="#0078d4"/>
+    <path d="M25 202h24m-6-6 6 6-6 6M31 196l-6 6 6 6" stroke="white" stroke-width="2" fill="none"/>
+    <text x="70" y="199" class="bold">nic</text>
+    <text x="70" y="220" class="label">NETWORK INTERFACE</text>
+    <rect y="330" width="246" height="78" rx="8" class="card"/>
+    <path d="M30 359l-10 10 10 10m13-20 10 10-10 10" stroke="#0078d4" stroke-width="3" fill="none"/>
+    <circle cx="36" cy="369" r="5" fill="#0078d4"/>
+    <text x="70" y="364" class="bold">subnet</text>
+    <text x="70" y="385" class="label">SUBNET</text>
+  </g>
+  <g transform="translate(393 636)">
+    <rect width="120" height="48" rx="15" class="card"/>
+    <use href="#dock"/>
+    <path d="M75 1h14v46H75z" fill="white"/>
+    <path d="M81 12v24" class="rule"/>
+    <path d="M93 24h16m-8-8v16" class="line"/>
+  </g>
+  <g transform="translate(704 82)">
+    <use href="#panel"/>
+    <rect x="20" y="18" width="32" height="22" rx="3" fill="#0078d4"/>
+    <path d="M24 22h24v14H24z" fill="#b6d9fa"/>
+    <path d="M30 29l6-5 6 5-6 5zM32 40v4h-5v3h18v-3h-5v-4z" fill="#0078d4"/>
+    <text x="65" y="30" class="bold">webVm</text>
+    <text x="65" y="49" class="small">virtualMachines</text>
+    <path d="M325 26l-5 5 5 5m8-10 5 5-5 5m-2-13-4 16M369 26l10 10m0-10-10 10" class="line"/>
+    <rect x="20" y="65" width="360" height="36" rx="6" class="card"/>
+    <circle cx="39" cy="81" r="6" class="line"/>
+    <path d="M44 86l5 5" class="line"/>
+    <text x="60" y="88" class="small">Search all properties</text>
+    <text x="20" y="131" class="bold link">Configured</text>
+    <text x="130" y="131" class="small">All</text>
+    <path d="M0 144h400" stroke="#dce0e5"/>
+    <path d="M20 144h78" stroke="#0078d4" stroke-width="2"/>
+    <rect x="392" y="394" width="4" height="99" rx="2" fill="#a9b2be"/>
+    <use href="#down" x="20" y="168"/>
+    <text x="42" y="176" class="bold">Diagnostics profile</text>
+    <text x="380" y="176" class="small link" text-anchor="end">1 change</text>
+    <text x="20" y="218">Boot diagnostics</text>
+    <rect x="218" y="195" width="162" height="36" rx="6" fill="#eceef1"/>
+    <text x="259" y="218" text-anchor="middle" class="small">False</text>
+    <rect x="299" y="198" width="78" height="30" rx="5" class="card"/>
+    <path d="M312 213l4 4 7-9" class="line"/>
+    <text x="332" y="218" class="bold">True</text>
+    <text x="20" y="252" class="small">Capture console output and screenshots for this VM.</text>
+    <path d="M20 274h360" stroke="#dce0e5"/>
+    <use href="#down" x="20" y="298"/>
+    <text x="42" y="306" class="bold">Tags</text>
+    <text x="380" y="306" class="small link" text-anchor="end">1 change</text>
+    <text x="20" y="338" class="small">Key</text>
+    <text x="176" y="338" class="small">Value</text>
+    <use href="#tag" x="20" y="348"/>
+    <text x="31" y="371">team</text>
+    <text x="187" y="371">platform</text>
+    <use href="#tag" x="20" y="393"/>
+    <text x="31" y="416">environment</text>
+    <rect x="176" y="393" width="172" height="35" rx="6" fill="none" stroke="#0078d4" stroke-width="1.5"/>
+    <text x="187" y="416">prod</text>
+    <text x="20" y="462" class="link">+ Add tag</text>
+    <text x="20" y="538" class="link">Review 3 changes</text>
+  </g>
+  <use href="#help" x="1018" y="652"/>
+</svg>

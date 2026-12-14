@@ -103,3 +103,4 @@ not a missing panel. Don't count the property key `location:` as a second use of
 An assignment in a `.bicepparam` file supplies a value for a deployment. It does not declare the
 parameter. Don't infer which parameters file is active or write a supplied value into a template
 default. Editing deployment assignments remains a source task in this proposal.
+To see the effect of an assignment, explicitly [open a deployment preview](./deployment-preview.md#p01-open-a-preview).

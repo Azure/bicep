@@ -1,0 +1,157 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="620" viewBox="0 0 1120 620" role="img" aria-labelledby="title desc">
+  <title id="title">Read the dependency arrow on the template canvas</title>
+  <desc id="desc">Help opens a legend. Pinning Dependency highlights the arrow from the sites collection to plan. The unrelated logs workspace is dimmed. Three resource declarations include one collection and one conditional resource.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .card { fill: white; stroke: #cdd0d6 }
+      .active { fill: white; stroke: #0078d4; stroke-width: 2 }
+      .tint { fill: #e5f2ff }
+      .line { fill: none; stroke: #515c6d; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+      .rule { stroke: #dce0e5 }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <filter id="shadow" x="-20%" y="-25%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#203451" flood-opacity=".12"/>
+    </filter>
+    <path id="close" d="M0 0l11 11m0-11L0 11" class="line"/>
+    <g id="scope">
+      <path d="M3 1H0v20h3M21 1h3v20h-3" class="line"/>
+      <path d="M4 7l8-5 8 5v9l-8 5-8-5z" fill="#0078d4"/>
+      <path d="M4 7l8 5 8-5-8-5z" fill="#60b9fb"/>
+      <path d="M12 12l8-5v9l-8 5z" fill="#00589c"/>
+    </g>
+    <g id="site">
+      <circle cx="18" cy="18" r="17" fill="#0078d4"/>
+      <path d="M1 18h34M5 9q13 6 26 0M5 27q13-6 26 0M18 1q-16 17 0 34M18 1q16 17 0 34" stroke="white" stroke-width="1.6" fill="none"/>
+      <circle cx="25" cy="11" r="4" fill="#b3f5ff"/>
+    </g>
+    <g id="plan">
+      <rect x="1" y="2" width="30" height="25" rx="3" fill="#005b9e"/>
+      <path d="M1 9h30" stroke="#8cddff" stroke-width="2"/>
+      <circle cx="23" cy="22" r="13" fill="#008ad6" stroke="#fff" stroke-width="1.5"/>
+      <path d="M11 22h24M23 10q-12 12 0 24M23 10q12 12 0 24" fill="none" stroke="white" stroke-width="1.6"/>
+    </g>
+    <g id="logs">
+      <path d="M0 8l9-6h23L22 8v23H0z" fill="#0096d8"/>
+      <path d="M22 8l10-6v23l-10 6z" fill="#005b9e"/>
+      <path d="M0 8l9-6h23L22 8z" fill="#77d5ee"/>
+      <path d="M5 25v-6m6 6V13m6 12v-9" stroke="white" stroke-width="3"/>
+    </g>
+    <g id="stack">
+      <rect x="10" y="10" width="218" height="78" rx="8" class="card"/>
+      <rect x="5" y="5" width="218" height="78" rx="8" class="card"/>
+    </g>
+    <g id="sitesText">
+      <use href="#site" x="18" y="21"/>
+      <text x="70" y="34" class="bold">sites</text>
+      <text x="70" y="55" class="label">WEB APPS</text>
+    </g>
+    <g id="planText">
+      <use href="#plan" x="18" y="21"/>
+      <text x="70" y="34" class="bold">plan</text>
+      <text x="70" y="55" class="label">APP SERVICE PLAN</text>
+    </g>
+    <g id="logsNode">
+      <rect width="218" height="78" rx="8" class="card"/>
+      <use href="#logs" x="18" y="22"/>
+      <text x="70" y="34" class="bold">logs</text>
+      <text x="70" y="55" class="label">WORKSPACE</text>
+      <rect x="172" y="12" width="32" height="24" rx="6" fill="#eceaf7"/>
+      <text x="188" y="29" class="small bold" text-anchor="middle" style="fill:#5c409c">if</text>
+    </g>
+    <g id="template">
+      <use href="#scope" x="20" y="27"/>
+      <text x="55" y="43" class="label">RESOURCE GROUP</text>
+      <rect x="406" y="16" width="308" height="44" rx="12" class="card"/>
+      <rect x="411" y="21" width="112" height="34" rx="8" class="tint"/>
+      <text x="467" y="43" class="bold link" text-anchor="middle">Template</text>
+      <text x="616" y="43" text-anchor="middle">Deployment preview</text>
+    </g>
+    <g id="tools">
+      <rect width="42" height="190" rx="12" class="card"/>
+      <g class="line">
+        <circle cx="19" cy="21" r="7"/>
+        <circle cx="19" cy="55" r="7"/>
+        <path d="M24 26l6 6m-14-11h6m-3-3v6M24 60l6 6m-14-11h6M12 86v-5h5m8 0h5v5m0 7v5h-5m-8 0h-5v-5"/>
+        <path d="M18 116h6v5h-6zM13 128h6v5h-6zM24 128h6v5h-6zM21 121v4m-5 3v-3h11v3"/>
+        <path d="M21 155v12m-5-5 5 5 5-5m-14 6v5h18v-5"/>
+      </g>
+      <path d="M8 144h26" class="rule"/>
+    </g>
+    <g id="history">
+      <rect width="42" height="80" rx="12" class="card"/>
+      <path d="M12 25q15-10 18 6M12 18v7h7m11 32q-15-10-18 6m18-13v7h-7" class="line" opacity=".55"/>
+    </g>
+    <g id="dock">
+      <rect width="84" height="48" rx="15" class="card"/>
+      <rect x="8" y="8" width="32" height="32" rx="6" fill="#e7e9ed"/>
+      <path d="M17 15l15 11-7 1-4 6zM51 26v-8q2-3 3 0v5-8q2-3 3 0v8-7q2-3 3 0v7-5q3-2 3 1v8q0 6-6 6h-1q-4 0-9-9 1-3 4 2z" class="line"/>
+    </g>
+    <g id="help">
+      <rect width="86" height="40" rx="12" class="card"/>
+      <circle cx="22" cy="20" r="9" class="line"/>
+      <text x="22" y="25" class="small bold" text-anchor="middle">?</text>
+      <text x="40" y="25" class="small bold">Help</text>
+    </g>
+  </defs>
+  <rect width="1120" height="620" rx="12" fill="#f4f5f7"/>
+  <rect width="1120" height="620" fill="url(#dots)"/>
+  <use href="#template"/>
+  <use href="#tools" x="672" y="82"/>
+  <use href="#history" x="672" y="284"/>
+  <g transform="translate(50 201)">
+    <rect x="-10" y="-10" width="248" height="108" rx="16" fill="#d5ebff"/>
+    <use href="#stack"/>
+    <rect width="218" height="78" rx="8" class="card"/>
+    <use href="#sitesText"/>
+  </g>
+  <g transform="translate(411 201)">
+    <rect x="-10" y="-10" width="238" height="98" rx="16" fill="#d5ebff"/>
+    <rect width="218" height="78" rx="8" class="card"/>
+    <use href="#planText"/>
+  </g>
+  <path d="M279 240h131m-8-9 8 9-8 9" stroke="#0078d4" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <text x="344" y="221" text-anchor="middle" class="small bold link">depends on</text>
+  <use href="#logsNode" x="228" y="377" opacity=".45"/>
+  <use href="#dock" x="323" y="556"/>
+  <g transform="translate(734 80)">
+    <rect width="370" height="468" rx="12" class="card" filter="url(#shadow)"/>
+    <text x="20" y="34" class="title">Graph legend</text>
+    <use href="#close" x="338" y="21"/>
+    <path d="M0 54h370M20 241h330M0 414h370" class="rule"/>
+    <text x="20" y="83" class="label">ON THIS CANVAS</text>
+    <text x="348" y="83" text-anchor="end" class="small link">All symbols</text>
+    <rect x="24" y="104" width="25" height="17" rx="3" fill="white" stroke="#515c6d"/>
+    <text x="70" y="118">Resource declarations</text>
+    <text x="346" y="118" text-anchor="end" class="bold">3</text>
+    <rect x="29" y="151" width="25" height="17" rx="3" fill="white" stroke="#515c6d"/>
+    <rect x="24" y="146" width="25" height="17" rx="3" fill="white" stroke="#515c6d"/>
+    <text x="70" y="161">Collection</text>
+    <text x="346" y="161" text-anchor="end" class="bold">1</text>
+    <rect x="22" y="188" width="32" height="24" rx="6" fill="#eceaf7"/>
+    <text x="38" y="205" text-anchor="middle" class="small bold" style="fill:#5c409c">if</text>
+    <text x="70" y="205">Conditional</text>
+    <text x="346" y="205" text-anchor="end" class="bold">1</text>
+    <rect x="12" y="258" width="346" height="104" rx="8" class="tint" stroke="#0078d4"/>
+    <path d="M25 283h26m-6-6 6 6-6 6" class="line" style="stroke:#005b9e"/>
+    <text x="70" y="288" class="bold link">Dependency</text>
+    <text x="340" y="288" class="small link" text-anchor="end">Pinned</text>
+    <text x="26" y="318" class="small">The arrow points to the resource you need.</text>
+    <text x="26" y="342" class="bold">sites depends on plan</text>
+    <text x="22" y="393" class="small link">Show 1 match</text>
+    <text x="346" y="393" text-anchor="end" class="small link">Clear highlight</text>
+    <text x="20" y="446" class="small link">Shortcuts</text>
+    <text x="138" y="446" class="small link">Take a tour</text>
+    <text x="350" y="446" text-anchor="end" class="small link">What's new</text>
+  </g>
+  <use href="#help" x="1018" y="564"/>
+</svg>

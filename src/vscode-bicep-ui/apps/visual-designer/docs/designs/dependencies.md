@@ -9,6 +9,11 @@ select the edge and show its contributing expressions. If several fields refer t
 list all paths and reveal each in source. For collapsed containers, navigate to the actual declaration
 before offering a field edit. An explicit `dependsOn` need not have a property binding.
 
+See [the full view](./graph-exploration.md#g02-find-a-declaration). The arrow points from the
+consumer to its dependency. Don't infer orchestration order from the diagram. External rollout
+dependencies [requested in #17614](https://github.com/Azure/bicep/issues/17614#issuecomment-3230279912)
+would need a separately labeled layer and data source, not invented Bicep edges.
+
 ## D02: Connect two properties
 
 **Property-level dependencies (stage 15).** Dragging from one node to another binds a property of the

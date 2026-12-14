@@ -6,6 +6,10 @@ individual states, not separate implementations. For current behavior see the
 
 ## Selection and source ownership
 
+- **Template** owns all visual authoring. **Deployment preview** and **Compare** are read-only.
+  Switching away with a dirty inspector follows the [draft rules](#drafts-and-validation).
+  Preserve each view's camera and selection separately. Only transfer a selection between views
+  with a verified source mapping; let the user choose among multiple instances.
 - Select a graph node or an outline entry to inspect **one declaration**. Show its symbol and
   declaring file. Highlight uses on demand without selecting consumers or rearranging the graph.
   **Back** returns to the previous selection and panel state. Multiple selection offers only
@@ -30,6 +34,11 @@ well as color to distinguish required, missing, overridden, and read-only values
 independent of selection.
 
 ## Panels and navigation
+
+The [full canvas examples](./graph-exploration.md#g02-find-a-declaration) show a proposed layout:
+keep scope and view choice above the graph, the tool dock below it and Help at bottom right.
+Move the control column inside the available canvas when the inspector opens. A panel must not
+hide the control that closes it. Fit View uses the remaining canvas, not the entire webview.
 
 On a narrow editor, show one side panel at a time. While confirming a drop, give the form priority:
 flip it to the other side or let it scroll rather than moving the camera. Restore the previous panel

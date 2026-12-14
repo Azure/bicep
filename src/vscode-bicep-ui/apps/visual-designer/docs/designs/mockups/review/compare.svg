@@ -1,0 +1,105 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="620" viewBox="0 0 1120 620" role="img" aria-labelledby="title desc">
+  <title id="title">Compare predicted resources before and after a parameter change</title>
+  <desc id="desc">HEAD and the working tree show aligned plans and first sites. Two additions on the right are shop-logs and shop-web-2. The selected plan's sku.name changes from B1 to P1v3. No resources leave the prediction.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .card { fill: white; stroke: #cdd0d6 }
+      .active { fill: white; stroke: #0078d4; stroke-width: 2 }
+      .tint { fill: #e5f2ff }
+      .line { fill: none; stroke: #515c6d; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+      .rule { stroke: #dce0e5 }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <path id="down" d="M0 0l5 5 5-5" class="line"/>
+    <g id="scope">
+      <path d="M3 1H0v20h3M21 1h3v20h-3" class="line"/>
+      <path d="M4 7l8-5 8 5v9l-8 5-8-5z" fill="#0078d4"/>
+      <path d="M4 7l8 5 8-5-8-5z" fill="#60b9fb"/>
+      <path d="M12 12l8-5v9l-8 5z" fill="#00589c"/>
+    </g>
+    <g id="site">
+      <circle cx="18" cy="18" r="17" fill="#0078d4"/>
+      <path d="M1 18h34M5 9q13 6 26 0M5 27q13-6 26 0M18 1q-16 17 0 34M18 1q16 17 0 34" stroke="white" stroke-width="1.6" fill="none"/>
+      <circle cx="25" cy="11" r="4" fill="#b3f5ff"/>
+    </g>
+    <g id="plan">
+      <rect x="1" y="2" width="30" height="25" rx="3" fill="#005b9e"/>
+      <path d="M1 9h30" stroke="#8cddff" stroke-width="2"/>
+      <circle cx="23" cy="22" r="13" fill="#008ad6" stroke="#fff" stroke-width="1.5"/>
+      <path d="M11 22h24M23 10q-12 12 0 24M23 10q12 12 0 24" fill="none" stroke="white" stroke-width="1.6"/>
+    </g>
+    <g id="logs">
+      <path d="M0 8l9-6h23L22 8v23H0z" fill="#0096d8"/>
+      <path d="M22 8l10-6v23l-10 6z" fill="#005b9e"/>
+      <path d="M0 8l9-6h23L22 8z" fill="#77d5ee"/>
+      <path d="M5 25v-6m6 6V13m6 12v-9" stroke="white" stroke-width="3"/>
+    </g>
+    <g id="group">
+      <rect width="510" height="280" rx="14" fill="#fafbfd" stroke="#b3bdcb"/>
+      <use href="#scope" x="18" y="18"/>
+      <text x="54" y="35" class="bold">rg-shop</text>
+      <rect x="18" y="62" width="226" height="86" rx="8" class="active"/>
+      <use href="#plan" x="34" y="87"/>
+      <text x="84" y="99" class="bold">shop-plan</text>
+      <text x="84" y="122" class="small link">Changed</text>
+      <rect x="264" y="62" width="226" height="86" rx="8" class="card"/>
+      <use href="#site" x="280" y="87"/>
+      <text x="330" y="99" class="bold">shop-web-1</text>
+      <text x="330" y="122" class="small">Unchanged</text>
+    </g>
+  </defs>
+  <rect width="1120" height="620" rx="12" fill="#f4f5f7"/>
+  <rect y="118" width="1120" height="342" fill="url(#dots)"/>
+  <rect width="1120" height="118" fill="white"/>
+  <path d="M0 62h1120M0 118h1120M560 62v558" class="rule"/>
+  <path d="M33 23l-9 9 9 9m-9-9h18" class="line"/>
+  <text x="60" y="39" class="title">Compare predictions</text>
+  <text x="280" y="38" class="small">prod.bicepparam</text>
+  <rect x="696" y="22" width="18" height="18" rx="4" fill="#0078d4"/>
+  <path d="M700 31l4 4 7-8" stroke="white" stroke-width="2" fill="none"/>
+  <text x="724" y="36" class="small">Sync views</text>
+  <rect x="825" y="22" width="18" height="18" rx="4" class="card"/>
+  <text x="853" y="36" class="small">Changes only</text>
+  <rect x="973" y="13" width="123" height="36" rx="7" class="card"/>
+  <text x="1034" y="36" class="small link" text-anchor="middle">List changes</text>
+  <text x="24" y="96" class="bold">HEAD</text>
+  <use href="#down" x="84" y="89"/>
+  <text x="531" y="96" text-anchor="end" class="small">2 predicted resources</text>
+  <text x="584" y="96" class="bold">Working tree</text>
+  <use href="#down" x="700" y="89"/>
+  <text x="1091" y="96" text-anchor="end" class="small">4 predicted resources</text>
+  <use href="#group" x="25" y="148"/>
+  <use href="#group" x="585" y="148"/>
+  <g transform="translate(603 320)">
+    <rect width="226" height="86" rx="8" fill="#edfaf1" stroke="#63a77c"/>
+    <use href="#logs" x="16" y="26"/>
+    <text x="66" y="37" class="bold">shop-logs</text>
+    <text x="66" y="60" class="small bold" style="fill:#19633a">+ Added</text>
+    <rect x="246" width="226" height="86" rx="8" fill="#edfaf1" stroke="#63a77c"/>
+    <use href="#site" x="262" y="25"/>
+    <text x="312" y="37" class="bold">shop-web-2</text>
+    <text x="312" y="60" class="small bold" style="fill:#19633a">+ Added</text>
+  </g>
+  <rect y="458" width="1120" height="162" fill="white"/>
+  <path d="M0 458h1120M0 565h1120M560 458v107" class="rule"/>
+  <text x="25" y="494" class="bold">shop-plan</text>
+  <text x="25" y="536" class="small">sku.name</text>
+  <text x="155" y="536" class="bold">B1</text>
+  <text x="531" y="536" text-anchor="end" class="small">Template default</text>
+  <text x="585" y="494" class="bold">shop-plan</text>
+  <text x="585" y="536" class="small">sku.name</text>
+  <rect x="705" y="512" width="66" height="34" rx="6" class="tint"/>
+  <text x="738" y="535" text-anchor="middle" class="bold link">P1v3</text>
+  <text x="1091" y="536" text-anchor="end" class="small link">View assignment</text>
+  <text x="25" y="599" class="bold">2 added &#183; 1 changed &#183; 0 removed</text>
+  <text x="1091" y="599" text-anchor="end" class="small">Snapshot comparison &#183; Not Azure What-If</text>
+</svg>

@@ -12,6 +12,8 @@ offer only properties allowed on the reference, not the deployment form. Keep pu
 
 Compare [the reference inspector](./mockups/resources/inspect-reference.svg) with the
 [deployed account](#r05-edit-nested-values). Only the deployed account offers an access tier.
+In [deployment preview](./deployment-preview.md#p03-inspect-an-evaluated-property) the same
+inspector shows predicted properties without editing controls.
 
 ## R04: Find an optional property
 
@@ -53,6 +55,11 @@ individual tags returned by `union(...)`, so it shows the expression and links d
 | Computed collection | `dataDisks: [for disk in disks: ...]` | Show the expression and **Edit in source**, not editable rows for inferred instances |
 
 ## R06: Review changes across sections
+
+Start with the full editor. The outline and selection identify the owner of the draft. The
+inspector scrolls independently while the dependency path and pending actions stay visible.
+
+![Full authoring view: webVm is selected in the outline and linked to its network interface and subnet. The scrolled inspector retains three edits.](./mockups/inspector/editor.svg)
 
 **Edit across sections.** In `webVm`, increase the OS disk size, enable boot diagnostics, and update
 an environment tag. Scrolling past the disk must not lose its edit. **Review** shows all three

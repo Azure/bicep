@@ -92,3 +92,40 @@ a separate drawing for every row. Shared rules live in [interactions](./designs/
 | X02 | [Recover a draft after an external edit](./designs/interactions.md#drafts-and-validation) | P1 | Proposed | Planned |
 | X03 | [Undo a source change interleaved with layout changes](./designs/interactions.md#undo-and-redo) | P1 | Reviewed | Shipped |
 | X04 | [Complete creation and inspection using the keyboard](./designs/interactions.md#focus-and-accessibility) | P1 | Proposed | Planned |
+
+## Understand and share
+
+| ID | User goal | Priority | Design | Delivery |
+| --- | --- | --- | --- | --- |
+| H01 | [Decode a symbol or arrow and highlight matching elements](./designs/onboarding-and-discoverability.md#h01-read-the-legend) | P1 | Mocked | Planned |
+| H02 | [Discover a new feature and replay its tour](./designs/onboarding-and-discoverability.md#h02-try-a-feature) | P1 | Mocked | Planned |
+| H03 | [Explore a sample without editing an empty file](./designs/onboarding-and-discoverability.md#h03-start-from-an-empty-file) | P2 | Proposed | Planned |
+| H04 | [Find the available keyboard shortcuts](./designs/onboarding-and-discoverability.md#h04-learn-a-shortcut) | P2 | Proposed | Planned |
+| G01 | [Get a navigable summary of the graph](./designs/graph-exploration.md#g01-size-up-an-unfamiliar-deployment) | P2 | Proposed | Planned |
+| G02 | [Find a declaration inside a folded module](./designs/graph-exploration.md#g02-find-a-declaration) | P1 | Proposed | Planned |
+| G03 | [Isolate dependencies or consumers](./designs/graph-exploration.md#g03-focus-on-a-neighborhood) | P1 | Mocked | Planned |
+| G04 | [Return to a previous selection and viewport](./designs/graph-exploration.md#g04-return-to-where-i-was) | P2 | Proposed | Planned |
+| G05 | [Step through problems on the graph](./designs/graph-exploration.md#g05-step-through-problems) | P1 | Proposed | Planned |
+| G06 | [Read a large graph at different zoom levels](./designs/graph-exploration.md#g06-zoom-out-without-losing-context) | P2 | Proposed | Deferred |
+| C04 | [Present the graph without editing controls](./designs/presentation-and-sharing.md#c04-present-a-diagram) | P3 | Proposed | Deferred |
+| C05 | [Export a selection with a legend](./designs/presentation-and-sharing.md#c05-share-the-right-view) | P2 | Proposed | Deferred |
+| C06 | [Save a view or add visual notes](./designs/presentation-and-sharing.md#c06-save-a-perspective) | P3 | Proposed | Deferred |
+
+## Preview and review
+
+These are designer proposals, not the delivery status of the snapshot CLI.
+
+| ID | User goal | Priority | Design | Delivery |
+| --- | --- | --- | --- | --- |
+| P01 | [Open a preview with explicit parameters and scope](./designs/deployment-preview.md#p01-open-a-preview) | P1 | Mocked | Planned |
+| P02 | [Explore predicted instances by deployment scope](./designs/deployment-preview.md#p02-explore-predicted-resources) | P1 | Mocked | Planned |
+| P03 | [Inspect evaluated properties without changing source](./designs/deployment-preview.md#p03-inspect-an-evaluated-property) | P1 | Mocked | Planned |
+| P04 | [Recognize unresolved, failed and stale results](./designs/deployment-preview.md#p04-understand-an-incomplete-result) | P1 | Proposed | Planned |
+| P05 | [Find out why a resource was excluded](./designs/deployment-preview.md#p05-explain-an-exclusion) | P2 | Mocked | Deferred |
+| E03 | [Trace an evaluated value to the winning input](./designs/value-tracing.md#e03-follow-a-value) | P2 | Mocked | Planned |
+| E04 | [Follow an expression across a module call](./designs/value-tracing.md#e04-cross-a-module-boundary) | P2 | Proposed | Planned |
+| V01 | [Distinguish a template diff from a prediction diff](./designs/change-review.md#v01-choose-what-to-compare) | P1 | Proposed | Planned |
+| V02 | [Compare a changed parameters file against HEAD](./designs/change-review.md#v02-review-a-parameter-change) | P1 | Mocked | Planned |
+| V03 | [Review a changed property side by side](./designs/change-review.md#v03-inspect-a-difference) | P1 | Mocked | Planned |
+| V04 | [Compare two environments](./designs/change-review.md#v04-compare-environments) | P2 | Proposed | Planned |
+| V05 | [Inspect consumers before a source change](./designs/change-review.md#v05-review-source-impact) | P2 | Proposed | Planned |

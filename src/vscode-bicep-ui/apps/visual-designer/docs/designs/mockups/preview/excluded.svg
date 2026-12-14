@@ -1,0 +1,78 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="420" viewBox="0 0 860 420" role="img" aria-labelledby="title desc">
+  <title id="title">Why was the workspace excluded at HEAD?</title>
+  <desc id="desc">The HEAD preview contains only the plan and one web app. The excluded list explains that the logs condition evaluated to false, with links to the original condition and its input.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .card { fill: white; stroke: #cdd0d6 }
+      .active { fill: white; stroke: #0078d4; stroke-width: 2 }
+      .tint { fill: #e5f2ff }
+      .line { fill: none; stroke: #515c6d; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+      .rule { stroke: #dce0e5 }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <path id="close" d="M0 0l11 11m0-11L0 11" class="line"/>
+    <path id="next" d="M0 0l5 5-5 5" class="line"/>
+    <g id="site">
+      <circle cx="18" cy="18" r="17" fill="#0078d4"/>
+      <path d="M1 18h34M5 9q13 6 26 0M5 27q13-6 26 0M18 1q-16 17 0 34M18 1q16 17 0 34" stroke="white" stroke-width="1.6" fill="none"/>
+      <circle cx="25" cy="11" r="4" fill="#b3f5ff"/>
+    </g>
+    <g id="plan">
+      <rect x="1" y="2" width="30" height="25" rx="3" fill="#005b9e"/>
+      <path d="M1 9h30" stroke="#8cddff" stroke-width="2"/>
+      <circle cx="23" cy="22" r="13" fill="#008ad6" stroke="#fff" stroke-width="1.5"/>
+      <path d="M11 22h24M23 10q-12 12 0 24M23 10q12 12 0 24" fill="none" stroke="white" stroke-width="1.6"/>
+    </g>
+    <g id="logs">
+      <path d="M0 8l9-6h23L22 8v23H0z" fill="#0096d8"/>
+      <path d="M22 8l10-6v23l-10 6z" fill="#005b9e"/>
+      <path d="M0 8l9-6h23L22 8z" fill="#77d5ee"/>
+      <path d="M5 25v-6m6 6V13m6 12v-9" stroke="white" stroke-width="3"/>
+    </g>
+  </defs>
+  <rect width="860" height="420" rx="12" fill="#f4f5f7"/>
+  <rect width="860" height="420" fill="url(#dots)"/>
+  <g transform="translate(16 16)">
+    <rect width="382" height="388" rx="12" class="card"/>
+    <text x="20" y="34" class="title">Deployment preview</text>
+    <text x="360" y="33" class="small bold" text-anchor="end">HEAD</text>
+    <text x="20" y="65" class="small">prod.bicepparam &#183; rg-shop</text>
+    <path d="M0 86h382M0 322h382" class="rule"/>
+    <text x="20" y="122" class="bold">2 predicted resources</text>
+    <use href="#plan" x="22" y="154"/>
+    <text x="78" y="168" class="bold">shop-plan</text>
+    <text x="78" y="190" class="small">App Service plan</text>
+    <use href="#site" x="22" y="237"/>
+    <text x="78" y="251" class="bold">shop-web-1</text>
+    <text x="78" y="273" class="small">Web app</text>
+    <rect x="10" y="332" width="362" height="46" rx="6" class="tint"/>
+    <text x="22" y="360" class="link bold">Show excluded (1)</text>
+    <use href="#next" x="346" y="350"/>
+  </g>
+  <g transform="translate(436 16)">
+    <rect width="408" height="388" rx="12" class="card"/>
+    <path d="M32 21l-9 9 9 9m-9-9h18" class="line"/>
+    <text x="58" y="36" class="title">Excluded from preview</text>
+    <use href="#close" x="374" y="24"/>
+    <path d="M0 58h408M0 322h408" class="rule"/>
+    <use href="#logs" x="22" y="84"/>
+    <text x="75" y="98" class="bold">logs</text>
+    <text x="75" y="120" class="small">Workspace &#183; shop.bicep</text>
+    <text x="22" y="167">The condition evaluated to false.</text>
+    <rect x="22" y="188" width="364" height="42" rx="6" fill="#f4f6f9"/>
+    <text x="36" y="215" style="font-family:Consolas, monospace">if (includeLogs)</text>
+    <text x="22" y="266" class="bold">includeLogs = false</text>
+    <text x="22" y="291" class="small">prod.bicepparam at HEAD</text>
+    <text x="22" y="360" class="link">View condition</text>
+    <text x="386" y="360" class="link" text-anchor="end">View assignment</text>
+  </g>
+</svg>
