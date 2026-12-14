@@ -25,8 +25,6 @@ public class Environment : IEnvironment
 
     public OSPlatform? CurrentPlatform => lazyCurrentOsPlatform.Value;
 
-    public IEnvironment.BicepVersionInfo CurrentVersion { get; } = GetVersionInfo();
-
     private static OSPlatform? TryGetCurrentOSPlatform()
     {
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -43,12 +41,5 @@ public class Environment : IEnvironment
         }
 
         return null;
-    }
-
-    private static IEnvironment.BicepVersionInfo GetVersionInfo()
-    {
-        var version = ThisAssembly.AssemblyInformationalVersion.Split('+');
-
-        return new(version[0], version.Length > 1 ? version[1] : null);
     }
 }

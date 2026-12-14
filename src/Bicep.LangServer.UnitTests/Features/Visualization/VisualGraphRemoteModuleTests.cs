@@ -391,7 +391,7 @@ public class VisualGraphRemoteModuleTests
             storageReference,
             ModuleArtifactPackage.FromTemplate(
                 BinaryData.FromString(storage.Template!.ToString()),
-                SourceArchive.CreateFrom(storage.Compilation.SourceFileGrouping).PackIntoBinaryData(),
+                SourceArchive.CreateFrom(storage.Compilation).PackIntoBinaryData(),
                 documentationUri: null));
 
         this.cacheRootDirectory.Delete();

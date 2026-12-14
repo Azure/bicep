@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 using System.Collections.Immutable;
+using Bicep.Core;
 using Bicep.Core.Analyzers.Interfaces;
 using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Artifacts.Restore;
@@ -24,6 +25,7 @@ namespace Bicep.LanguageServer.Compilation
     {
         private readonly IBicepAnalyzer bicepAnalyzer;
         private readonly IEnvironment environment;
+        private readonly BicepVersionInfo bicepVersion;
         private readonly INamespaceProvider namespaceProvider;
         private readonly IFileExplorer fileExplorer;
         private readonly ArtifactDependencyResolver dependencyResolver;
@@ -33,6 +35,7 @@ namespace Bicep.LanguageServer.Compilation
 
         public BicepCompilationProvider(
             IEnvironment environment,
+            BicepVersionInfo bicepVersion,
             INamespaceProvider namespaceProvider,
             IFileExplorer fileExplorer,
             ArtifactDependencyResolver dependencyResolver,
@@ -42,6 +45,7 @@ namespace Bicep.LanguageServer.Compilation
             CompilerVersionCheckOptions compilerVersionCheckOptions)
         {
             this.environment = environment;
+            this.bicepVersion = bicepVersion;
             this.namespaceProvider = namespaceProvider;
             this.fileExplorer = fileExplorer;
             this.dependencyResolver = dependencyResolver;
@@ -87,6 +91,7 @@ namespace Bicep.LanguageServer.Compilation
         {
             var compilation = new BicepCompilation(
                 environment,
+                bicepVersion,
                 namespaceProvider,
                 syntaxTreeGrouping,
                 bicepAnalyzer,

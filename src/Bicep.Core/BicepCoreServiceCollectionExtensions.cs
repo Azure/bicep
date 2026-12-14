@@ -84,6 +84,7 @@ public static class BicepCoreServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRemoteArtifactRegistry, TemplateSpecArtifactRegistry>(sp => sp.GetRequiredService<TemplateSpecArtifactRegistry>()));
         services.TryAddSingleton<ITokenCredentialFactory, TokenCredentialFactory>();
         services.TryAddSingleton<IEnvironment, Environment>();
+        services.TryAddSingleton(BicepVersionInfo.Current);
         services.AddBicepFileSystem();
         services.TryAddSingleton<IAuxiliaryFileCache, AuxiliaryFileCache>();
         services.TryAddSingleton<ExplicitConfigurationContext>();

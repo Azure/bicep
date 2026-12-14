@@ -52,9 +52,6 @@ namespace Bicep.LangServer.UnitTests
                 .AddSingleton<ICompilationProvider, BicepCompilationProvider>()
                 .AddSingleton<IActiveSourceFileSet>(workspace)
                 .WithConfigurationManager(configurationManager)
-                .WithFeatureOverrides(new FeatureProviderOverrides(
-                    // This is necessary to avoid hard-coding a particular version number into a compiled template
-                    AssemblyVersion: BicepTestConstants.DevAssemblyFileVersion))
                 .AddSingleton<BicepCompilationManager>());
 
             return helper.Construct<BicepCompilationManager>();

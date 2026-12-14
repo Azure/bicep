@@ -33,6 +33,7 @@ public class BicepCompiler
     }
 
     private readonly IEnvironment environment;
+    private readonly BicepVersionInfo bicepVersion;
     private readonly INamespaceProvider namespaceProvider;
     private readonly IBicepAnalyzer bicepAnalyzer;
     private readonly IFileExplorer fileExplorer;
@@ -42,6 +43,7 @@ public class BicepCompiler
 
     public BicepCompiler(
         IEnvironment environment,
+        BicepVersionInfo bicepVersion,
         INamespaceProvider namespaceProvider,
         IBicepAnalyzer bicepAnalyzer,
         IFileExplorer fileExplorer,
@@ -51,6 +53,7 @@ public class BicepCompiler
         CompilerVersionCheckOptions compilerVersionCheckOptions)
     {
         this.environment = environment;
+        this.bicepVersion = bicepVersion;
         this.namespaceProvider = namespaceProvider;
         this.bicepAnalyzer = bicepAnalyzer;
         this.fileExplorer = fileExplorer;
@@ -118,6 +121,7 @@ public class BicepCompiler
     private Compilation Create(SourceFileGrouping sourceFileGrouping)
         => new(
             environment,
+            bicepVersion,
             namespaceProvider,
             sourceFileGrouping,
             bicepAnalyzer,

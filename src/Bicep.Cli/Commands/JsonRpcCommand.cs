@@ -23,7 +23,7 @@ namespace Bicep.Cli.Commands;
 public class JsonRpcCommand(
     BicepCompiler compiler,
     InputOutputArgumentsResolver inputOutputArgumentsResolver,
-    IEnvironment environment,
+    BicepVersionInfo bicepVersion,
     IBicepDocumentationGenerator documentationGenerator,
     DocsGenerationOptionsResolver docsOptionsResolver,
     ExplicitConfigurationScopeFactory explicitConfigurationScopeFactory,
@@ -71,7 +71,7 @@ public class JsonRpcCommand(
         var server = new CliJsonRpcServer(
             compiler,
             inputOutputArgumentsResolver,
-            environment,
+            bicepVersion,
             documentationGenerator,
             docsOptionsResolver,
             explicitConfigurationScopeFactory,

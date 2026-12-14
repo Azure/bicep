@@ -6,10 +6,6 @@ namespace Bicep.Core.Utils;
 
 public interface IEnvironment
 {
-    public record BicepVersionInfo(
-        string Version,
-        string? CommitRef);
-
     string? GetVariable(string variable);
 
     IEnumerable<string> GetVariableNames();
@@ -21,6 +17,4 @@ public interface IEnvironment
     OSPlatform? CurrentPlatform { get; }
 
     Architecture CurrentArchitecture { get; }
-
-    BicepVersionInfo CurrentVersion { get; }
 }
