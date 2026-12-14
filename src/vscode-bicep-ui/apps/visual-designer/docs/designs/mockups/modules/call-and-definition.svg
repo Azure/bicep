@@ -1,0 +1,67 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="484" viewBox="0 0 896 484" role="img" aria-labelledby="title desc">
+  <title id="title">What the caller passes and what the module accepts</title>
+  <desc id="desc">The network call in main.bicep passes two parameters and omits tags. View definition opens network.bicep, whose two strings are required and whose tags default to an empty object.</desc>
+  <defs>
+    <style>
+      text { font: 15px "Segoe UI", sans-serif; fill: #e4e4e7 }
+      .bold { font-weight: 600 }
+      .hint { font-size: 13px; fill: #b3b7c0 }
+      .link { fill: #82c3ff }
+      .line { fill: none; stroke: #c1c4cc; stroke-width: 1.6; stroke-linejoin: round }
+    </style>
+    <g id="shell">
+      <rect width="400" height="448" rx="12" fill="#262626" stroke="#474747"/>
+      <path d="M0 50h400M20 123h360M0 397h400" stroke="#474747"/>
+      <path d="M369 20l11 11m0-11-11 11" class="line"/>
+      <text x="20" y="428" class="link">Go to Source</text>
+    </g>
+    <g id="chip">
+      <rect width="360" height="38" rx="6" fill="#1a1a1a" stroke="#555"/>
+      <rect x="6" y="6" width="172" height="26" rx="5" fill="#224566" stroke="#426b91"/>
+      <text x="330" y="24" class="link" style="font-style:italic">fx</text>
+    </g>
+  </defs>
+  <rect width="896" height="484" rx="12" fill="#1a1a1a"/>
+  <g transform="translate(24 18)">
+    <use href="#shell"/>
+    <text x="20" y="31" class="bold">Module call</text>
+    <path d="M20 70h14l5 5h15v21H20z" fill="#cf8d1c"/>
+    <rect x="20" y="78" width="34" height="18" rx="2" fill="#ffca59"/>
+    <text x="68" y="78" class="bold">network</text>
+    <text x="68" y="101" class="hint">main.bicep</text>
+    <text x="380" y="90" text-anchor="end" class="link">View definition &#8250;</text>
+    <text x="20" y="153" class="bold">Arguments</text>
+    <text x="380" y="153" text-anchor="end" class="hint">2 supplied</text>
+    <text x="20" y="187">location</text>
+    <use href="#chip" x="20" y="197"/>
+    <text x="36" y="221" class="hint link">param: location</text>
+    <text x="20" y="263">addressPrefix</text>
+    <use href="#chip" x="20" y="273"/>
+    <text x="36" y="297" class="hint link">param: addressPrefix</text>
+    <text x="20" y="342">tags</text>
+    <text x="20" y="367" class="hint">Using module default</text>
+    <text x="380" y="361" text-anchor="end" class="link">Override</text>
+    <text x="380" y="428" text-anchor="end" class="hint">main.bicep</text>
+  </g>
+  <g transform="translate(472 18)">
+    <use href="#shell"/>
+    <path d="M31 17l-9 9 9 9m-9-9h18" class="line"/>
+    <text x="54" y="31" class="bold">Module definition</text>
+    <text x="20" y="78" class="bold">network.bicep</text>
+    <text x="20" y="101" class="hint">Shared by all calls to this file</text>
+    <text x="20" y="153" class="bold">Parameters</text>
+    <text x="380" y="153" text-anchor="end" class="hint">2 required</text>
+    <text x="20" y="187">location</text>
+    <text x="380" y="187" text-anchor="end" class="hint">string &#183; Required</text>
+    <text x="20" y="226">addressPrefix</text>
+    <text x="380" y="226" text-anchor="end" class="hint">string &#183; Required</text>
+    <text x="20" y="265">tags</text>
+    <text x="380" y="265" text-anchor="end" class="hint">object &#183; Default: {}</text>
+    <path d="M20 294h360" stroke="#474747"/>
+    <text x="20" y="329" class="bold">Outputs</text>
+    <text x="20" y="367">id</text>
+    <text x="380" y="367" text-anchor="end" class="hint">string</text>
+    <text x="380" y="428" text-anchor="end" class="link">Edit definition</text>
+  </g>
+</svg>

@@ -269,10 +269,10 @@ Later stages extend these boundaries rather than move them:
   `grabbingCursor` shown while panning; without the latter, panning hides the
   pointer behind the translucent grab indicator. In `select`, a press on a node shows neither.
 - The node context menu is a screen-space canvas sibling of the viewport, not graph content, and
-  opens only for a single selection. It exposes source navigation only; source-editing actions,
-  and a floating node toolbar for them, are deferred.
-- Rename (stage 6) remaps IDs in the view state, the positions map, and the undo history.
-- Placeholders (stage 7) stay outside the graph; a committed drop becomes a position. A module dropped
+  opens only for a single selection. It shares source navigation and folding with the
+  [node toolbar](./shipped-stages.md#stage-6a-node-toolbar-complete).
+- Proposed [rename](./designs/refactoring.md#f01-rename-a-resource-or-module) remaps IDs in the view state, the positions map, and the undo history.
+- Proposed [placeholders](./designs/resource-authoring.md#placement-and-layout) stay outside the graph; a committed drop becomes a position. A module dropped
   collapsed is added to the collapsed set before its node arrives. Keeping placed nodes fixed while
   others are laid out is a layout request option, not a client concern.
 

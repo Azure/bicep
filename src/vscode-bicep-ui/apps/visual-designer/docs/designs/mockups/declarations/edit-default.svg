@@ -1,0 +1,52 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="414" viewBox="0 0 896 414" role="img" aria-labelledby="title desc">
+  <title id="title">Change the default of a template parameter</title>
+  <desc id="desc">Edit the default of location in main.bicep. Review changes only the quoted literal, leaving the module call and deployment overrides intact.</desc>
+  <defs>
+    <style>
+      text { font: 15px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .bold { font-weight: 600 }
+      .hint { font-size: 13px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .code { font: 14px Consolas, monospace }
+    </style>
+    <g id="panel">
+      <rect width="412" height="378" rx="12" fill="white" stroke="#cdd0d6"/>
+      <text x="392" y="32" text-anchor="end" class="hint">main.bicep</text>
+      <path d="M0 50h412M0 316h412" stroke="#dce0e5"/>
+      <rect x="218" y="330" width="82" height="34" rx="5" fill="#eceef1"/>
+      <text x="259" y="352" text-anchor="middle">Discard</text>
+      <rect x="310" y="330" width="82" height="34" rx="5" fill="#006bbe"/>
+      <text x="351" y="352" text-anchor="middle" class="bold" style="fill:white">Apply</text>
+    </g>
+  </defs>
+  <rect width="896" height="414" rx="12" fill="#f4f5f7"/>
+  <g transform="translate(18 18)">
+    <use href="#panel"/>
+    <text x="20" y="32" class="bold">Parameter</text>
+    <text x="20" y="86" class="bold">location</text>
+    <text x="392" y="86" text-anchor="end" class="hint">string &#183; Optional</text>
+    <text x="20" y="111" class="hint">Default deployment region.</text>
+    <text x="20" y="155" class="hint">Default value</text>
+    <text x="392" y="155" class="hint link" text-anchor="end">Use expression</text>
+    <rect x="20" y="166" width="372" height="38" rx="6" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="32" y="190">eastus</text>
+    <text x="20" y="229" class="hint">Was 'westus2'</text>
+    <text x="20" y="281" class="link">Review uses (2)</text>
+    <text x="20" y="352" class="link">Review 1 change</text>
+  </g>
+  <g transform="translate(466 18)">
+    <use href="#panel"/>
+    <path d="M31 18l-9 9 9 9m-9-9h18" fill="none" stroke="#515c6d" stroke-width="1.6"/>
+    <text x="54" y="32" class="bold">Review 1 change</text>
+    <text x="20" y="86" class="bold">location &#183; Default value</text>
+    <rect x="20" y="106" width="372" height="36" rx="4" fill="#fff0ee"/>
+    <rect x="20" y="144" width="372" height="36" rx="4" fill="#e4f6eb"/>
+    <text x="30" y="129" class="code" style="fill:#922f2f">- param location string = 'westus2'</text>
+    <text x="30" y="167" class="code" style="fill:#166036">+ param location string = 'eastus'</text>
+    <text x="20" y="217" class="bold">When no value is supplied</text>
+    <text x="20" y="243" class="hint">The network call and region output will use 'eastus'.</text>
+    <text x="20" y="266" class="hint">An explicit deployment value still takes precedence.</text>
+    <text x="20" y="352" class="hint">One undo step</text>
+  </g>
+</svg>

@@ -1,0 +1,73 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="438" viewBox="0 0 960 438" role="img" aria-labelledby="title desc">
+  <title id="title">Trace the location parameter in main.bicep</title>
+  <desc id="desc">The selected optional parameter supplies the network module and the region output. The addressPrefix parameter is required. The inspector shows the declared default, not a deployment value.</desc>
+  <defs>
+    <style>
+      text { font: 15px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .bold { font-weight: 600 }
+      .hint { font-size: 13px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .panel { fill: white; stroke: #cdd0d6 }
+      .line { fill: none; stroke: #515c6d; stroke-width: 1.6; stroke-linejoin: round }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <path id="down" d="M0 0l5 5 5-5" class="line"/>
+    <path id="next" d="M0 0l5 5-5 5" class="line"/>
+  </defs>
+  <rect width="960" height="438" rx="12" fill="#f4f5f7"/>
+  <rect width="960" height="438" fill="url(#dots)"/>
+  <g transform="translate(14 14)">
+    <rect width="266" height="410" rx="12" class="panel"/>
+    <text x="18" y="31" class="bold">Declarations</text>
+    <text x="248" y="31" class="hint" text-anchor="end">main.bicep</text>
+    <path d="M0 48h266M18 230h230" stroke="#dce0e5"/>
+    <use href="#down" x="19" y="71"/>
+    <text x="40" y="79" class="bold">Parameters (2)</text>
+    <rect x="12" y="94" width="242" height="56" rx="6" fill="#edf6ff" stroke="#0078d4"/>
+    <text x="24" y="117" class="bold">location</text>
+    <text x="242" y="117" text-anchor="end" class="hint">string</text>
+    <text x="24" y="138" class="hint link">Optional &#183; 'westus2'</text>
+    <text x="24" y="179">addressPrefix</text>
+    <text x="242" y="179" text-anchor="end" class="hint">string</text>
+    <text x="24" y="201" class="hint">Required</text>
+    <use href="#down" x="19" y="253"/>
+    <text x="40" y="261" class="bold">Outputs (2)</text>
+    <rect x="12" y="277" width="242" height="38" rx="6" fill="#edf6ff"/>
+    <text x="24" y="301">region</text>
+    <text x="242" y="301" class="hint link" text-anchor="end">Uses location</text>
+    <text x="24" y="343">networkId</text>
+    <text x="242" y="343" class="hint" text-anchor="end">string</text>
+  </g>
+  <g transform="translate(324 181)">
+    <rect width="232" height="76" rx="8" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <path d="M21 24h13l5 5h16v22H21z" fill="#cf8d1c"/>
+    <rect x="21" y="32" width="34" height="19" rx="2" fill="#ffca59"/>
+    <text x="70" y="35" class="bold">network</text>
+    <text x="70" y="55" class="hint">MODULE</text>
+    <text x="116" y="102" text-anchor="middle" class="hint link">Uses location</text>
+  </g>
+  <g transform="translate(600 14)">
+    <rect width="346" height="410" rx="12" class="panel"/>
+    <text x="20" y="31" class="bold">Parameter</text>
+    <path d="M316 19l11 11m0-11-11 11" class="line"/>
+    <path d="M0 48h346M20 222h306M0 362h346" stroke="#dce0e5"/>
+    <text x="20" y="81" class="bold">location</text>
+    <text x="326" y="81" text-anchor="end" class="hint">main.bicep</text>
+    <text x="20" y="107" class="hint">Default deployment region.</text>
+    <text x="20" y="148" class="hint">Type</text>
+    <text x="154" y="148">string</text>
+    <text x="20" y="176" class="hint">Required</text>
+    <text x="154" y="176">No</text>
+    <text x="20" y="204" class="hint">Default</text>
+    <text x="154" y="204">'westus2'</text>
+    <text x="20" y="252" class="bold">Used by 2 declarations</text>
+    <text x="20" y="292" class="link">network.params.location</text>
+    <use href="#next" x="315" y="282"/>
+    <text x="20" y="332" class="link">region</text>
+    <use href="#next" x="315" y="322"/>
+    <text x="20" y="392" class="link">Go to Source</text>
+  </g>
+</svg>

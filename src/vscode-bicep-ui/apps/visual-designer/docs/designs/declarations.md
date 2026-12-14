@@ -1,0 +1,105 @@
+# Template declarations
+
+[Scenarios](../scenarios.md#template-declarations) · [Roadmap](../roadmap.md) · [Shared interactions](./interactions.md)
+
+**Goal:** understand a file's public inputs, trace their uses, and change the declaration without
+mistaking it for a deployment value. The outline and navigation are proposed for stage 12. The
+editable fields below use the stage 13 inspector. Mockups are proposals, not screenshots.
+
+## T01: View template parameters
+
+Open **Declarations** in `main.bicep`. The outline shows symbols declared in this file, not a
+merged list of inputs from every nested module. Expand **Parameters** to see names, types, and
+which values are required. Select `location` to inspect it without opening the source editor.
+
+This example also drives the [module walkthrough](./module-authoring.md#m04-inspect-the-definition).
+The caller is `main.bicep`:
+
+```bicep
+@description('Default deployment region.')
+param location string = 'westus2'
+param addressPrefix string
+
+module network './network.bicep' = {
+  name: 'network'
+  params: {
+    location: location
+    addressPrefix: addressPrefix
+  }
+}
+
+output region string = location
+output networkId string = network.outputs.id
+```
+
+![The main.bicep outline lists two parameters. Selecting location highlights the network call and lists both the call and region output as uses.](./mockups/declarations/inspect-parameter.svg)
+
+**Acceptance:** opening or selecting an entry changes neither source nor layout. The outline works
+with editing off. An empty section says "No parameters" and offers **Add parameter** only in a
+writable file with editing enabled. An unresolved type is shown as unresolved, not as `string`.
+
+## T02: Inspect a parameter
+
+Show the declared type, description, decorators, default expression if present, and requiredness
+from the language server. Label a default as a default, never as the deployed value. Preserve the
+name of a user-defined type and link to its definition. Show `@allowed` choices and constraints
+alongside the value. For `@secure()` inputs show the type and secure status, not a resolved value
+or a plaintext preview. Leave edits that would expose protected values to source.
+
+## T03: Add a parameter
+
+Choose **Add parameter**, enter a unique symbolic name and type, then optionally add a default
+and description. Show the resulting declaration before applying. Explain when callers would need
+to supply a new required argument. If the change requires coordinated caller edits, offer **Edit
+in source** instead of silently breaking the calls.
+
+**Acceptance:** a duplicate name or incompatible default keeps the draft open with the error.
+Cancel inserts nothing. A successful insertion selects the new outline entry and undoes in one step.
+
+## T04: Edit a parameter
+
+Change the default for `location` from `'westus2'` to `'eastus'`. Review shows **main.bicep** and
+the changed declaration, not a resolved region for each consumer. The module call still passes
+`location`; explicit deployment overrides still win.
+
+![Editing the default in main.bicep shows the previous and proposed param declaration. The module's argument and the deployment parameters file stay untouched.](./mockups/declarations/edit-default.svg)
+
+Use the [expression editor](./expression-editor.md) for valid default expressions. Removing a default
+is distinct from assigning an empty string. Recheck consumers before changing a type, constraint,
+or requiredness. Preserve decorators the form can't edit. If their effect can't be validated, link
+to source instead of guessing.
+
+**Acceptance:** Apply replaces only the default expression in this example. Undo restores its exact
+text. Neither action edits `network.bicep`, the call's `params`, or a `.bicepparam` file.
+
+## T05 and T06: Rename or delete
+
+Show references before either action. A caller, deployment parameters file, or external consumer
+may depend on the name even if the file has no local uses. Don't equate an empty workspace search
+with proof that deletion is safe. Defer visual changes to public names until the designer can
+preview the affected files and replay the whole operation. This differs from
+[renaming a resource symbol](./refactoring.md#f01-rename-a-resource-or-module).
+
+## T07: Find uses
+
+For `location`, **Used by** lists `network.params.location` and `region`. Highlight the module
+on the canvas and the output in the outline. Follow a row to the exact binding or expression.
+Back restores the selection and scroll position. A declaration with no uses shows an empty list,
+not a missing panel. Don't count the property key `location:` as a second use of the parameter.
+
+## Other declarations
+
+| Task | View | Proposed editing boundary |
+| --- | --- | --- |
+| T08: variable | Show the inferred or explicit type, expression, and consumers. | Edit the defining expression once. Don't inline it at each use. |
+| T09: output | Show its type and expression, with navigation to the producer. | Edit the expression in the defining file. Don't rewrite a caller's `.outputs` references. |
+| T10: type | Show members, optionality, constraints, and uses. | Follow named types rather than recursively expanding cycles. Edit the definition in source. |
+| T11: function or import | Show the signature or imported name, alias, origin, and references. | Navigate to the definition; distinguish published source from a writable alias declaration. |
+| T14: add a variable or output | Offer Add from the corresponding outline group. | Require a name and expression, plus a declared type for outputs. Preview one insertion. |
+| T16: change a type, function, or import | Keep the full declaration accessible. | Use source for creation and structural edits until the designer can preserve the complete syntax. |
+
+## T13: Deployment values
+
+An assignment in a `.bicepparam` file supplies a value for a deployment. It does not declare the
+parameter. Don't infer which parameters file is active or write a supplied value into a template
+default. Editing deployment assignments remains a source task in this proposal.
