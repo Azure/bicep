@@ -640,18 +640,6 @@ public class BicepDecompilerTests : TestBase
         """,
         "*Cannot specify \"scope\" together with \"subscriptionId\" or \"resourceGroup\"*")]
     [DataRow(
-        "top-level asserts",
-        """
-        {
-          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
-          "languageVersion": "2.0",
-          "contentVersion": "1.0.0.0",
-          "asserts": { "a": "[true]" },
-          "resources": {}
-        }
-        """,
-        "*Decompilation of top-level \"asserts\" is not currently supported*")]
-    [DataRow(
         "extension config schema missing defaultValue",
         """
         {

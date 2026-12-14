@@ -138,12 +138,6 @@ namespace Bicep.Decompiler
                 statements.Add(targetScope);
             }
 
-            if (TemplateHelpers.GetProperty(context.Template, "asserts") is { } assertsProp &&
-                (assertsProp.Value is not JObject assertsObj || assertsObj.Properties().Any()))
-            {
-                throw new ConversionFailedException("Decompilation of top-level \"asserts\" is not currently supported.", assertsProp);
-            }
-
             var metadata = (TemplateHelpers.GetProperty(context.Template, "metadata")?.Value as JObject ?? new JObject()).Properties();
             var definitions = (TemplateHelpers.GetProperty(context.Template, "definitions")?.Value as JObject ?? new JObject()).Properties();
             var imports = (TemplateHelpers.GetProperty(context.Template, "imports")?.Value as JObject ?? new JObject()).Properties();
