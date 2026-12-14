@@ -2,7 +2,7 @@
 <!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="620" viewBox="0 0 1120 620" role="img" aria-labelledby="title desc">
   <title id="title">Read the dependency arrow on the template canvas</title>
-  <desc id="desc">Help opens a legend. Pinning Dependency highlights the arrow from the sites collection to plan. The unrelated logs workspace is dimmed. Three resource declarations include one collection and one conditional resource.</desc>
+  <desc id="desc">A popover points to the active Help button at bottom right, below the history controls. Pinning Dependency highlights the arrow from sites to plan and dims the unrelated logs workspace.</desc>
   <defs>
     <g id="codicon-zoom-in"><path d="M6.5 4C6.77614 4 7 4.22386 7 4.5V6H8.5C8.77614 6 9 6.22386 9 6.5C9 6.77614 8.77614 7 8.5 7H7V8.5C7 8.77614 6.77614 9 6.5 9C6.22386 9 6 8.77614 6 8.5V7H4.5C4.22386 7 4 6.77614 4 6.5C4 6.22386 4.22386 6 4.5 6H6V4.5C6 4.22386 6.22386 4 6.5 4ZM6.5 1C9.53757 1 12 3.46243 12 6.5C12 7.83875 11.5216 9.06578 10.7266 10.0195L13.8535 13.1465C14.0488 13.3417 14.0488 13.6583 13.8535 13.8535C13.6583 14.0488 13.3417 14.0488 13.1465 13.8535L10.0195 10.7266C9.06578 11.5216 7.83875 12 6.5 12C3.46243 12 1 9.53757 1 6.5C1 3.46243 3.46243 1 6.5 1ZM6.5 2C4.01472 2 2 4.01472 2 6.5C2 8.98528 4.01472 11 6.5 11C8.98528 11 11 8.98528 11 6.5C11 4.01472 8.98528 2 6.5 2Z"/></g>
     <g id="codicon-zoom-out"><path d="M8.5 6C8.77614 6 9 6.22386 9 6.5C9 6.77614 8.77614 7 8.5 7H4.5C4.22386 7 4 6.77614 4 6.5C4 6.22386 4.22386 6 4.5 6H8.5ZM6.5 1C9.53757 1 12 3.46243 12 6.5C12 7.83875 11.5216 9.06578 10.7266 10.0195L13.8535 13.1465C14.0488 13.3417 14.0488 13.6583 13.8535 13.8535C13.6583 14.0488 13.3417 14.0488 13.1465 13.8535L10.0195 10.7266C9.06578 11.5216 7.83875 12 6.5 12C3.46243 12 1 9.53757 1 6.5C1 3.46243 3.46243 1 6.5 1ZM6.5 2C4.01472 2 2 4.01472 2 6.5C2 8.98528 4.01472 11 6.5 11C8.98528 11 11 8.98528 11 6.5C11 4.01472 8.98528 2 6.5 2Z"/></g>
@@ -90,9 +90,9 @@
       <path transform="translate(47 15) scale(.75)" d="M8 13V7a1.5 1.5 0 0 1 3 0v5V5.5a1.5 1.5 0 0 1 3 0V12V7a1.5 1.5 0 0 1 3 0v6V10a1.5 1.5 0 0 1 3 0v5c0 4-2.5 6-6 6h-1c-2 0-3.5-1-4.5-2.5L4 13a1.5 1.5 0 0 1 2.5-1.5L8 13Z" fill="none" stroke="#4b5563" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
     <g id="help">
-      <rect width="86" height="40" rx="12" class="card"/>
-      <use href="#codicon-question" transform="translate(13 11) scale(1.125)" fill="#4b5563"/>
-      <text x="40" y="25" class="small bold">Help</text>
+      <rect width="86" height="40" rx="12" class="tint" stroke="#0078d4"/>
+      <use href="#codicon-question" transform="translate(13 11) scale(1.125)" fill="#005b9e"/>
+      <text x="40" y="25" class="small bold link">Help</text>
     </g>
   </defs>
   <rect width="1120" height="620" rx="12" fill="#f4f5f7"/>
@@ -115,35 +115,32 @@
   <text x="344" y="221" text-anchor="middle" class="small bold link">depends on</text>
   <use href="#logsNode" x="228" y="377" opacity=".45"/>
   <use href="#dock" x="520" y="556"/>
-  <g transform="translate(684 76)">
-    <rect width="370" height="464" rx="12" class="card" filter="url(#shadow)"/>
-    <text x="20" y="34" class="title">Graph legend</text>
-    <use href="#close" x="338" y="21"/>
-    <path d="M0 54h370M20 241h330M0 414h370" class="rule"/>
-    <text x="20" y="83" class="label">ON THIS CANVAS</text>
-    <text x="348" y="83" text-anchor="end" class="small link">All symbols</text>
-    <rect x="24" y="104" width="25" height="17" rx="3" fill="white" stroke="#515c6d"/>
-    <text x="70" y="118">Resource declarations</text>
-    <text x="346" y="118" text-anchor="end" class="bold">3</text>
-    <rect x="29" y="151" width="25" height="17" rx="3" fill="white" stroke="#515c6d"/>
-    <rect x="24" y="146" width="25" height="17" rx="3" fill="white" stroke="#515c6d"/>
-    <text x="70" y="161">Collection</text>
-    <text x="346" y="161" text-anchor="end" class="bold">1</text>
-    <rect x="22" y="188" width="32" height="24" rx="6" fill="#eceaf7"/>
-    <text x="38" y="205" text-anchor="middle" class="small bold" style="fill:#5c409c">if</text>
-    <text x="70" y="205">Conditional</text>
-    <text x="346" y="205" text-anchor="end" class="bold">1</text>
-    <rect x="12" y="258" width="346" height="104" rx="8" class="tint" stroke="#0078d4"/>
-    <path d="M25 283h26m-6-6 6 6-6 6" class="line" style="stroke:#005b9e"/>
-    <text x="70" y="288" class="bold link">Dependency</text>
-    <text x="340" y="288" class="small link" text-anchor="end">Pinned</text>
-    <text x="26" y="318" class="small">The arrow points to the dependency.</text>
-    <text x="26" y="342"><tspan class="bold">sites</tspan> depends on <tspan class="bold">plan</tspan></text>
-    <text x="22" y="393" class="small link">Show 1 match</text>
-    <text x="346" y="393" text-anchor="end" class="small link">Clear highlight</text>
-    <text x="20" y="446" class="small link">Shortcuts</text>
-    <text x="138" y="446" class="small link">Take a tour</text>
-    <text x="350" y="446" text-anchor="end" class="small link">What's new</text>
+  <g id="legend" transform="translate(720 267)">
+    <path d="M12 0H372Q384 0 384 12V269Q384 281 372 281H349L341 289L333 281H12Q0 281 0 269V12Q0 0 12 0Z" class="card" filter="url(#shadow)"/>
+    <text x="18" y="31" class="title">Graph legend</text>
+    <text x="326" y="30" text-anchor="end" class="small link">All symbols</text>
+    <use href="#close" x="352" y="18"/>
+    <path d="M0 47h384M0 236h384" class="rule"/>
+    <rect x="23" y="61" width="23" height="15" rx="3" fill="white" stroke="#515c6d"/>
+    <text x="62" y="74">Visible resource declarations</text>
+    <text x="360" y="74" text-anchor="end" class="bold">3</text>
+    <rect x="27" y="96" width="23" height="15" rx="3" fill="white" stroke="#515c6d"/>
+    <rect x="23" y="92" width="23" height="15" rx="3" fill="white" stroke="#515c6d"/>
+    <text x="62" y="106">Collection</text>
+    <text x="360" y="106" text-anchor="end" class="bold">1</text>
+    <rect x="21" y="122" width="28" height="22" rx="5" fill="#eceaf7"/>
+    <text x="35" y="138" text-anchor="middle" class="small bold" style="fill:#5c409c">if</text>
+    <text x="62" y="138">Conditional</text>
+    <text x="360" y="138" text-anchor="end" class="bold">1</text>
+    <rect x="12" y="155" width="360" height="69" rx="8" class="tint" stroke="#0078d4"/>
+    <path d="M23 176h24m-6-6 6 6-6 6" class="line" style="stroke:#005b9e"/>
+    <text x="62" y="181" class="bold link">Dependency</text>
+    <text x="360" y="181" class="small link" text-anchor="end">Clear highlight</text>
+    <text x="62" y="207" class="small"><tspan class="bold">sites</tspan> depends on <tspan class="bold">plan</tspan></text>
+    <text x="360" y="207" class="small link" text-anchor="end">Show 1 match</text>
+    <text x="18" y="263" class="small link">Shortcuts</text>
+    <text x="192" y="263" text-anchor="middle" class="small link">Take a tour</text>
+    <text x="366" y="263" text-anchor="end" class="small link">What's new</text>
   </g>
   <use href="#help" x="1018" y="564"/>
 </svg>

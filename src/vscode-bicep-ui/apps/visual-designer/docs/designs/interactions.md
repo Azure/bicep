@@ -41,10 +41,11 @@ independent of selection.
 ## Panels and navigation
 
 **Keep canvas controls in place.** Anchor zoom, Fit View, Reset Layout and Export to the top
-right of the designer, with Undo and Redo below when available. Open the [inspector](./graph-exploration.md#g02-find-a-declaration),
-[legend](./onboarding-and-discoverability.md#h01-read-the-legend) or [preview picker](./deployment-preview.md#p01-open-a-preview)
-to the **left** of that column. Keep the view switch at top center, the tool dock at bottom
-center and Help at bottom right. Opening, replacing or closing a panel doesn't move these controls.
+right of the designer, with Undo and Redo below when available. Open the [inspector](./graph-exploration.md#g02-find-a-declaration)
+or [preview picker](./deployment-preview.md#p01-open-a-preview) to the **left** of that column.
+Keep the view switch at top center, the tool dock at bottom center and Help at bottom right.
+The [graph legend](./onboarding-and-discoverability.md#h01-read-the-legend) opens above Help,
+not in the inspector. Opening, replacing or closing a panel doesn't move these controls.
 
 Size a short results panel to its contents. Long panels scroll between their header and footer.
 Keep panel actions inside their panel, not floating over the graph. Opening a panel doesn't

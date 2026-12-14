@@ -8,12 +8,17 @@ available with editing off. Never put a mandatory tour between opening a file an
 
 ## H01: Read the legend
 
+**Help** opens a popover directly above the button, aligned to its right edge with the same
+8 px gap as the Add popover. Keep Help visibly active. If space is tight, scroll the symbol list
+instead of covering the history controls. Opening the legend doesn't replace the inspector or
+change the viewport. Choose Help again or click outside to dismiss it.
+
 On the [shop template](./deployment-preview.md#example-a-parameter-only-change), choose **Help**
 and focus **Dependency**. The arrow points from the consumer `sites` to the plan it needs.
 The conditional `logs` workspace has no such relationship. Highlighting the edge and both
 endpoints answers the question without selecting or moving anything.
 
-![Full template canvas with the dependency legend pinned. The sites collection points to plan, while the unrelated conditional workspace is dimmed.](./mockups/understand/legend.svg)
+![Graph legend above the active Help button in the bottom right. The pinned dependency highlights the arrow from sites to plan and dims logs.](./mockups/understand/legend.svg)
 
 - Show the marks used in this view first. **All symbols** includes modules, references,
   containers, errors and restore states with their actual glyphs. Reuse the same visual treatment
@@ -22,10 +27,11 @@ endpoints answers the question without selecting or moving anything.
 - Count matching declarations, not loop instances. A conditional collection matches two rows;
   don't sum the rows. In preview count predicted resources instead. State whether counts are
   for the visible graph or include hidden results.
-- Hover or keyboard focus previews a highlight. Activate to pin it, activate again or Escape to
-  clear. Preserve the prior selection, camera and filters. Announce the match count and provide
-  a list of matches, not just a color change. An empty category explains its symbol without
-  offering a highlight.
+- Hover or keyboard focus previews a highlight. Activate to pin it. Escape clears a pin first;
+  with no pin, Escape closes the popover and returns focus to Help. Dismissing the popover clears
+  any highlight. Preserve the prior selection, camera and filters.
+- Announce the match count and provide a list of matches, not just a color change. An empty
+  category explains its symbol without offering a highlight.
 
 ## H02: Try a feature
 
