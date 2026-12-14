@@ -20,6 +20,10 @@ endpoints answers the question without selecting or moving anything.
 
 ![Graph legend above the active Help button in the bottom right. The pinned dependency highlights the arrow from sites to plan and dims logs.](./mockups/understand/legend.svg)
 
+- Explain arrows in context. **Dependency** in Template comes from the compiler. In deployment
+  previews and snapshot diffs, **[Property reference](./deployment-preview.md#property-references-in-snapshots)**
+  means a field points to another predicted resource, not that one must deploy first. For the
+  working tree, highlight both web apps and the plan and leave the workspace dimmed.
 - Show the marks used in this view first. **All symbols** includes modules, references,
   containers, errors and restore states with their actual glyphs. Reuse the same visual treatment
   as the graph. A dashed border means [reference](./scopes-and-containment.md), not disabled or

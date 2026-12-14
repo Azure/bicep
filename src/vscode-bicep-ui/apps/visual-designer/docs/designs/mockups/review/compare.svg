@@ -2,7 +2,7 @@
 <!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
 <svg fill="#4b5563" xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" role="img" aria-labelledby="title desc">
   <title id="title">Review the Git diff of prod.snapshot.json side by side</title>
-  <desc id="desc">HEAD and the working tree show aligned plans and first sites. Two additions on the right are shop-logs and shop-web-2. The selected plan's sku.name changes from B1 to P1v3. No resources leave the prediction.</desc>
+  <desc id="desc">shop-web-1 references shop-plan on both sides. In the working tree, a green plus marks the new reference from shop-web-2 to the same plan. The workspace has no links. The selected plan's sku.name changes from B1 to P1v3.</desc>
   <defs>
     <style>
       text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
@@ -63,17 +63,18 @@
       <text x="40" y="25" class="small bold">Help</text>
     </g>
     <g id="group">
-      <rect width="510" height="280" rx="14" fill="#fafbfd" stroke="#b3bdcb"/>
+      <rect width="510" height="288" rx="14" fill="#fafbfd" stroke="#b3bdcb"/>
       <use href="#scope" x="18" y="18"/>
       <text x="54" y="35" class="bold">rg-shop</text>
-      <rect x="18" y="62" width="226" height="86" rx="8" class="active"/>
-      <use href="#plan" x="34" y="87"/>
-      <text x="84" y="99" class="bold">shop-plan</text>
-      <text x="84" y="122" class="small bold modify">~ Modified</text>
-      <rect x="264" y="62" width="226" height="86" rx="8" class="card"/>
-      <use href="#site" x="280" y="87"/>
-      <text x="330" y="99" class="bold">shop-web-1</text>
-      <text x="330" y="122" class="small">Web app</text>
+      <rect x="18" y="58" width="209" height="78" rx="8" class="card"/>
+      <use href="#site" x="34" y="79"/>
+      <text x="84" y="91" class="bold">shop-web-1</text>
+      <text x="84" y="114" class="small">Web app</text>
+      <path d="M228 97H281m-8-7 8 7-8 7" fill="none" stroke="#515c6d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="283" y="58" width="209" height="78" rx="8" class="active"/>
+      <use href="#plan" x="299" y="79"/>
+      <text x="349" y="91" class="bold">shop-plan</text>
+      <text x="349" y="114" class="small bold modify">~ Modified</text>
     </g>
   </defs>
   <rect width="1200" height="700" fill="#f4f5f7"/>
@@ -110,7 +111,9 @@
   <text x="1067" y="95" text-anchor="middle" class="small bold">Change 3 of 3</text>
   <use href="#chevron-right" x="1162" y="82"/>
   <use href="#tools" x="1150" y="132"/>
-  <text x="20" y="510" class="small">Snapshots &#183; Not Azure What-If</text>
+  <path d="M48 482h28m-6-6 6 6-6 6" fill="none" stroke="#515c6d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="88" y="487" class="small">Property reference</text>
+  <text x="45" y="518" class="small">Snapshots &#183; Not Azure What-If</text>
   <path d="M600 116v426" stroke="#bcc4ce"/>
   <text x="45" y="150" class="bold">HEAD</text>
   <text x="555" y="150" text-anchor="end" class="small">2 predicted resources</text>
@@ -118,15 +121,17 @@
   <text x="1134" y="150" text-anchor="end" class="small">4 predicted resources</text>
   <use href="#group" x="45" y="170"/>
   <use href="#group" x="624" y="170"/>
-  <g transform="translate(642 342)">
-    <rect width="226" height="86" rx="8" fill="#edfaf1" stroke="#63a77c"/>
-    <use href="#logs" x="16" y="26"/>
-    <text x="66" y="37" class="bold">shop-logs</text>
-    <text x="66" y="60" class="small bold" style="fill:#19633a">+ Added</text>
-    <rect x="246" width="226" height="86" rx="8" fill="#edfaf1" stroke="#63a77c"/>
-    <use href="#site" x="262" y="25"/>
-    <text x="312" y="37" class="bold">shop-web-2</text>
-    <text x="312" y="60" class="small bold" style="fill:#19633a">+ Added</text>
+  <g transform="translate(624 170)">
+    <path d="M388 191V138m-7 8 7-8 7 8" fill="none" stroke="#19633a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M397 165h10m-5-5v10" stroke="#19633a" stroke-width="2" stroke-linecap="round"/>
+    <rect x="18" y="192" width="209" height="78" rx="8" fill="#edfaf1" stroke="#63a77c"/>
+    <use href="#logs" x="34" y="214"/>
+    <text x="84" y="225" class="bold">shop-logs</text>
+    <text x="84" y="248" class="small bold" style="fill:#19633a">+ Added</text>
+    <rect x="283" y="192" width="209" height="78" rx="8" fill="#edfaf1" stroke="#63a77c"/>
+    <use href="#site" x="299" y="213"/>
+    <text x="349" y="225" class="bold">shop-web-2</text>
+    <text x="349" y="248" class="small bold" style="fill:#19633a">+ Added</text>
   </g>
   <use href="#dock" x="560" y="478"/>
   <use href="#help" x="1098" y="486"/>

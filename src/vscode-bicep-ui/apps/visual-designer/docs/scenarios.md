@@ -125,14 +125,14 @@ Azure predicts will happen to deployed resources.
 | ID | User goal | Priority | Design | Delivery | Mockup |
 | --- | --- | --- | --- | --- | --- |
 | P01 | [Open a preview with explicit parameters and scope](./designs/deployment-preview.md#p01-open-a-preview) | P1 | Mocked | Planned | [Inputs](./designs/mockups/preview/choose-inputs.svg) |
-| P02 | [Explore predicted instances by deployment scope](./designs/deployment-preview.md#p02-explore-predicted-resources) | P1 | Mocked | Planned | [Prediction](./designs/mockups/preview/predicted-resources.svg) |
+| P02 | [Explore predicted instances and follow property references by deployment scope](./designs/deployment-preview.md#p02-explore-predicted-resources) | P1 | Mocked | Planned | [Prediction](./designs/mockups/preview/predicted-resources.svg) |
 | P03 | [Inspect evaluated properties without changing source](./designs/deployment-preview.md#p03-inspect-an-evaluated-property) | P1 | Mocked | Planned | [Prediction](./designs/mockups/preview/predicted-resources.svg) |
 | P04 | [Recognize unresolved, failed and stale results](./designs/deployment-preview.md#p04-understand-an-incomplete-result) | P1 | Mocked | Planned | [Failure](./designs/mockups/preview/incomplete.svg) |
 | P05 | [Find out why a resource was excluded](./designs/deployment-preview.md#p05-explain-an-exclusion) | P2 | Mocked | Deferred | [Exclusion](./designs/mockups/preview/excluded.svg) |
 | E03 | [Trace an evaluated value to the winning input](./designs/value-tracing.md#e03-follow-a-value) | P2 | Mocked | Planned | [Prediction](./designs/mockups/preview/predicted-resources.svg) |
 | E04 | [Follow an expression across a module call](./designs/value-tracing.md#e04-cross-a-module-boundary) | P2 | Mocked | Planned | [Trace](./designs/mockups/expressions/trace.svg) |
 | V01 | [Visualize a `*.snapshot.json` Git diff directly from Source Control](./designs/change-review.md#v01-choose-what-to-compare) | P1 | Mocked | Planned | [JSON diff](./designs/mockups/review/inputs.svg) |
-| V02 | [Review the resource changes in a snapshot Git diff on one graph](./designs/change-review.md#v02-review-a-snapshot-git-diff) | P1 | Mocked | Planned | [Unified](./designs/mockups/review/unified.svg) |
+| V02 | [Review changed resources and links in a snapshot Git diff on one graph](./designs/change-review.md#v02-review-a-snapshot-git-diff) | P1 | Mocked | Planned | [Unified](./designs/mockups/review/unified.svg) |
 | V03 | [Inspect a property and switch to side-by-side review](./designs/change-review.md#v03-inspect-a-difference) | P1 | Mocked | Planned | [Side by side](./designs/mockups/review/compare.svg) |
 | V04 | [Compare two environments using different parameter files](./designs/change-review.md#v04-compare-environments) | P2 | Proposed | Planned | - |
 | V05 | [Inspect consumers before a source change](./designs/change-review.md#v05-review-source-impact) | P2 | Mocked | Planned | [Consumers](./designs/mockups/resources/impact.svg) |

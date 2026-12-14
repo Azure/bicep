@@ -2,7 +2,7 @@
 <!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="620" viewBox="0 0 1120 620" role="img" aria-labelledby="title desc">
   <title id="title">Inspect the predicted App Service plan in rg-shop</title>
-  <desc id="desc">The full deployment preview uses prod.bicepparam. Four predicted resources appear together without inferred arrows. The inspector traces the selected plan's P1v3 SKU to the parameter assignment rather than the B1 default.</desc>
+  <desc id="desc">Both web apps reference shop-plan through properties.serverFarmId. The property path appears beside the second arrow. The workspace has no links. The inspector traces the selected plan's P1v3 SKU to the parameter assignment.</desc>
   <defs>
     <g id="codicon-zoom-in"><path d="M6.5 4C6.77614 4 7 4.22386 7 4.5V6H8.5C8.77614 6 9 6.22386 9 6.5C9 6.77614 8.77614 7 8.5 7H7V8.5C7 8.77614 6.77614 9 6.5 9C6.22386 9 6 8.77614 6 8.5V7H4.5C4.22386 7 4 6.77614 4 6.5C4 6.22386 4.22386 6 4.5 6H6V4.5C6 4.22386 6.22386 4 6.5 4ZM6.5 1C9.53757 1 12 3.46243 12 6.5C12 7.83875 11.5216 9.06578 10.7266 10.0195L13.8535 13.1465C14.0488 13.3417 14.0488 13.6583 13.8535 13.8535C13.6583 14.0488 13.3417 14.0488 13.1465 13.8535L10.0195 10.7266C9.06578 11.5216 7.83875 12 6.5 12C3.46243 12 1 9.53757 1 6.5C1 3.46243 3.46243 1 6.5 1ZM6.5 2C4.01472 2 2 4.01472 2 6.5C2 8.98528 4.01472 11 6.5 11C8.98528 11 11 8.98528 11 6.5C11 4.01472 8.98528 2 6.5 2Z"/></g>
     <g id="codicon-zoom-out"><path d="M8.5 6C8.77614 6 9 6.22386 9 6.5C9 6.77614 8.77614 7 8.5 7H4.5C4.22386 7 4 6.77614 4 6.5C4 6.22386 4.22386 6 4.5 6H8.5ZM6.5 1C9.53757 1 12 3.46243 12 6.5C12 7.83875 11.5216 9.06578 10.7266 10.0195L13.8535 13.1465C14.0488 13.3417 14.0488 13.6583 13.8535 13.8535C13.6583 14.0488 13.3417 14.0488 13.1465 13.8535L10.0195 10.7266C9.06578 11.5216 7.83875 12 6.5 12C3.46243 12 1 9.53757 1 6.5C1 3.46243 3.46243 1 6.5 1ZM6.5 2C4.01472 2 2 4.01472 2 6.5C2 8.98528 4.01472 11 6.5 11C8.98528 11 11 8.98528 11 6.5C11 4.01472 8.98528 2 6.5 2Z"/></g>
@@ -79,35 +79,41 @@
   </g>
   <use href="#tools" x="1070" y="16"/>
   <g transform="translate(30 164)">
-    <rect width="598" height="308" rx="14" fill="#fafbfd" stroke="#b3bdcb"/>
+    <rect width="598" height="332" rx="14" fill="#fafbfd" stroke="#b3bdcb"/>
     <use href="#scope" x="24" y="24"/>
     <text x="63" y="41" class="title">rg-shop</text>
     <text x="574" y="40" text-anchor="end" class="small">4 predicted resources</text>
-    <g transform="translate(24 76)">
-      <rect width="262" height="86" rx="8" class="active"/>
+    <path d="M267 115H330m-8-7 8 7-8 7" fill="none" stroke="#515c6d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M453 221V160m-7 8 7-8 7 8" fill="none" stroke="#005b9e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(332 72)">
+      <rect width="242" height="86" rx="8" class="active"/>
       <use href="#plan" x="18" y="25"/>
       <text x="72" y="38" class="bold">shop-plan</text>
       <text x="72" y="60" class="label">APP SERVICE PLAN</text>
     </g>
-    <g transform="translate(312 76)">
-      <rect width="262" height="86" rx="8" class="card"/>
+    <g transform="translate(24 72)">
+      <rect width="242" height="86" rx="8" class="card"/>
       <use href="#site" x="18" y="25"/>
       <text x="72" y="38" class="bold">shop-web-1</text>
       <text x="72" y="60" class="label">WEB APP</text>
     </g>
-    <g transform="translate(24 192)">
-      <rect width="262" height="86" rx="8" class="card"/>
+    <g transform="translate(24 222)">
+      <rect width="242" height="86" rx="8" class="card"/>
       <use href="#logs" x="18" y="26"/>
       <text x="72" y="38" class="bold">shop-logs</text>
       <text x="72" y="60" class="label">WORKSPACE</text>
     </g>
-    <g transform="translate(312 192)">
-      <rect width="262" height="86" rx="8" class="card"/>
+    <g transform="translate(332 222)">
+      <rect width="242" height="86" rx="8" class="card"/>
       <use href="#site" x="18" y="25"/>
       <text x="72" y="38" class="bold">shop-web-2</text>
       <text x="72" y="60" class="label">WEB APP</text>
     </g>
+    <path d="M242 174H434Q438 174 438 178V184L444 190L438 196V202Q438 206 434 206H242Q238 206 238 202V178Q238 174 242 174Z" class="card"/>
+    <text x="338" y="195" text-anchor="middle" style="font:14px Consolas,monospace">properties.serverFarmId</text>
   </g>
+  <path d="M34 520h28m-6-6 6 6-6 6" fill="none" stroke="#515c6d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="74" y="525" class="small">Property reference</text>
   <rect x="16" y="564" width="230" height="40" rx="12" class="card"/>
   <text x="32" y="589" class="small">Prediction &#183; Not live Azure state</text>
   <use href="#dock" x="520" y="556"/>

@@ -5,11 +5,17 @@
 ## V01: Choose what to compare
 
 Start where the reviewer already is: the Git diff of a tracked `*.snapshot.json` file.
-Offer **Visualize snapshot diff** on the change in VS Code Source Control and in its diff
+Offer **Visualize Snapshot Diff** on the change in VS Code Source Control and in its diff
 editor. Open [Unified](#v02-review-a-snapshot-git-diff) directly. There's no need to choose
 two parameter files, load a template, run Bicep or sign in to Azure.
 
-![The VS Code Git diff of prod.snapshot.json shows the plan SKU changing on line 10. Visualize snapshot diff opens those same revisions in the designer.](./mockups/review/inputs.svg)
+![The VS Code Git diff of prod.snapshot.json shows the plan SKU changing on line 10. Hovering over the Visualizer icon shows Visualize Snapshot Diff.](./mockups/review/inputs.svg)
+
+Reuse the [Visualizer toolbar icon](../../../../../vscode-bicep/package.json) in
+[`editor/title`](https://code.visualstudio.com/api/references/contribution-points#contributes.menus)
+for snapshot text diffs. Use the matching [TabInputTextDiff](https://code.visualstudio.com/api/references/vscode-api#TabInputTextDiff)
+tab's `original` and `modified` URIs, not the focused side's file path. If the pair can't be
+identified, keep the text diff open and explain why visual review isn't available.
 
 Read the two complete documents behind the diff, not just the changed lines. Preserve their
 paths, revision labels and direction. **Staged Changes** compares HEAD with the index;
@@ -33,7 +39,7 @@ Use the [snapshot format](../../../../../Bicep.Core/Utils/Snapshots/Snapshot.cs)
 `predictedResources`, surface each side's `diagnostics` and compare `outputs` separately.
 In **Unified**, the **Changes** list, graph and inspector share one selection.
 
-![Unified review of prod.snapshot.json. The selected plan shows a SKU change from B1 to P1v3 and a link back to the JSON diff.](./mockups/review/unified.svg)
+![Unified review of prod.snapshot.json. Both apps point to the selected plan. A plus marks the new reference from shop-web-2. The inspector shows the SKU change and links to the JSON diff.](./mockups/review/unified.svg)
 
 1. **Find the change.** Filter by name or path, or select an Added, Modified or Removed count.
    The list groups by status by default. **Previous** and **Next** follow the filtered list of
@@ -50,8 +56,15 @@ Don't offer **Trace value** or link to a guessed Bicep file. Label missing conte
 
 Use green **+ Added**, red **- Removed** and amber **~ Modified** labels. Keep unchanged nodes
 neutral. Blue outlines mean selection, not modification. Keep dashed borders for references.
-In a template comparison, distinguish added and removed edges with the same signs and explain
-their endpoints in the list. Don't infer those edges from normalized snapshots.
+In a template comparison, show changes to compiler-reported dependencies. For snapshots,
+resolve [property references](./deployment-preview.md#property-references-in-snapshots) independently
+on each side. Select an arrow to see the contributing JSON paths. Compare the endpoints, not
+their screen positions. If several fields link the same pair, removing just one changes the
+property list but leaves the link.
+
+`shop-web-1` references `shop-plan` on both sides. Mark the new link from `shop-web-2` with
+a green **+**. Swapping sides marks it with a red **-**. Neither counts as another changed
+resource. If either side lacks enough evidence, don't report a definite link change.
 
 Match ARM resources by full resource ID, including scope. Reordering `predictedResources`,
 JSON keys or whitespace alone isn't a resource change. Preserve order inside array-valued properties.
@@ -76,7 +89,7 @@ Switch to **Side by side** to compare topology. Keep the same selection, filters
 position. Collapse the list and move the selected property's details below the canvases instead
 of adding a third column. Expand the bottom panel to inspect more changes or collapse it entirely.
 
-![Side-by-side review of the same third change. The diagrams align matched resources above a single property row comparing B1 and P1v3.](./mockups/review/compare.svg)
+![Side by side, one app references the plan at HEAD and two do in the working tree. The selected plan's SKU changes from B1 to P1v3.](./mockups/review/compare.svg)
 
 Synchronize pan and zoom by default with one set of controls. Keep selection paired even when
 views are unlinked. Reserve the corresponding slot for a one-sided resource. **Swap** reverses

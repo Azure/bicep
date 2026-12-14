@@ -100,13 +100,26 @@ groups where known. A group header is navigation context, not an extra predicted
 Keep unknown scopes separate rather than merging on a placeholder. Collapse large groups and
 page through large collections without discarding instance identities.
 
-![Full deployment preview of rg-shop with two web apps, a workspace and the selected plan. The read-only inspector traces P1v3 to the working tree parameter assignment.](./mockups/preview/predicted-resources.svg)
+![Both web apps reference shop-plan through properties.serverFarmId. The workspace is unrelated. The read-only inspector traces P1v3 to the working tree parameter assignment.](./mockups/preview/predicted-resources.svg)
 
-Group by deployment scope, not source folder or module. Don't draw dependencies just because
-two resource IDs appear in the same snapshot. The mockup deliberately has no arrows. Keep the
-template graph available for [source dependencies](./dependencies.md). Only show instance edges
-when their endpoints and meaning can be established. Don't count `existing` references as
+Group by deployment scope, not source folder or module. Don't count `existing` references as
 predicted deployments.
+
+### Property references in snapshots
+
+In `rg-shop`, each site's `properties.serverFarmId` matches the `id` of `shop-plan`. Draw one
+arrow from each site to the plan and none to `shop-logs`. Hover or focus an arrow to see the
+property path. Selecting it reveals the matching field and target ID. Offer the same navigation
+from the property inspector without having to hit the line.
+
+- Start with known resource ID fields. Require a unique target of the expected type in the same
+  snapshot. Never connect resources by display name, partial ID or an arbitrary string in a tag.
+- With placeholder scope, an identical `resourceId(...)` expression on the field and a single
+  target can show a reference **within this prediction**. It doesn't establish an Azure identity.
+  For missing, ambiguous or protected values, omit the arrow rather than guessing.
+- Label these links **Property reference**, not [Dependency](./dependencies.md). Replacing
+  `plan.id` with a parameter containing the same ID can produce identical snapshots while
+  removing the deployment dependency. Only the template graph can explain that distinction.
 
 ## P03: Inspect an evaluated property
 

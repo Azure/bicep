@@ -2,12 +2,12 @@
 <!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="312" viewBox="0 0 1040 312" role="img" aria-labelledby="title desc">
   <title id="title">Visualize a snapshot diff from the VS Code Git diff editor</title>
-  <desc id="desc">An excerpt of prod.snapshot.json at HEAD and in the working tree. Line 10 changes shop-plan's SKU from B1 to P1v3. Visualize snapshot diff opens this comparison without asking for parameter files.</desc>
+  <desc id="desc">The Visualizer icon in the diff editor toolbar shows the tooltip Visualize Snapshot Diff. It opens the same two revisions of prod.snapshot.json without asking for parameter files.</desc>
   <defs>
     <style>
       text { font: 15px "Segoe UI", sans-serif; fill: #1a1c20 }
       .heading { font-weight: 600 }
-      .action { fill: #005b9e; font-weight: 600 }
+      .tooltip { font-size: 14px; fill: #30353b }
       .json text { font: 16px Consolas, monospace }
       .lines text { fill: #606a78; text-anchor: end }
       .key { fill: #0451a5 }
@@ -42,8 +42,8 @@
   <path d="M0 1h214" stroke="#0078d4" stroke-width="2"/>
   <text x="18" y="29" class="heading">prod.snapshot.json</text>
   <path d="M185 19l10 10m0-10-10 10" fill="none" stroke="#515c6d" stroke-width="1.4"/>
-  <use href="#type-hierarchy-sub" transform="translate(812 13) scale(1.25)" fill="#005b9e"/>
-  <text x="842" y="29" class="action">Visualize snapshot diff</text>
+  <rect x="998" y="9" width="28" height="28" rx="5" fill="#e0e3e7"/>
+  <use href="#type-hierarchy-sub" x="1004" y="15" fill="#30353b"/>
   <text x="20" y="71" class="heading">HEAD</text>
   <text x="540" y="71" class="heading">Working tree</text>
   <rect y="220" width="520" height="26" fill="#fff0ee"/>
@@ -59,4 +59,6 @@
     <text x="567" y="238">+</text>
     <text x="731" y="238" class="value">"P1v3"</text>
   </g>
+  <rect x="854" y="42" width="172" height="32" rx="3" fill="#f8f8f8" stroke="#c8c8c8"/>
+  <text x="940" y="63" text-anchor="middle" class="tooltip">Visualize Snapshot Diff</text>
 </svg>

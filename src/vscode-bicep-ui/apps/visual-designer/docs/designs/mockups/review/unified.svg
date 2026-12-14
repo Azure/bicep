@@ -2,7 +2,7 @@
 <!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
 <svg fill="#4b5563" xmlns="http://www.w3.org/2000/svg" width="1200" height="680" viewBox="0 0 1200 680" role="img" aria-labelledby="title desc">
   <title id="title">Review the Git diff of prod.snapshot.json in one graph</title>
-  <desc id="desc">The changes list and graph select the third change, shop-plan. Two resources are added and the first web app is unchanged. The inspector shows the SKU changing from B1 to P1v3 and links back to the JSON diff.</desc>
+  <desc id="desc">Both sites reference shop-plan. A green plus marks the added reference from shop-web-2. The workspace is unconnected. The inspector shows the plan SKU changing from B1 to P1v3 and links back to the JSON diff.</desc>
   <defs>
     <style>
       text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
@@ -132,34 +132,39 @@
     <text x="220" y="378" text-anchor="end" class="small">1</text>
   </g>
   <g transform="translate(280 198)">
-    <rect width="468" height="308" rx="14" fill="#fafbfd" stroke="#b3bdcb"/>
+    <rect width="468" height="312" rx="14" fill="#fafbfd" stroke="#b3bdcb"/>
     <use href="#scope" x="17" y="23"/>
     <text x="52" y="40" class="bold">rg-shop</text>
     <text x="448" y="40" class="small" text-anchor="end">3 of 4 resources changed</text>
-    <g transform="translate(18 74)">
-      <rect width="206" height="86" rx="8" class="active"/>
+    <path d="M207 109H260m-8-7 8 7-8 7" fill="none" stroke="#515c6d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M356 207V154m-7 8 7-8 7 8" fill="none" stroke="#19633a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M365 181h10m-5-5v10" stroke="#19633a" stroke-width="2" stroke-linecap="round"/>
+    <g transform="translate(262 66)">
+      <rect width="188" height="86" rx="8" class="active"/>
       <use href="#plan" x="14" y="25"/>
       <text x="64" y="38" class="bold">shop-plan</text>
       <text x="64" y="61" class="small bold modify">~ Modified</text>
     </g>
-    <g transform="translate(244 74)">
-      <rect width="206" height="86" rx="8" class="card"/>
+    <g transform="translate(18 66)">
+      <rect width="188" height="86" rx="8" class="card"/>
       <use href="#site" x="14" y="25"/>
       <text x="64" y="38" class="bold">shop-web-1</text>
       <text x="64" y="61" class="small">Web app</text>
     </g>
-    <g transform="translate(18 184)">
-      <rect width="206" height="86" rx="8" fill="#edfaf1" stroke="#63a77c"/>
+    <g transform="translate(18 208)">
+      <rect width="188" height="86" rx="8" fill="#edfaf1" stroke="#63a77c"/>
       <use href="#logs" x="14" y="25"/>
       <text x="64" y="38" class="bold">shop-logs</text>
       <text x="64" y="61" class="small bold add">+ Added</text>
     </g>
-    <g transform="translate(244 184)">
-      <rect width="206" height="86" rx="8" fill="#edfaf1" stroke="#63a77c"/>
+    <g transform="translate(262 208)">
+      <rect width="188" height="86" rx="8" fill="#edfaf1" stroke="#63a77c"/>
       <use href="#site" x="14" y="25"/>
       <text x="64" y="38" class="bold">shop-web-2</text>
       <text x="64" y="61" class="small bold add">+ Added</text>
     </g>
+    <path d="M3 336h28m-6-6 6 6-6 6" fill="none" stroke="#515c6d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="43" y="341" class="small">Property reference</text>
   </g>
   <g transform="translate(770 132)">
     <rect width="364" height="306" rx="12" class="card"/>
