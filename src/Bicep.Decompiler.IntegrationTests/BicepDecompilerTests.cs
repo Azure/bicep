@@ -786,4 +786,63 @@ public class BicepDecompilerTests : TestBase
         result.FilesToSave.Should().ContainKey(innerChildUri);
         result.FilesToSave[outerChildUri].Should().Contain("module child './nested_child_1.bicep'");
     }
+
+    [TestMethod]
+    public async Task Decompiler_qualifies_primitive_types_shadowed_by_params_and_collapses_resource_derived_discriminators()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "definitions": {
+            "taggedUnion": {
+              "type": "object",
+              "discriminator": {
+                "propertyName": "computeType",
+                "mapping": {
+                  "DataFactory": {
+                    "type": "object",
+                    "metadata": {
+                      "__bicep_resource_derived_type!": {
+                        "source": "Microsoft.MachineLearningServices/workspaces/computes@2020-04-01#properties/properties/discriminator/mapping/DataFactory"
+                      }
+                    }
+                  },
+                  "Databricks": {
+                    "type": "object",
+                    "metadata": {
+                      "__bicep_resource_derived_type!": {
+                        "source": "Microsoft.MachineLearningServices/workspaces/computes@2020-04-01#properties/properties/discriminator/mapping/Databricks"
+                      }
+                    }
+                  },
+                  "foo": {
+                    "type": "object",
+                    "properties": {
+                      "computeType": { "type": "string", "allowedValues": ["foo"] },
+                      "bar": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "parameters": {
+            "string": { "type": "string", "defaultValue": "hello" }
+          },
+          "resources": {},
+          "outputs": {
+            "message": { "type": "string", "value": "[parameters('string')]" }
+          }
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().Contain("param string sys.string = 'hello'");
+        mainBicep.Should().Contain("output message sys.string = string");
+        mainBicep.Should().Contain("| resourceInput<'Microsoft.MachineLearningServices/workspaces/computes@2020-04-01'>.properties");
+        mainBicep.Should().Contain("computeType: 'foo'");
+        mainBicep.Should().Contain("bar: sys.string");
+    }
 }

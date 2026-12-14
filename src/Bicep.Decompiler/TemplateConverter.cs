@@ -42,6 +42,7 @@ namespace Bicep.Decompiler
             this.expressionConverter = new ExpressionConverter(this.context);
             this.typeSchemaConverter = new TypeSchemaConverter(
                 name => this.context.TryLookupSymbol(NameType.Type, name),
+                this.context.IsSymbolShadowed,
                 this.expressionConverter.TryParseJToken);
             this.resourceConverter = new ResourceConverter(
                 this.context,

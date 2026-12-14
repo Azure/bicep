@@ -35,13 +35,16 @@ internal sealed class TypeSchemaConverter
     };
 
     private readonly Func<string, (string? WildcardAlias, string TypeName)?> tryLookupType;
+    private readonly Func<string, bool> isSymbolShadowed;
     private readonly Func<JToken?, SyntaxBase?> tryParseJToken;
 
     public TypeSchemaConverter(
         Func<string, (string? WildcardAlias, string TypeName)?> tryLookupType,
+        Func<string, bool> isSymbolShadowed,
         Func<JToken?, SyntaxBase?> tryParseJToken)
     {
         this.tryLookupType = tryLookupType;
+        this.isSymbolShadowed = isSymbolShadowed;
         this.tryParseJToken = tryParseJToken;
     }
 
@@ -188,9 +191,27 @@ internal sealed class TypeSchemaConverter
             decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
 
             var unionMembers = new List<SyntaxBase>();
+            var seenDerivedDiscriminators = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var mappingProp in mappingObj.Properties())
             {
                 var memberObj = TemplateHelpers.AssertObject(mappingProp.Value);
+                if (TryGetResourceDerivedTypeInfo(memberObj) is { } derivedInfo &&
+                    derivedInfo.Segments.Length >= 3 &&
+                    derivedInfo.Segments[^3] == "discriminator" &&
+                    derivedInfo.Segments[^2] == "mapping")
+                {
+                    var parentSegments = derivedInfo.Segments[..^3];
+                    var key = $"{(derivedInfo.IsOutput ? "out" : "in")}:{derivedInfo.ResourceTypeString}#{string.Join('/', parentSegments)}";
+                    if (seenDerivedDiscriminators.Add(key))
+                    {
+                        var parentSyntax = TryBuildResourceDerivedTypeSyntax(derivedInfo.ResourceTypeString, derivedInfo.IsOutput, parentSegments)
+                            ?? throw new ConversionFailedException($"Unsupported resource-derived discriminator pointer on member '{mappingProp.Name}'.", memberObj);
+                        unionMembers.Add(parentSyntax);
+                    }
+
+                    continue;
+                }
+
                 var memberType = ParseTypeSchema(memberObj, allowAllowedValuesAsUnion: true, out var memberDecorators);
                 if (memberDecorators.Count > 0)
                 {
@@ -279,27 +300,29 @@ internal sealed class TypeSchemaConverter
                 case "securestring":
                     decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(LanguageConstants.ParameterSecurePropertyName));
                     decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
-                    return new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier("string"));
+                    return CreatePrimitiveTypeSyntax("string");
                 case "secureobject":
                     decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(LanguageConstants.ParameterSecurePropertyName));
                     decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
-                    return new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier("object"));
+                    return CreatePrimitiveTypeSyntax("object");
                 case "__bicep_replace":
                     var fixupToken = SyntaxHelpers.CreatePlaceholderToken(TokenType.Identifier, "TODO: fill in correct type");
                     return new TypeVariableAccessSyntax(new(fixupToken));
                 default:
-                    var primitiveTypeName = typeProp.ToLowerInvariant();
-                    return tryLookupType(primitiveTypeName) is { WildcardAlias: null }
-                        ? new TypePropertyAccessSyntax(
-                            new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier("sys")),
-                            SyntaxFactory.DotToken,
-                            SyntaxFactory.CreateIdentifier(primitiveTypeName))
-                        : new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier(primitiveTypeName));
+                    return CreatePrimitiveTypeSyntax(typeProp.ToLowerInvariant());
             }
         }
 
         return new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier("any"));
     }
+
+    private SyntaxBase CreatePrimitiveTypeSyntax(string primitiveTypeName)
+        => isSymbolShadowed(primitiveTypeName)
+            ? new TypePropertyAccessSyntax(
+                new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier("sys")),
+                SyntaxFactory.DotToken,
+                SyntaxFactory.CreateIdentifier(primitiveTypeName))
+            : new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier(primitiveTypeName));
 
     private static bool IsInternalBicepMetadataProperty(string? propertyName)
         => propertyName is not null && propertyName.StartsWith("__bicep_", StringComparison.OrdinalIgnoreCase);
@@ -444,7 +467,7 @@ internal sealed class TypeSchemaConverter
         return current;
     }
 
-    private static SyntaxBase? TryParseResourceDerivedType(JObject schemaObj)
+    private static (string ResourceTypeString, bool IsOutput, string[] Segments)? TryGetResourceDerivedTypeInfo(JObject schemaObj)
     {
         var derivedMeta = TemplateHelpers.GetNestedProperty(schemaObj, "metadata", LanguageConstants.MetadataResourceDerivedTypePropertyName);
         if (derivedMeta is null)
@@ -477,21 +500,30 @@ internal sealed class TypeSchemaConverter
         var hashIndex = source.IndexOf('#');
         var resourceTypeString = hashIndex >= 0 ? source[..hashIndex] : source;
         var pointerPart = hashIndex >= 0 ? source[(hashIndex + 1)..] : null;
+        var segments = !string.IsNullOrEmpty(pointerPart)
+            ? pointerPart.Split('/').Select(StringExtensions.Rfc6901Decode).ToArray()
+            : [];
 
+        return (resourceTypeString, isOutput, segments);
+    }
+
+    private static SyntaxBase? TryBuildResourceDerivedTypeSyntax(string resourceTypeString, bool isOutput, IReadOnlyList<string> segments)
+    {
         SyntaxBase current = new ParameterizedTypeInstantiationSyntax(
             SyntaxFactory.CreateIdentifier(isOutput ? LanguageConstants.TypeNameResourceOutput : LanguageConstants.TypeNameResourceInput),
             SyntaxFactory.LessThanToken,
             [new ParameterizedTypeArgumentSyntax(SyntaxFactory.CreateStringLiteral(resourceTypeString))],
             SyntaxFactory.GreaterThanToken);
 
-        if (!string.IsNullOrEmpty(pointerPart))
-        {
-            var segments = pointerPart.Split('/').Select(StringExtensions.Rfc6901Decode).ToArray();
-            return TryApplyTypePointerSegments(current, segments, 0);
-        }
-
-        return current;
+        return segments.Count > 0
+            ? TryApplyTypePointerSegments(current, segments, 0)
+            : current;
     }
+
+    private static SyntaxBase? TryParseResourceDerivedType(JObject schemaObj)
+        => TryGetResourceDerivedTypeInfo(schemaObj) is { } info
+            ? TryBuildResourceDerivedTypeSyntax(info.ResourceTypeString, info.IsOutput, info.Segments)
+            : null;
 
     private SyntaxBase ParseTypeRef(string refString, JToken sourceToken)
     {

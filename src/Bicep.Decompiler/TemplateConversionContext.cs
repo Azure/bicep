@@ -74,6 +74,13 @@ internal sealed class TemplateConversionContext
             : null;
     }
 
+    public bool IsSymbolShadowed(string name)
+        => TryLookupSymbol(NameType.Type, name) is { WildcardAlias: null } ||
+            TryLookupSymbol(NameType.Parameter, name) is { WildcardAlias: null } ||
+            TryLookupSymbol(NameType.Variable, name) is { WildcardAlias: null } ||
+            TryLookupSymbol(NameType.Function, name) is { WildcardAlias: null } ||
+            NameResolver.TryLookupSymbolicName(name) is not null;
+
     public string LookupResourceIdentifier(string? symbolicName, string typeString, string? nameString)
     {
         var identifier = symbolicName is not null
