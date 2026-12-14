@@ -734,4 +734,68 @@ public class BicepDecompilerTests : TestBase
         mainBicep.Should().Contain("output matching string? = m.?outputs.?val");
         mainBicep.Should().Contain("output mismatched string? = (otherCond ? reference('m') : null).?outputs.?val.?value");
     }
+
+    [TestMethod]
+    public async Task Decompiler_handles_ternary_module_params_coalesce_property_access_and_nested_module_name_collisions()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "useDefault": { "type": "bool" },
+            "a": { "type": "object", "nullable": true },
+            "b": { "type": "object" }
+          },
+          "resources": {
+            "child": {
+              "type": "Microsoft.Resources/deployments",
+              "apiVersion": "2022-09-01",
+              "name": "outerChild",
+              "properties": {
+                "expressionEvaluationOptions": { "scope": "inner" },
+                "mode": "Incremental",
+                "parameters": {
+                  "val": "[if(parameters('useDefault'), createObject('value', 'default'), createObject('value', coalesce(parameters('a'), parameters('b')).name))]"
+                },
+                "template": {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "languageVersion": "2.0",
+                  "contentVersion": "1.0.0.0",
+                  "parameters": { "val": { "type": "string" } },
+                  "resources": {
+                    "child": {
+                      "type": "Microsoft.Resources/deployments",
+                      "apiVersion": "2022-09-01",
+                      "name": "innerChild",
+                      "properties": {
+                        "expressionEvaluationOptions": { "scope": "inner" },
+                        "mode": "Incremental",
+                        "template": {
+                          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                          "languageVersion": "2.0",
+                          "contentVersion": "1.0.0.0",
+                          "resources": {}
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().Contain("module child './nested_child.bicep'");
+        mainBicep.Should().Contain("val: (useDefault ? 'default' : (a ?? b).name)");
+
+        var outerChildUri = result.EntrypointUri.Resolve("./nested_child.bicep");
+        var innerChildUri = result.EntrypointUri.Resolve("./nested_child_1.bicep");
+        result.FilesToSave.Should().ContainKey(outerChildUri);
+        result.FilesToSave.Should().ContainKey(innerChildUri);
+        result.FilesToSave[outerChildUri].Should().Contain("module child './nested_child_1.bicep'");
+    }
 }

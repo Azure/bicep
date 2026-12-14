@@ -27,6 +27,7 @@ internal sealed class TemplateConversionContext
         IOUri bicepFileUri,
         JObject template,
         Dictionary<ModuleDeclarationSyntax, IOUri> jsonTemplateUrisByModule,
+        HashSet<IOUri> reservedFileUris,
         DecompileOptions options)
     {
         SourceFileFactory = sourceFileFactory;
@@ -34,6 +35,8 @@ internal sealed class TemplateConversionContext
         BicepFileUri = bicepFileUri;
         Template = template;
         JsonTemplateUrisByModule = jsonTemplateUrisByModule;
+        ReservedFileUris = reservedFileUris;
+        ReservedFileUris.Add(bicepFileUri);
         Options = options;
         NameResolver = new UniqueNamingResolver();
     }
@@ -43,6 +46,7 @@ internal sealed class TemplateConversionContext
     public IOUri BicepFileUri { get; }
     public JObject Template { get; }
     public Dictionary<ModuleDeclarationSyntax, IOUri> JsonTemplateUrisByModule { get; }
+    public HashSet<IOUri> ReservedFileUris { get; }
     public DecompileOptions Options { get; }
     public INamingResolver NameResolver { get; private set; }
     public HashSet<string> ModuleIdentifiers { get; } = new(StringComparer.OrdinalIgnoreCase);

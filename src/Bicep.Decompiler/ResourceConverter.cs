@@ -236,10 +236,10 @@ internal sealed class ResourceConverter
 
             var filePath = $"./nested_{identifier}.bicep";
             var nestedModuleUri = context.BicepFileUri.Resolve(filePath);
-
-            if (context.Workspace.TryGetSourceFile(nestedModuleUri) is not null)
+            for (var i = 1; !context.ReservedFileUris.Add(nestedModuleUri) || context.Workspace.TryGetSourceFile(nestedModuleUri) is not null; i++)
             {
-                throw new ConversionFailedException($"Unable to generate duplicate module to path ${nestedModuleUri} for {typeString} {nameString}", nestedTemplate);
+                filePath = $"./nested_{identifier}_{i}.bicep";
+                nestedModuleUri = context.BicepFileUri.Resolve(filePath);
             }
 
             var nestedOptions = context.Options with { AllowMissingParamsAndVars = context.Options.AllowMissingParamsAndVarsInNestedTemplates };
@@ -314,6 +314,14 @@ internal sealed class ResourceConverter
         var paramProperties = new List<ObjectPropertySyntax>();
         foreach (var param in parameters)
         {
+            if (param.Value is JValue { Type: JTokenType.String } paramValueStr &&
+                ExpressionsEngine.IsLanguageExpression(paramValueStr.ToString()) &&
+                TryUnwrapParameterValueExpression(ExpressionHelpers.ParseExpression(paramValueStr.ToString())) is { } unwrappedValueExpr)
+            {
+                paramProperties.Add(SyntaxFactory.CreateObjectProperty(param.Name, expressionConverter.ParseLanguageExpression(unwrappedValueExpr)));
+                continue;
+            }
+
             var paramObj = ExpectObject(param.Value);
             if (paramObj["reference"] is { } referenceValue)
             {
@@ -743,6 +751,29 @@ internal sealed class ResourceConverter
         }
 
         throw new ConversionFailedException($"Parsing failed for property value {scopeProperty}", scopeProperty);
+    }
+
+    private static LanguageExpression? TryUnwrapParameterValueExpression(LanguageExpression expression)
+    {
+        if (expression is FunctionExpression fn && fn.Properties.Length == 0)
+        {
+            if (fn.IsNamed("createObject") &&
+                fn.Parameters.Length == 2 &&
+                string.Equals(ExpressionHelpers.TryGetStringValue(fn.Parameters[0]), "value", StringComparison.OrdinalIgnoreCase))
+            {
+                return fn.Parameters[1];
+            }
+
+            if (fn.IsNamed("if") &&
+                fn.Parameters.Length == 3 &&
+                TryUnwrapParameterValueExpression(fn.Parameters[1]) is { } trueBranch &&
+                TryUnwrapParameterValueExpression(fn.Parameters[2]) is { } falseBranch)
+            {
+                return new FunctionExpression("if", [fn.Parameters[0], trueBranch, falseBranch], []);
+            }
+        }
+
+        return null;
     }
 
     private static JObject ExpectObject(JToken jToken)

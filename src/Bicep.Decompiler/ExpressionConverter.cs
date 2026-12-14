@@ -292,11 +292,6 @@ internal sealed class ExpressionConverter
                     break;
             }
 
-            if (expression.Properties.Any())
-            {
-                throw new ArgumentException($"Expected 0 properties for binary function {expression.Function}");
-            }
-
             var leftParameter = expression.Parameters[0];
             var rightParameter = expression.Parameters[1];
             // if token is = or != check to see if they are insensitive conditions i.e =~ or !~
@@ -399,11 +394,6 @@ internal sealed class ExpressionConverter
             if (expression.Parameters.Length != 3)
             {
                 throw new ArgumentException($"Expected 3 parameters for ternary function {expression.Function}");
-            }
-
-            if (expression.Properties.Any())
-            {
-                throw new ArgumentException($"Expected 0 properties for ternary function {expression.Function}");
             }
 
             syntax = new ParenthesizedExpressionSyntax(

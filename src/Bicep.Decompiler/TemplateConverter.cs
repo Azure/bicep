@@ -35,9 +35,10 @@ namespace Bicep.Decompiler
             IOUri bicepFileUri,
             JObject template,
             Dictionary<ModuleDeclarationSyntax, IOUri> jsonTemplateUrisByModule,
+            HashSet<IOUri> reservedFileUris,
             DecompileOptions options)
         {
-            this.context = new TemplateConversionContext(sourceFileFactory, workspace, bicepFileUri, template, jsonTemplateUrisByModule, options);
+            this.context = new TemplateConversionContext(sourceFileFactory, workspace, bicepFileUri, template, jsonTemplateUrisByModule, reservedFileUris, options);
             this.expressionConverter = new ExpressionConverter(this.context);
             this.typeSchemaConverter = new TypeSchemaConverter(
                 name => this.context.TryLookupSymbol(NameType.Type, name),
@@ -52,6 +53,7 @@ namespace Bicep.Decompiler
                     nestedUri,
                     nestedTemplate,
                     jsonTemplateUrisByModule,
+                    reservedFileUris,
                     nestedOptions).Parse());
         }
 
@@ -67,6 +69,7 @@ namespace Bicep.Decompiler
                 workspace,
                 bicepFileUri,
                 templateObject,
+                new(),
                 new(),
                 options);
 
@@ -98,6 +101,7 @@ namespace Bicep.Decompiler
                 workspace,
                 bicepFileUri,
                 new JObject(),
+                new(),
                 new(),
                 options);
 
@@ -397,7 +401,7 @@ namespace Bicep.Decompiler
             foreach (var group in extractedGroups)
             {
                 var importedUri = context.BicepFileUri.Resolve(group.RelativePath);
-                var nestedConverter = new TemplateConverter(context.SourceFileFactory, context.Workspace, importedUri, group.SyntheticTemplate, context.JsonTemplateUrisByModule, context.Options);
+                var nestedConverter = new TemplateConverter(context.SourceFileFactory, context.Workspace, importedUri, group.SyntheticTemplate, context.JsonTemplateUrisByModule, context.ReservedFileUris, context.Options);
                 var importedBicepFile = context.SourceFileFactory.CreateBicepFile(importedUri, nestedConverter.Parse().ToString());
                 context.Workspace.UpsertSourceFile(importedBicepFile);
 
