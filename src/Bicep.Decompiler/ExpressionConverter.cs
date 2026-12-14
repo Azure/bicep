@@ -135,7 +135,7 @@ internal sealed class ExpressionConverter
             var value = property.Value;
 
             // here we're handling a property copy
-            if (key == "copy" && value is JArray)
+            if (StringComparer.OrdinalIgnoreCase.Equals(key, LanguageConstants.CopyLoopIdentifier) && value is JArray)
             {
                 foreach (var entry in value)
                 {
@@ -669,18 +669,6 @@ internal sealed class ExpressionConverter
                     baseSyntax = CreateResourceReferenceSyntax(infoSymbolicRef.bicepName, infoSymbolicRef.indexExpression);
                 }
                 break;
-            case "listoutputswithsecurevalues":
-                if (expression.Parameters.Length >= 1 &&
-                    context.TryLookupSymbolicResource(expression.Parameters[0]) is { } secureModSymbolicRef &&
-                    context.ModuleIdentifiers.Contains(secureModSymbolicRef.bicepName))
-                {
-                    baseSyntax = new PropertyAccessSyntax(
-                        CreateResourceReferenceSyntax(secureModSymbolicRef.bicepName, secureModSymbolicRef.indexExpression),
-                        SyntaxFactory.DotToken,
-                        null,
-                        SyntaxFactory.CreateIdentifier("outputs"));
-                }
-                break;
             case "resourceid":
                 if (context.TryLookupResource(expression) is { } idResourceName)
                 {
@@ -820,19 +808,17 @@ internal sealed class ExpressionConverter
 
     private SyntaxBase? TryParseSymbolicAccessChain(FunctionExpression expression)
     {
-        if (!expression.IsNamed("tryGet") && expression.Properties.Length == 0)
+        if (!expression.IsNamed("tryGet") &&
+            !expression.IsNamed("listOutputsWithSecureValues") &&
+            expression.Properties.Length == 0)
         {
             return null;
         }
 
         var (root, segments) = FlattenAccessChain(expression);
-        if (segments.Count == 0)
-        {
-            return null;
-        }
-
         LanguageExpression? guardCondition = null;
-        if (segments[0].IsSafe &&
+        if (segments.Count > 0 &&
+            segments[0].IsSafe &&
             root is FunctionExpression ifExpr &&
             ifExpr.IsNamed("if") &&
             ifExpr.Parameters.Length == 3 &&

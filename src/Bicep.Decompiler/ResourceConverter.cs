@@ -320,21 +320,10 @@ internal sealed class ResourceConverter
                 throw new ConversionFailedException($"Failed to convert parameter \"{param.Name}\": KeyVault secret references are not currently supported by the decompiler.", referenceValue);
             }
 
-            SyntaxBase paramValueSyntax;
-            if (TemplateHelpers.GetProperty(paramObj, LanguageConstants.CopyLoopIdentifier)?.Value is JArray copyArray &&
-                copyArray.OfType<JObject>().FirstOrDefault(x => StringComparer.OrdinalIgnoreCase.Equals(TemplateHelpers.GetProperty(x, "name")?.Value.ToString(), "value")) is { } copyEntry)
-            {
-                var copyName = TemplateHelpers.AssertRequiredProperty(copyEntry, "name", "The copy object is missing a \"name\" property").ToString();
-                var count = TemplateHelpers.AssertRequiredProperty(copyEntry, "count", "The copy object is missing a \"count\" property");
-                var input = TemplateHelpers.AssertRequiredProperty(copyEntry, "input", "The copy object is missing a \"input\" property");
-                paramValueSyntax = expressionConverter.ProcessNamedCopySyntax(input, TemplateConversionContext.PropertyCopyLoopIndexVar, input => expressionConverter.ParseJToken(input), count, copyName);
-            }
-            else
-            {
-                paramValueSyntax = expressionConverter.ParseJToken(paramObj["value"]);
-            }
-
-            paramProperties.Add(SyntaxFactory.CreateObjectProperty(param.Name, paramValueSyntax));
+            var parsedParamObj = expressionConverter.ParseJObject(paramObj);
+            var valueProp = parsedParamObj.TryGetPropertyByName("value", StringComparison.OrdinalIgnoreCase)
+                ?? throw new ConversionFailedException($"Failed to convert parameter \"{param.Name}\": missing \"value\" property.", paramObj);
+            paramProperties.Add(SyntaxFactory.CreateObjectProperty(param.Name, valueProp.Value));
         }
 
         var properties = new List<ObjectPropertySyntax>();
