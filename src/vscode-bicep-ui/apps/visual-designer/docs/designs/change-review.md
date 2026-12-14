@@ -126,3 +126,23 @@ group for unexplained changes. Don't use a nearby source edit as evidence.
   infer equality from identical redaction labels.
 
 ![A complete comparison with no predicted changes can still have a template diff. Incomplete evaluation withholds totals and offers diagnostics.](./mockups/review/results.svg)
+
+## V08: Review Deployment What-If
+
+Open an [Azure Deployment What-If](https://learn.microsoft.com/azure/azure-resource-manager/bicep/deploy-what-if)
+result from the [Deploy pane](../../../deploy-pane/src/components/App.tsx) in the same read-only
+review workspace. Show the scope, Azure's reported action and any available property changes.
+Opening the result must not run What-If again.
+
+For example, removing `shop-logs` from a local prediction doesn't mean Azure will delete it.
+If an incremental deployment reports **Ignore**, show that action, not **Delete** or **No change**.
+
+## V09: Review Deployment Stacks What-If
+
+For [Deployment Stacks What-If](https://learn.microsoft.com/azure/azure-resource-manager/bicep/deployment-stacks-what-if),
+show the stack, scope and action on unmanage alongside the result. **Detach** means the stack
+would stop managing `shop-logs` but the workspace would remain in Azure. **Delete** means Azure
+predicts deletion. Use the reported action, not a guess based on a missing resource.
+
+Let authors open an existing result. Creating a new one requires an explicit action because
+Azure stores it as a named resource. Never run it automatically when the template changes.

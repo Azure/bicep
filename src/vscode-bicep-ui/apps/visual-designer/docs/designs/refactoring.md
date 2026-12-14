@@ -17,7 +17,7 @@ node must not start editing or interfere with dragging.
 
 ![An invalid rename to webApp keeps the editor open. A valid hostingPlan rename also updates the app's serverFarmId reference.](./mockups/refactoring/rename.svg)
 
-Use the [bound web app](./property-bindings.md#d02-drag-from-a-field) after Apply. Check
+Use the [bound web app](./property-bindings.md#d02-bind-a-field-to-a-resource-property) after Apply. Check
 that the symbolic reference becomes `hostingPlan.id` while the deployed name stays `shop-plan`.
 
 Resolve the declaration and its references in the live compilation as Rename Symbol does. Reject
@@ -32,17 +32,11 @@ and the ID mapping together so earlier history steps still work without a reflow
 
 ## M12: Extract a module
 
-Implement and test the language-server refactoring first. It must handle references across the
-selection boundary, module parameters and outputs, dependencies, scopes, file creation, and stale
-documents. Then expose it from a multiple selection of local declarations, in the node toolbar, as a
-dialog that names the module and folder and previews the parameters (what the selection reads from the
-file), the outputs (what the file reads from the selection), and the edits, applied as one undoable
-workspace edit. Dragging resources into a module frame remains a **visual move only** unless the user
-explicitly invokes this refactoring.
+Extract selected declarations into a new file only on explicit request. Dragging resources
+into a module frame remains a **visual move only**. The language server must check scopes,
+dependencies, references across the selection boundary and stale documents before applying edits.
 
-![Two selected resources and an extraction preview showing the new file, module name, location input and siteId output.](./mockups/refactoring/extract.svg)
-
-In this variant both resources read a `location` parameter and a caller output reads `webApp.id`.
-Review the new file and the replacement call before applying. The caller must now read
-`web.outputs.siteId`. Cancel leaves both declarations and the selection in place. Undo follows
-the [file safety rules](./module-authoring.md#m03-create-a-module-file).
+For example, extract `webApp` and `plan` into `web.bicep`. If both read `location` and the
+caller exposes `webApp.id`, preview one `location` input, a `siteId` output and the replacement
+reference `web.outputs.siteId` in the caller. Cancel leaves both declarations and the selection
+in place. Undo the extraction as one action following the [file safety rules](./module-authoring.md#m03-create-a-module-file).

@@ -9,17 +9,18 @@ and [hand cursor](../../src/ui/cursors.ts). [VS Code Codicons](https://github.co
 by Microsoft and contributors are scaled and colored under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 Keep SVGs self-contained so they render without the extension's icon font.
 
-**Working from a scenario.** Pick an [ID and mockup](../scenarios.md), then read the linked
-task before implementing. A paired illustration shows two states or alternatives, not two
+**Working from a scenario.** Pick a [user goal](../scenarios.md), then read the linked
+task before implementing. Prototype unresolved interactions before committing to a layout.
+A paired illustration shows two states or alternatives, not two
 simultaneous inspectors. Full views establish anchors; panel details show content, not placement.
 Use the app's theme tokens and controls rather than copying SVG geometry into product code.
 Check entry, success, cancellation and recovery with the same example. When a decision changes,
-update the scenario, its illustration and the relevant acceptance check together. Keep earlier
+update the scenario, any illustration and the relevant acceptance check together. Keep earlier
 IDs and inbound links stable.
 
 ## Selection and source ownership
 
-- **Template** owns all visual authoring. **Deployment preview** and **Compare** are read-only.
+- **Template** owns all visual authoring. Deployment previews, comparisons and What-If results are read-only.
   Switching away with a dirty inspector follows the [draft rules](#drafts-and-validation).
   Preserve each view's camera and selection separately. Only transfer a selection between views
   with a verified source mapping; let the user choose among multiple instances.
@@ -152,8 +153,8 @@ viewport never jumps back. Repeat with focus in a text field to check local text
 - **Gestures:** one-pixel pointer moves accumulating past the threshold do not select; true
   clicks select; cancelled drags do not; Hand never moves nodes; V/H/A do not fire while typing.
   Double-click reveals source in Select with editing on or off; a second click on a selected node does
-  not rename, and a second click that becomes a drag only moves it. Toolbar buttons, inline inputs, and
-  drop forms do not initiate graph gestures.
+  not rename, and a second click that becomes a drag only moves it. Toolbar buttons, inline inputs and
+  drop forms must not start a node move, pan or marquee.
 - **Node actions:** one bar follows the hovered node or a single selection without changing layout or
   camera, remains usable under zoom and near viewport edges, and is absent from exports, Hand, active
   gestures, and a multiple selection the pointer is not on; a hovered node's bar settles before it

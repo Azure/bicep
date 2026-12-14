@@ -49,8 +49,8 @@ must not append another disk, change array order or apply the draft.
 
 ![Choose dataDisk02 and add its managed disk type. The other disk stays StandardSSD_LRS.](./mockups/inspector/array.svg)
 
-To use a value from another resource, [drag the field's link handle](./property-bindings.md#d02-drag-from-a-field)
-or choose the equivalent keyboard action. The result joins the same batch as a literal edit.
+To [use another resource's property](./property-bindings.md#d02-bind-a-field-to-a-resource-property),
+choose it in the expression picker. The result joins the same batch as a literal edit.
 
 | Property shape | Example | Editor |
 | --- | --- | --- |

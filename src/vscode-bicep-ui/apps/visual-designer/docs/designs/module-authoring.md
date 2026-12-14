@@ -112,7 +112,7 @@ relative, the file exists, is not the document, does not reference it, and targe
 scope, then inserts `module <name> '<path>' = { params: { ... } }` after the last module or resource.
 The module arrives collapsed, with the stage 2 appearance, so the initial layout change stays small.
 
-![Two alternative drops in main.bicep: call network.bicep with two inputs to complete, or create security.bicep and its call together.](./mockups/modules/place.svg)
+![Two alternative drops in main.bicep: add an existing network module with two inputs to complete, or create security.bicep and declare the module in main.bicep.](./mockups/modules/place.svg)
 
 **Acceptance:** start with a resource-group template before `network` exists. Confirming the
 left form adds one call, not another file. Both required arguments are visibly unfinished.
@@ -120,7 +120,8 @@ Use [M06](#m06-supply-a-missing-argument) to complete them. Undo leaves the orig
 
 ## M03: Create a module file
 
-**New module file.** Ask for the file name and folder. Show the resulting relative path and inherit
+**Create module** creates a new file and adds a module declaration to the current template.
+Show both changes before confirmation. Ask for the file name and folder. Show the relative path and inherit
 the caller's target scope, just as for a workspace reference. A blank Bicep file targets a resource
 group; for other targets, show and write the matching `targetScope` declaration. Defer other targets
 until the form can also express the module's deployment scope. A module without children is a leaf.
@@ -145,9 +146,7 @@ the draft intact; it must not insert a declaration with guessed parameters. Conf
 the versioned reference with empty required values, as for a workspace module. The node arrives
 collapsed; availability of published Bicep source for expansion is a separate stage 3 concern.
 
-![A restore failure keeps the registry choice and offers Retry. In a later upgrade review, incompatible bindings block the version change.](./mockups/modules/registry.svg)
-
-Here `team` is an illustrative registry alias. The version numbers and interface are examples,
+Here `team` is an illustrative alias. The version and interface are examples,
 not a promise that a particular module is available. Confirming a call never changes the alias.
 
 ![Browsing a template spec alias requires sign-in. A separately restored registry call has a read-only interface without published source.](./mockups/modules/remote.svg)
@@ -163,5 +162,3 @@ bindings. For moving existing declarations into a new module, see [M12](./refact
 Start with `networkId` reading `network.outputs.id`. Reveal the blocking expression, then
 return after replacing it in source. Recheck the call and its consumers before confirmation.
 Removing `network` must leave `network.bicep` and any other call such as `backup` intact.
-
-![Remove is blocked until networkId stops reading the output. Confirmation then targets only the network call.](./mockups/modules/remove.svg)

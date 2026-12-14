@@ -20,8 +20,8 @@ picker. Show compatible suggestions first and explain why `locations` can't be u
 symbol's kind; the preview shows the exact Bicep that Apply would write. An incompatible value
 or a reference cycle explains why it cannot be applied.
 
-For a resource reference, [drag from a field](./property-bindings.md#d02-drag-from-a-field)
-or use the same picker without dragging. Both routes edit the consumer's draft.
+For a resource reference, use this picker or [connect two resources on the canvas](./property-bindings.md#d03-connect-from-the-canvas).
+Both routes edit the consumer's draft.
 
 ## E02: Inspect a computed value
 

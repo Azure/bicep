@@ -65,5 +65,3 @@ At overview scale prioritize scope and module names, node icons and relationship
 symbols at normal scale and optional type detail closer in. Keep positions, accessible names,
 selection, error indicators and reference marks stable. Never make zooming the only way to
 read a detail.
-
-![The same collection and dependency at two zoom levels. Overview keeps icons and the active selection; detail restores names and types.](./mockups/understand/zoom.svg)

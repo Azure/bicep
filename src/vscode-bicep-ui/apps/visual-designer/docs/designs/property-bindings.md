@@ -2,12 +2,11 @@
 
 [Scenarios](../scenarios.md#canvas-scope-and-cross-cutting-tasks) · [Dependencies](./dependencies.md) · [Expression editor](./expression-editor.md)
 
-**Set a field by pointing to the resource that supplies its value.** The gesture starts at
-the consumer. The arrow points to the dependency, just like a committed Bicep reference.
-This is an expression edit, not a command to add `dependsOn`, reparent a node or move it.
-Start with a field when you know what you need; start on the canvas when you know the two resources.
+**Connect resources by editing a Bicep expression.** The consumer reads a value from the
+provider. The resulting arrow points from the consumer to its dependency. Connecting resources
+doesn't add an explicit `dependsOn`, reparent a node or move it.
 
-## D02: Drag from a field
+## D02: Bind a field to a resource property
 
 In this independent example, `main.bicep` has a web app, a plan and an existing parameter
 `planId`. The web app currently uses the parameter. Replace it with a reference to the plan.
@@ -31,60 +30,44 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
 }
 ```
 
-**1. Start on the right.** Select `webApp` in Template. On hover or focus, the link handle
-next to **Server farm ID** offers **Connect property**. Drag it onto `plan`. Keep the inspector
-on `webApp` and show the field at the start of the tether. Highlight eligible providers without
-selecting them. Do not put a permanent port next to every property on the graph.
-
-![Full designer during a drag from Server farm ID on the right onto plan on the canvas. The app remains selected.](./mockups/bindings/field-drag.svg)
-
-**2. Choose a value.** Release over the node, not a small port. Anchor the picker to the node,
-flipping or scrolling it before covering the field or controls. Keep the previous value visible.
-Rank `id` first when the destination expects a plan ID. Label other string expressions honestly:
-type compatibility alone doesn't make `plan.name` a valid plan ID. Don't invent resource-specific
-recommendations when metadata is missing. Never commit even a single match on drop.
-
-![The picker next to plan recommends id and distinguishes other strings. The original expression remains visible.](./mockups/bindings/choose-value.svg)
-
-**3. Review the draft.** Choosing `id` returns focus to the field. Show `plan.id`, not a
-resolved Azure ID or a quoted string. Count a replacement once, even if the user changes it
-twice. Other unsaved fields remain in the [same draft](./interactions.md#drafts-and-validation).
-
-![The binding draft replaces planId with plan.id. After Apply, selecting the edge reveals the expression and its owner.](./mockups/bindings/inspect-edge.svg)
+When the field is known, use its [expression picker](./expression-editor.md#e01-replace-a-literal-with-a-reference)
+to choose `plan.id` for **Server farm ID**. Preview the replacement in `webApp`'s
+[existing draft](./interactions.md#drafts-and-validation), alongside any other pending changes.
+Show the Bicep expression, not a quoted string or a resolved Azure ID.
 
 **Acceptance:** only the expression `planId` in `serverFarmId: planId` becomes `plan.id`.
 Don't remove the now unused parameter or modify the plan. Keep the unused-parameter warning
-visible when that lint rule is enabled. After Apply the graph reflects the
-compiled dependency. Undo restores the parameter reference and removes this edge if nothing
-else contributes to it. Neither gesture moves either node or creates a layout history entry.
+visible when that lint rule is enabled. After Apply, [inspect the compiled dependency](./dependencies.md#d01-trace-a-dependency).
+Undo restores the parameter reference and removes the edge if nothing else contributes to it.
 
 ## D03: Connect from the canvas
 
-In Select, drag **Connect properties** from the hovered or selected node's toolbar to the
-provider. Dragging the node body still moves it. The same example starts on `webApp` and
-ends on `plan`. Show the consumer file and two separately labeled choices, with a suggested
-pair if known. Changing the destination field invalidates any incompatible value selection.
-**Add to draft** returns to the inspector; **Cancel** restores the prior selection and draft.
+When the two resources are known, connect them first and choose properties second. Try dragging
+**Connect** from the node toolbar onto the other node. Anchor the line to the node boundary
+from the start, not the toolbar or the Properties panel. The whole node is a drop target;
+no permanent ports are needed. Dragging the node body still moves it.
 
-![Dragging from the app toolbar to the plan opens a pair picker. The preview shows exactly which expression would be replaced.](./mockups/bindings/node-pair.svg)
+After the drop, suggest **Set on webApp:** `properties.serverFarmId` and **Use from plan:** `id`.
+Let the author choose another compatible pair and review the exact edit before adding it to the
+draft. A string type alone doesn't make `plan.name` a valid plan ID. Prototype how to present
+multiple plausible pairs without making authors browse two full property trees.
 
-**Acceptance:** either route produces the same draft. Starting from the opposite node must
-not reverse the edit silently. Offer **Swap** before choosing fields only when the other
-declaration is also writable. Recompute both choices after swapping. Resolve any dirty
-declaration before changing owners.
+**Acceptance:** the same pair produces the D02 draft regardless of drag direction. Always show
+which declaration would change. A drop never writes source. Cancel restores the selection and
+draft without adding a layout history entry.
 
 ## D04: Resolve an unavailable binding
 
-Activate the handle with a click or Enter to search by symbol and call path without dragging.
-This also works for offscreen providers. Enter on a result opens its properties; Enter on a
-property chooses it, never Apply. Escape backs out one level. Cancelling the gesture, losing
+Activate **Connect** with a click or Enter, then choose the other resource without dragging.
+Allow searching by symbol and call path for offscreen providers. Choosing a property never
+applies the edit. Escape backs out one level. Cancelling the gesture, losing
 pointer capture or dropping on empty space leaves the original draft and focus intact.
 In this separate example, `webApp.tags.networkId` needs a string. The `network` call
 exposes an ID and an array of address prefixes. `networkLabel` already depends on the app.
 
 ![Keyboard picker with a type mismatch, a cycle and a module boundary. A module output is available instead of its private resource.](./mockups/bindings/unavailable.svg)
 
-- Filter **Set** to writable fields. **Get** can include readable properties of `existing`
+- Only set writable fields. Values can come from readable properties of `existing`
   resources. Check scope, type, deploy-time restrictions and cycles against the entire draft.
   Explain rejected candidates. Do not surface protected values in a preview.
 - For a nested module, offer accessible [outputs](./module-authoring.md#m08-consume-an-output),
@@ -92,7 +75,7 @@ exposes an ID and an array of address prefixes. `networkLabel` already depends o
 - A collection needs an unambiguous element expression in the consumer's loop context. Never
   infer an index from screen position. If the edit needs a guard, transform or index the
   picker can't preserve, show **Edit in source**.
-- Hide binding handles in Hand, read-only views, exports and when editing is off. A stale
+- Hide **Connect** in Hand, read-only views, exports and when editing is off. A stale
   response must not reopen a picker or retarget a draft after the provider changes.
 
 ## D05: Change or remove a binding
@@ -122,6 +105,5 @@ is no property binding to edit.
    editor's preview and undo. Test the example above, two contributors, a changed provider and
    two calls to the same module. Do not add property paths to layout identity.
 3. **Add gestures.** Keep the [node toolbar](../../src/features/canvas/components/NodeToolbar.tsx)
-   and [node movement](../../src/core/hooks/use-node-drag.ts) separate. Hit-test providers with the
-   current camera transform; draw the tether in screen space. Exercise mouse and keyboard routes
+   and [node movement](../../src/core/hooks/use-node-drag.ts) separate. Exercise mouse and keyboard routes
    at different zoom levels, cancellation, wrong targets, folded modules and an existing draft.

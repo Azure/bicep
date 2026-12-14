@@ -122,12 +122,12 @@ When the definition isn't available, preserve the alias, origin and known signat
 
 ![Inspect optional type members and distinguish the local function alias from its exported name.](./mockups/declarations/symbols.svg)
 
-**T14 and T15.** The first pair shows alternative insertions before the symbols exist.
-The second shows why a local rename and a public deletion need different checks.
+**T14.** These are alternative insertions before the symbols exist.
 
 ![Add a variable with an inferred type, or expose a module output as a typed template output.](./mockups/declarations/add-values.svg)
 
-![Renaming prefix updates the interpolation. Removing network's id output is blocked by a known caller.](./mockups/declarations/consumer-check.svg)
+**T15.** Renaming `prefix` updates its uses in string interpolations. Removing the `id` output
+from `network.bicep` must be blocked while a known caller still reads `network.outputs.id`.
 
 ## T13: Deployment values
 

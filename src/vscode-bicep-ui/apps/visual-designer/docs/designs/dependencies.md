@@ -18,9 +18,9 @@ would need a separately labeled layer and data source, not invented Bicep edges.
 
 ## D02: Connect two properties
 
-Start on the **consumer**, not the provider. For example, drag from a network interface's
-subnet ID field to a subnet and choose `id`. The designer proposes a reference in the interface.
-See [drag from a field](./property-bindings.md#d02-drag-from-a-field),
+For example, connect a network interface and a subnet. The proposed edit sets the interface's
+subnet ID to `subnet.id`. The arrow points to the subnet regardless of which node was selected first.
+See [bind a field](./property-bindings.md#d02-bind-a-field-to-a-resource-property),
 [connect two nodes](./property-bindings.md#d03-connect-from-the-canvas) and
 [edit a contributor](./property-bindings.md#d05-change-or-remove-a-binding).
 

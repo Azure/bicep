@@ -1,8 +1,8 @@
 <!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
 <!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="896" height="502" viewBox="0 0 896 502" role="img" aria-labelledby="title desc">
-  <title id="title">Confirm a call or create a new file</title>
-  <desc id="desc">These are alternative drops in a resource-group template. An existing module lists empty inputs. A new file inherits the target scope.</desc>
+  <title id="title">Add an existing module or create a new one</title>
+  <desc id="desc">Both actions add a module declaration to main.bicep. Only Create module also creates a file, which inherits the target scope.</desc>
   <defs>
     <style>
       text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
@@ -43,7 +43,7 @@
     <rect x="16" y="317" width="372" height="60" rx="6" fill="#fff4d4"/>
     <use href="#codicon-warning" transform="translate(28 329)" fill="#77510b"/>
     <text x="54" y="341" class="small warn">Both values will be empty. Fill them in</text>
-    <text x="54" y="362" class="small warn">after adding the call.</text>
+    <text x="54" y="362" class="small warn">after adding the module.</text>
     <path d="M0 404h404" class="rule"/>
     <text x="232" y="441" class="small link" text-anchor="end">Cancel</text>
     <rect x="252" y="418" width="132" height="34" rx="5" fill="#006bbe"/>
@@ -66,10 +66,11 @@
     <text x="32" y="271">security</text>
     <text x="20" y="324">Target scope</text>
     <text x="384" y="324" class="small" text-anchor="end">Resource group</text>
-    <text x="20" y="370" class="code link">./modules/security.bicep</text>
+    <text x="20" y="358" class="small">Creates <tspan class="code">./modules/security.bicep</tspan> and adds</text>
+    <text x="20" y="379" class="small">a module declaration to <tspan class="code">main.bicep</tspan>.</text>
     <path d="M0 404h404" class="rule"/>
     <text x="214" y="441" class="small link" text-anchor="end">Cancel</text>
     <rect x="234" y="418" width="150" height="34" rx="5" fill="#006bbe"/>
-    <text x="309" y="440" class="small bold white" text-anchor="middle">Create and call</text>
+    <text x="309" y="440" class="small bold white" text-anchor="middle">Create module</text>
   </g>
 </svg>

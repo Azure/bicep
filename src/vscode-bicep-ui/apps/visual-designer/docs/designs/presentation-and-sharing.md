@@ -9,8 +9,6 @@ optional [legend](./onboarding-and-discoverability.md#h01-read-the-legend) and a
 In deployment preview keep the input label, **Prediction** and any incomplete-result warning.
 Escape restores the previous view. Don't discard a draft to enter presentation mode.
 
-![Presenting the four predicted resources without the editor dock. The input, prediction label and exit action remain visible.](./mockups/sharing/present.svg)
-
 ## C05: Share the right view
 
 Choose the whole graph, viewport or selection. Preview the crop, theme, background and labels
@@ -18,8 +16,6 @@ before saving. Offer an optional static key for marks present in the export, not
 Help panel. Mark omitted endpoints rather than leaving unexplained arrows. Never include tooltips,
 drafts or protected values. For a prediction retain its context and uncertainty even when cropped.
 Explore vector output alongside the current image export.
-
-![Two separate actions: export a selected dependency with a static key, or save a Networking perspective with a visual note.](./mockups/sharing/views.svg)
 
 **Acceptance:** compare the preview and saved image. The key is included only when requested.
 Switch back to the [whole graph](./mockups/sharing/export.svg) without losing selection.

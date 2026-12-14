@@ -119,8 +119,6 @@ as a side effect of selecting an API version or moving it between frames.
 
 ![Check archive's properties against another API version, or inspect why conversion to an existing resource needs a source edit.](./mockups/resources/changes.svg)
 
-![Alternative API checks: review a version-only change after validation, or retry an unavailable schema without replacing the current version.](./mockups/resources/version-check.svg)
-
 ## R09: Delete a declaration
 
 Before deleting `plan`, [check source impact](./change-review.md#v05-review-source-impact).

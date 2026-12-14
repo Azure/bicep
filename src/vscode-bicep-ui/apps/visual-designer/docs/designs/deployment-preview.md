@@ -12,7 +12,8 @@ Keep **Template** and **Deployment preview** as two views of the same work, not 
 | Template | Declaration in a particular module call | Symbol, expression, dependencies and owning file |
 | Deployment preview (proposed, read-only) | Predicted resource in a deployment scope | Evaluated properties, remaining unknowns and, when available, source |
 
-Neither view queries Azure for deployed state. A snapshot is **not Azure What-If**. It cannot tell
+Neither view queries Azure for deployed state. A snapshot is not an
+[Azure What-If result](./change-review.md#v08-review-deployment-what-if). It cannot tell
 you that a resource already exists, that Azure will delete it, or that deployment will succeed.
 
 ## P01: Open a preview
