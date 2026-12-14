@@ -217,6 +217,37 @@ Enables Bicep to run deployments locally, so that you can run Bicep extensions w
 Moves defining extension configurations to the module level rather than from within a template. The feature also
 includes enhancements for Deployment stacks extensibility integration. This feature is not ready for use.
 
+#### Deployment stack compatibility linter rule (`stacks-extensibility-compat`)
+
+When `moduleExtensionConfigs` is enabled, the `stacks-extensibility-compat` linter rule validates extension configuration assignments in `.bicep` files (`extension ... with { ... }` and module `extensionConfigs`) and `.bicepparam` files (`extensionConfig ... with { ... }`) for Deployment stack compatibility:
+
+- **Secure configuration properties** must be assigned either a direct Key Vault secret reference (`<keyVault>.getSecret(...)` in `.bicep` files or `az.getSecret(...)` in `.bicepparam` files) or an inherited secure configuration property from an extension declared in the current template (`<extAlias>.config.<secureProperty>`). Inline values, parameters, runtime expressions, and non-secure extension properties are flagged.
+- **Non-secure configuration properties** must be assigned a regular value. Key Vault secret references and inherited secure extension configuration properties are flagged.
+
+```bicep
+extension 'br:contoso.azurecr.io/bicep/extensions/myext/v1:1.0.0' as myExt
+
+resource kv 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
+  name: 'my-key-vault'
+}
+
+module app 'module.bicep' = {
+  name: 'app'
+  extensionConfigs: {
+    myExt: {
+      // Info: Secure config property values must be a key vault reference to be valid for Deployment stack deployments.
+      secureProp: 'inline-secret'
+      // Valid: direct Key Vault secret reference or inherited secure property (myExt.config.secureProp).
+      otherSecureProp: kv.getSecret('my-secret')
+      // Valid: regular value for a non-secure property.
+      nonSecureProp: 'value'
+    }
+  }
+}
+```
+
+This rule only runs when `moduleExtensionConfigs` is enabled. It defaults to `Info` so it informs without blocking non-stack deployments, and its diagnostic level can be configured in `bicepconfig.json` under `analyzers.core.rules.stacks-extensibility-compat.level`.
+
 ### `ociEnabled`
 
 Switches all OCI registry operations to the ORAS transport, including Azure Container Registry (ACR), and enables Docker-based authentication for non-Azure registries (e.g. GitHub Container Registry, Docker Hub, self-hosted registries). When disabled (the default), Bicep continues to use the ACR SDK. For more information, see [Using OCI Registries](./experimental/oci-registries.md).
@@ -291,7 +322,3 @@ The feature introduces waitUntil decorators on resource data type. waitUntil() d
 ### `publish-extension` CLI Command
 
 Command that allows the publishing of extensions to container registries. For more information, see [Using the Publish Extension Command](./experimental/publish-extension-command.md).
-
-### Bicep MCP Server
-
-See [Using Bicep MCP Server in VS Code (Preview!)](./experimental/mcp-tools.md).
