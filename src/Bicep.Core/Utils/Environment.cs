@@ -18,11 +18,12 @@ public class Environment : IEnvironment
     public string CurrentDirectory
         => System.Environment.CurrentDirectory;
 
+    public string HomeDirectory
+        => System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile);
+
     public Architecture CurrentArchitecture => RuntimeInformation.ProcessArchitecture;
 
     public OSPlatform? CurrentPlatform => lazyCurrentOsPlatform.Value;
-
-    public IEnvironment.BicepVersionInfo CurrentVersion { get; } = GetVersionInfo();
 
     private static OSPlatform? TryGetCurrentOSPlatform()
     {
@@ -40,12 +41,5 @@ public class Environment : IEnvironment
         }
 
         return null;
-    }
-
-    private static IEnvironment.BicepVersionInfo GetVersionInfo()
-    {
-        var version = ThisAssembly.AssemblyInformationalVersion.Split('+');
-
-        return new(version[0], version.Length > 1 ? version[1] : null);
     }
 }

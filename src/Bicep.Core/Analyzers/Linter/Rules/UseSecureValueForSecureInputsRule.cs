@@ -104,7 +104,9 @@ public sealed class UseSecureValueForSecureInputsRule : LinterRuleBase
                 DeclaringParameter: { Type: TypeVariableAccessSyntax typeSyntax, Modifier: null }
             } parameter ||
             model.GetSymbolInfo(typeSyntax) is not AmbientTypeSymbol { Name: LanguageConstants.TypeNameString or LanguageConstants.ObjectType } ||
-            parameter.IsSecure())
+            parameter.DeclaringParameter.HasSecureDecorator(model.Binder, model.TypeManager) ||
+            // Literal narrowing by @allowed discards the secure flag, so adding @secure() would leave the warning.
+            model.GetTypeInfo(value) is not (StringType or ObjectType))
         {
             return diagnostic;
         }

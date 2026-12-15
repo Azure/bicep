@@ -1544,7 +1544,7 @@ namespace Bicep.Core.Semantics.Namespaces
                 encoding = LanguageConstants.SupportedEncodings[encodingType.RawStringValue];
             }
 
-            var auxiliaryFileLoadResult = model.SourceFile.TryLoadDataFile(filePathType.RawStringValue);
+            var auxiliaryFileLoadResult = model.SourceFile.TryLoadAuxiliaryFile(filePathType.RawStringValue);
 
             if (!auxiliaryFileLoadResult.IsSuccess(out var auxiliaryFile, out var errorBuilder))
             {
@@ -1572,7 +1572,7 @@ namespace Bicep.Core.Semantics.Namespaces
                 return new(DiagnosticBuilder.ForPosition(filePathArgument.syntax).CompileTimeConstantRequired());
             }
 
-            var auxiliaryFileLoadResult = model.SourceFile.TryLoadDataFile(filePathType.RawStringValue);
+            var auxiliaryFileLoadResult = model.SourceFile.TryLoadAuxiliaryFile(filePathType.RawStringValue);
 
             if (!auxiliaryFileLoadResult.IsSuccess(out var auxiliaryFile, out var readErrorBuilder))
             {
@@ -2420,7 +2420,7 @@ namespace Bicep.Core.Semantics.Namespaces
                 return new(DiagnosticBuilder.ForPosition(directoryPathArgument.syntax).CompileTimeConstantRequired());
             }
 
-            var directoryFileLoadResult = model.SourceFile.TryListFilesInDataDirectory(directoryPathType.RawStringValue, pathSearchPattern);
+            var directoryFileLoadResult = model.SourceFile.TryListFilesInAuxiliaryDirectory(directoryPathType.RawStringValue, pathSearchPattern);
 
             if (!directoryFileLoadResult.IsSuccess(out var directoryFiles, out var errorBuilder))
             {

@@ -250,7 +250,7 @@ public class ConfigurationInheritanceTests
         """);
         WriteFile(fileExplorer, "/base/bicepconfig.base.json", """
         {
-          "cacheRootDirectory": "/tmp/cache"
+          "formatting": { "width": 100 }
         }
         """);
 
@@ -273,7 +273,7 @@ public class ConfigurationInheritanceTests
         config.ExperimentalFeaturesWarning.Should().BeTrue();
 
         // Base value inherited.
-        config.CacheRootDirectory.Should().Be("/tmp/cache");
+        config.Formatting.Data.Width.Should().Be(100);
 
         await Task.CompletedTask;
     }
@@ -559,7 +559,7 @@ public class ConfigurationInheritanceTests
         """);
         WriteFile(fileExplorer, "/shared/bicepconfig.shared.json", """
         {
-          "cacheRootDirectory": "/tmp/shared-cache"
+          "formatting": { "width": 100 }
         }
         """);
 
@@ -573,7 +573,7 @@ public class ConfigurationInheritanceTests
         paramsChain.LayerCount.Should().Be(2);
         config.GetDiagnostics().Should().BeEmpty();
         config.ExperimentalFeaturesWarning.Should().BeTrue();   // from leaf
-        config.CacheRootDirectory.Should().Be("/tmp/shared-cache"); // from shared base
+        config.Formatting.Data.Width.Should().Be(100);          // from shared base
 
         await Task.CompletedTask;
     }

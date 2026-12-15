@@ -49,27 +49,91 @@ public class UseSecureValueForSecureInputsRuleTests : SecureAssignmentCheckerTes
     }
 
     [TestMethod]
+    [DataRow(true, "'a'")]
+    [DataRow(true, "'a', 'b'")]
+    [DataRow(false, "'a'")]
+    [DataRow(false, "'a', 'b'")]
+    public void Literal_allowed_parameters_have_no_corrective_fix(bool module, string allowed)
+    {
+        var parent = $$"""
+            @allowed([{{allowed}}])
+            param source string
+            {{SecureAssignment(module)}}
+            """;
+        var child = "@secure()\nparam value string";
+        var result = CompileModule(parent, child);
+        result.Diagnostics.Where(diagnostic => diagnostic.Level == DiagnosticLevel.Error).Should().BeEmpty();
+        var diagnostic = result.Diagnostics.Single(diagnostic => diagnostic.Code == UseSecureValueForSecureInputsRule.Code);
+        var secured = CompileModule("@secure()\n" + parent, child);
+        secured.Diagnostics.Where(diagnostic => diagnostic.Level == DiagnosticLevel.Error).Should().BeEmpty();
+        secured.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == UseSecureValueForSecureInputsRule.Code);
+        secured.Template!["parameters"]!["source"]!["type"]!.Value<string>().Should().Be("securestring");
+        ((IFixable)diagnostic).Fixes.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    [DataRow(true, "secure")]
+    [DataRow(true, "sys.secure")]
+    [DataRow(false, "secure")]
+    [DataRow(false, "sys.secure")]
+    public void Already_secure_literal_allowed_parameters_have_no_duplicate_decorator_fix(bool module, string decorator)
+    {
+        var result = CompileModule($$"""
+            @{{decorator}}()
+            @allowed(['a', 'b'])
+            param source string
+            {{SecureAssignment(module)}}
+            """, "@secure()\nparam value string");
+        result.Diagnostics.Where(diagnostic => diagnostic.Level == DiagnosticLevel.Error).Should().BeEmpty();
+        var diagnostic = result.Diagnostics.Single(diagnostic => diagnostic.Code == UseSecureValueForSecureInputsRule.Code);
+        ((IFixable)diagnostic).Fixes.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    [DataRow(true, "string", "@minLength(1)", "securestring")]
+    [DataRow(false, "string", "@minLength(1)", "securestring")]
+    [DataRow(true, "object", "@allowed([{ value: 'a' }, { value: 'b' }])", "secureObject")]
+    public void Type_preserving_decorators_still_allow_a_corrective_fix(bool module, string type, string decorator, string armType)
+    {
+        var parent = $$"""
+            {{decorator}}
+            param source {{type}}
+            {{SecureAssignment(module)}}
+            """;
+        var child = $"@secure()\nparam value {type}";
+        var result = CompileModule(parent, child);
+        result.Diagnostics.Where(diagnostic => diagnostic.Level == DiagnosticLevel.Error).Should().BeEmpty();
+        var diagnostic = result.Diagnostics.Single(diagnostic => diagnostic.Code == UseSecureValueForSecureInputsRule.Code);
+        var updated = result.ApplyCodeFix(diagnostic);
+        updated.Should().Be("@secure()\n" + parent);
+        var secured = CompileModule(updated, child);
+        secured.Diagnostics.Should().BeEmpty();
+        secured.Template!["parameters"]!["source"]!["type"]!.Value<string>().Should().Be(armType);
+    }
+
+    private static string SecureAssignment(bool module) => module
+        ? """
+            module child 'child.bicep' = {
+              name: 'child'
+              params: { value: source }
+            }
+            """
+        : """
+            resource server 'Microsoft.DBforMySQL/flexibleServers@2023-12-30' = {
+              name: 'server'
+              location: 'westus'
+              properties: {
+                administratorLoginPassword: source
+              }
+            }
+            """;
+
+    [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
     public void Secure_parameter_fix_preserves_configured_severity_and_formatting(bool module)
     {
-        var assignment = module
-            ? """
-                module child 'child.bicep' = {
-                  name: 'child'
-                  params: { value: source }
-                }
-                """
-            : """
-                resource server 'Microsoft.DBforMySQL/flexibleServers@2023-12-30' = {
-                  name: 'server'
-                  location: 'westus'
-                  properties: {
-                    administratorLoginPassword: source
-                  }
-                }
-                """;
-        var parent = "  @description('Supplied by the caller')\r\n  param source string\r\n" + assignment;
+        var parent = "  @description('Supplied by the caller')\r\n  param source string\r\n" + SecureAssignment(module);
         var child = "@secure()\nparam value string";
         var config = """
             {

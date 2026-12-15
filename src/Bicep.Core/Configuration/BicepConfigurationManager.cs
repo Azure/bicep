@@ -29,16 +29,23 @@ public class BicepConfigurationManager : IBicepConfigurationManager
     private readonly CloudConfigurationTrustPolicy cloudTrustPolicy;
     private readonly ExplicitConfigurationContext explicitConfigurationContext;
 
+    private readonly ImmutableArray<ConfigurationDiagnostic> environmentDiagnostics;
+
     public BicepConfigurationManager(IFileExplorer fileExplorer, CloudConfigurationTrustPolicy cloudTrustPolicy)
-        : this(fileExplorer, cloudTrustPolicy, new ExplicitConfigurationContext())
+        : this(fileExplorer, cloudTrustPolicy, new ExplicitConfigurationContext(), BicepEnvironmentSettings.Empty)
     {
     }
 
-    public BicepConfigurationManager(IFileExplorer fileExplorer, CloudConfigurationTrustPolicy cloudTrustPolicy, ExplicitConfigurationContext explicitConfigurationContext)
+    public BicepConfigurationManager(
+        IFileExplorer fileExplorer,
+        CloudConfigurationTrustPolicy cloudTrustPolicy,
+        ExplicitConfigurationContext explicitConfigurationContext,
+        BicepEnvironmentSettings environmentSettings)
     {
         this.fileExplorer = fileExplorer;
         this.cloudTrustPolicy = cloudTrustPolicy;
         this.explicitConfigurationContext = explicitConfigurationContext;
+        this.environmentDiagnostics = environmentSettings.ArtifactCacheDirectory.IsSuccess(out _, out var diagnostic) ? [] : [new(null, diagnostic)];
     }
 
     public IBicepConfigurationChain GetConfigurationChain(IOUri sourceFileUri) =>
@@ -126,8 +133,11 @@ public class BicepConfigurationManager : IBicepConfigurationManager
     }
 
     /// <param name="configFileUris">The files that were read before loading stopped, so their diagnostics can be published (or cleared).</param>
-    private static IBicepConfigurationChain GetBuiltInChain(ImmutableArray<IOUri> configFileUris, ImmutableArray<ConfigurationDiagnostic> diagnostics) =>
-        new BicepConfigurationChain(BicepConfiguration.BuiltIn, configFileUris, diagnostics);
+    private IBicepConfigurationChain GetBuiltInChain(ImmutableArray<IOUri> configFileUris, ImmutableArray<ConfigurationDiagnostic> diagnostics) =>
+        CreateChain(BicepConfiguration.BuiltIn, configFileUris, diagnostics);
+
+    private IBicepConfigurationChain CreateChain(IBicepConfiguration configuration, ImmutableArray<IOUri> configFileUris, ImmutableArray<ConfigurationDiagnostic> diagnostics) =>
+        new BicepConfigurationChain(configuration, configFileUris, [.. diagnostics, .. this.environmentDiagnostics]);
 
     private ChainCacheEntry LoadChain(IFileHandle leafFileHandle)
     {
@@ -162,6 +172,8 @@ public class BicepConfigurationManager : IBicepConfigurationManager
             return GetBuiltInChain(fileUris, [chainError]);
         }
 
+        // Warnings that don't change the configuration are reported however loading ends.
+        var warnings = GetDeprecatedSettingWarnings(resolution.Files);
         var merged = ConfigurationMerger.Merge(BicepConfiguration.BuiltInConfigurationElement, resolution.Files);
 
         IBicepConfiguration configuration;
@@ -173,16 +185,16 @@ public class BicepConfigurationManager : IBicepConfigurationManager
         {
             var declaringFileUri = merged.Provenance.GetDeclaringFile(exception.PropertyPath) ?? leafUri;
 
-            return GetBuiltInChain(fileUris, [new(declaringFileUri, ConfigDiagnosticBuilder.InvalidBicepConfigFile(declaringFileUri, exception.Message))]);
+            return GetBuiltInChain(fileUris, [new(declaringFileUri, ConfigDiagnosticBuilder.InvalidBicepConfigFile(declaringFileUri, exception.Message)), .. warnings]);
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
-            return GetBuiltInChain(fileUris, [new(leafUri, ConfigDiagnosticBuilder.InvalidBicepConfigFile(leafUri, exception.Message))]);
+            return GetBuiltInChain(fileUris, [new(leafUri, ConfigDiagnosticBuilder.InvalidBicepConfigFile(leafUri, exception.Message)), .. warnings]);
         }
 
         if (!cloudTrustPolicy.TryGetIsTrusted(configuration.Cloud).IsSuccess(out var isTrusted, out var trustPolicyDiagnostic))
         {
-            return GetBuiltInChain(fileUris, [new(null, trustPolicyDiagnostic)]);
+            return GetBuiltInChain(fileUris, [new(null, trustPolicyDiagnostic), .. warnings]);
         }
 
         if (!isTrusted)
@@ -193,10 +205,30 @@ public class BicepConfigurationManager : IBicepConfigurationManager
                 merged.Provenance.GetDeclaringFile(ConfigurationPropertyPath.Create(BicepConfiguration.CloudKey, "profiles", profileName)) ??
                 leafUri;
 
-            return GetBuiltInChain(fileUris, [new(selectingFileUri, ConfigDiagnosticBuilder.UntrustedCloudProfile(selectingFileUri, profileName))]);
+            return GetBuiltInChain(fileUris, [new(selectingFileUri, ConfigDiagnosticBuilder.UntrustedCloudProfile(selectingFileUri, profileName)), .. warnings]);
         }
 
-        return new BicepConfigurationChain(configuration, fileUris, []);
+        return CreateChain(configuration, fileUris, warnings);
+    }
+
+    private static ImmutableArray<ConfigurationDiagnostic> GetDeprecatedSettingWarnings(ImmutableArray<ConfigurationFile> files)
+    {
+        // Every file that sets a deprecated setting is reported, not only the one whose value wins, so that every copy gets removed.
+        var warnings = ImmutableArray.CreateBuilder<ConfigurationDiagnostic>();
+
+        foreach (var file in files)
+        {
+            if (file.Root.TryGetProperty(BicepConfiguration.CacheRootDirectoryKey, out var cacheRootDirectory) &&
+                cacheRootDirectory.ValueKind != JsonValueKind.Null)
+            {
+                warnings.Add(new(file.Uri, ConfigDiagnosticBuilder.DeprecatedBicepConfigSetting(
+                    BicepConfiguration.CacheRootDirectoryKey,
+                    file.Uri,
+                    $"Set the {BicepEnvironmentVariables.ArtifactCacheDir} environment variable instead.")));
+            }
+        }
+
+        return warnings.ToImmutable();
     }
 
     private ResultWithDiagnostic<ConfigurationFile>? TryReadFile(IOUri fileUri)

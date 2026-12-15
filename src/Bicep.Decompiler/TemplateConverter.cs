@@ -588,6 +588,13 @@ namespace Bicep.Decompiler
         private ParameterDeclarationSyntax ParseParam(JProperty value)
         {
             var paramObj = TemplateHelpers.AssertObject(value.Value, $"Expected parameter '{value.Name}' to be an object");
+            if (!TemplateHelpers.HasProperty(paramObj, "$ref") &&
+                TemplateHelpers.GetNestedProperty(paramObj, "metadata", LanguageConstants.MetadataResourceDerivedTypePropertyName) is null &&
+                TemplateHelpers.GetProperty(paramObj, "type")?.Value is not JValue { Type: JTokenType.String })
+            {
+                throw new ConversionFailedException($"Parameter '{value.Name}' is missing the required 'type' property. ARM template parameters must declare a type, for example \"type\": \"string\".", value);
+            }
+
             var finalTypeSyntax = typeSchemaConverter.ParseTypeSchema(paramObj, allowAllowedValuesAsUnion: false, out var decoratorsAndNewLines, ParameterAllowedProperties);
 
             // If there are decorators, insert a NewLine token at the beginning to make it more readable.

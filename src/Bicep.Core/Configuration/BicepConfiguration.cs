@@ -92,7 +92,7 @@ namespace Bicep.Core.Configuration
             Documentation = documentation;
             Compiler = compiler;
             ExperimentalFeaturesEnabled = experimentalFeaturesEnabled;
-            CacheRootDirectory = ExpandCacheRootDirectory(cacheRootDirectory);
+            CacheRootDirectory = cacheRootDirectory;
             ExperimentalFeaturesWarning = experimentalFeaturesWarning;
             ConfigFileUri = configFileUri;
             Diagnostics = diagnostics?.ToImmutableArray() ?? [];
@@ -222,30 +222,5 @@ namespace Bicep.Core.Configuration
         public ImmutableArray<IDiagnostic> Diagnostics { get; }
 
         public IEnumerable<IDiagnostic> GetDiagnostics() => Diagnostics;
-
-        /// <summary>
-        /// Expands a leading '~' in the cache root directory path to the user's home directory.
-        /// </summary>
-        private static string? ExpandCacheRootDirectory(string? cacheRootDirectory)
-        {
-            if (string.IsNullOrEmpty(cacheRootDirectory) || cacheRootDirectory[0] != '~')
-            {
-                return cacheRootDirectory;
-            }
-
-            var homeDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-
-            if (cacheRootDirectory.Length == 1)
-            {
-                return homeDirectory;
-            }
-
-            if (cacheRootDirectory[1] is '/' or '\\')
-            {
-                return $"{homeDirectory}{cacheRootDirectory[1..]}";
-            }
-
-            return cacheRootDirectory;
-        }
     }
 }

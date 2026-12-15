@@ -7,6 +7,7 @@ using Bicep.Cli.Arguments;
 using Bicep.Cli.Constants;
 using Bicep.Cli.Helpers.Repl;
 using Bicep.Cli.Services;
+using Bicep.Core;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Navigation;
 using Bicep.Core.Parsing;
@@ -28,7 +29,7 @@ namespace Bicep.Cli.Commands;
 /// </summary>
 public class ConsoleCommand(
     IOContext io,
-    IEnvironment environment,
+    BicepVersionInfo bicepVersion,
     ReplEnvironment replEnvironment) : ICommand
 {
     private const string FirstLinePrefix = "> ";
@@ -134,7 +135,7 @@ public class ConsoleCommand(
             return 0;
         }
 
-        await io.Output.Writer.WriteLineAsync($"Bicep Console version {environment.GetVersionString()}");
+        await io.Output.Writer.WriteLineAsync($"Bicep Console version {bicepVersion}");
         await io.Output.Writer.WriteLineAsync("Type 'help' for available commands, press ESC or CTRL+C to quit.");
         await io.Output.Writer.WriteLineAsync("Multi-line input supported.");
         await io.Output.Writer.WriteLineAsync(string.Empty);
