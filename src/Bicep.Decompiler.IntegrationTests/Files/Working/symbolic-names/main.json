@@ -1,0 +1,184 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "languageVersion": "2.0",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "storageAccountName": {
+      "type": "string"
+    },
+    "containerName": {
+      "type": "string",
+      "defaultValue": "logs"
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]"
+    },
+    "storageNames": {
+      "type": "array",
+      "defaultValue": [
+        "sa1",
+        "sa2"
+      ]
+    }
+  },
+  "resources": {
+    "sa": {
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2022-09-01",
+      "name": "[parameters('storageAccountName')]",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "Standard_LRS"
+      },
+      "kind": "StorageV2",
+      "properties": {
+        "accessTier": "Hot"
+      }
+    },
+    "sa::blobService": {
+      "type": "Microsoft.Storage/storageAccounts/blobServices",
+      "apiVersion": "2022-09-01",
+      "name": "[format('{0}/default', parameters('storageAccountName'))]",
+      "dependsOn": [
+        "sa"
+      ]
+    },
+    "sa::blobService::container": {
+      "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+      "apiVersion": "2022-09-01",
+      "name": "[format('{0}/default/{1}', resourceInfo('sa').name, parameters('containerName'))]",
+      "dependsOn": [
+        "sa::blobService"
+      ]
+    },
+    "existingKv": {
+      "existing": true,
+      "type": "Microsoft.KeyVault/vaults",
+      "apiVersion": "2022-07-01",
+      "name": "my-existing-kv"
+    },
+    "scopedExistingKv": {
+      "existing": true,
+      "type": "Microsoft.KeyVault/vaults",
+      "apiVersion": "2022-07-01",
+      "subscriptionId": "00000000-0000-0000-0000-000000000000",
+      "resourceGroup": "other-rg",
+      "name": "other-kv"
+    },
+    "lockOnExisting": {
+      "type": "Microsoft.Authorization/locks",
+      "apiVersion": "2020-05-01",
+      "scope": "[resourceId('Microsoft.KeyVault/vaults', 'my-existing-kv')]",
+      "name": "DontDelete",
+      "properties": {
+        "level": "CanNotDelete"
+      }
+    },
+    "loopedStorage": {
+      "copy": {
+        "name": "loopedStorage",
+        "count": "[length(parameters('storageNames'))]"
+      },
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2022-09-01",
+      "name": "[parameters('storageNames')[copyIndex()]]",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "Standard_LRS"
+      },
+      "kind": "StorageV2"
+    },
+    "dependentLoop": {
+      "copy": {
+        "name": "dependentLoop",
+        "count": "[length(parameters('storageNames'))]"
+      },
+      "type": "Microsoft.Storage/storageAccounts/blobServices",
+      "apiVersion": "2022-09-01",
+      "name": "[format('{0}/default', parameters('storageNames')[copyIndex()])]",
+      "dependsOn": [
+        "[format('loopedStorage[{0}]', copyIndex())]"
+      ]
+    },
+    "afterFirstLooped": {
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2022-09-01",
+      "name": "afterfirst",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "Standard_LRS"
+      },
+      "kind": "StorageV2",
+      "dependsOn": [
+        "[format('loopedStorage[{0}]', 0)]",
+        "sa"
+      ]
+    },
+    "myMod": {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2022-09-01",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "storageEndpoint": {
+            "value": "[reference('sa').primaryEndpoints.blob]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "storageEndpoint": {
+              "type": "string"
+            }
+          },
+          "resources": {},
+          "outputs": {
+            "endpointOut": {
+              "type": "string",
+              "value": "[parameters('storageEndpoint')]"
+            },
+            "secretOut": {
+              "type": "securestring",
+              "value": "[parameters('storageEndpoint')]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "sa"
+      ]
+    }
+  },
+  "outputs": {
+    "blobEndpoint": {
+      "type": "string",
+      "value": "[reference('sa').primaryEndpoints.blob]"
+    },
+    "saFullKind": {
+      "type": "string",
+      "value": "[reference('sa', '2022-09-01', 'full').kind]"
+    },
+    "saKey": {
+      "type": "securestring",
+      "value": "[listKeys('sa', '2022-09-01').keys[0].value]"
+    },
+    "firstLoopedEndpoint": {
+      "type": "string",
+      "value": "[reference('loopedStorage[0]').primaryEndpoints.blob]"
+    },
+    "modOutput": {
+      "type": "string",
+      "value": "[reference('myMod').outputs.endpointOut.value]"
+    },
+    "modSecretOutput": {
+      "type": "securestring",
+      "value": "[listOutputsWithSecureValues('myMod', '2022-09-01').secretOut]"
+    }
+  }
+}

@@ -34,10 +34,16 @@ namespace Bicep.Decompiler
         public string? TryLookupResourceName(string? typeString, LanguageExpression nameExpression)
             => parent.TryLookupResourceName(typeString, nameExpression);
 
+        public string? TryLookupSymbolicName(string symbolicName)
+            => parent.TryLookupSymbolicName(symbolicName);
+
         public string? TryRequestName(NameType nameType, string desiredName)
             => throw new NotImplementedException();
 
         public string? TryRequestResourceName(string typeString, LanguageExpression nameExpression)
+            => throw new NotImplementedException();
+
+        public string? TryRequestResourceName(string symbolicName, string typeString, LanguageExpression? nameExpression)
             => throw new NotImplementedException();
     }
 }
