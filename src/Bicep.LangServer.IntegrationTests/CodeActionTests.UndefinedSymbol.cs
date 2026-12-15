@@ -444,6 +444,138 @@ public partial class CodeActionTests : CodeActionTestBase
         }
         """,
         DisplayName = "Nested child resource property -> full qualified resourceInput type")]
+    [DataRow(
+        "output items string[] = |missingItems",
+        "Create variable 'missingItems'",
+        """
+        var missingItems = []
+
+        output items string[] = missingItems
+        """,
+        DisplayName = "Array output -> empty array var initializer")]
+    [DataRow(
+        """
+        @discriminator('kind')
+        type Shape = { kind: 'circle', radius: int } || { kind: 'square', side: int }
+
+        output s Shape = |myShape
+        """,
+        "Create variable 'myShape'",
+        """
+        @discriminator('kind')
+        type Shape = { kind: 'circle', radius: int } | { kind: 'square', side: int }
+
+        var myShape = {
+          kind: ''
+        }
+
+        output s Shape = myShape
+        """,
+        DisplayName = "Discriminated object type -> var initializer with discriminator")]
+    [DataRow(
+        "output tier ('Hot' || 'Cool') = |myTier",
+        "Create variable 'myTier'",
+        """
+        var myTier = 'Cool'
+
+        output tier ('Hot' | 'Cool') = myTier
+        """,
+        DisplayName = "String literal union -> var initializer picks first literal")]
+    [DataRow(
+        "var x = |missingVal",
+        "Create parameter 'missingVal'",
+        """
+        param missingVal object? /* unknown */
+
+        var x = missingVal
+        """,
+        DisplayName = "Unknown context -> fallback object? param")]
+    [DataRow(
+        "var x = |missingVal",
+        "Create variable 'missingVal'",
+        """
+        var missingVal = ''
+
+        var x = missingVal
+        """,
+        DisplayName = "Unknown context -> fallback empty string var")]
+    [DataRow(
+        "output ok bool = true && |isReady",
+        "Create parameter 'isReady'",
+        """
+        param isReady bool
+
+        output ok bool = true && isReady
+        """,
+        DisplayName = "Logical and -> bool param")]
+    [DataRow(
+        "output neg int = -|offset",
+        "Create parameter 'offset'",
+        """
+        param offset int
+
+        output neg int = -offset
+        """,
+        DisplayName = "Unary minus -> int param")]
+    [DataRow(
+        "output items int[] = [|missingItem]",
+        "Create parameter 'missingItem'",
+        """
+        param missingItem int
+
+        output items int[] = [missingItem]
+        """,
+        DisplayName = "Array item -> element type param")]
+    [DataRow(
+        """
+        type MyType = {
+          name: string
+        }
+
+        param p MyType = |defaultVal
+        """,
+        "Create parameter 'defaultVal'",
+        """
+        type MyType = {
+          name: string
+        }
+
+        param defaultVal MyType
+
+        param p MyType = defaultVal
+        """,
+        DisplayName = "Parameter default value with UDT -> preserves UDT alias")]
+    [DataRow(
+        """
+        type MyType = {
+          name: string
+        }
+
+        var v MyType = |defaultVal
+        """,
+        "Create parameter 'defaultVal'",
+        """
+        type MyType = {
+          name: string
+        }
+
+        param defaultVal MyType
+
+        var v MyType = defaultVal
+        """,
+        DisplayName = "Typed variable declaration with UDT -> preserves UDT alias")]
+    [DataRow(
+        """
+        var existingVar = 'a'
+        output out string = |missingVar
+        """,
+        "Create variable 'missingVar'",
+        """
+        var existingVar = 'a'
+        var missingVar = ''
+        output out string = missingVar
+        """,
+        DisplayName = "Existing var above -> inserts new var immediately after")]
     public async Task UndefinedSymbolQuickFixShouldGenerateExpectedDeclaration(string inputWithCursor, string expectedTitle, string expectedOutput)
     {
         var server = await ServerWithNamespaceProvider.GetAsync();
@@ -489,6 +621,18 @@ public partial class CodeActionTests : CodeActionTestBase
     }
 
     [TestMethod]
+    public async Task RepeatedUndefinedSymbolInSelectionShouldNotDuplicateQuickFixes()
+    {
+        var server = await ServerWithBuiltInTypes.GetAsync();
+        var (actions, _) = await GetCodeActionsForSyntaxTest(
+            "output total int = <<replicas + replicas>>",
+            server: server);
+
+        actions.Should().ContainSingle(a => a.Title == "Create parameter 'replicas'");
+        actions.Should().ContainSingle(a => a.Title == "Create variable 'replicas'");
+    }
+
+    [TestMethod]
     [DataRow(
         "param enc resourceInput<'Microsoft.Storage/storageAccounts@2025-06-01'>.properties.encryption",
         """
@@ -500,6 +644,28 @@ public partial class CodeActionTests : CodeActionTestBase
         "encryption",
         "param encryption resourceInput<'Microsoft.Storage/storageAccounts@2025-06-01'>.properties.encryption",
         DisplayName = "Module resourceInput param -> preserves resourceInput")]
+    [DataRow(
+        "param enc resourceInput<'Microsoft.Storage/storageAccounts@2025-06-01'>.properties.encryption",
+        """
+        module storage 'mod.bicep' = if (true) {
+          name: 'myModule'
+          params: { enc: encryption }
+        }
+        """,
+        "encryption",
+        "param encryption resourceInput<'Microsoft.Storage/storageAccounts@2025-06-01'>.properties.encryption",
+        DisplayName = "Conditional module resourceInput param -> preserves resourceInput")]
+    [DataRow(
+        "param enc resourceInput<'Microsoft.Storage/storageAccounts@2025-06-01'>.properties.encryption",
+        """
+        module storage 'mod.bicep' = [for i in range(0, 2): {
+          name: 'myModule-${i}'
+          params: { enc: encryption }
+        }]
+        """,
+        "encryption",
+        "param encryption resourceInput<'Microsoft.Storage/storageAccounts@2025-06-01'>.properties.encryption",
+        DisplayName = "Loop module resourceInput param -> preserves resourceInput")]
     [DataRow(
         """
         type myLocalType = {
@@ -584,7 +750,7 @@ public partial class CodeActionTests : CodeActionTestBase
             param myParam = missingVar
             """;
 
-        var (codeActions, _) = await GetCodeActionsForMultiFileUndefinedSymbol(
+        var (codeActions, file) = await GetCodeActionsForMultiFileUndefinedSymbol(
             "main.bicepparam",
             paramContents,
             [("main.bicep", mainBicep)]);
@@ -592,6 +758,10 @@ public partial class CodeActionTests : CodeActionTestBase
         var titles = codeActions.Select(x => x.Title).ToList();
         titles.Should().Contain("Create variable 'missingVar'");
         titles.Should().NotContain("Create parameter 'missingVar'");
+
+        var action = codeActions.Single(x => x.Title == "Create variable 'missingVar'");
+        var result = LspRefactoringHelper.ApplyCodeAction(file, action).Text;
+        result.Should().Contain("var missingVar = ''");
     }
 
     private async Task<(IReadOnlyList<CodeAction> actions, LanguageClientFile file)> GetCodeActionsForMultiFileUndefinedSymbol(
