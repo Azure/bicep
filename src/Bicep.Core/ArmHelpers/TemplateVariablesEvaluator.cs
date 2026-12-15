@@ -142,7 +142,7 @@ internal class TemplateVariablesEvaluator
         if (TryGetRawUnevaluatedCopyDeclaration(name) is JObject copiedVariable)
         {
             if (!copiedVariable.TryGetValue(CopyCountPropertyName, StringComparison.OrdinalIgnoreCase, out var copyCountToken) ||
-                ExpressionsEngine.EvaluateLanguageExpressionAsInteger(copyCountToken, evaluationContext, new())?.ToObject<int>() is not { } copyCount)
+                ExpressionsEngine.EvaluateLanguageExpressionAsInteger(copyCountToken, evaluationContext, new())?.Value<int>() is not { } copyCount)
             {
                 throw new InvalidOperationException($"The '{name}' variable did not declare a valid copy count.");
             }
@@ -237,7 +237,7 @@ internal class TemplateVariablesEvaluator
         return startIndexArgument?.EvaluateExpression(evaluationContext) switch
         {
             null => loopIteration,
-            JToken startIndexToken when startIndexToken.Type == JTokenType.Integer => checked(loopIteration + startIndexToken.ToObject<int>()),
+            JToken startIndexToken when startIndexToken.Type == JTokenType.Integer => checked(loopIteration + startIndexToken.Value<int>()),
             _ => throw new InvalidOperationException("Invalid start index encountered."),
         };
     }

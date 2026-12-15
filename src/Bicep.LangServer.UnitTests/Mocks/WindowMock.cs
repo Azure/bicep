@@ -39,7 +39,7 @@ namespace Bicep.LangServer.UnitTests.Mocks
         {
             Mock
               .Setup(m => m.SendNotification(It.IsAny<ShowMessageParams>()))
-              .Callback((IRequest request) =>
+              .Callback((IRequest<Unit> request) =>
               {
                   var @params = (ShowMessageParams)request;
                   Assert.Fail($"{nameof(WindowMock)}: Unexpected ShowMessage call: {@params.Message} [{@params.Type}]");
@@ -53,7 +53,7 @@ namespace Bicep.LangServer.UnitTests.Mocks
         {
             Mock
                 .Setup(m => m.SendNotification(It.IsAny<ShowMessageParams>()))
-                .Callback((IRequest request) =>
+                .Callback((IRequest<Unit> request) =>
                 {
                     var @params = (ShowMessageParams)request;
                     callback(@params);

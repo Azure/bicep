@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Abstractions;
 using Bicep.Cli.Arguments;
 using Bicep.Cli.Commands;
@@ -40,6 +41,7 @@ public class CliJsonRpcServer(
     ExplicitConfigurationScopeFactory explicitConfigurationScopeFactory,
     IBicepConfigurationManager configurationManager) : ICliJsonRpcProtocol
 {
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Newtonsoft.Json is not trimmed (Bicep.Cli publishes with TrimMode=partial).")]
     public static IJsonRpcMessageHandler CreateMessageHandler(Stream inputStream, Stream outputStream)
     {
         var formatter = new JsonMessageFormatter();

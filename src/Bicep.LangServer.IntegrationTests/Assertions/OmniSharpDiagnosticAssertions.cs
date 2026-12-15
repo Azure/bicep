@@ -28,7 +28,7 @@ namespace Bicep.LangServer.IntegrationTests.Assertions
         {
             Execute.Assertion
                 .BecauseOf(because, becauseArgs)
-                .Given(() => Subject.Message)
+                .Given(() => Subject.Message?.String)
                 .ForCondition(x => !string.IsNullOrWhiteSpace(x))
                 .FailWith("Expected message to have content but it was '{0}'", m => m)
                 .Then
@@ -47,7 +47,7 @@ namespace Bicep.LangServer.IntegrationTests.Assertions
         {
             Execute.Assertion
                 .BecauseOf(because, becauseArgs)
-                .Given(() => Subject.Message)
+                .Given(() => Subject.Message?.String)
                 .ForCondition(x => !string.IsNullOrWhiteSpace(x))
                 .FailWith("Expected message to have content but it was '{0}'", m => m)
                 .Then

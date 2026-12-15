@@ -8,6 +8,7 @@ using Bicep.LangServer.IntegrationTests.Helpers;
 using Bicep.LanguageServer.Features.Custom.Visualization;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
@@ -124,9 +125,9 @@ namespace Bicep.LangServer.IntegrationTests
                     new VisualResourceTypeIdentifier("Test.Rp/doesNotExist", "2020-01-01")),
                 default);
 
-            var exception = await request.Should().ThrowAsync<JsonRpcException>()
-                .WithMessage("Resource type \"Test.Rp/doesNotExist@2020-01-01\" was not found.");
-            exception.Which.Error.Should().BeEmpty();
+            // OmniSharp's client surfaces RequestFailed errors as RequestFailedException without the server's message.
+            var exception = await request.Should().ThrowAsync<RequestFailedException>();
+            exception.Which.ErrorCode.Should().Be(ErrorCodes.RequestFailed);
         }
 
         [TestMethod]

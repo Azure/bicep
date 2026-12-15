@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Bicep.Cli.Arguments;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Semantics;
@@ -89,6 +90,7 @@ public class DiagnosticLogger
         }
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Newtonsoft.Json is not trimmed (Bicep.Cli publishes with TrimMode=partial).")]
     private static void LogSarifDiagnostics(
         TextWriter writer,
         ImmutableDictionary<BicepSourceFile, ImmutableArray<IDiagnostic>> diagnosticsByBicepFile,

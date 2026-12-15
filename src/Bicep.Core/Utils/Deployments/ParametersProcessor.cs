@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using System.Diagnostics.CodeAnalysis;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -25,6 +26,7 @@ public static class ParametersProcessor
     /// <param name="parametersFile">The parameters file.</param>
     /// <param name="onResolveExternalInput">The callback to resolve an external input.</param>
     /// <returns>The updated parameters file.</returns>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Newtonsoft.Json is not trimmed (Bicep.Cli publishes with TrimMode=partial).")]
     public static async Task<string> Process(string parametersFile, ResolveExternalInput onResolveExternalInput)
     {
         // Intentionally avoid using a typed class here, because we don't want to interfere
@@ -80,6 +82,7 @@ public static class ParametersProcessor
             .Properties()
             .FirstOrDefault(p => string.Equals(p.Name, propertyName, StringComparison.OrdinalIgnoreCase))?.Value;
 
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Newtonsoft.Json is not trimmed (Bicep.Cli publishes with TrimMode=partial).")]
     private static JObject? TryParse(string json)
     {
         try

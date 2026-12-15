@@ -13,7 +13,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 namespace Bicep.Wasm.LanguageServer;
 
 [Method(SetWorkspaceFilesHandler.MethodName, Direction.ClientToServer)]
-public record SetWorkspaceFilesParams(IReadOnlyDictionary<string, string> Files) : IRequest;
+public record SetWorkspaceFilesParams(IReadOnlyDictionary<string, string> Files) : IRequest<Unit>;
 
 /// <summary>
 /// Mirrors the playground workspace into the in-memory file system, which the language server reads for files that

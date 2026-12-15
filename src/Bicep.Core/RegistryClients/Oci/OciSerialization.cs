@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
@@ -31,6 +32,7 @@ namespace Bicep.Core.RegistryClients.Oci
             serializer.Serialize(writer, obj);
         }
 
+        [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Newtonsoft.Json is not trimmed (Bicep.Cli publishes with TrimMode=partial).")]
         private static JsonSerializer CreateSerializer()
         {
             return JsonSerializer.Create(new JsonSerializerSettings

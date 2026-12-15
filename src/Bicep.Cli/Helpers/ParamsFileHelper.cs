@@ -24,8 +24,8 @@ public static class ParamsFileHelper
             JTokenType.String => SyntaxFactory.CreateStringLiteral(value.ToString(CultureInfo.InvariantCulture)),
             JTokenType.Integer => SyntaxFactory.CreatePositiveOrNegativeInteger(value.Value<long>()),
             // Floats are currently not supported in Bicep, so fall back to the default behavior of "any"
-            JTokenType.Float => SyntaxFactory.CreateFunctionCall("json", SyntaxFactory.CreateStringLiteral(value.ToObject<double>().ToString(CultureInfo.InvariantCulture))),
-            JTokenType.Boolean => SyntaxFactory.CreateBooleanLiteral(value.ToObject<bool>()),
+            JTokenType.Float => SyntaxFactory.CreateFunctionCall("json", SyntaxFactory.CreateStringLiteral(value.Value<double>().ToString(CultureInfo.InvariantCulture))),
+            JTokenType.Boolean => SyntaxFactory.CreateBooleanLiteral(value.Value<bool>()),
             JTokenType.Null => SyntaxFactory.CreateNullLiteral(),
             _ => throw new InvalidOperationException($"Cannot parse JSON object. Unsupported value token type: {value.Type}"),
         },

@@ -7,6 +7,7 @@ using Bicep.Core.UnitTests.Utils;
 using Bicep.LangServer.IntegrationTests.Helpers;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.JsonRpc.Server;
 using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
@@ -67,9 +68,9 @@ var blah = '${test}'
 
         Func<Task> request = async () => await file.RequestRename(cursor, "NewIdentifier");
 
-        var exception = await request.Should().ThrowAsync<JsonRpcException>()
-            .WithMessage("The selected location does not contain a renameable Bicep symbol.");
-        exception.Which.Error.Should().BeEmpty();
+        // OmniSharp's client surfaces RequestFailed errors as RequestFailedException without the server's message.
+        var exception = await request.Should().ThrowAsync<RequestFailedException>();
+        exception.Which.ErrorCode.Should().Be(ErrorCodes.RequestFailed);
     }
 
     [TestMethod]
@@ -107,8 +108,8 @@ var blah = '${test}'
 
         Func<Task> request = async () => await file.RequestPrepareRename(cursor);
 
-        var exception = await request.Should().ThrowAsync<JsonRpcException>()
-            .WithMessage("The selected location does not contain a renameable Bicep symbol.");
-        exception.Which.Error.Should().BeEmpty();
+        // OmniSharp's client surfaces RequestFailed errors as RequestFailedException without the server's message.
+        var exception = await request.Should().ThrowAsync<RequestFailedException>();
+        exception.Which.ErrorCode.Should().Be(ErrorCodes.RequestFailed);
     }
 }

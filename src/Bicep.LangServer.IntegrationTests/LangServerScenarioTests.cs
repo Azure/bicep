@@ -111,7 +111,7 @@ param foo = 'abc'
         // diagnostics are published twice (once on open, once when restoration complete).
         // in this test, they can come back out of order, so we just combine and assert on either.
         var allDiags = diags.Diagnostics.Concat(diags2.Diagnostics);
-        allDiags.Should().ContainSingle(x => x.Message.Contains("Expected a value of type \"bool\" but the provided value is of type \"'abc'\"."));
+        allDiags.Should().ContainSingle(x => x.Message.String!.Contains("Expected a value of type \"bool\" but the provided value is of type \"'abc'\"."));
 
         // the published module now has the correct type
         await publish("param foo string");
