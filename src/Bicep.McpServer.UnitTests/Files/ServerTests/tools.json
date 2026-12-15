@@ -1,13 +1,18 @@
 [
   {
     "name": "build_bicep",
-    "description": "Compiles a Bicep file (.bicep) to an ARM template JSON string and returns the result along with any diagnostics.\n\nUse this tool to:\n- Compile Bicep source code to ARM template JSON\n- Check for compilation errors before deployment\n- Obtain the ARM template output for inspection or deployment\n\nThe compiled ARM template JSON is returned along with any compilation diagnostics (errors, warnings, and informational messages).\nThe file path must be absolute. If compilation fails due to errors, the Template field will be null.",
+    "description": "Compiles a Bicep file (.bicep) to an ARM template JSON string and returns the result along with any diagnostics.\n\nUse this tool to:\n- Compile Bicep source code to ARM template JSON\n- Check for compilation errors and linter diagnostics before deployment\n- Obtain the ARM template output for inspection or deployment\n\nThe compiled ARM template JSON is returned along with any compilation diagnostics (errors, warnings, and informational messages).\nSet excludeOutput to true to omit the compiled ARM template JSON when only checking diagnostics/linting.\nThe file path must be absolute. If compilation fails due to errors or excludeOutput is true, the Template field will be null.",
     "jsonSchema": {
       "type": "object",
       "properties": {
         "filePath": {
           "description": "The path to the .bicep file",
           "type": "string"
+        },
+        "excludeOutput": {
+          "description": "When true, omits the compiled ARM template JSON from the response to reduce payload size when only checking diagnostics/linting. Default: false",
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [
@@ -22,7 +27,7 @@
           "type": "boolean"
         },
         "template": {
-          "description": "The compiled ARM template JSON, or null if compilation failed",
+          "description": "The compiled ARM template JSON, or null if compilation failed or output was excluded",
           "type": [
             "string",
             "null"
@@ -89,13 +94,18 @@
   },
   {
     "name": "build_bicepparam",
-    "description": "Compiles a Bicep parameters file (.bicepparam) to a parameters JSON string and returns the result along with any diagnostics.\n\nUse this tool to:\n- Compile Bicep parameters source code to ARM parameters JSON\n- Check for compilation errors before deployment\n- Obtain the parameters JSON output for inspection or deployment\n\nThe compiled parameters JSON and the associated ARM template JSON are returned along with any compilation diagnostics (errors, warnings, and informational messages).\nThe file path must be absolute. If compilation fails due to errors, the Parameters field will be null.",
+    "description": "Compiles a Bicep parameters file (.bicepparam) to a parameters JSON string and returns the result along with any diagnostics.\n\nUse this tool to:\n- Compile Bicep parameters source code to ARM parameters JSON\n- Check for compilation errors and linter diagnostics before deployment\n- Obtain the parameters JSON output for inspection or deployment\n\nThe compiled parameters JSON and the associated ARM template JSON are returned along with any compilation diagnostics (errors, warnings, and informational messages).\nSet excludeOutput to true to omit the compiled parameters JSON and ARM template JSON when only checking diagnostics/linting.\nThe file path must be absolute. If compilation fails due to errors or excludeOutput is true, the Parameters and Template fields will be null.",
     "jsonSchema": {
       "type": "object",
       "properties": {
         "filePath": {
           "description": "The path to the .bicepparam file",
           "type": "string"
+        },
+        "excludeOutput": {
+          "description": "When true, omits the compiled parameters JSON and ARM template JSON from the response to reduce payload size when only checking diagnostics/linting. Default: false",
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [
@@ -110,14 +120,14 @@
           "type": "boolean"
         },
         "parameters": {
-          "description": "The compiled parameters JSON, or null if compilation failed",
+          "description": "The compiled parameters JSON, or null if compilation failed or output was excluded",
           "type": [
             "string",
             "null"
           ]
         },
         "template": {
-          "description": "The compiled ARM template JSON, or null if not applicable or compilation failed",
+          "description": "The compiled ARM template JSON, or null if not applicable, compilation failed, or output was excluded",
           "type": [
             "string",
             "null"
@@ -185,7 +195,7 @@
   },
   {
     "name": "decompile_arm_parameters_file",
-    "description": "Converts an ARM template parameters JSON file into Bicep parameters syntax (.bicepparam).\n\nUse this tool to:\n- Migrate ARM JSON parameter files to Bicep parameters format\n- Convert deployment parameter files when modernizing to Bicep\n- Generate .bicepparam files from existing ARM deployments\n\nAccepts files with .json, .jsonc, or .arm extensions. The file path must be absolute.\n\nThe generated .bicepparam file includes a 'using' statement placeholder that must be completed, all parameters with their values preserved, and KeyVault references converted to az.getSecret() function calls if present.",
+    "description": "Converts an ARM template parameters JSON file into Bicep parameters syntax (.bicepparam).\n\nUse this tool to:\n- Migrate ARM JSON parameter files to Bicep parameters format\n- Convert deployment parameter files when modernizing to Bicep\n- Generate .bicepparam files from existing ARM deployments\n\nAccepts files with .json, .jsonc, or .arm extensions. The file path must be absolute.\nThis tool returns the entrypoint URI and generated file contents without writing files to disk.\n\nThe generated .bicepparam file includes a 'using' statement placeholder that must be completed, all parameters with their values preserved, and KeyVault references converted to az.getSecret() function calls if present.",
     "jsonSchema": {
       "type": "object",
       "properties": {
@@ -222,7 +232,7 @@
   },
   {
     "name": "decompile_arm_template_file",
-    "description": "Converts an Azure Resource Manager (ARM) template JSON file into modern Bicep syntax (.bicep).\n\nUse this tool to:\n- Migrate existing ARM JSON templates to the more readable and maintainable Bicep language\n- Learn Bicep syntax by seeing how JSON templates translate to Bicep\n- Modernize legacy infrastructure-as-code\n\nAccepts files with .json, .jsonc, or .arm extensions. The file path must be absolute.\nThe result includes the entrypoint URI and all generated Bicep files (which may include additional modules for nested/linked templates).\n\nNote: Decompilation is a best-effort process. Some ARM template features may require manual adjustment in the generated Bicep code. Review the output for any TODO comments or warnings.",
+    "description": "Converts an Azure Resource Manager (ARM) template JSON file into modern Bicep syntax (.bicep).\n\nUse this tool to:\n- Migrate existing ARM JSON templates to the more readable and maintainable Bicep language\n- Learn Bicep syntax by seeing how JSON templates translate to Bicep\n- Modernize legacy infrastructure-as-code\n\nAccepts files with .json, .jsonc, or .arm extensions. The file path must be absolute.\nThis tool returns the entrypoint URI and all generated Bicep files (which may include additional modules for nested/linked templates) without writing files to disk.\n\nNote: Decompilation is a best-effort process. Some ARM template features may require manual adjustment in the generated Bicep code. Review the output for any TODO comments or warnings.",
     "jsonSchema": {
       "type": "object",
       "properties": {
@@ -259,7 +269,7 @@
   },
   {
     "name": "format_bicep_file",
-    "description": "Formats a Bicep file (.bicep) or Bicep parameters file (.bicepparam) according to official Bicep formatting standards.\n\nUse this tool to:\n- Apply consistent code formatting (indentation, spacing, line breaks) to Bicep files\n- Clean up manually edited or generated Bicep code before saving\n- Ensure code follows team formatting conventions\n\nThe formatter respects configuration settings from bicepconfig.json if present in the file's directory hierarchy, including:\n- Indentation style (spaces vs tabs) and size\n- Newline character (LF, CRLF, CR)\n- Whether to insert a final newline\n\nThe file path must be absolute. Formatting preserves semantic meaning and only changes whitespace and layout. Files with syntax errors will still be formatted to the extent possible.",
+    "description": "Formats a Bicep file (.bicep) or Bicep parameters file (.bicepparam) according to official Bicep formatting standards.\n\nUse this tool to:\n- Apply consistent code formatting (indentation, spacing, line breaks) to Bicep files\n- Clean up manually edited or generated Bicep code before saving\n- Ensure code follows team formatting conventions\n\nThe formatter respects configuration settings from bicepconfig.json if present in the file's directory hierarchy, including:\n- Indentation style (spaces vs tabs) and size\n- Newline character (LF, CRLF, CR)\n- Whether to insert a final newline\n\nThe file path must be absolute. This tool returns the formatted content without modifying the file on disk. Formatting preserves semantic meaning and only changes whitespace and layout. Files with syntax errors will still be formatted to the extent possible.",
     "jsonSchema": {
       "type": "object",
       "properties": {
@@ -338,7 +348,7 @@
   },
   {
     "name": "get_bicep_best_practices",
-    "description": "Retrieves comprehensive, up-to-date best practices and coding standards for authoring Bicep templates.\nUse this tool when:\n- Generating new Bicep code to ensure it follows current best practices\n- Reviewing existing Bicep code for quality improvements\n- Learning recommended patterns for common scenarios\n- Understanding security, maintainability, and reliability guidelines\nCovers naming conventions, code organization, parameter usage, resource declarations, module composition, security recommendations, performance optimization, and testing approaches.\nThe practices are maintained by the Bicep team and reflect current recommended approaches.",
+    "description": "Retrieves up-to-date best practices and coding standards for authoring Bicep templates.\nUse this tool when:\n- Generating new Bicep code to ensure it follows current best practices\n- Reviewing or modifying existing Bicep code for quality improvements\n- Learning recommended patterns for common scenarios\n- Understanding security, maintainability, and reliability guidelines\nCovers module and parameter usage, repository compatibility and verification, resource and child-resource declarations, user-defined and resource-derived types, secret handling, null-handling syntax, extensions, and formatting.\nThe practices are maintained by the Bicep team and reflect current recommended approaches.",
     "jsonSchema": {
       "type": "object",
       "properties": {}
@@ -358,7 +368,7 @@
   },
   {
     "name": "get_deployment_snapshot",
-    "description": "Creates a deployment snapshot from a Bicep parameters file (.bicepparam) by compiling it and pre-expanding the resulting ARM template.\nThe snapshot contains the predicted resources (as they would appear in a deployment) and any diagnostics produced during preflight.\n\nUse this tool to:\n- Preview what resources a deployment would create without running a deployment\n- Validate that parameters resolve as expected\n- Troubleshoot why a deployment would produce unexpected resource IDs, names, or locations\n- Inspect preflight diagnostics produced by template expansion\n\nThis tool can also be used to perform a semantic diff between two Bicep implementations:\n- Generate a snapshot for each version (using the same parameter values and metadata)\n- Compare the resulting predicted resources and diagnostics to verify both produce the same deployment outcome\n\nThis is especially useful for automated refactoring, where text-level diffs are noisy but the intended deployment result should remain unchanged.\n\nThe file path must be absolute and must point to a .bicepparam file.\nThe optional tenant/subscription/resource group/location/deployment name values are used as deployment metadata during snapshot generation.\nIf a value is omitted, the snapshot may contain unresolved placeholder expressions for the corresponding metadata.",
+    "description": "Creates a deployment snapshot from a Bicep parameters file (.bicepparam) by compiling it and pre-expanding the resulting ARM template.\nThe snapshot contains the predicted resources (as they would appear in a deployment), predicted outputs, and any diagnostics produced during preflight.\n\nUse this tool to:\n- Preview what resources a deployment would create without running a deployment\n- Validate that parameters resolve as expected\n- Troubleshoot why a deployment would produce unexpected resource IDs, names, or locations\n- Inspect preflight diagnostics produced by template expansion\n\nThis tool can also provide regression evidence when comparing two Bicep implementations:\n- Generate a snapshot for each version (using the same parameter values and metadata)\n- Compare the resulting predicted resources, outputs, and diagnostics to identify differences for those inputs\n\nThis is especially useful for automated refactoring, where text-level diffs are noisy but the intended deployment result should remain unchanged.\nInspect diagnostics and unresolved expressions as well. Matching snapshots do not guarantee equivalent behavior for other inputs or successful deployment to Azure.\n\nThe file path must be absolute and must point to a .bicepparam file.\nThe optional tenant/subscription/resource group/location/deployment name values are used as deployment metadata during snapshot generation.\nIf a value is omitted, the snapshot may contain unresolved placeholder expressions for the corresponding metadata.",
     "jsonSchema": {
       "type": "object",
       "properties": {
@@ -448,7 +458,7 @@
   },
   {
     "name": "get_extension_resource_type_schema",
-    "description": "Retrieves the complete JSON schema definition for a specific extension resource type and API version, including all properties, nested types, and constraints.\nUse this tool to:\n- Understand what properties are available on an extension resource\n- Learn about required vs optional properties, their types, and allowed values\n- Generate accurate Bicep code with proper property names and types\nThe extensionReference must be a canonical OCI artifact reference in the format \"br:<registry>/<repository>:<tag>\"\n(e.g., \"br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:1.0.0\").\nUse list_well_known_extensions to discover available extensions and their versions.\nSpecify the resource type (e.g., Microsoft.Graph/applications) and API version (e.g., v1.0 or beta).",
+    "description": "Retrieves the complete JSON schema definition for a specific extension resource type and API version, including all properties, nested types, and constraints.\nUse this tool to:\n- Understand what properties are available on an extension resource\n- Learn about required vs optional properties, their types, and allowed values\n- Generate accurate Bicep code with proper property names and types\nThe extensionReference must be a canonical OCI artifact reference in the format \"br:<registry>/<repository>:<tag>\"\n(e.g., \"br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:1.0.0\").\nOnly supported well-known extensions are accepted; arbitrary extension references are not supported.\nUse list_well_known_extensions to discover available extensions and their versions.\nSpecify the resource type (e.g., Microsoft.Graph/applications) and API version (e.g., v1.0 or beta).",
     "jsonSchema": {
       "type": "object",
       "properties": {
@@ -496,7 +506,7 @@
   },
   {
     "name": "get_file_references",
-    "description": "Analyzes a Bicep file (.bicep) or Bicep parameters file (.bicepparam) and returns a list of all files referenced by the entry file, including modules, parameter files, and any other dependencies.\n\nUse this tool to:\n- Identify all files that a Bicep or Bicep parameters file depends on\n- Perform dependency or impact analysis before making changes\n- Understand the structure and external links of a Bicep deployment\n\nThe result is a list of absolute URIs for each referenced file. The file path must be absolute. Only direct references are included; transitive references require additional calls.",
+    "description": "Analyzes a Bicep file (.bicep) or Bicep parameters file (.bicepparam) and returns the entrypoint and Bicep files loaded into its compilation, referenced auxiliary files, and discovered configuration files.\n\nUse this tool to:\n- Identify all files that a Bicep or Bicep parameters file depends on\n- Perform dependency or impact analysis before making changes\n- Understand the structure and external links of a Bicep deployment\n\nThe result is a list of absolute file URIs. The file path must be absolute. Loaded transitive Bicep dependencies are included; unresolved dependencies may be absent.",
     "jsonSchema": {
       "type": "object",
       "properties": {
@@ -584,7 +594,7 @@
   },
   {
     "name": "list_azure_resource_types",
-    "description": "Lists all available Azure resource types and their API versions for a specific Azure resource provider namespace.\nUse this tool to:\n- Discover what resource types are available in a provider (e.g., what can be created under Microsoft.Storage)\n- Find the latest API versions for Azure resources\n- Explore the complete resource type catalog for a given provider\nData is sourced directly from Azure Resource Provider APIs, ensuring accuracy and currency.\nExample provider namespaces: Microsoft.Compute, Microsoft.Storage, Microsoft.Network, Microsoft.Web, Microsoft.KeyVault",
+    "description": "Lists Azure resource types and their API versions in Bicep's bundled type catalog for a specific Azure resource provider namespace.\nUse this tool to:\n- Discover resource types in the bundled catalog for a provider (e.g., Microsoft.Storage)\n- Find API versions included in the bundled catalog\n- Explore the bundled resource type catalog for a given provider\nData is not queried live from Azure and does not establish availability in a particular cloud, region, or subscription.\nExample provider namespaces: Microsoft.Compute, Microsoft.Storage, Microsoft.Network, Microsoft.Web, Microsoft.KeyVault",
     "jsonSchema": {
       "type": "object",
       "properties": {
@@ -615,7 +625,7 @@
   },
   {
     "name": "list_extension_resource_types",
-    "description": "Lists all available resource types and their API versions for a Bicep extension.\nUse this tool to:\n- Discover what resource types are available in an extension (e.g., Microsoft Graph)\n- Find the API versions for extension resources\nThe extensionReference must be a canonical OCI artifact reference in the format \"br:<registry>/<repository>:<tag>\"\n(e.g., \"br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:1.0.0\").\nUse list_well_known_extensions to discover available extensions and their versions.",
+    "description": "Lists all available resource types and their API versions for a Bicep extension.\nUse this tool to:\n- Discover what resource types are available in an extension (e.g., Microsoft Graph)\n- Find the API versions for extension resources\nThe extensionReference must be a canonical OCI artifact reference in the format \"br:<registry>/<repository>:<tag>\"\n(e.g., \"br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:1.0.0\").\nOnly supported well-known extensions are accepted; arbitrary extension references are not supported.\nUse list_well_known_extensions to discover available extensions and their versions.",
     "jsonSchema": {
       "type": "object",
       "properties": {
@@ -646,7 +656,7 @@
   },
   {
     "name": "list_well_known_extensions",
-    "description": "Lists well-known Bicep extensions (e.g., Microsoft Graph) with their available versions.\nThis is not an exhaustive list of all possible extensions; other extensions may exist beyond what is listed here.\nUse this tool to:\n- Discover available Bicep extensions beyond Azure (az) resources\n- Find available versions for Microsoft Graph and other extensions\n- Get extension names and versions to use with list_extension_resource_types and get_extension_resource_type_schema\nExtensions provide resource types for non-Azure providers like Microsoft Graph.\nUse the returned extension name and version with other tools to explore extension resource types.",
+    "description": "Lists well-known Bicep extensions (e.g., Microsoft Graph) with their available versions.\nThis is not an exhaustive list of all possible extensions; other extensions may exist beyond what is listed here.\nUse this tool to:\n- Discover available Bicep extensions beyond Azure (az) resources\n- Find available versions for Microsoft Graph and other extensions\n- Get extension OCI references and version tags to use with list_extension_resource_types and get_extension_resource_type_schema\nExtensions provide resource types for non-Azure providers like Microsoft Graph.\nCombine the returned ociReference and an available tag (e.g., \"<ociReference>:<tag>\") when calling list_extension_resource_types or get_extension_resource_type_schema.",
     "jsonSchema": {
       "type": "object",
       "properties": {}
