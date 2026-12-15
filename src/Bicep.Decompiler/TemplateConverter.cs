@@ -183,6 +183,7 @@ namespace Bicep.Decompiler
                 context.Template,
                 context.BicepFileUri,
                 context.Workspace,
+                context.ReservedFileUris,
                 definitionsList,
                 functionsList,
                 variablesList,
@@ -193,7 +194,7 @@ namespace Bicep.Decompiler
             var remainingFunctions = functionsList.Where(f => !extracted.ExtractedFunctions.Contains(TemplateConversionContext.GetBicepFunctionName(f.@namespace, f.name))).ToArray();
             var remainingVariables = variablesList.Where(v => !extracted.ExtractedVariables.Contains(v.name)).ToArray();
 
-            RegisterNames(parameters, remainingDefinitions, flattenedResources, remainingVariables, outputs, remainingFunctions);
+            RegisterNames(parameters, extensionEntries, remainingDefinitions, flattenedResources, remainingVariables, outputs, remainingFunctions);
 
             var compileTimeImports = RegisterAndBuildCompileTimeImports(extracted.Groups);
 
@@ -273,13 +274,14 @@ namespace Bicep.Decompiler
 
         private void RegisterNames(
             IEnumerable<JProperty> parameters,
+            IEnumerable<(JProperty Property, bool IsExtensionsBlock)> extensionEntries,
             IEnumerable<JProperty> definitions,
             IEnumerable<ResourceEntry> resources,
             IEnumerable<(string name, JToken value, bool isCopyVariable)> variables,
             IEnumerable<JProperty> outputs,
             IEnumerable<(string @namespace, string name, JObject declaration)> functions)
         {
-            // Register names in order: parameters, outputs, definitions, resources, functions, variables to deal with naming clashes.
+            // Register names in order: parameters, outputs, extensions, definitions, resources, functions, variables to deal with naming clashes.
             // This avoids renaming 'external' template symbolic names (params & outputs) where possible,
             // and prioritizes picking a shorter resource name over a shorter variable name.
             foreach (var parameter in parameters)
@@ -295,6 +297,14 @@ namespace Bicep.Decompiler
                 if (context.NameResolver.TryRequestName(NameType.Output, output.Name) == null)
                 {
                     throw new ConversionFailedException($"Unable to pick unique name for output {output.Name}", output);
+                }
+            }
+
+            foreach (var (extProp, _) in extensionEntries)
+            {
+                if (context.NameResolver.TryRequestName(NameType.Extension, extProp.Name) == null)
+                {
+                    throw new ConversionFailedException($"Unable to pick unique name for extension {extProp.Name}", extProp);
                 }
             }
 
@@ -486,6 +496,8 @@ namespace Bicep.Decompiler
             var version = TemplateHelpers.GetProperty(extObj, "version")?.Value?.ToString();
 
             var alias = extensionProp.Name;
+            var resolvedAlias = context.NameResolver.TryLookupName(NameType.Extension, alias)
+                ?? throw new ConversionFailedException($"Unable to find extension {alias}", extensionProp);
             string? builtInName = providerName switch
             {
                 var p when string.Equals(p, AzNamespaceType.Settings.TemplateExtensionName, StringComparison.OrdinalIgnoreCase) => AzNamespaceType.BuiltInName,
@@ -499,9 +511,9 @@ namespace Bicep.Decompiler
             if (builtInName is not null)
             {
                 specSyntax = SyntaxFactory.CreateIdentifier(builtInName);
-                asClause = string.Equals(alias, builtInName, StringComparison.OrdinalIgnoreCase)
+                asClause = string.Equals(resolvedAlias, builtInName, StringComparison.OrdinalIgnoreCase)
                     ? SyntaxFactory.EmptySkippedTrivia
-                    : new AliasAsClauseSyntax(SyntaxFactory.AsKeywordToken, SyntaxFactory.CreateIdentifier(UniqueNamingResolver.EscapeIdentifier(alias, isGenerated: false)));
+                    : new AliasAsClauseSyntax(SyntaxFactory.AsKeywordToken, SyntaxFactory.CreateIdentifier(resolvedAlias));
             }
             else
             {
@@ -509,8 +521,11 @@ namespace Bicep.Decompiler
                     ? $"{providerName}@{version}"
                     : providerName ?? alias;
                 leadingNodes.Add(CreateTodoComment($"Configure extension '{extensionSpec}' in bicepconfig.json or replace with a registry reference."));
-                specSyntax = SyntaxFactory.CreateIdentifier(UniqueNamingResolver.EscapeIdentifier(alias, isGenerated: false));
-                asClause = SyntaxFactory.EmptySkippedTrivia;
+                var escapedSpec = UniqueNamingResolver.EscapeIdentifier(alias, isGenerated: false);
+                specSyntax = SyntaxFactory.CreateIdentifier(escapedSpec);
+                asClause = string.Equals(resolvedAlias, escapedSpec, StringComparison.OrdinalIgnoreCase)
+                    ? SyntaxFactory.EmptySkippedTrivia
+                    : new AliasAsClauseSyntax(SyntaxFactory.AsKeywordToken, SyntaxFactory.CreateIdentifier(resolvedAlias));
             }
 
             SyntaxBase withClause = SyntaxFactory.EmptySkippedTrivia;
@@ -543,8 +558,7 @@ namespace Bicep.Decompiler
                 }
             }
 
-            var hasTrailingClause = withClause is not SkippedTriviaSyntax || asClause is not SkippedTriviaSyntax;
-            if (hasTrailingClause && specSyntax is IdentifierSyntax specId)
+            if (withClause is not SkippedTriviaSyntax && specSyntax is IdentifierSyntax specId)
             {
                 specSyntax = SyntaxFactory.CreateIdentifierWithTrailingSpace(specId.IdentifierName);
             }
@@ -630,7 +644,11 @@ namespace Bicep.Decompiler
                 leadingNodes.Add(SyntaxFactory.NewlineToken);
             }
 
-            return SyntaxFactory.CreateFunctionDeclaration(TemplateConversionContext.GetBicepFunctionName(@namespace, name), parameterData, outputType, outputBody, leadingNodes);
+            var functionName = TemplateConversionContext.GetBicepFunctionName(@namespace, name);
+            var identifier = context.NameResolver.TryLookupName(NameType.Function, functionName)
+                ?? throw new ConversionFailedException($"Unable to find function {name}", body);
+
+            return SyntaxFactory.CreateFunctionDeclaration(identifier, parameterData, outputType, outputBody, leadingNodes);
         }
 
         private VariableDeclarationSyntax ParseVariable(string name, JToken value, bool isCopyVariable)

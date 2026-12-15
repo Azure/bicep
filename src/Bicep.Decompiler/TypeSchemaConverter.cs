@@ -89,15 +89,22 @@ internal sealed class TypeSchemaConverter
         var isNullable = nullableBool == true;
         var typeSyntax = ParseCoreTypeSyntax(schemaObj, useAllowedDecorator, isNullable, decoratorsAndNewLines);
 
-        if (nullableBool is not null)
+        if (nullableBool == true)
         {
             var baseType = typeSyntax is UnionTypeSyntax
                 ? new ParenthesizedTypeSyntax(SyntaxFactory.LeftParenToken, typeSyntax, SyntaxFactory.RightParenToken)
                 : typeSyntax;
 
-            typeSyntax = isNullable
-                ? new NullableTypeSyntax(baseType, SyntaxFactory.QuestionToken)
-                : new NonNullableTypeSyntax(baseType, SyntaxFactory.ExclamationToken);
+            typeSyntax = new NullableTypeSyntax(baseType, SyntaxFactory.QuestionToken);
+        }
+        else if (nullableBool == false &&
+            (TemplateHelpers.HasProperty(schemaObj, "$ref") || TryGetResourceDerivedTypeInfo(schemaObj) is not null))
+        {
+            var baseType = typeSyntax is UnionTypeSyntax
+                ? new ParenthesizedTypeSyntax(SyntaxFactory.LeftParenToken, typeSyntax, SyntaxFactory.RightParenToken)
+                : typeSyntax;
+
+            typeSyntax = new NonNullableTypeSyntax(baseType, SyntaxFactory.ExclamationToken);
         }
 
         return typeSyntax;
@@ -187,9 +194,6 @@ internal sealed class TypeSchemaConverter
             var propertyName = TemplateHelpers.AssertString(TemplateHelpers.AssertRequiredProperty(discriminatorObj, "propertyName"));
             var mappingObj = TemplateHelpers.AssertObject(TemplateHelpers.AssertRequiredProperty(discriminatorObj, "mapping"));
 
-            decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(LanguageConstants.TypeDiscriminatorDecoratorName, SyntaxFactory.CreateStringLiteral(propertyName)));
-            decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
-
             var unionMembers = new List<SyntaxBase>();
             var seenDerivedDiscriminators = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var mappingProp in mappingObj.Properties())
@@ -219,6 +223,12 @@ internal sealed class TypeSchemaConverter
                 }
 
                 unionMembers.Add(memberType);
+            }
+
+            if (unionMembers.Count > 1 || seenDerivedDiscriminators.Count == 0)
+            {
+                decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(LanguageConstants.TypeDiscriminatorDecoratorName, SyntaxFactory.CreateStringLiteral(propertyName)));
+                decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
             }
 
             return CreateUnionType(unionMembers, mappingObj);
@@ -410,11 +420,17 @@ internal sealed class TypeSchemaConverter
                 [SyntaxFactory.CreateStringLiteralToken(s.ToString(CultureInfo.InvariantCulture))],
                 [],
                 [s.ToString(CultureInfo.InvariantCulture)]),
-            JValue { Type: JTokenType.Integer } i => i.Value<long>() >= 0
-                ? new IntegerTypeLiteralSyntax(SyntaxFactory.CreateFreeformToken(TokenType.Integer, i.Value<long>().ToString(CultureInfo.InvariantCulture)), (ulong)i.Value<long>())
-                : new UnaryTypeOperationSyntax(
+            JValue { Type: JTokenType.Integer } i => i.Value<long>() switch
+            {
+                >= 0 and var pos => new IntegerTypeLiteralSyntax(
+                    SyntaxFactory.CreateFreeformToken(TokenType.Integer, pos.ToString(CultureInfo.InvariantCulture)),
+                    (ulong)pos),
+                var neg => new UnaryTypeOperationSyntax(
                     SyntaxFactory.MinusToken,
-                    new IntegerTypeLiteralSyntax(SyntaxFactory.CreateFreeformToken(TokenType.Integer, (-i.Value<long>()).ToString(CultureInfo.InvariantCulture)), (ulong)(-i.Value<long>()))),
+                    new IntegerTypeLiteralSyntax(
+                        SyntaxFactory.CreateFreeformToken(TokenType.Integer, unchecked((ulong)-neg).ToString(CultureInfo.InvariantCulture)),
+                        unchecked((ulong)-neg))),
+            },
             JValue { Type: JTokenType.Boolean } b => new BooleanTypeLiteralSyntax(b.Value<bool>() ? SyntaxFactory.TrueKeywordToken : SyntaxFactory.FalseKeywordToken, b.Value<bool>()),
             JValue { Type: JTokenType.Null } => new NullTypeLiteralSyntax(SyntaxFactory.NullKeywordToken),
             JArray arr => new TupleTypeSyntax(

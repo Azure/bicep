@@ -845,4 +845,199 @@ public class BicepDecompilerTests : TestBase
         mainBicep.Should().Contain("computeType: 'foo'");
         mainBicep.Should().Contain("bar: sys.string");
     }
+
+    [TestMethod]
+    public async Task Decompiler_does_not_overwrite_reserved_outer_file_from_nested_compile_time_import()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "resources": {
+            "child": {
+              "type": "Microsoft.Resources/deployments",
+              "apiVersion": "2022-09-01",
+              "name": "child",
+              "properties": {
+                "expressionEvaluationOptions": { "scope": "inner" },
+                "mode": "Incremental",
+                "template": {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "languageVersion": "2.0",
+                  "contentVersion": "1.0.0.0",
+                  "definitions": {
+                    "sharedType": {
+                      "type": "string",
+                      "metadata": {
+                        "__bicep_imported_from!": {
+                          "sourceTemplate": "main.bicep"
+                        }
+                      }
+                    }
+                  },
+                  "parameters": {
+                    "p": { "$ref": "#/definitions/sharedType" }
+                  },
+                  "resources": {}
+                },
+                "parameters": {
+                  "p": { "value": "hello" }
+                }
+              }
+            }
+          }
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        var nestedUri = result.EntrypointUri.Resolve("./nested_child.bicep");
+        mainBicep.Should().Contain("module child './nested_child.bicep'");
+        result.FilesToSave.Should().ContainKey(nestedUri);
+        result.FilesToSave[nestedUri].Should().Contain("type sharedType = string");
+        result.FilesToSave[nestedUri].Should().NotContain("import {");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_renames_function_declaration_on_symbol_collision()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "greet": { "type": "string" }
+          },
+          "functions": [
+            {
+              "namespace": "__bicep",
+              "members": {
+                "greet": {
+                  "parameters": [
+                    { "name": "name", "type": "string" }
+                  ],
+                  "output": {
+                    "type": "string",
+                    "value": "[format('Hello {0}', parameters('name'))]"
+                  }
+                }
+              }
+            }
+          ],
+          "resources": {},
+          "outputs": {
+            "result": {
+              "type": "string",
+              "value": "[__bicep.greet(parameters('greet'))]"
+            }
+          }
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().Contain("param greet string");
+        mainBicep.Should().Contain("func greet_FUNCTION(name string) string => 'Hello ${name}'");
+        mainBicep.Should().Contain("output result string = greet_FUNCTION(greet)");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_disambiguates_extension_alias_collisions_and_shadowed_primitives()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "extensions": {
+            "kubernetes": {
+              "name": "Kubernetes",
+              "version": "1.0.0"
+            },
+            "string": {
+              "name": "CustomExt",
+              "version": "1.0.0"
+            }
+          },
+          "parameters": {
+            "kubernetes": { "type": "string", "defaultValue": "k" }
+          },
+          "resources": {},
+          "outputs": {
+            "msg": { "type": "string", "value": "[parameters('kubernetes')]" }
+          }
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().MatchRegex(@"extension kubernetes\s+as kubernetes_extension");
+        mainBicep.Should().Contain("extension string");
+        mainBicep.Should().Contain("param kubernetes sys.string = 'k'");
+        mainBicep.Should().Contain("output msg sys.string = kubernetes");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_handles_single_collapsed_discriminator_min_int64_literal_and_explicit_non_nullable_primitives()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "definitions": {
+            "nullableStr": {
+              "type": "string",
+              "nullable": true
+            },
+            "onlyDerivedDiscriminator": {
+              "type": "object",
+              "discriminator": {
+                "propertyName": "computeType",
+                "mapping": {
+                  "DataFactory": {
+                    "type": "object",
+                    "metadata": {
+                      "__bicep_resource_derived_type!": {
+                        "source": "Microsoft.MachineLearningServices/workspaces/computes@2020-04-01#properties/properties/discriminator/mapping/DataFactory"
+                      }
+                    }
+                  },
+                  "Databricks": {
+                    "type": "object",
+                    "metadata": {
+                      "__bicep_resource_derived_type!": {
+                        "source": "Microsoft.MachineLearningServices/workspaces/computes@2020-04-01#properties/properties/discriminator/mapping/Databricks"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "extremeInt": {
+              "type": "int",
+              "allowedValues": [-9223372036854775808, 0]
+            }
+          },
+          "parameters": {
+            "plainNonNullable": {
+              "type": "string",
+              "nullable": false
+            },
+            "refNonNullable": {
+              "$ref": "#/definitions/nullableStr",
+              "nullable": false
+            }
+          },
+          "resources": {}
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().NotContain("@discriminator");
+        mainBicep.Should().Contain("type onlyDerivedDiscriminator = resourceInput<'Microsoft.MachineLearningServices/workspaces/computes@2020-04-01'>.properties");
+        mainBicep.Should().Contain("type extremeInt = -9223372036854775808 | 0");
+        mainBicep.Should().Contain("param plainNonNullable string");
+        mainBicep.Should().NotContain("param plainNonNullable string!");
+        mainBicep.Should().Contain("param refNonNullable nullableStr!");
+    }
 }

@@ -33,6 +33,7 @@ namespace Bicep.Decompiler
                 NameType.Variable => LanguageConstants.VariableKeyword,
                 NameType.Parameter => LanguageConstants.ParameterKeyword,
                 NameType.Type => LanguageConstants.TypeKeyword,
+                NameType.Extension => LanguageConstants.ExtensionKeyword,
                 _ => nameType.ToString().ToUpperInvariant(),
             };
 

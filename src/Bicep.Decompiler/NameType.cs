@@ -16,5 +16,7 @@ namespace Bicep.Decompiler
         Function,
 
         Type,
+
+        Extension,
     }
 }

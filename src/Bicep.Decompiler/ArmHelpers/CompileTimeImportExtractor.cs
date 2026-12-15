@@ -34,6 +34,7 @@ internal static class CompileTimeImportExtractor
 
     private sealed record CandidateGroup(
         string RelativePath,
+        IOUri TargetUri,
         List<JProperty> Defs,
         List<(string ns, string name, JObject decl)> Funcs,
         List<string> VarNames,
@@ -45,6 +46,7 @@ internal static class CompileTimeImportExtractor
         JObject template,
         IOUri currentBicepUri,
         ActiveSourceFileSet workspace,
+        HashSet<IOUri> reservedFileUris,
         IReadOnlyList<JProperty> definitions,
         IReadOnlyList<(string @namespace, string name, JObject declaration)> functionsList,
         IReadOnlyList<(string name, JToken value, bool isCopyVariable)> variablesList,
@@ -92,12 +94,11 @@ internal static class CompileTimeImportExtractor
 
         var allVariablesByName = variablesList.ToDictionary(v => v.name, v => v, StringComparer.OrdinalIgnoreCase);
         var claimedVars = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var reservedUris = new HashSet<IOUri>();
         var candidates = new List<CandidateGroup>();
 
         foreach (var sourceTemplate in allSources)
         {
-            if (TryResolveLocalImportFilePath(sourceTemplate, currentBicepUri, workspace, reservedUris) is not { } resolved)
+            if (TryResolveLocalImportFilePath(sourceTemplate, currentBicepUri, workspace, reservedFileUris) is not { } resolved)
             {
                 continue;
             }
@@ -132,8 +133,8 @@ internal static class CompileTimeImportExtractor
                 continue;
             }
 
-            reservedUris.Add(resolved.TargetUri);
-            candidates.Add(new CandidateGroup(resolved.RelativePath, groupDefs, groupFuncs, groupVarNames, defRenameMap, varRenameMap, funcRenameMap));
+            reservedFileUris.Add(resolved.TargetUri);
+            candidates.Add(new CandidateGroup(resolved.RelativePath, resolved.TargetUri, groupDefs, groupFuncs, groupVarNames, defRenameMap, varRenameMap, funcRenameMap));
 
             foreach (var def in groupDefs)
             {
@@ -206,6 +207,7 @@ internal static class CompileTimeImportExtractor
             if (symbols.Count == 0)
             {
                 // Nothing in the parent template references this group; keep its declarations inline instead of emitting an empty import.
+                reservedFileUris.Remove(group.TargetUri);
                 foreach (var def in group.Defs)
                 {
                     extractedDefinitions.Remove(def.Name);

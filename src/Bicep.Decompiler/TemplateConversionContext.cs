@@ -79,6 +79,7 @@ internal sealed class TemplateConversionContext
             TryLookupSymbol(NameType.Parameter, name) is { WildcardAlias: null } ||
             TryLookupSymbol(NameType.Variable, name) is { WildcardAlias: null } ||
             TryLookupSymbol(NameType.Function, name) is { WildcardAlias: null } ||
+            TryLookupSymbol(NameType.Extension, name) is { WildcardAlias: null } ||
             NameResolver.TryLookupSymbolicName(name) is not null;
 
     public string LookupResourceIdentifier(string? symbolicName, string typeString, string? nameString)
