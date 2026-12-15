@@ -144,52 +144,45 @@ namespace Bicep.LangServer.IntegrationTests
                         }
 
                         var bicepFixes = allFixables.Where(SpansOverlapOrAbut).SelectMany(f => f.Fixes).ToHashSet();
-                        // "Fix all occurrences" actions aggregate several diagnostics and are covered by their own tests
-                        var quickFixList = quickFixes!.Where(x => x.CodeAction?.Kind == CodeActionKind.QuickFix && x.CodeAction.Title?.StartsWith(FixAllOccurrencesTitlePrefix) != true).ToList();
+                        // Provider-generated quick fixes (e.g., "Fix all occurrences", "Create parameter/variable") are covered by their own tests
+                        var quickFixList = quickFixes!.Where(x =>
+                            x.CodeAction?.Kind == CodeActionKind.QuickFix &&
+                            x.CodeAction.Title?.StartsWith(FixAllOccurrencesTitlePrefix) != true &&
+                            x.CodeAction.Title?.StartsWith("Create parameter '") != true &&
+                            x.CodeAction.Title?.StartsWith("Create variable '") != true).ToList();
 
-                        // If there are no IFixable diagnostics, we don't assert on quick fixes produced by other providers.
-                        if (!bicepFixes.Any())
+                        var bicepFixTitles = bicepFixes.Select(f => f.Title);
+                        var quickFixTitles = quickFixList.Select(f => f.CodeAction?.Title);
+                        bicepFixTitles.Should().BeEquivalentTo(quickFixTitles);
+
+                        for (int i = 0; i < quickFixList.Count; i++)
                         {
-                            continue;
-                        }
+                            var quickFix = quickFixList[i];
 
-                        var bicepFixTitles = bicepFixes.Select(f => f.Title).ToList();
-                        var quickFixTitles = quickFixList.Select(f => f.CodeAction?.Title).Where(title => title is not null).ToList();
+                            quickFix.IsCodeAction.Should().BeTrue();
+                            quickFix.CodeAction!.Kind.Should().Be(CodeActionKind.QuickFix);
+                            quickFix.CodeAction.Edit!.Changes.Should().ContainKey(uri);
 
-                        // Quick fix responses may include additional provider-generated fixes (e.g., undefined symbol quick fixes),
-                        // but they must always include any fixes produced by IFixable diagnostics.
-                        quickFixTitles.Should().Contain(bicepFixTitles);
+                            var textEditList = quickFix.CodeAction.Edit.Changes![uri].ToList();
 
-                        var expectedFixes = bicepFixes.ToList();
-                        var mutableQuickFixes = quickFixList.ToList();
-
-                        foreach (var expectedFix in expectedFixes)
-                        {
-                            var matchingQuickFix = mutableQuickFixes.FirstOrDefault(quickFix =>
+                            bicepFixes.RemoveWhere(fix =>
                             {
-                                if (quickFix.CodeAction?.Title != expectedFix.Title ||
-                                    quickFix.CodeAction.Edit?.Changes is null ||
-                                    !quickFix.CodeAction.Edit.Changes.TryGetValue(uri, out var edits))
+                                if (fix.Title != quickFix.CodeAction.Title)
                                 {
                                     return false;
                                 }
 
-                                var replacementSet = expectedFix.Replacements.ToHashSet();
-                                foreach (var edit in edits)
+                                var replacementSet = fix.Replacements.ToHashSet();
+                                foreach (var edit in textEditList)
                                 {
                                     replacementSet.RemoveWhere(replacement => edit.Range == replacement.ToRange(lineStarts) && edit.NewText == replacement.Text);
                                 }
 
                                 return replacementSet.Count == 0;
-                            });
-
-                            matchingQuickFix.Should().NotBeNull("No matching fix found.");
-
-                            if (matchingQuickFix is not null)
-                            {
-                                mutableQuickFixes.Remove(matchingQuickFix);
-                            }
+                            }).Should().Be(1, "No matching fix found.");
                         }
+
+                        bicepFixes.Count.Should().Be(0);
                     }
                 }
             }
