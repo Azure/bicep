@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Bicep.Core.UnitTests;
+using Bicep.Core.UnitTests.Utils;
 using Bicep.Decompiler.ArmHelpers;
 using Bicep.Decompiler.Exceptions;
 using Bicep.IO.Abstraction;
@@ -1039,5 +1040,203 @@ public class BicepDecompilerTests : TestBase
         mainBicep.Should().Contain("param plainNonNullable string");
         mainBicep.Should().NotContain("param plainNonNullable string!");
         mainBicep.Should().Contain("param refNonNullable nullableStr!");
+    }
+
+    private static JToken RecompileWithSymbolicNames(string bicepContent)
+    {
+        var bicepConfig = """
+        {
+          "experimentalFeaturesEnabled": {
+            "symbolicNameCodegen": true,
+            "resourceTypedParamsAndOutputs": true
+          }
+        }
+        """;
+        var compileResult = CompilationHelper.Compile(
+            new ServiceBuilder(),
+            ("main.bicep", bicepContent),
+            ("bicepconfig.json", bicepConfig));
+        compileResult.Template.Should().NotBeNull("decompiled Bicep should compile cleanly");
+        return compileResult.Template!;
+    }
+
+    [TestMethod]
+    public async Task Decompiler_preserves_secure_decorator_on_complex_and_resource_derived_types_across_roundtrip()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "dictSecret": {
+              "type": "secureObject",
+              "additionalProperties": { "type": "string" }
+            },
+            "objSecret": {
+              "type": "secureObject",
+              "properties": {
+                "token": { "type": "string" }
+              }
+            },
+            "unionSecret": {
+              "type": "secureString",
+              "allowedValues": ["a", "b"]
+            },
+            "derivedSecret": {
+              "type": "secureString",
+              "metadata": {
+                "__bicep_resource_derived_type!": {
+                  "source": "Microsoft.Storage/storageAccounts@2022-09-01#properties/location"
+                }
+              }
+            }
+          },
+          "resources": {}
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        var recompiled = RecompileWithSymbolicNames(mainBicep);
+
+        recompiled["parameters"]!["dictSecret"]!["type"]!.ToString().Should().BeEquivalentTo("secureObject");
+        recompiled["parameters"]!["objSecret"]!["type"]!.ToString().Should().BeEquivalentTo("secureObject");
+        recompiled["parameters"]!["unionSecret"]!["type"]!.ToString().Should().BeEquivalentTo("secureString");
+        recompiled["parameters"]!["derivedSecret"]!["type"]!.ToString().Should().BeEquivalentTo("secureString");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_preserves_scope_and_child_full_name_semantics_across_roundtrip()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "resources": {
+            "scopedVnet": {
+              "existing": true,
+              "type": "Microsoft.Network/virtualNetworks",
+              "apiVersion": "2023-05-01",
+              "resourceGroup": "other-rg",
+              "name": "scoped-vnet"
+            },
+            "localSubnet": {
+              "existing": true,
+              "type": "Microsoft.Network/virtualNetworks/subnets",
+              "apiVersion": "2023-05-01",
+              "name": "scoped-vnet/default"
+            },
+            "vnet": {
+              "type": "Microsoft.Network/virtualNetworks",
+              "apiVersion": "2023-05-01",
+              "name": "my-vnet",
+              "location": "eastus"
+            },
+            "subnet": {
+              "type": "Microsoft.Network/virtualNetworks/subnets",
+              "apiVersion": "2023-05-01",
+              "name": "my-vnet/default",
+              "dependsOn": ["vnet"]
+            }
+          },
+          "outputs": {
+            "subnetFullName": {
+              "type": "string",
+              "value": "[resourceInfo('subnet').name]"
+            }
+          }
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().NotContain("parent:");
+
+        var recompiled = RecompileWithSymbolicNames(mainBicep);
+        recompiled["resources"]!["scopedVnet"]!["resourceGroup"]!.ToString().Should().Be("other-rg");
+        recompiled["resources"]!["localSubnet"]!["resourceGroup"].Should().BeNull();
+        recompiled["outputs"]!["subnetFullName"]!["value"]!.ToString().Should().Be("my-vnet/default");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_preserves_case_sensitive_condition_guard_across_roundtrip()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "environment": { "type": "string" }
+          },
+          "resources": {
+            "sa": {
+              "condition": "[equals(parameters('environment'), 'Prod')]",
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "mysa",
+              "location": "eastus",
+              "sku": { "name": "Standard_LRS" },
+              "kind": "StorageV2"
+            }
+          },
+          "outputs": {
+            "endpoint": {
+              "type": "string",
+              "nullable": true,
+              "value": "[tryGet(if(equals(parameters('environment'), 'prod'), reference('sa'), null()), 'primaryEndpoints', 'blob')]"
+            }
+          }
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().Contain("((environment == 'prod') ? sa.properties : null).?primaryEndpoints.blob");
+
+        var recompiled = RecompileWithSymbolicNames(mainBicep);
+        recompiled["outputs"]!["endpoint"]!["value"]!.ToString().Should().Contain("'prod'");
+    }
+
+    [TestMethod]
+    [DataRow("""{"type":"array","prefixItems":[{"type":"string"}],"items":{"type":"int"}}""")]
+    [DataRow("""{"type":"array","prefixItems":[{"type":"string"}],"items":true}""")]
+    [DataRow("""{"type":"array","prefixItems":[{"type":"string"}]}""")]
+    public async Task Decompiler_rejects_prefixItems_without_items_false(string schemaJson)
+    {
+        var template = $$"""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "definitions": {
+            "badTuple": {{schemaJson}}
+          },
+          "resources": {}
+        }
+        """;
+
+        var act = async () => await DecompileAsync(template);
+        await act.Should().ThrowAsync<ConversionFailedException>()
+            .WithMessage("*prefixItems*items*false*");
+    }
+
+    [TestMethod]
+    [DataRow("\"definitions\": []", "definitions")]
+    [DataRow("\"functions\": {}", "functions")]
+    public async Task Decompiler_rejects_unexpected_top_level_template_property_types(string sectionJson, string propertyName)
+    {
+        var template = $$"""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          {{sectionJson}},
+          "resources": {}
+        }
+        """;
+
+        var act = async () => await DecompileAsync(template);
+        await act.Should().ThrowAsync<ConversionFailedException>()
+            .WithMessage($"*Unexpected type for template property '{propertyName}'*");
     }
 }

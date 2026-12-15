@@ -337,6 +337,72 @@ namespace Bicep.Core.IntegrationTests.ArmHelpers
                 """);
         }
 
+        [TestMethod]
+        public void Rewriter_skips_candidate_parent_with_scope_property()
+        {
+            var bicepFile = """
+                resource vnet 'Microsoft.Network/virtualNetworks@2023-05-01' existing = {
+                  name: 'my-vnet'
+                  scope: resourceGroup('other-rg')
+                }
+
+                resource subnet 'Microsoft.Network/virtualNetworks/subnets@2023-05-01' existing = {
+                  name: 'my-vnet/default'
+                }
+                """;
+
+            var compilation = Compile(bicepFile);
+            var rewriter = new ParentChildResourceNameRewriter(compilation.GetEntrypointSemanticModel());
+
+            var newProgramSyntax = rewriter.Rewrite(compilation.SourceFileGrouping.EntryPoint.ProgramSyntax);
+            TestPrinter.Print(newProgramSyntax).Should().BeValidBicepText(
+                """
+                resource vnet 'Microsoft.Network/virtualNetworks@2023-05-01' existing = {
+                  name: 'my-vnet'
+                  scope: resourceGroup('other-rg')
+                }
+
+                resource subnet 'Microsoft.Network/virtualNetworks/subnets@2023-05-01' existing = {
+                  name: 'my-vnet/default'
+                }
+
+                """);
+        }
+
+        [TestMethod]
+        public void Rewriter_skips_child_when_its_name_property_is_referenced()
+        {
+            var bicepFile = """
+                resource vnet 'Microsoft.Network/virtualNetworks@2023-05-01' = {
+                  name: 'my-vnet'
+                }
+
+                resource subnet 'Microsoft.Network/virtualNetworks/subnets@2023-05-01' = {
+                  name: 'my-vnet/default'
+                }
+
+                output fullName string = subnet.name
+                """;
+
+            var compilation = Compile(bicepFile);
+            var rewriter = new ParentChildResourceNameRewriter(compilation.GetEntrypointSemanticModel());
+
+            var newProgramSyntax = rewriter.Rewrite(compilation.SourceFileGrouping.EntryPoint.ProgramSyntax);
+            TestPrinter.Print(newProgramSyntax).Should().BeValidBicepText(
+                """
+                resource vnet 'Microsoft.Network/virtualNetworks@2023-05-01' = {
+                  name: 'my-vnet'
+                }
+
+                resource subnet 'Microsoft.Network/virtualNetworks/subnets@2023-05-01' = {
+                  name: 'my-vnet/default'
+                }
+
+                output fullName string = subnet.name
+
+                """);
+        }
+
         private static Compilation Compile(string bicepFile) =>
             TestCompiler.ForInMemoryCompilation().CompileWithoutRestore(bicepFile).Compilation;
     }

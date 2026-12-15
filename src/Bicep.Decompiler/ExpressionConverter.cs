@@ -828,7 +828,7 @@ internal sealed class ExpressionConverter
 
         if (guardCondition is not null &&
             (!context.ResourceConditions.TryGetValue(symbolicRef.bicepName, out var resourceCondition) ||
-                !StringComparer.OrdinalIgnoreCase.Equals(
+                !StringComparer.Ordinal.Equals(
                     ExpressionsEngine.SerializeExpression(guardCondition),
                     ExpressionsEngine.SerializeExpression(resourceCondition))))
         {

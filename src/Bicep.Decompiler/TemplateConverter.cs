@@ -129,6 +129,17 @@ namespace Bicep.Decompiler
             }
         }
 
+        private JToken? GetTemplateProperty(string name)
+            => TemplateHelpers.GetProperty(context.Template, name)?.Value;
+
+        private T GetTemplatePropertyOrDefault<T>(string name) where T : JToken, new()
+            => GetTemplateProperty(name) switch
+            {
+                null => new T(),
+                T value => value,
+                var value => throw new ConversionFailedException($"Unexpected type for template property '{name}'.", value),
+            };
+
         private ProgramSyntax Parse()
         {
             var statements = new List<SyntaxBase>();
@@ -139,14 +150,14 @@ namespace Bicep.Decompiler
                 statements.Add(targetScope);
             }
 
-            var metadata = (TemplateHelpers.GetProperty(context.Template, "metadata")?.Value as JObject ?? new JObject()).Properties();
-            var definitions = (TemplateHelpers.GetProperty(context.Template, "definitions")?.Value as JObject ?? new JObject()).Properties();
-            var imports = (TemplateHelpers.GetProperty(context.Template, "imports")?.Value as JObject ?? new JObject()).Properties();
-            var extensions = (TemplateHelpers.GetProperty(context.Template, "extensions")?.Value as JObject ?? new JObject()).Properties();
-            var parameters = (TemplateHelpers.GetProperty(context.Template, "parameters")?.Value as JObject ?? new JObject()).Properties();
-            var variables = (TemplateHelpers.GetProperty(context.Template, "variables")?.Value as JObject ?? new JObject()).Properties();
-            var outputs = (TemplateHelpers.GetProperty(context.Template, "outputs")?.Value as JObject ?? new JObject()).Properties();
-            var functions = TemplateHelpers.GetProperty(context.Template, "functions")?.Value as JArray ?? new JArray();
+            var metadata = GetTemplatePropertyOrDefault<JObject>("metadata").Properties();
+            var definitions = GetTemplatePropertyOrDefault<JObject>("definitions").Properties();
+            var imports = GetTemplatePropertyOrDefault<JObject>("imports").Properties();
+            var extensions = GetTemplatePropertyOrDefault<JObject>("extensions").Properties();
+            var parameters = GetTemplatePropertyOrDefault<JObject>("parameters").Properties();
+            var variables = GetTemplatePropertyOrDefault<JObject>("variables").Properties();
+            var outputs = GetTemplatePropertyOrDefault<JObject>("outputs").Properties();
+            var functions = GetTemplatePropertyOrDefault<JArray>("functions");
 
             var extensionEntries = imports.Select(p => (Property: p, IsExtensionsBlock: false))
                 .Concat(extensions.Select(p => (Property: p, IsExtensionsBlock: true)))
@@ -174,7 +185,7 @@ namespace Bicep.Decompiler
                 }
             }
 
-            var flattenedResources = ParseResourcesList(TemplateHelpers.GetProperty(context.Template, "resources")?.Value);
+            var flattenedResources = ParseResourcesList(GetTemplateProperty("resources"));
             var definitionsList = definitions.ToArray();
             var functionsList = GetFunctions(functions).ToArray();
             var variablesList = GetVariables(variables).ToArray();

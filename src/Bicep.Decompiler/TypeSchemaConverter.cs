@@ -72,8 +72,14 @@ internal sealed class TypeSchemaConverter
             }
         }
 
+        string? typeProp = null;
+        if (TemplateHelpers.GetProperty(schemaObj, "type") is { } typeProperty)
+        {
+            typeProp = TemplateHelpers.AssertString(typeProperty.Value, "Expected \"type\" to be a string.");
+        }
+
         var useAllowedDecorator = ShouldUseAllowedDecorator(schemaObj, allowAllowedValuesAsUnion);
-        decoratorsAndNewLines = ExtractTypeDecorators(schemaObj, useAllowedDecorator);
+        decoratorsAndNewLines = ExtractTypeDecorators(schemaObj, typeProp, useAllowedDecorator);
 
         bool? nullableBool = null;
         if (TemplateHelpers.GetProperty(schemaObj, "nullable") is { } nullableProp)
@@ -87,7 +93,7 @@ internal sealed class TypeSchemaConverter
         }
 
         var isNullable = nullableBool == true;
-        var typeSyntax = ParseCoreTypeSyntax(schemaObj, useAllowedDecorator, isNullable, decoratorsAndNewLines);
+        var typeSyntax = ParseCoreTypeSyntax(schemaObj, typeProp, useAllowedDecorator, isNullable, decoratorsAndNewLines);
 
         if (nullableBool == true)
         {
@@ -127,7 +133,7 @@ internal sealed class TypeSchemaConverter
             TemplateHelpers.GetProperty(schemaObj, "additionalProperties")?.Value is not JObject;
     }
 
-    private List<SyntaxBase> ExtractTypeDecorators(JObject schemaObj, bool useAllowedDecorator)
+    private List<SyntaxBase> ExtractTypeDecorators(JObject schemaObj, string? typeProp, bool useAllowedDecorator)
     {
         // Metadata/description should be first
         var decoratorsAndNewLines = ProcessMetadataDescription(schemaObj).ToList();
@@ -166,17 +172,18 @@ internal sealed class TypeSchemaConverter
             }
         }
 
+        if (string.Equals(typeProp, "securestring", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(typeProp, "secureobject", StringComparison.OrdinalIgnoreCase))
+        {
+            decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(LanguageConstants.ParameterSecurePropertyName));
+            decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
+        }
+
         return decoratorsAndNewLines;
     }
 
-    private SyntaxBase ParseCoreTypeSyntax(JObject schemaObj, bool useAllowedDecorator, bool isNullable, List<SyntaxBase> decoratorsAndNewLines)
+    private SyntaxBase ParseCoreTypeSyntax(JObject schemaObj, string? typeProp, bool useAllowedDecorator, bool isNullable, List<SyntaxBase> decoratorsAndNewLines)
     {
-        string? typeProp = null;
-        if (TemplateHelpers.GetProperty(schemaObj, "type") is { } typeProperty)
-        {
-            typeProp = TemplateHelpers.AssertString(typeProperty.Value, "Expected \"type\" to be a string.");
-        }
-
         if (TryParseResourceDerivedType(schemaObj) is { } resourceDerivedTypeSyntax)
         {
             return resourceDerivedTypeSyntax;
@@ -254,6 +261,12 @@ internal sealed class TypeSchemaConverter
 
         if (TemplateHelpers.GetProperty(schemaObj, "prefixItems") is { } prefixItemsProp)
         {
+            var tupleItemsProp = TemplateHelpers.GetProperty(schemaObj, "items");
+            if (tupleItemsProp?.Value is not JValue { Type: JTokenType.Boolean } itemsBool || itemsBool.Value<bool>())
+            {
+                throw new ConversionFailedException("Tuple schemas with \"prefixItems\" require \"items\": false.", tupleItemsProp ?? prefixItemsProp);
+            }
+
             var prefixItemsArray = TemplateHelpers.AssertArray(prefixItemsProp.Value, "Expected \"prefixItems\" to be an array.");
             var children = new List<SyntaxBase> { SyntaxFactory.NewlineToken };
             foreach (var item in prefixItemsArray)
@@ -308,12 +321,8 @@ internal sealed class TypeSchemaConverter
             switch (typeProp.ToLowerInvariant())
             {
                 case "securestring":
-                    decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(LanguageConstants.ParameterSecurePropertyName));
-                    decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
                     return CreatePrimitiveTypeSyntax("string");
                 case "secureobject":
-                    decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(LanguageConstants.ParameterSecurePropertyName));
-                    decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
                     return CreatePrimitiveTypeSyntax("object");
                 case "__bicep_replace":
                     var fixupToken = SyntaxHelpers.CreatePlaceholderToken(TokenType.Identifier, "TODO: fill in correct type");

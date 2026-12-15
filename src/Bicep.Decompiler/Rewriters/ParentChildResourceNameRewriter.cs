@@ -4,6 +4,7 @@
 using Bicep.Core.Extensions;
 using Bicep.Core.Semantics;
 using Bicep.Core.Syntax;
+using Bicep.Core.Syntax.Visitors;
 using Bicep.Core.TypeSystem.Types;
 
 namespace Bicep.Core.Decompiler.Rewriters
@@ -24,11 +25,45 @@ namespace Bicep.Core.Decompiler.Rewriters
     public class ParentChildResourceNameRewriter : SyntaxRewriteVisitor
     {
         private readonly SemanticModel semanticModel;
+        private readonly Lazy<HashSet<ResourceSymbol>> resourcesWithNameAccess;
 
         public ParentChildResourceNameRewriter(SemanticModel semanticModel)
         {
             this.semanticModel = semanticModel;
+            this.resourcesWithNameAccess = new(CollectResourcesWithNameAccess);
         }
+
+        private HashSet<ResourceSymbol> CollectResourcesWithNameAccess()
+        {
+            var result = new HashSet<ResourceSymbol>();
+            foreach (var node in SyntaxAggregator.Aggregate(semanticModel.Root.Syntax, node => node is PropertyAccessSyntax or ArrayAccessSyntax))
+            {
+                if (node is PropertyAccessSyntax propAccess &&
+                    StringComparer.OrdinalIgnoreCase.Equals(propAccess.PropertyName.IdentifierName, "name") &&
+                    TryGetReferencedResourceSymbol(propAccess.BaseExpression) is { } propResource)
+                {
+                    result.Add(propResource);
+                }
+                else if (node is ArrayAccessSyntax arrayAccess &&
+                    arrayAccess.IndexExpression is StringSyntax indexString &&
+                    StringComparer.OrdinalIgnoreCase.Equals(indexString.TryGetLiteralValue(), "name") &&
+                    TryGetReferencedResourceSymbol(arrayAccess.BaseExpression) is { } arrayResource)
+                {
+                    result.Add(arrayResource);
+                }
+            }
+
+            return result;
+        }
+
+        private ResourceSymbol? TryGetReferencedResourceSymbol(SyntaxBase expression) => expression switch
+        {
+            ParenthesizedExpressionSyntax parenthesized => TryGetReferencedResourceSymbol(parenthesized.Expression),
+            NonNullAssertionSyntax nonNull => TryGetReferencedResourceSymbol(nonNull.BaseExpression),
+            ArrayAccessSyntax arrayAccess when TryGetReferencedResourceSymbol(arrayAccess.BaseExpression) is { IsCollection: true } collectionSymbol => collectionSymbol,
+            VariableAccessSyntax varAccess => semanticModel.GetSymbolInfo(varAccess) as ResourceSymbol,
+            _ => null,
+        };
 
         public SyntaxBase? TryGetReplacementChildName(StringSyntax childName, SyntaxBase parentName, ResourceSymbol parentResourceSymbol)
         {
@@ -83,9 +118,10 @@ namespace Bicep.Core.Decompiler.Rewriters
                 return syntax;
             }
 
-            if (resourceType.TypeReference.TypeSegments.Length < 3)
+            if (resourceType.TypeReference.TypeSegments.Length < 3 ||
+                resourcesWithNameAccess.Value.Contains(resourceSymbol))
             {
-                // we're only looking for child resources here
+                // we're only looking for child resources here, and introducing 'parent' would change '.name' from qualified to local
                 return syntax;
             }
 
@@ -102,6 +138,7 @@ namespace Bicep.Core.Decompiler.Rewriters
 
                 // The other resource is a parent type to this one. check if we can refactor the name.
                 if (otherResourceSymbol.DeclaringResource.TryGetBody() is not ObjectSyntax otherResourceBody ||
+                    otherResourceBody.TryGetPropertyByName(LanguageConstants.ResourceScopePropertyName) is not null ||
                     otherResourceBody.TryGetPropertyByName("name") is not ObjectPropertySyntax otherResourceNameProp)
                 {
                     continue;
