@@ -4,8 +4,8 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Bicep.Core.Artifacts;
-using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Artifacts.References;
+using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Artifacts.Restore;
 using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;

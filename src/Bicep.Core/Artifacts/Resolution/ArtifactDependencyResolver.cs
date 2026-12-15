@@ -3,8 +3,8 @@
 
 using System.Collections.Immutable;
 using Bicep.Core.Artifacts.LegacyModuleAliasMocks;
-using Bicep.Core.Artifacts.References;
 using Bicep.Core.Artifacts.Redirects;
+using Bicep.Core.Artifacts.References;
 using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.IO.Abstraction;
