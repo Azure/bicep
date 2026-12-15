@@ -13,7 +13,6 @@ using Bicep.Core.Emit;
 using Bicep.Core.Emit.CompileTimeImports;
 using Bicep.Core.Extensions;
 using Bicep.Core.Features;
-using Bicep.Core.Registry;
 using Bicep.Core.Semantics.Metadata;
 using Bicep.Core.Semantics.Namespaces;
 using Bicep.Core.SourceGraph;
@@ -41,7 +40,6 @@ namespace Bicep.Core.Semantics
         private readonly Lazy<ImmutableSortedDictionary<string, ExtensionMetadata>> extensionsLazy;
         private readonly Lazy<ImmutableSortedDictionary<string, ExportMetadata>> exportsLazy;
         private readonly Lazy<ImmutableArray<OutputMetadata>> outputsLazy;
-        private readonly Lazy<IApiVersionProvider> apiVersionProviderLazy;
         private readonly Lazy<EmitterSettings> emitterSettingsLazy;
         private readonly Lazy<ImportClosureInfo> importClosureInfoLazy;
         private readonly Lazy<InlineDependencyVisitor.SymbolsToInline> symbolsToInlineLazy;
@@ -53,23 +51,27 @@ namespace Bicep.Core.Semantics
         private readonly Lazy<ImmutableDictionary<ExtensionConfigAssignmentSymbol, ExtensionMetadata?>> extensionDeclarationsByExtensionConfigAssignment;
         private readonly Lazy<ImmutableDictionary<ExtensionMetadata, ExtensionConfigAssignmentSymbol?>> extensionConfigAssignmentsByDeclaration;
 
+        private readonly Lazy<(ExternalInputReferences references, IReadOnlyList<IDiagnostic> diagnostics)> externalInputReferencesLazy;
+
         private readonly Lazy<ImmutableArray<ResourceMetadata>> allResourcesLazy;
         private readonly Lazy<ImmutableArray<DeclaredResourceMetadata>> declaredResourcesLazy;
         private readonly Lazy<ImmutableArray<IDiagnostic>> allDiagnostics;
 
-        public SemanticModel(IBicepAnalyzer linterAnalyzer, INamespaceProvider namespaceProvider, IArtifactReferenceFactory artifactReferenceFactory, ISemanticModelLookup modelLookup, SourceFileGrouping sourceFileGrouping, IEnvironment environment, BicepSourceFile sourceFile)
+        public SemanticModel(IBicepAnalyzer linterAnalyzer, INamespaceProvider namespaceProvider, ISemanticModelLookup modelLookup, SourceFileGrouping sourceFileGrouping, IEnvironment environment, BicepSourceFile sourceFile, CompilerVersionCheckOptions compilerVersionCheckOptions)
         {
-            this.ArtifactReferenceFactory = artifactReferenceFactory;
             this.ModelLookup = modelLookup;
             this.SourceFileGrouping = sourceFileGrouping;
             this.SourceFile = sourceFile;
             this.Environment = environment;
+            this.CompilerVersionCheckOptions = compilerVersionCheckOptions;
+            this.Features = sourceFile.LoadFeatures();
+            this.Configuration = sourceFile.LoadConfiguration();
             TraceBuildOperation(sourceFile, Features, Configuration);
 
             // create this in locked mode by default
             // this blocks accidental type or binding queries until binding is done
             // (if a type check is done too early, unbound symbol references would cause incorrect type check results)
-            var symbolContext = new SymbolContext(this, sourceFileGrouping, modelLookup, artifactReferenceFactory, sourceFile);
+            var symbolContext = new SymbolContext(this, sourceFileGrouping, modelLookup, sourceFile);
             // Because import cycles would have been detected and blocked earlier in the compilation, it's fine to allow
             // access to *other* models in the compilation while the symbol context is locked.
             // This allows the binder to create the right kind of symbol for compile-time imports.
@@ -77,10 +79,8 @@ namespace Bicep.Core.Semantics
             this.SymbolContext = symbolContext;
             this.Binder = new Binder(namespaceProvider, sourceFileGrouping, cycleBlockingModelLookup, sourceFile, this.SymbolContext);
 
-            // TODO(#13239): ApiVersionProvider is only used by UseRecentApiVersionRule. Coupling the linter with the semantic model is suboptimal. A better approach would be to integrate ApiVersionProvider into IResourceTypeProvider.
-            this.apiVersionProviderLazy = new Lazy<IApiVersionProvider>(() => new ApiVersionProvider(Features, this.Binder.NamespaceResolver.GetAvailableAzureResourceTypes()));
-
             this.TypeManager = new TypeManager(this, this.Binder);
+            this.FlowAnalyzer = this.Features.ConditionalFlowAnalysisEnabled ? new FlowAnalyzer(this.Binder, this.TypeManager) : null;
 
             // name binding is done
             // allow type queries now
@@ -130,7 +130,9 @@ namespace Bicep.Core.Semantics
                 foreach (var param in this.Root.ParameterDeclarations.DistinctBy(p => p.Name))
                 {
                     var description = DescriptionHelper.TryGetFromDecorator(this, param.DeclaringParameter);
-                    var isRequired = SyntaxHelper.TryGetDefaultValue(param.DeclaringParameter) == null && !TypeHelper.IsNullable(param.Type);
+                    var isRequired = SyntaxHelper.TryGetDefaultValue(param.DeclaringParameter) == null
+                        && !TypeHelper.IsNullable(param.Type)
+                        && param.DeclaringParameter.Type is not NullableTypeSyntax;
                     if (param.Type is ResourceType resourceType)
                     {
                         // Resource type parameters are a special case, we need to convert to a dedicated
@@ -150,6 +152,13 @@ namespace Bicep.Core.Semantics
             this.extensionsLazy = new(FindExtensions);
             this.extensionDeclarationsByExtensionConfigAssignment = new(InitializeExtensionDeclarationToAssignmentDictionary);
             this.extensionConfigAssignmentsByDeclaration = new(InitializeExtensionConfigAssignmentToDeclarationDictionary);
+
+            this.externalInputReferencesLazy = new(() =>
+            {
+                var diagnosticWriter = ToListDiagnosticWriter.Create();
+                var references = ExternalInputFunctionReferenceVisitor.CollectExternalInputReferences(this, diagnosticWriter);
+                return (references, diagnosticWriter.GetDiagnostics());
+            });
 
             this.exportsLazy = new(() => FindExportedTypes().Concat(FindExportedVariables()).Concat(FindExportedFunctions())
                 .DistinctBy(export => export.Name, LanguageConstants.IdentifierComparer)
@@ -198,7 +207,7 @@ namespace Bicep.Core.Semantics
                 new(f.Overload.TypeSignatureSymbol, null),
                 DescriptionHelper.TryGetFromDecorator(this, f.DeclaringFunction)));
 
-        private static void TraceBuildOperation(BicepSourceFile sourceFile, IFeatureProvider features, RootConfiguration configuration)
+        private static void TraceBuildOperation(BicepSourceFile sourceFile, IFeatureProvider features, IBicepConfiguration configuration)
         {
             var sb = new StringBuilder();
 
@@ -225,26 +234,28 @@ namespace Bicep.Core.Semantics
 
         public IEnvironment Environment { get; }
 
+        public CompilerVersionCheckOptions CompilerVersionCheckOptions { get; }
+
         public BicepSourceFileKind SourceFileKind => this.SourceFile.FileKind;
 
-        public RootConfiguration Configuration => this.SourceFile.Configuration;
+        public IBicepConfiguration Configuration { get; }
 
-        public IFeatureProvider Features => this.SourceFile.Features;
-
-        public IApiVersionProvider ApiVersionProvider =>
-            this.apiVersionProviderLazy.Value;
+        public IFeatureProvider Features { get; }
 
         public IBinder Binder { get; }
 
         public ISymbolContext SymbolContext { get; }
-
-        public IArtifactReferenceFactory ArtifactReferenceFactory { get; }
 
         public ISemanticModelLookup ModelLookup { get; }
 
         public SourceFileGrouping SourceFileGrouping { get; }
 
         public ITypeManager TypeManager { get; }
+
+        /// <summary>
+        /// The conditional flow analyzer, or null if the conditionalFlowAnalysis experimental feature is disabled.
+        /// </summary>
+        public FlowAnalyzer? FlowAnalyzer { get; }
 
         public EmitterSettings EmitterSettings => emitterSettingsLazy.Value;
 
@@ -257,6 +268,8 @@ namespace Bicep.Core.Semantics
         public ImportClosureInfo ImportClosureInfo => importClosureInfoLazy.Value;
 
         public InlineDependencyVisitor.SymbolsToInline SymbolsToInline => symbolsToInlineLazy.Value;
+
+        public ExternalInputReferences ExternalInputReferences => externalInputReferencesLazy.Value.references;
 
         public ResourceAncestorGraph ResourceAncestors => resourceAncestorsLazy.Value;
 
@@ -326,38 +339,49 @@ namespace Bicep.Core.Semantics
         }
 
         /// <summary>
+        /// Gets the diagnostic emitted when the running compiler version does not satisfy the "bicep.version"
+        /// constraint from the effective configuration, if any.
+        /// </summary>
+        private IReadOnlyList<IDiagnostic> GetCompilerVersionDiagnostics()
+        {
+            // Prefer the URI of the config file that actually declared "bicep.version" (walking the "extends"
+            // chain), falling back to the leaf config's URI defensively if that couldn't be determined.
+            var configFileUri = this.Configuration.Compiler.DeclaringConfigUri ?? this.Configuration.ConfigFileUri;
+
+            if (CompilerVersionValidator.Validate(this.Configuration.Compiler.Version, this.Environment.CurrentVersion.Version, configFileUri, this.CompilerVersionCheckOptions.ConstraintViolationLevel) is { } diagnostic)
+            {
+                return [diagnostic];
+            }
+
+            return [];
+        }
+
+        /// <summary>
         /// Cached diagnostics from compilation
         /// </summary>
         public ImmutableArray<IDiagnostic> GetAllDiagnostics() => allDiagnostics.Value;
 
         private ImmutableArray<IDiagnostic> AssembleDiagnostics()
         {
-            var diagnostics = this.Configuration.Diagnostics
+            var diagnostics = this.Configuration.GetDiagnostics()
+                .Concat(GetCompilerVersionDiagnostics())
                 .Concat(this.LexingErrorLookup)
                 .Concat(this.ParsingErrorLookup)
                 .Concat(GetSemanticDiagnostics())
                 .Concat(GetLinterDiagnostics())
                 .Concat(this.resourceScopeDataLazy.Value.diagnostics)
                 .Concat(this.moduleScopeDataLazy.Value.diagnostics)
+                .Concat(this.externalInputReferencesLazy.Value.diagnostics)
                 // TODO: This could be eliminated if we change the params type checking code to operate more on symbols
                 .Concat(GetAdditionalParamsSemanticDiagnostics())
                 .Distinct()
                 .OrderBy(diag => diag.Span.Position);
-            var filteredDiagnostics = new List<IDiagnostic>();
+            var filteredDiagnostics = ImmutableArray.CreateBuilder<IDiagnostic>();
 
-            var disabledDiagnosticsCache = SourceFile.DisabledDiagnosticsCache;
             foreach (IDiagnostic diagnostic in diagnostics)
             {
-                (int diagnosticLine, _) = TextCoordinateConverter.GetPosition(SourceFile.LineStarts, diagnostic.Span.Position);
-
-                if (diagnosticLine == 0 || !diagnostic.CanBeSuppressed())
-                {
-                    filteredDiagnostics.Add(diagnostic);
-                    continue;
-                }
-
-                if (disabledDiagnosticsCache.TryGetDisabledNextLineDirective(diagnosticLine - 1) is { } disableNextLineDirectiveEndPositionAndCodes &&
-                    disableNextLineDirectiveEndPositionAndCodes.diagnosticCodes.Contains(diagnostic.Code))
+                if (diagnostic.CanBeSuppressed() &&
+                    SourceFile.DisabledDiagnosticsCache.IsDisabledAtPosition(diagnostic.Code, diagnostic.Span.Position))
                 {
                     continue;
                 }
@@ -365,7 +389,7 @@ namespace Bicep.Core.Semantics
                 filteredDiagnostics.Add(diagnostic);
             }
 
-            return [.. filteredDiagnostics];
+            return filteredDiagnostics.ToImmutable();
         }
 
         /// <summary>
@@ -627,7 +651,8 @@ namespace Bicep.Core.Semantics
             }
 
             // parameters that are assigned but not declared
-            var missingAssignedParams = Root.ParameterAssignments.Where(s => TryGetParameterMetadata(s) is null);
+            var missingAssignedParams = Root.ParameterAssignments
+                .Where(s => s.Context.SourceFile == Root.Context.SourceFile && TryGetParameterMetadata(s) is null);
 
             // parameters that are declared but not assigned
             var missingRequiredParams = usingModel.Parameters
@@ -688,7 +713,7 @@ namespace Bicep.Core.Semantics
             {
                 yield return DiagnosticBuilder.ForPosition(usingDeclarationSyntax.Path!)
                     .MissingExtensionConfigAssignments(missingRequiredAssignments.Select(kvp => kvp.Key))
-                    .WithAppendedFixes(CodeFixHelper.GetCodeFixForMissingBicepExtensionConfigAssignments(Root.Syntax, SourceFile, missingRequiredAssignments));
+                    .WithAppendedFixes(CodeFixHelper.GetCodeFixForMissingBicepExtensionConfigAssignments(Root.Syntax, this, missingRequiredAssignments));
             }
 
             foreach (var assignmentAlias in assignmentAliasesWithMissingExtension)
@@ -700,6 +725,8 @@ namespace Bicep.Core.Semantics
 
         private IEnumerable<IDiagnostic> GatherTypeMismatchDiagnostics()
         {
+            var extendsPath = SourceFile.ProgramSyntax.Declarations.OfType<ExtendsDeclarationSyntax>().FirstOrDefault()?.Path;
+
             foreach (var assignmentSymbol in Root.ParameterAssignments)
             {
                 var isFromSameFile = assignmentSymbol.Context.SourceFile == Root.Context.SourceFile;
@@ -727,7 +754,14 @@ namespace Bicep.Core.Semantics
 
                     foreach (var diagnostic in diagnostics.GetDiagnostics())
                     {
-                        yield return diagnostic;
+                        yield return !isFromSameFile && extendsPath is not null && diagnostic is Diagnostic concreteDiagnostic
+                            ? concreteDiagnostic with
+                            {
+                                Span = extendsPath.Span,
+                                Message = $"The value inherited for parameter \"{assignmentSymbol.Name}\" from \"{assignmentSymbol.Context.SourceFile.GetFileName()}\": {concreteDiagnostic.Message}",
+                                Fixes = [],
+                            }
+                            : diagnostic;
                     }
                 }
             }

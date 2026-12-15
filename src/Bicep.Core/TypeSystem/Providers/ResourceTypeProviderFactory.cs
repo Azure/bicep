@@ -3,11 +3,8 @@
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.IO.Abstractions;
 using Azure.Bicep.Types.Az;
 using Bicep.Core.Diagnostics;
-using Bicep.Core.Modules;
-using Bicep.Core.Registry;
 using Bicep.Core.Semantics.Namespaces;
 using Bicep.Core.TypeSystem.Providers.Az;
 using Bicep.Core.TypeSystem.Providers.Extensibility;
@@ -16,7 +13,8 @@ using JetBrains.Annotations;
 
 namespace Bicep.Core.TypeSystem.Providers
 {
-    public class ResourceTypeProviderFactory : IResourceTypeProviderFactory
+    public class ResourceTypeProviderFactory(
+        AzResourceTypeProvider AzResourceTypeProvider) : IResourceTypeProviderFactory
     {
         private readonly ConcurrentDictionary<IFileHandle, ResultWithDiagnosticBuilder<IResourceTypeProvider>> cachedResourceTypeLoaders = new();
 
@@ -47,6 +45,6 @@ namespace Bicep.Core.TypeSystem.Providers
         }
 
         public IResourceTypeProvider GetBuiltInAzResourceTypesProvider()
-           => AzNamespaceType.BuiltInTypeProvider;
+           => AzResourceTypeProvider;
     }
 }

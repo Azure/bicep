@@ -10,11 +10,13 @@ using Azure.Deployments.Expression.Expressions;
 using Azure.Deployments.Expression.Extensions;
 using Azure.Deployments.Templates.Expressions;
 using Bicep.Core;
+using Bicep.Core.Artifacts;
 using Bicep.Core.Emit;
 using Bicep.Core.Extensions;
 using Bicep.Core.Parsing;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
+using Bicep.Core.Text;
 using Bicep.Decompiler.ArmHelpers;
 using Bicep.Decompiler.BicepHelpers;
 using Bicep.Decompiler.Exceptions;
@@ -54,11 +56,9 @@ namespace Bicep.Decompiler
             ISourceFileFactory sourceFileFactory,
             ActiveSourceFileSet workspace,
             IOUri bicepFileUri,
-            string content,
+            JObject templateObject,
             DecompileOptions options)
         {
-            JObject templateObject = JTokenHelpers.LoadJson(content, JObject.Load, options.IgnoreTrailingInput);
-
             var instance = new TemplateConverter(
                 sourceFileFactory,
                 workspace,
@@ -68,6 +68,17 @@ namespace Bicep.Decompiler
                 options);
 
             return (instance.Parse(), instance.jsonTemplateUrisByModule);
+        }
+
+        public static (ProgramSyntax programSyntax, IReadOnlyDictionary<ModuleDeclarationSyntax, IOUri> jsonTemplateUrisByModule) DecompileTemplate(
+            ISourceFileFactory sourceFileFactory,
+            ActiveSourceFileSet workspace,
+            IOUri bicepFileUri,
+            string content,
+            DecompileOptions options)
+        {
+            JObject templateObject = JTokenHelpers.LoadJson(content, JObject.Load, options.IgnoreTrailingInput);
+            return DecompileTemplate(sourceFileFactory, workspace, bicepFileUri, templateObject, options);
         }
 
         public static SyntaxBase? DecompileJsonValue(
@@ -763,12 +774,10 @@ namespace Bicep.Decompiler
                 _ => throw new NotImplementedException($"Unrecognized expression {ExpressionsEngine.SerializeExpression(expression)}"),
             };
 
-        private SyntaxBase ParseString(string? value, IJsonLineInfo lineInfo)
+        private SyntaxBase ParseString(string value, IJsonLineInfo lineInfo)
         {
             try
             {
-                ArgumentNullException.ThrowIfNull(value);
-
                 if (ExpressionsEngine.IsLanguageExpression(value))
                 {
                     var expression = ExpressionsEngine.ParseLanguageExpression(value);
@@ -989,6 +998,11 @@ namespace Bicep.Decompiler
 
             var identifier = nameResolver.TryLookupName(NameType.Parameter, value.Name) ?? throw new ConversionFailedException($"Unable to find parameter {value.Name}", value);
 
+            if (identifier != value.Name)
+            {
+                leadingNodes = leadingNodes.Prepend(CreateWarningComment("This parameter was renamed during decompilation because its original name could not be used as a Bicep identifier."));
+            }
+
             return new ParameterDeclarationSyntax(
                 leadingNodes,
                 SyntaxFactory.ParameterKeywordToken,
@@ -1088,7 +1102,7 @@ namespace Bicep.Decompiler
             {
                 throw new ConversionFailedException($"Unable to interpret \"{templateID}\" as a valid template spec resource id under property {resource["name"]}.properties.templateLink.id", resource);
             }
-            var templateSpec = $"ts:{id.SubscriptionId}/{id.ResourceGroup}/{id.NameHierarchy.First()}:{id.NameHierarchy.Last()}";
+            var templateSpec = $"{ArtifactSchemes.TemplateSpecs}:{id.SubscriptionId}/{id.ResourceGroup}/{id.NameHierarchy.First()}:{id.NameHierarchy.Last()}";
             return SyntaxFactory.CreateStringLiteral(templateSpec);
         }
 
@@ -1786,11 +1800,14 @@ namespace Bicep.Decompiler
                         SyntaxFactory.TargetScopeKeywordToken,
                         SyntaxFactory.AssignmentToken,
                         SyntaxFactory.CreateStringLiteral("subscription"));
+                // This is for decompilation of DSC JSON config documents, which
+                // is a best-effort attempt and ought to work as long as they
+                // stick to ARMv1.
                 case "/dsc/schemas/v3/bundled/config/document.json":
                     return new TargetScopeSyntax(
                         SyntaxFactory.TargetScopeKeywordToken,
                         SyntaxFactory.AssignmentToken,
-                        SyntaxFactory.CreateStringLiteral("desiredStateConfiguration"));
+                        SyntaxFactory.CreateStringLiteral("local"));
                 case "/schemas/2014-04-01-preview/deploymentTemplate.json":
                 case "/schemas/2015-01-01/deploymentTemplate.json":
                 case "/schemas/2019-04-01/deploymentTemplate.json":
@@ -1799,6 +1816,12 @@ namespace Bicep.Decompiler
             }
 
             throw new ConversionFailedException($"$schema value \"{schema}\" did not match any of the known ARM template deployment schemas.", schema);
+        }
+
+        private static SyntaxBase CreateWarningComment(string message)
+        {
+            var commentTrivia = new SyntaxTrivia(SyntaxTriviaType.SingleLineComment, TextSpan.Nil, $"// WARNING: {message}");
+            return SyntaxFactory.GetNewlineToken(leadingTrivia: commentTrivia.AsEnumerable());
         }
 
         private static void AddSyntaxBlock(IList<SyntaxBase> syntaxes, IEnumerable<SyntaxBase> syntaxesToAdd, bool newLineBetweenItems)

@@ -1,9 +1,12 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using Azure.Bicep.Types.Az;
+using Bicep.Core.Configuration;
 using Bicep.Core.SourceGraph;
+using Bicep.Core.TypeSystem.Providers.Az;
 using Bicep.Core.UnitTests.Features;
-using Bicep.Core.UnitTests.Mock.Registry;
+using Bicep.Core.UnitTests.Mock.Artifacts.Catalog.Brm;
 using Bicep.Core.UnitTests.Utils;
 using Bicep.Core.Utils;
 using Bicep.Decompiler;
@@ -38,7 +41,8 @@ public class ServiceBuilder
             .AddSingleton<IEnvironment>(TestEnvironment.Default)
             .AddBicepCore()
             .AddBicepDecompiler()
-            .AddMockHttpClient(PublicModuleIndexHttpClientMocks.Create([]).Object)
+            .AddSingleton(BicepTestConstants.TestRegistryConfiguration)
+            .AddMockHttpClient(BrmIndexHttpClientMocks.Create([]).Object)
             .WithWorkspace(new ActiveSourceFileSet());
     }
 

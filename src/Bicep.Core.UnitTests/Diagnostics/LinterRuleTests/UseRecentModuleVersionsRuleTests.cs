@@ -7,22 +7,21 @@ using System.Text.RegularExpressions;
 using Bicep.Core.Analyzers.Interfaces;
 using Bicep.Core.Analyzers.Linter.ApiVersions;
 using Bicep.Core.Analyzers.Linter.Rules;
+using Bicep.Core.Artifacts.Catalog;
+using Bicep.Core.Artifacts.Catalog.Brm;
 using Bicep.Core.CodeAction;
-using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Json;
 using Bicep.Core.Parsing;
-using Bicep.Core.Registry.Catalog;
 using Bicep.Core.Resources;
 using Bicep.Core.TypeSystem;
 using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.UnitTests.Mock;
-using Bicep.Core.UnitTests.Utils;
+using Bicep.Testing;
+using Bicep.Testing.Extensions;
 using FluentAssertions;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
-using static Bicep.Core.UnitTests.Utils.CompilationHelper;
 
 namespace Bicep.Core.UnitTests.Diagnostics.LinterRuleTests
 {
@@ -31,19 +30,13 @@ namespace Bicep.Core.UnitTests.Diagnostics.LinterRuleTests
     [TestClass]
     public partial class UseRecentModuleVersionsRuleTests : LinterRuleTestsBase
     {
-        private static readonly ServiceBuilder Services = new ServiceBuilder()
-            .WithRegistration(x => x.AddSingleton(
-                IConfigurationManager.WithStaticConfiguration(
-                    IConfigurationManager.GetBuiltInConfiguration()
-                    .WithAllAnalyzers())));
-
-        private static CompilationResult Compile(
+        private static TestCompilationResult Compile(
             string bicep,
             string[] availableModules,
             string[] availableVersions, // for simplicity, mock returns these same versions for all available modules
             string? downloadError = null)
         {
-            var publicModuleMetadataProvider = StrictMock.Of<IPublicModuleMetadataProvider>();
+            var publicModuleMetadataProvider = StrictMock.Of<IBrmMetadataProvider>();
             publicModuleMetadataProvider.Setup(x => x.GetCachedModules())
                 .Returns([.. availableModules
                     .Select(m => new RegistryModuleMetadata(
@@ -61,9 +54,11 @@ namespace Bicep.Core.UnitTests.Diagnostics.LinterRuleTests
             publicModuleMetadataProvider.Setup(x => x.DownloadError)
                 .Returns(downloadError);
 
-            var services = Services.WithRegistration(x => x.AddSingleton(publicModuleMetadataProvider.Object));
-            var result = CompilationHelper.Compile(services, [("main.bicep", bicep)]);
-            return result;
+            return TestCompiler
+                .ForInMemoryCompilation()
+                .WithConfiguration(TestConfigurationBuilder.Create().WithAllAnalyzers().Build())
+                .ConfigureServices(services => services.ReplaceSingleton<IBrmMetadataProvider>(publicModuleMetadataProvider.Object))
+                .CompileWithoutRestore(bicep);
         }
 
         [TestMethod]

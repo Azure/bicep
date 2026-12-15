@@ -17,7 +17,6 @@ using Azure.Deployments.Extensibility.Core.V2.Models;
 using Bicep.Core.AzureApi;
 using Bicep.Core.Configuration;
 using Bicep.Core.Extensions;
-using Bicep.Core.Registry;
 using Bicep.Core.Semantics;
 using Bicep.Core.TypeSystem.Types;
 using Bicep.IO.Abstraction;
@@ -28,7 +27,7 @@ using Microsoft.WindowsAzure.ResourceStack.Common.Json;
 namespace Bicep.Local.Deploy.Extensibility;
 
 public class LocalExtensionDispatcherFactory(
-    IConfigurationManager configurationManager,
+    IBicepConfigurationManager configurationManager,
     ILocalExtensionFactory localExtensionFactory,
     IArmDeploymentProvider armDeploymentProvider)
 {

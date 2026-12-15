@@ -1,60 +1,27 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
-using System.IO.Abstractions;
-using Bicep.Core;
-using Bicep.Core.Diagnostics;
-using Bicep.Core.Emit;
-using Bicep.Core.Extensions;
-using Bicep.Core.Highlighting;
-using Bicep.Core.Semantics;
-using Bicep.Core.Text;
+using System.Text.RegularExpressions;
 using Bicep.Decompiler;
-using Bicep.IO.InMemory;
-using Bicep.Wasm.LanguageHelpers;
+using Bicep.IO.Abstraction;
+using Bicep.Wasm.LanguageServer;
 using Microsoft.JSInterop;
 
 namespace Bicep.Wasm
 {
-    public class Interop
+    public partial class Interop
     {
-        public record DecompileResult(string? bicepFile, string? error);
+        private const string MainBicepFilePath = "/main.bicep";
+        private const string WorkspaceRootPath = SetWorkspaceFilesHandler.WorkspaceRootPath;
 
-        public record CompileResult(string template, object diagnostics);
+        public record DecompileResult(string? error, string? entrypoint, IReadOnlyDictionary<string, string>? files);
 
-        private readonly IJSRuntime jsRuntime;
+        private readonly Func<string, Task<string?>> loadQuickstartsFile;
         private readonly IServiceProvider serviceProvider;
 
-        public Interop(IJSRuntime jsRuntime, IServiceProvider serviceProvider)
+        public Interop(Func<string, Task<string?>> loadQuickstartsFile, IServiceProvider serviceProvider)
         {
-            this.jsRuntime = jsRuntime;
+            this.loadQuickstartsFile = loadQuickstartsFile;
             this.serviceProvider = serviceProvider;
-        }
-
-        [JSInvokable]
-        public async Task<CompileResult> CompileAndEmitDiagnostics(string content)
-        {
-            try
-            {
-                var compilation = await GetCompilation(content);
-                var lineStarts = compilation.SourceFileGrouping.EntryPoint.LineStarts;
-                var emitter = new TemplateEmitter(compilation.GetEntrypointSemanticModel());
-
-                var stringWriter = new StringWriter();
-                var emitResult = emitter.Emit(stringWriter);
-
-                if (emitResult.Status != EmitStatus.Failed)
-                {
-                    // compilation was successful or had warnings - return the compiled template
-                    return new(stringWriter.ToString(), emitResult.Diagnostics.Select(d => ToMonacoDiagnostic(d, lineStarts)));
-                }
-
-                // compilation failed
-                return new("Compilation failed!", emitResult.Diagnostics.Select(d => ToMonacoDiagnostic(d, lineStarts)));
-            }
-            catch (Exception exception)
-            {
-                return new(exception.ToString(), Enumerable.Empty<object>());
-            }
         }
 
         [JSInvokable]
@@ -65,122 +32,91 @@ namespace Bicep.Wasm
 
             try
             {
-                var (entrypointUri, filesToSave) = await decompiler.Decompile(DummyFileHandle.Default.Uri, jsonContent);
+                var (entrypointUri, filesToSave) = await decompiler.Decompile(IOUri.FromFilePath(MainBicepFilePath), jsonContent);
+                var rootUri = entrypointUri.Resolve(".");
+                var entrypoint = entrypointUri.GetPathRelativeTo(rootUri);
+                var files = filesToSave.ToDictionary(
+                    file => file.Key.GetPathRelativeTo(rootUri),
+                    file => file.Value,
+                    StringComparer.Ordinal);
 
-                return new DecompileResult(filesToSave[entrypointUri], null);
+                return new DecompileResult(null, entrypoint, files);
             }
             catch (Exception exception)
             {
-                return new DecompileResult(null, exception.Message);
+                return new DecompileResult(exception.Message, null, null);
             }
         }
 
         [JSInvokable]
-        public object GetSemanticTokensLegend()
+        public async Task<IReadOnlyDictionary<string, string>> LoadSample(string path, string content)
         {
-            var tokenTypes = Enum.GetValues(typeof(SemanticTokenType)).Cast<SemanticTokenType>();
-            var tokenStrings = tokenTypes.OrderBy(t => (int)t).Select(t => t.ToString().ToLowerInvariant());
-
-            return new
-            {
-                tokenModifiers = new string[] { },
-                tokenTypes = tokenStrings.ToArray(),
-            };
+            var uri = SetWorkspaceFilesHandler.GetWorkspaceFileUri(path);
+            var files = new Dictionary<string, string> { [path] = content };
+            await LoadSampleFiles(uri, content, [uri], files);
+            return files;
         }
 
-        [JSInvokable]
-        public async Task<object> GetSemanticTokens(string content)
+        private async Task LoadSampleFiles(IOUri sourceFileUri, string sourceContent, HashSet<IOUri> loadedUris, Dictionary<string, string> files)
         {
-            var compilation = await GetCompilation(content);
-            var tokens = GetTokenPositions(compilation.GetEntrypointSemanticModel());
-
-            var data = new List<int>();
-            TokenPosition? prevToken = null;
-            foreach (var token in tokens)
+            var directoryUri = sourceFileUri.Resolve(".");
+            while (directoryUri.Path.StartsWith(WorkspaceRootPath, StringComparison.Ordinal))
             {
-                if (prevToken == null)
+                var configUri = directoryUri.Resolve("bicepconfig.json");
+                var configPath = configUri.Path[WorkspaceRootPath.Length..];
+                if (loadedUris.Add(configUri))
                 {
-                    data.Add(token.Line);
-                    data.Add(token.Character);
-                    data.Add(token.Length);
+                    var configContent = await loadQuickstartsFile(configPath);
+                    if (configContent is not null)
+                    {
+                        files[configPath] = configContent;
+                    }
                 }
-                else if (prevToken.Line != token.Line)
-                {
-                    data.Add(token.Line - prevToken.Line);
-                    data.Add(token.Character);
-                    data.Add(token.Length);
-                }
-                else
-                {
-                    data.Add(0);
-                    data.Add(token.Character - prevToken.Character);
-                    data.Add(token.Length);
-                }
-
-                data.Add((int)token.TokenType);
-                data.Add(0);
-
-                prevToken = token;
+                directoryUri = directoryUri.Resolve("..");
             }
 
-            return new
+            var referencedPaths = GetLocalModulePaths(sourceContent).Concat(GetFileContentPathRegex().Matches(sourceContent)
+                .Select(match => match.Groups["path"].Value));
+            foreach (var modulePath in referencedPaths)
             {
-                data = data.ToArray(),
-            };
-        }
+                var moduleUri = sourceFileUri.Resolve(modulePath);
 
-        private async Task<Compilation> GetCompilation(string fileContents)
-        {
-            using var serviceScope = serviceProvider.CreateScope();
-            var compiler = serviceScope.ServiceProvider.GetRequiredService<BicepCompiler>();
-            var fileSystem = serviceScope.ServiceProvider.GetRequiredService<IFileSystem>();
-
-            var fileUri = new Uri("file:///main.bicep");
-            await fileSystem.File.WriteAllTextAsync(fileUri.LocalPath, fileContents);
-
-            return await compiler.CreateCompilation(fileUri.ToIOUri());
-        }
-
-        private static object ToMonacoDiagnostic(IDiagnostic diagnostic, IReadOnlyList<int> lineStarts)
-        {
-            var (startLine, startChar) = TextCoordinateConverter.GetPosition(lineStarts, diagnostic.Span.Position);
-            var (endLine, endChar) = TextCoordinateConverter.GetPosition(lineStarts, diagnostic.GetEndPosition());
-
-            return new
-            {
-                code = diagnostic.Code,
-                message = diagnostic.Message,
-                severity = ToMonacoSeverity(diagnostic.Level),
-                startLineNumber = startLine + 1,
-                startColumn = startChar + 1,
-                endLineNumber = endLine + 1,
-                endColumn = endChar + 1,
-            };
-        }
-
-        private static int ToMonacoSeverity(DiagnosticLevel level)
-            => level switch
-            {
-                DiagnosticLevel.Info => 2,
-                DiagnosticLevel.Warning => 4,
-                DiagnosticLevel.Error => 8,
-                _ => throw new ArgumentException($"Unrecognized level {level}"),
-            };
-
-
-        private static IEnumerable<TokenPosition> GetTokenPositions(SemanticModel model)
-        {
-            var tokens = SemanticTokenVisitor.Build(model);
-
-            // the builder is fussy about ordering. tokens are visited out of order, we need to call build after visiting everything
-            foreach (var (positionable, tokenType) in tokens.OrderBy(t => t.Positionable.GetPosition()))
-            {
-                var tokenRanges = positionable.ToRangeSpanningLines(model.SourceFile.LineStarts);
-                foreach (var tokenRange in tokenRanges)
+                if (!moduleUri.Path.StartsWith(WorkspaceRootPath, StringComparison.Ordinal) ||
+                    !loadedUris.Add(moduleUri))
                 {
-                    yield return new(tokenRange.Start.Line, tokenRange.Start.Character, tokenRange.End.Character - tokenRange.Start.Character, tokenType);
+                    continue;
+                }
+
+                var modulePathRelative = moduleUri.Path[WorkspaceRootPath.Length..];
+                var moduleContents = await loadQuickstartsFile(modulePathRelative);
+                if (moduleContents is null)
+                {
+                    continue;
+                }
+
+                files[modulePathRelative] = moduleContents;
+                if (moduleUri.Path.EndsWith(".bicep", StringComparison.Ordinal))
+                {
+                    await LoadSampleFiles(moduleUri, moduleContents, loadedUris, files);
                 }
             }
         }
+
+        private static IEnumerable<string> GetLocalModulePaths(string sourceContent)
+            => GetModulePathRegex().Matches(sourceContent)
+                .Select(match => match.Groups["path"].Value)
+                .Where(path => !string.IsNullOrWhiteSpace(path))
+                .Where(path => !HasAbsoluteSchemePrefix(path));
+
+        private static bool HasAbsoluteSchemePrefix(string path) => GetAbsoluteSchemePrefixRegex().IsMatch(path);
+
+        [GeneratedRegex("^\\s*module\\s+\\w+\\s+'(?<path>[^']+)'", RegexOptions.Multiline)]
+        private static partial Regex GetModulePathRegex();
+
+        [GeneratedRegex(@"\b(?:loadTextContent|loadJsonContent|loadYamlContent|loadFileAsBase64)\(\s*'(?<path>[^']+)'")]
+        private static partial Regex GetFileContentPathRegex();
+
+        [GeneratedRegex("^[A-Za-z][A-Za-z0-9+.-]*:")]
+        private static partial Regex GetAbsoluteSchemePrefixRegex();
     }
 }

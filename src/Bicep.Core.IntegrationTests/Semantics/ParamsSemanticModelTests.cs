@@ -28,7 +28,7 @@ namespace Bicep.Core.IntegrationTests.Semantics
             return compilation.GetEntrypointSemanticModel();
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [BaselineData_Bicepparam.TestData()]
         [TestCategory(BaselineHelper.BaselineTestCategory)]
         public async Task ProgramsShouldProduceExpectedDiagnostic(BaselineData_Bicepparam baselineData)
@@ -51,7 +51,7 @@ namespace Bicep.Core.IntegrationTests.Semantics
             data.Diagnostics.ShouldHaveExpectedValue();
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [BaselineData_Bicepparam.TestData()]
         [TestCategory(BaselineHelper.BaselineTestCategory)]
         public async Task ProgramsShouldProduceExpectedUserDeclaredSymbols(BaselineData_Bicepparam baselineData)
@@ -76,6 +76,44 @@ namespace Bicep.Core.IntegrationTests.Semantics
 
             data.Symbols.WriteToOutputFolder(sourceTextWithDiags);
             data.Symbols.ShouldHaveExpectedValue();
+        }
+
+        [TestMethod]
+        public async Task Params_file_should_handle_registry_module_resource_derived_types()
+        {
+            const string moduleRef = "br:mockregistry.io/route/table:v1";
+
+            const string moduleContent = """
+                param routes resourceInput<'Microsoft.Network/routeTables@2024-07-01'>.properties.routes?
+            """;
+
+            const string paramsContent = $@"using '{moduleRef}'
+                param routes = [
+                    {{
+                        id: 'myroute'
+                        properties: {{
+                            addressPrefix: '0.0.0.0/0'
+                            nextHopType: 'Internet'
+                        }}
+                    }}
+                ]
+            ";
+
+            var artifactManager = await MockRegistry.CreateDefaultExternalArtifactManager(TestContext);
+            await artifactManager.PublishRegistryModule(moduleRef, moduleContent);
+
+            var paramsFilePath = FileHelper.SaveResultFile(TestContext, "main.bicepparam", paramsContent);
+            var fileUri = PathHelper.FilePathToFileUrl(paramsFilePath);
+
+            var services = await CreateServicesAsync();
+            services = services.WithTestArtifactManager(artifactManager);
+
+            var compiler = services.Build().GetCompiler();
+            var compilation = await compiler.CreateCompilation(fileUri.ToIOUri());
+
+            var diagnostics = compilation.GetEntrypointSemanticModel().GetAllDiagnostics().ExcludingLinterDiagnostics();
+
+            diagnostics.Should().BeEmpty();
         }
 
         private async Task<ServiceBuilder> CreateServicesAsync()

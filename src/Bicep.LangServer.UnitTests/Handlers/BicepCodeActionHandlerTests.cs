@@ -9,9 +9,10 @@ using Bicep.Core.UnitTests.Mock;
 using Bicep.Core.UnitTests.Utils;
 using Bicep.LangServer.IntegrationTests.Helpers;
 using Bicep.LanguageServer;
-using Bicep.LanguageServer.Handlers;
+using Bicep.LanguageServer.ClientCapabilities;
+using Bicep.LanguageServer.Compilation;
+using Bicep.LanguageServer.Features.Language.CodeAction;
 using Bicep.LanguageServer.Options;
-using Bicep.LanguageServer.Providers;
 using Bicep.LanguageServer.Utils;
 using FluentAssertions;
 using Grpc.Net.Client.Balancer;
@@ -125,6 +126,152 @@ var foo = 'i am just a |normal string!'
             var codeActions = await GetCodeActions(GetBicepFile(contents), cursor);
 
             codeActions.Should().NotContain(x => x.Title == MultilineStringCodeFixProvider.Title);
+        }
+
+        [DataRow(
+            """
+            @description('Type description.')
+            type BarConfig = {
+              ty|pe: 'bar'
+              value: bool
+            }
+            """,
+            """
+            @description('Type description.')
+            type BarConfig = {
+              @description('')
+              type: 'bar'
+              value: bool
+            }
+            """)]
+        [DataRow(
+            """
+            type config = {
+              nested: {
+                val|ue: string
+              }
+            }
+            """,
+            """
+            type config = {
+              nested: {
+                @description('')
+                value: string
+              }
+            }
+            """)]
+        [DataRow(
+            """
+            type config = {
+              |*: string
+            }
+            """,
+            """
+            type config = {
+              @description('')
+              *: string
+            }
+            """)]
+        [DataRow(
+            """
+            type config = [
+              str|ing
+            ]
+            """,
+            """
+            type config = [
+              @description('')
+              string
+            ]
+            """)]
+        [DataRow(
+            "type config = { val|ue: string }",
+            """
+            type config = {
+              @description('')
+              value: string }
+            """)]
+        [TestMethod]
+        public async Task Type_member_decorator_actions_target_the_innermost_decorable_syntax(string fileWithCursor, string expectedText)
+        {
+            var (contents, cursor) = ParserHelper.GetFileWithSingleCursor(fileWithCursor);
+            var bicepFile = GetBicepFile(contents);
+            var codeAction = await GetSingleCodeAction(bicepFile, cursor, "Add @description");
+
+            codeAction.Kind.Should().Be(CodeActionKind.Refactor);
+            LspRefactoringHelper.ApplyCodeAction(bicepFile, codeAction).Text.Should().Be(expectedText);
+        }
+
+        [TestMethod]
+        public async Task Type_property_description_action_is_not_suggested_when_property_already_has_description()
+        {
+            var (contents, cursor) = ParserHelper.GetFileWithSingleCursor(
+                """
+                type config = {
+                  @description('Property description.')
+                  val|ue: string
+                }
+                """);
+
+            var codeActions = await GetCodeActions(GetBicepFile(contents), cursor);
+
+            codeActions.Should().NotContain(x => x.Title == "Add @description");
+        }
+
+        [TestMethod]
+        public async Task Type_declaration_decorator_actions_still_target_the_type_declaration()
+        {
+            var (contents, cursor) = ParserHelper.GetFileWithSingleCursor("type con|fig = string");
+            var bicepFile = GetBicepFile(contents);
+            var codeAction = await GetSingleCodeAction(bicepFile, cursor, "Add @description");
+
+            LspRefactoringHelper.ApplyCodeAction(bicepFile, codeAction).Text.Should().Be(
+                """
+                @description('')
+                type config = string
+                """);
+        }
+
+        [TestMethod]
+        public async Task Fix_all_action_removes_every_unused_parameter_in_the_file()
+        {
+            var (contents, cursor) = ParserHelper.GetFileWithSingleCursor("""
+param fir|st string
+param second int
+param third bool = true
+output result string = 'x'
+""");
+            var bicepFile = GetBicepFile(contents);
+            var title = string.Format(LangServerResources.FixAllOccurrencesOfRule, NoUnusedParametersRule.Code);
+            var codeAction = await GetSingleCodeAction(bicepFile, cursor, title);
+
+            codeAction.Kind.Should().Be(CodeActionKind.QuickFix);
+            LspRefactoringHelper.ApplyCodeAction(bicepFile, codeAction).Text.Should().Be("output result string = 'x'");
+        }
+
+        [TestMethod]
+        public async Task Fix_all_action_is_not_offered_when_the_rule_is_reported_once()
+        {
+            var (contents, cursor) = ParserHelper.GetFileWithSingleCursor("""
+param fir|st string
+output result string = 'x'
+""");
+            var codeActions = await GetCodeActions(GetBicepFile(contents), cursor);
+
+            codeActions.Should().NotContain(x => x.Title == string.Format(LangServerResources.FixAllOccurrencesOfRule, NoUnusedParametersRule.Code));
+        }
+
+        [TestMethod]
+        public async Task Fix_all_action_is_not_offered_away_from_the_reported_diagnostics()
+        {
+            var (contents, cursor) = ParserHelper.GetFileWithSingleCursor("""
+param first string
+param second int
+output res|ult string = 'x'
+""");
+            var codeActions = await GetCodeActions(GetBicepFile(contents), cursor);
+
+            codeActions.Should().NotContain(x => x.Title == string.Format(LangServerResources.FixAllOccurrencesOfRule, NoUnusedParametersRule.Code));
         }
 
         private static LanguageClientFile GetBicepFile(string contents)

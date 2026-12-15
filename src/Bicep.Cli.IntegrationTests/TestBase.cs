@@ -3,19 +3,20 @@
 
 using Bicep.Cli.UnitTests;
 using Bicep.Core;
+using Bicep.Core.Artifacts.Catalog.Brm;
 using Bicep.Core.Extensions;
 using Bicep.Core.FileSystem;
-using Bicep.Core.Registry;
-using Bicep.Core.Registry.Catalog.Implementation;
-using Bicep.Core.Registry.Catalog.Implementation.PublicRegistries;
+using Bicep.Core.RegistryClients.Oci;
+using Bicep.Core.RegistryClients.Oci.AzureSdk;
+using Bicep.Core.RegistryClients.TemplateSpecs;
 using Bicep.Core.Samples;
 using Bicep.Core.Text;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Features;
-using Bicep.Core.UnitTests.Mock;
+using Bicep.Core.UnitTests.Mock.Artifacts.Catalog.Brm;
 using Bicep.Core.UnitTests.Utils;
 using Bicep.Core.Utils;
-using Bicep.TextFixtures.Utils;
+using Bicep.Testing;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -27,13 +28,13 @@ namespace Bicep.Cli.IntegrationTests
 {
     public abstract class TestBase : Bicep.Core.UnitTests.TestBase
     {
-        private static BicepCompiler CreateCompiler(IContainerRegistryClientFactory clientFactory, ITemplateSpecRepositoryFactory templateSpecRepositoryFactory, IPublicModuleIndexHttpClient? moduleMetadataClient)
+        private static BicepCompiler CreateCompiler(IContainerRegistryClientFactory clientFactory, ITemplateSpecClientFactory templateSpecClientFactory, IBrmIndexHttpClient? moduleMetadataClient)
             => ServiceBuilder.Create(
                 services =>
                 {
                     services
                         .AddSingleton(clientFactory)
-                        .AddSingleton(templateSpecRepositoryFactory);
+                        .AddSingleton(templateSpecClientFactory);
 
                     IServiceCollectionExtensions.AddMockHttpClientIfNotNull(services, moduleMetadataClient);
                 }
@@ -50,23 +51,25 @@ namespace Bicep.Cli.IntegrationTests
 
             public FeatureProviderOverrides? FeatureOverrides { get; init; }
             public IContainerRegistryClientFactory ClientFactory { get; init; }
-            public ITemplateSpecRepositoryFactory TemplateSpecRepositoryFactory { get; init; }
+            public ITemplateSpecClientFactory TemplateSpecClientFactory { get; init; }
             public IEnvironment? Environment { get; init; }
-            public IPublicModuleIndexHttpClient ModuleMetadataClient { get; init; }
+            public IBrmIndexHttpClient ModuleMetadataClient { get; init; }
+            public RegistryConfiguration RegistryConfiguration { get; init; }
 
             public InvocationSettings(
                 FeatureProviderOverrides? FeatureOverrides = null,
                 IContainerRegistryClientFactory? ClientFactory = null,
-                ITemplateSpecRepositoryFactory? TemplateSpecRepositoryFactory = null,
+                ITemplateSpecClientFactory? TemplateSpecClientFactory = null,
                 IEnvironment? Environment = null,
-                IPublicModuleIndexHttpClient? ModuleMetadataClient = null)
+                IBrmIndexHttpClient? ModuleMetadataClient = null,
+                RegistryConfiguration? registryConfiguration = null)
             {
                 this.FeatureOverrides = FeatureOverrides;
                 this.ClientFactory = ClientFactory ?? Repository.Create<IContainerRegistryClientFactory>().Object;
-                this.TemplateSpecRepositoryFactory = TemplateSpecRepositoryFactory ?? Repository.Create<ITemplateSpecRepositoryFactory>().Object;
+                this.TemplateSpecClientFactory = TemplateSpecClientFactory ?? Repository.Create<ITemplateSpecClientFactory>().Object;
                 this.Environment = Environment;
-
-                this.ModuleMetadataClient = ModuleMetadataClient ?? new MockPublicModuleIndexHttpClient(new());
+                this.RegistryConfiguration = registryConfiguration ?? BicepTestConstants.TestRegistryConfiguration;
+                this.ModuleMetadataClient = ModuleMetadataClient ?? new MockBrmIndexHttpClient(new());
             }
 
             public InvocationSettings WithArtifactManager(TestExternalArtifactManager artifactManager, TestContext testContext) =>
@@ -74,39 +77,12 @@ namespace Bicep.Cli.IntegrationTests
                 {
                     FeatureOverrides = (this.FeatureOverrides ?? new(testContext)) with { RegistryEnabled = true },
                     ClientFactory = artifactManager.ContainerRegistryClientFactory,
-                    TemplateSpecRepositoryFactory = artifactManager.TemplateSpecRepositoryFactory
+                    TemplateSpecClientFactory = artifactManager.TemplateSpecClientFactory
                 };
         }
 
         protected static Task<CliResult> Bicep(InvocationSettings settings, Action<IServiceCollection>? registerAction, CancellationToken cancellationToken, params string?[] args /*null args are ignored*/)
-            => TextWriterHelper.InvokeWriterAction((@out, err)
-                => new Program(
-                    new(Output: @out, Error: err),
-                    services =>
-                    {
-                        if (settings.FeatureOverrides is { })
-                        {
-                            services.WithFeatureOverrides(settings.FeatureOverrides);
-                        }
-
-                        IServiceCollectionExtensions.AddMockHttpClientIfNotNull(services, settings.ModuleMetadataClient);
-
-                        services
-                            .AddSingletonIfNotNull(settings.Environment ?? BicepTestConstants.EmptyEnvironment)
-                            .AddSingletonIfNotNull(settings.ClientFactory)
-                            .AddSingletonIfNotNull(settings.TemplateSpecRepositoryFactory)
-                            .AddSingleton(AnsiConsole.Create(new()
-                            {
-                                Ansi = AnsiSupport.Yes,
-                                ColorSystem = ColorSystemSupport.Standard,
-                                Interactive = InteractionSupport.No,
-                                Out = new AnsiConsoleOutput(@out),
-                            }));
-
-                        registerAction?.Invoke(services);
-                    }
-                   )
-                   .RunAsync(args.ToArrayExcludingNull(), cancellationToken));
+            => BicepInternal(settings, registerAction, null, cancellationToken, args);
 
         protected static Task<CliResult> Bicep(params string[] args) => Bicep(InvocationSettings.Default, args);
 
@@ -119,6 +95,10 @@ namespace Bicep.Cli.IntegrationTests
         protected static Task<CliResult> Bicep(InvocationSettings settings, params string?[] args /*null args are ignored*/)
             => Bicep(settings, null, CancellationToken.None, args);
 
+        protected static Task<CliResult> Bicep(
+            Func<TextWriter, TextWriter, IOContext> ioContextFactory, params string[] args)
+            => BicepInternal(InvocationSettings.Default, null, ioContextFactory, CancellationToken.None, args);
+
         protected static void AssertNoErrors(string error)
         {
             foreach (var line in error.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries))
@@ -127,9 +107,9 @@ namespace Bicep.Cli.IntegrationTests
             }
         }
 
-        protected static async Task<IEnumerable<string>> GetAllDiagnostics(string bicepFilePath, IContainerRegistryClientFactory clientFactory, ITemplateSpecRepositoryFactory templateSpecRepositoryFactory, IPublicModuleIndexHttpClient? moduleMetadataClient = null)
+        protected static async Task<IEnumerable<string>> GetAllDiagnostics(string bicepFilePath, IContainerRegistryClientFactory clientFactory, ITemplateSpecClientFactory templateSpecClientFactory, IBrmIndexHttpClient? moduleMetadataClient = null)
         {
-            var compilation = await CreateCompiler(clientFactory, templateSpecRepositoryFactory, moduleMetadataClient).CreateCompilation(PathHelper.FilePathToFileUrl(bicepFilePath).ToIOUri());
+            var compilation = await CreateCompiler(clientFactory, templateSpecClientFactory, moduleMetadataClient).CreateCompilation(PathHelper.FilePathToFileUrl(bicepFilePath).ToIOUri());
 
             var output = new List<string>();
             foreach (var (bicepFile, diagnostics) in compilation.GetAllDiagnosticsByBicepFile())
@@ -188,5 +168,44 @@ namespace Bicep.Cli.IntegrationTests
             ("intEnvVariableName", "100"),
             ("boolEnvironmentVariable", "true")
         );
+
+        private static Task<CliResult> BicepInternal(
+            InvocationSettings settings,
+            Action<IServiceCollection>? registerAction,
+            Func<TextWriter, TextWriter, IOContext>? ioContextFactory,
+            CancellationToken cancellationToken, params string?[] args /*null args are ignored*/)
+            => TextWriterHelper.InvokeWriterAction((@out, err) =>
+            {
+                var ioContext = ioContextFactory?.Invoke(@out, err) ?? new IOContext(
+                    Input: new(new StringReader(string.Empty), false),
+                    Output: new(@out, false),
+                    Error: new(err, false));
+                return new Program(ioContext,
+                    services =>
+                    {
+                        if (settings.FeatureOverrides is { })
+                        {
+                            services.WithFeatureOverrides(settings.FeatureOverrides);
+                        }
+
+                        IServiceCollectionExtensions.AddMockHttpClientIfNotNull(services, settings.ModuleMetadataClient);
+
+                        services
+                            .AddSingletonIfNotNull(settings.Environment ?? BicepTestConstants.EmptyEnvironment)
+                            .AddSingletonIfNotNull(settings.ClientFactory)
+                            .AddSingletonIfNotNull(settings.TemplateSpecClientFactory)
+                            .AddSingleton(settings.RegistryConfiguration)
+                            .AddSingleton(AnsiConsole.Create(new()
+                            {
+                                Ansi = AnsiSupport.Yes,
+                                ColorSystem = ColorSystemSupport.Standard,
+                                Interactive = InteractionSupport.No,
+                                Out = new AnsiConsoleOutput(@out),
+                            }));
+
+                        registerAction?.Invoke(services);
+                    }
+                ).RunAsync(args.ToArrayExcludingNull(), cancellationToken);
+            });
     }
 }

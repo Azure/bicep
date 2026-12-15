@@ -2,12 +2,10 @@
 // Licensed under the MIT License.
 
 import type { D3ZoomEvent } from "d3-zoom";
-import type { PropsWithChildren } from "react";
+import type { PropsWithChildren, ReactElement } from "react";
 
 import { select } from "d3-selection";
 import { zoom, zoomIdentity } from "d3-zoom";
-import { RESET } from "jotai/utils";
-import { frame } from "motion/react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { panZoomControlAtom, panZoomDimensionsAtom, panZoomTransformAtom, useSetAtom } from "./atoms";
 
@@ -45,10 +43,20 @@ type PanZoomProps = PropsWithChildren<{
   };
 
   /**
+   * Decides which input events start a pan or zoom. Defaults to d3-zoom's filter.
+   */
+  filter?: (event: Event) => boolean;
+
+  /**
    * The class name for styling the component.
    */
   className?: string;
 }>;
+
+function defaultFilter(event: Event) {
+  const { ctrlKey, button } = event as MouseEvent;
+  return (!ctrlKey || event.type === "wheel") && !button;
+}
 
 /**
  * Component for panning and zooming gestures.
@@ -62,17 +70,23 @@ type PanZoomProps = PropsWithChildren<{
  * @param {number} [props.transition.duration=400] - The duration of the transition.
  * @param {string} [props.className] - The CSS class name for the component.
  * @param {ReactNode} props.children - The child components.
- * @returns {JSX.Element} The rendered component.
+ * @returns {ReactElement} The rendered component.
  */
 export function PanZoom({
   minimumScale = 1 / 4,
   maximumScale = 4,
   defaultScaleFactor = 1.15,
   transition = { duration: 400 },
+  filter = defaultFilter,
   className,
   children,
-}: PanZoomProps): JSX.Element {
+}: PanZoomProps): ReactElement {
   const ref = useRef<HTMLDivElement>(null);
+  const filterRef = useRef(filter);
+
+  useLayoutEffect(() => {
+    filterRef.current = filter;
+  });
   const setPanZoomTransform = useSetAtom(panZoomTransformAtom);
   const setPanZoomDimensions = useSetAtom(panZoomDimensionsAtom);
   const setPanZoomControl = useSetAtom(panZoomControlAtom);
@@ -98,11 +112,11 @@ export function PanZoom({
 
     const panZoomBehavior = zoom<HTMLDivElement, unknown>()
       .scaleExtent([minimumScale, maximumScale])
+      .filter((event: Event) => filterRef.current(event))
       .on("zoom", ({ transform }: D3ZoomEvent<HTMLDivElement, unknown>) => {
-        frame.render(() => {
-          const { x, y, k: scale } = transform;
-          setPanZoomTransform({ x, y, scale });
-        });
+        // Not deferred to the next frame: the canvas would trail the pointer, and the cursor, by a frame.
+        const { x, y, k: scale } = transform;
+        setPanZoomTransform({ x, y, scale });
       });
 
     const selection = select(ref.current).call(panZoomBehavior);
@@ -119,16 +133,20 @@ export function PanZoom({
           .transition()
           .duration(transition.duration)
           .call(panZoomBehavior.scaleBy, 1 / (scaleFactor ?? defaultScaleFactor)),
-      transform: (x: number, y: number, scale: number) => {
+      transform: (x: number, y: number, scale: number, animate = true) => {
         const clammpedScale = Math.min(Math.max(scale, minimumScale), maximumScale);
         const transform = zoomIdentity.translate(x, y).scale(clammpedScale);
-        selection.transition().duration(transition.duration).call(panZoomBehavior.transform, transform);
+        if (animate) {
+          selection.transition().duration(transition.duration).call(panZoomBehavior.transform, transform);
+        } else {
+          selection.interrupt().call(panZoomBehavior.transform, transform);
+        }
       },
     });
 
     return () => {
       panZoomBehavior.on("zoom", null);
-      setPanZoomControl(RESET);
+      setPanZoomControl(null);
     };
   }, [maximumScale, minimumScale, defaultScaleFactor, setPanZoomControl, setPanZoomTransform, transition.duration]);
 

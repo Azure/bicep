@@ -5,6 +5,7 @@ using Azure.Deployments.Core.Configuration;
 using Azure.Deployments.Core.Constants;
 using Azure.Deployments.Core.Definitions.Schema;
 using Azure.Deployments.Templates.Engines;
+using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Configuration;
 using Bicep.Core.Extensions;
 using Bicep.Core.Features;
@@ -23,17 +24,21 @@ namespace Bicep.Core.SourceGraph
             LineInfoHandling = LineInfoHandling.Ignore,
         };
 
-        private readonly IConfigurationManager configurationManager;
+        private readonly IBicepConfigurationManager configurationManager;
         private readonly IFeatureProviderFactory featureProviderFactory;
         private readonly IAuxiliaryFileCache auxiliaryFileCache;
         private readonly IFileExplorer fileExplorer;
+        private readonly ArtifactDependencyResolver dependencyResolver;
+        private readonly LocalPathResolver localPathResolver;
 
-        public SourceFileFactory(IConfigurationManager configurationManager, IFeatureProviderFactory featureProviderFactory, IAuxiliaryFileCache auxiliaryFileCache, IFileExplorer fileExplorer)
+        public SourceFileFactory(IBicepConfigurationManager configurationManager, IFeatureProviderFactory featureProviderFactory, IAuxiliaryFileCache auxiliaryFileCache, IFileExplorer fileExplorer, ArtifactDependencyResolver dependencyResolver, LocalPathResolver localPathResolver)
         {
             this.configurationManager = configurationManager;
             this.featureProviderFactory = featureProviderFactory;
             this.auxiliaryFileCache = auxiliaryFileCache;
             this.fileExplorer = fileExplorer;
+            this.dependencyResolver = dependencyResolver;
+            this.localPathResolver = localPathResolver;
         }
 
         public ISourceFile CreateSourceFile(IOUri fileUri, string fileContents, Type? sourceFileType = null)
@@ -91,7 +96,7 @@ namespace Bicep.Core.SourceGraph
             var lineStarts = TextCoordinateConverter.GetLineStarts(fileContents);
             var fileHandle = this.CreateFileHandle(fileUri);
 
-            return new(fileHandle, lineStarts, parser.Program(), this.configurationManager, this.featureProviderFactory, this.auxiliaryFileCache, parser.LexingErrorLookup, parser.ParsingErrorLookup);
+            return new(fileHandle, lineStarts, parser.Program(), this.configurationManager, this.featureProviderFactory, this.auxiliaryFileCache, this.dependencyResolver, this.localPathResolver, parser.LexingErrorLookup, parser.ParsingErrorLookup);
         }
 
         public BicepFile CreateBicepFile(IOUri fileUri, string fileContents)
@@ -100,7 +105,7 @@ namespace Bicep.Core.SourceGraph
             var lineStarts = TextCoordinateConverter.GetLineStarts(fileContents);
             var fileHandle = this.CreateFileHandle(fileUri);
 
-            return new(fileHandle, lineStarts, parser.Program(), this.configurationManager, this.featureProviderFactory, this.auxiliaryFileCache, parser.LexingErrorLookup, parser.ParsingErrorLookup);
+            return new(fileHandle, lineStarts, parser.Program(), this.configurationManager, this.featureProviderFactory, this.auxiliaryFileCache, this.dependencyResolver, this.localPathResolver, parser.LexingErrorLookup, parser.ParsingErrorLookup);
         }
 
         public BicepFile CreateBicepFile(IFileHandle fileHandle, string fileContents)
@@ -108,15 +113,15 @@ namespace Bicep.Core.SourceGraph
             var parser = new Parser(fileContents);
             var lineStarts = TextCoordinateConverter.GetLineStarts(fileContents);
 
-            return new(fileHandle, lineStarts, parser.Program(), this.configurationManager, this.featureProviderFactory, this.auxiliaryFileCache, parser.LexingErrorLookup, parser.ParsingErrorLookup);
+            return new(fileHandle, lineStarts, parser.Program(), this.configurationManager, this.featureProviderFactory, this.auxiliaryFileCache, this.dependencyResolver, this.localPathResolver, parser.LexingErrorLookup, parser.ParsingErrorLookup);
         }
 
-        public BicepReplFile CreateBicepReplFile(IFileHandle fileHandle, IDirectoryHandle auxiliaryDirectoryHandle, string fileContents)
+        public BicepReplFile CreateBicepReplFile(IFileHandle fileHandle, string fileContents)
         {
             var parser = new ReplParser(fileContents);
             var lineStarts = TextCoordinateConverter.GetLineStarts(fileContents);
 
-            return new(fileHandle, auxiliaryDirectoryHandle, lineStarts, parser.Program(), this.configurationManager, this.featureProviderFactory, this.auxiliaryFileCache, parser.LexingErrorLookup, parser.ParsingErrorLookup);
+            return new(fileHandle, lineStarts, parser.Program(), this.configurationManager, this.featureProviderFactory, this.auxiliaryFileCache, this.dependencyResolver, this.localPathResolver, parser.LexingErrorLookup, parser.ParsingErrorLookup);
         }
 
         public ArmTemplateFile CreateArmTemplateFile(IOUri fileUri, string fileContents) =>

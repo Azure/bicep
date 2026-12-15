@@ -822,64 +822,82 @@ public class ExpressionBuilder
                     function.Name.IdentifierName,
                     [.. function.Arguments.Select(a => ConvertWithoutLowering(a.Expression))]);
 
-            case InstanceFunctionCallSyntax method:
+            case InstanceFunctionCallSyntax instanceFunction:
                 var (baseSyntax, indexExpression) = SyntaxHelper.UnwrapArrayAccessSyntax(
-                    SyntaxHelper.UnwrapNonNullAssertion(method.BaseExpression));
+                    SyntaxHelper.UnwrapParenthesesAndNonNullAssertions(instanceFunction.BaseExpression));
                 var baseSymbol = Context.SemanticModel.GetSymbolInfo(baseSyntax);
 
                 if (baseSymbol is INamespaceSymbol namespaceSymbol)
                 {
                     Debug.Assert(indexExpression is null, "Indexing into a namespace should have been blocked by type analysis");
                     return new FunctionCallExpression(
-                        method,
-                        method.Name.IdentifierName,
-                        [.. method.Arguments.Select(a => ConvertWithoutLowering(a.Expression))]);
+                        instanceFunction,
+                        instanceFunction.Name.IdentifierName,
+                        [.. instanceFunction.Arguments.Select(a => ConvertWithoutLowering(a.Expression))]);
                 }
 
-                var resource = Context.SemanticModel.ResourceMetadata.TryLookup(baseSyntax);
-                if (resource is DeclaredResourceMetadata decl && !decl.IsAzResource)
+                var resourceReference = TryGetResourceMethodReference(instanceFunction.BaseExpression, instanceFunction);
+                if (resourceReference is { resource: DeclaredResourceMetadata decl } && !decl.IsAzResource)
                 {
-                    Expression nameExpression = indexExpression is { } ?
+                    Expression nameExpression = resourceReference.Value.indexExpression is { } resourceIndexExpression ?
                         new FunctionCallExpression(baseSyntax, "format", new Expression[] {
                             new StringLiteralExpression(baseSyntax, $"{decl.Symbol.Name}[{{0}}]"),
-                            ConvertWithoutLowering(indexExpression),
+                            ConvertWithoutLowering(resourceIndexExpression),
                         }.ToImmutableArray()) :
                         new StringLiteralExpression(baseSyntax, decl.Symbol.Name);
 
                     return new FunctionCallExpression(
-                        method,
+                        instanceFunction,
                         "invokeResourceMethod",
                         [
                             nameExpression,
-                            new StringLiteralExpression(method.Name, method.Name.IdentifierName),
+                            new StringLiteralExpression(instanceFunction.Name, instanceFunction.Name.IdentifierName),
                             new ArrayExpression(
-                                method,
-                                [.. method.Arguments.Select(a => ConvertWithoutLowering(a.Expression))]),
+                                instanceFunction,
+                                [.. instanceFunction.Arguments.Select(a => ConvertWithoutLowering(a.Expression))]),
                         ]);
                 }
 
-                var indexContext = resource switch
-                {
-                    DeclaredResourceMetadata declaredResource => TryGetReplacementContext(declaredResource.NameSyntax, indexExpression, method),
-                    ModuleOutputResourceMetadata moduleOutputResource => TryGetReplacementContext(moduleOutputResource.Module, indexExpression, method),
-                    _ => null,
-                };
-
-                if (resource is not null)
+                if (resourceReference is { } resourceReferenceValue)
                 {
                     // Handle list<method_name>(...) method on resource symbol - e.g. stgAcc.listKeys()
                     // This is also used for kv.getSecret() - for passing secure values to module parameters
                     return new ResourceFunctionCallExpression(
-                        method,
-                        new ResourceReferenceExpression(method.BaseExpression, resource, indexContext),
-                        method.Name.IdentifierName,
-                        [.. method.Arguments.Select(a => ConvertWithoutLowering(a.Expression))]);
+                        instanceFunction,
+                        new ResourceReferenceExpression(instanceFunction.BaseExpression, resourceReferenceValue.resource, resourceReferenceValue.indexContext),
+                        instanceFunction.Name.IdentifierName,
+                        [.. instanceFunction.Arguments.Select(a => ConvertWithoutLowering(a.Expression))]);
                 }
 
                 throw new InvalidOperationException($"Unrecognized base expression {baseSymbol?.Kind}");
             default:
                 throw new NotImplementedException($"Cannot emit unexpected expression of type {functionCall.GetType().Name}");
         }
+    }
+
+    private (ResourceMetadata resource, SyntaxBase? indexExpression, IndexReplacementContext? indexContext)? TryGetResourceMethodReference(SyntaxBase expression, SyntaxBase newContext)
+    {
+        var (baseSyntax, indexExpression) = SyntaxHelper.UnwrapArrayAccessSyntax(SyntaxHelper.UnwrapParenthesesAndNonNullAssertions(expression));
+        if (Context.SemanticModel.ResourceMetadata.TryLookup(baseSyntax) is { } resource)
+        {
+            var indexContext = resource switch
+            {
+                DeclaredResourceMetadata { IsAzResource: true } declaredResource => TryGetReplacementContext(declaredResource.NameSyntax, indexExpression, newContext),
+                ModuleOutputResourceMetadata moduleOutputResource => TryGetReplacementContext(moduleOutputResource.Module, indexExpression, newContext),
+                _ => null,
+            };
+
+            return (resource, indexExpression, indexContext);
+        }
+
+        if (indexExpression is null &&
+            Context.SemanticModel.GetSymbolInfo(baseSyntax) is VariableSymbol variableSymbol &&
+            Context.SemanticModel.Binder.TryGetCycle(variableSymbol) is null)
+        {
+            return TryGetResourceMethodReference(variableSymbol.DeclaringVariable.Value, newContext);
+        }
+
+        return null;
     }
 
     private Expression ConvertFunction(FunctionCallSyntaxBase functionCall)
@@ -951,6 +969,13 @@ public class ExpressionBuilder
             }
         }
 
+        if (arrayAccess.IndexExpression is StringSyntax indexString &&
+            indexString.TryGetLiteralValue() is { } propertyName &&
+            TryGetBaseParameterAssignment(arrayAccess.BaseExpression, propertyName) is { } parentAssignment)
+        {
+            return ConvertWithoutLowering(parentAssignment.DeclaringParameterAssignment.Value);
+        }
+
         var convertedBase = ConvertWithoutLowering(arrayAccess.BaseExpression);
         var convertedIndex = ConvertWithoutLowering(arrayAccess.IndexExpression);
 
@@ -971,7 +996,7 @@ public class ExpressionBuilder
             flags |= AccessExpressionFlags.FromEnd;
         }
 
-        if (IsAccessExpressionSyntax(accessExpression.BaseExpression))
+        if (SemanticModelHelper.IsChainedAccessBase(Context.SemanticModel, accessExpression.BaseExpression))
         {
             flags |= AccessExpressionFlags.Chained;
         }
@@ -979,28 +1004,17 @@ public class ExpressionBuilder
         return flags;
     }
 
-    private bool IsAccessExpressionSyntax(SyntaxBase syntax) => syntax switch
-    {
-        AccessExpressionSyntax => true,
-
-        // type transformations with no runtime representation should be unwrapped and inspected
-        NonNullAssertionSyntax nonNullAssertion => IsAccessExpressionSyntax(nonNullAssertion.BaseExpression),
-        _ when SemanticModelHelper.TryGetFunctionInNamespace(
-                Context.SemanticModel,
-                SystemNamespaceType.BuiltInName,
-                syntax) is { } functionCall &&
-            functionCall.NameEquals(LanguageConstants.AnyFunction) &&
-            functionCall.Arguments.Length == 1 => IsAccessExpressionSyntax(functionCall.Arguments[0].Expression),
-
-        _ => false,
-    };
-
     private Expression ConvertResourcePropertyAccess(PropertyAccessSyntax sourceSyntax, ResourceMetadata resource, IndexReplacementContext? indexContext, string propertyName, AccessExpressionFlags flags)
         => ExpressionFactory.CreateResourcePropertyAccess(resource, indexContext, propertyName, sourceSyntax, flags);
 
     private Expression ConvertPropertyAccess(PropertyAccessSyntax propertyAccess)
     {
         var flags = GetAccessExpressionFlags(propertyAccess);
+
+        if (TryGetBaseParameterAssignment(propertyAccess.BaseExpression, propertyAccess.PropertyName.IdentifierName) is { } parentAssignment)
+        {
+            return ConvertWithoutLowering(parentAssignment.DeclaringParameterAssignment.Value);
+        }
 
         // Looking for: myResource.someProp (where myResource is a resource declared in-file)
         if (Context.SemanticModel.ResourceMetadata.TryLookup(propertyAccess.BaseExpression) is DeclaredResourceMetadata resource)
@@ -1070,6 +1084,11 @@ public class ExpressionBuilder
             flags);
     }
 
+    private ParameterAssignmentSymbol? TryGetBaseParameterAssignment(SyntaxBase baseExpression, string propertyName)
+        => Context.SemanticModel.GetSymbolInfo(baseExpression) is BaseParametersSymbol baseParameters
+            ? baseParameters.ParentAssignments.FirstOrDefault(assignment => LanguageConstants.IdentifierComparer.Equals(assignment.Name, propertyName))
+            : null;
+
     private Expression ConvertResourceAccess(ResourceAccessSyntax resourceAccessSyntax)
     {
         if (Context.SemanticModel.ResourceMetadata.TryLookup(resourceAccessSyntax) is { } resource)
@@ -1093,19 +1112,17 @@ public class ExpressionBuilder
                 return new ParametersReferenceExpression(variableAccessSyntax, parameterSymbol);
 
             case ParameterAssignmentSymbol parameterSymbol:
-                if (Context.ExternalInputReferences.ParametersReferences.Contains(parameterSymbol))
+                if (Context.SemanticModel.SymbolsToInline.ParameterAssignmentsToInline.Contains(parameterSymbol))
                 {
-                    // we're evaluating a parameter that has an external input function reference, so inline it
+                    // we've got a runtime dependency so we have to inline the parameter assignment
                     return ConvertWithoutLowering(parameterSymbol.DeclaringParameterAssignment.Value);
                 }
                 return new ParametersAssignmentReferenceExpression(variableAccessSyntax, parameterSymbol);
 
             case VariableSymbol variableSymbol:
-                if (Context.SemanticModel.SymbolsToInline.VariablesToInline.Contains(variableSymbol) ||
-                    Context.ExternalInputReferences.VariablesReferences.Contains(variableSymbol))
+                if (Context.SemanticModel.SymbolsToInline.VariablesToInline.Contains(variableSymbol))
                 {
-                    // we've got a runtime dependency, or we're evaluating a variable that has an external input function reference,
-                    // so we have to inline the variable usage
+                    // we've got a runtime dependency so we have to inline the variable usage
                     return ConvertWithoutLowering(variableSymbol.DeclaringVariable.Value);
                 }
 
@@ -1175,6 +1192,9 @@ public class ExpressionBuilder
 
             // variable copy index has the name of the variable
             VariableDeclarationSyntax variable when variable.Name.IsValid => variable.Name.IdentifierName,
+
+            // parameter assignment copy index has the name of the parameter
+            ParameterAssignmentSyntax parameter when parameter.Name.IsValid => parameter.Name.IdentifierName,
 
             // output loops are only allowed at the top level and don't have names, either
             OutputDeclarationSyntax => null,
@@ -1662,10 +1682,8 @@ public class ExpressionBuilder
                     expressionEmitter.EmitProperty("resourceGroup", () => expressionEmitter.EmitExpression(scopeData.ResourceGroupProperty, indexContext));
                 }
                 return;
-            case ResourceScope.DesiredStateConfiguration:
             case ResourceScope.Local:
-                // These scopes just changes the schema so there are no properties to emit.
-                // We don't ever need to throw here because the feature is checked during scope validation.
+                // These scopes just change the schema so there are no properties to emit.
                 return;
             default:
                 throw new InvalidOperationException($"Cannot format resourceId for scope {scopeData.RequestedScope}");

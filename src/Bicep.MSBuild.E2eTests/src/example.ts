@@ -32,8 +32,8 @@ export class Example {
     return this.runMsBuild("clean", null, expectSuccess);
   }
 
-  public build(expectSuccess = true): SpawnSyncReturns<string> {
-    return this.runMsBuild("build", null, expectSuccess);
+  public build(expectSuccess = true, additionalArgs: string[] = []): SpawnSyncReturns<string> {
+    return this.runMsBuild("build", null, expectSuccess, additionalArgs);
   }
 
   public publish(targetFramework: string | null, expectSuccess = true): SpawnSyncReturns<string> {
@@ -52,11 +52,13 @@ export class Example {
 
   public expectFile(relativeFilePath: string): void {
     const filePath = this.resolveRelativePath(relativeFilePath);
+    // eslint-disable-next-line vitest/no-standalone-expect
     expect(fs.existsSync(filePath)).toBeTruthy();
   }
 
   public expectNoFile(relativeFilePath: string): void {
     const filePath = this.resolveRelativePath(relativeFilePath);
+    // eslint-disable-next-line vitest/no-standalone-expect
     expect(fs.existsSync(filePath)).toBeFalsy();
   }
 
@@ -64,7 +66,12 @@ export class Example {
     return path.join(this.projectDir, relativeFilePath);
   }
 
-  private runMsBuild(verb: string, targetFramework: string | null, expectSuccess: boolean): SpawnSyncReturns<string> {
+  private runMsBuild(
+    verb: string,
+    targetFramework: string | null,
+    expectSuccess: boolean,
+    additionalArgs: string[] = [],
+  ): SpawnSyncReturns<string> {
     const runtimeSuffix = process.env.RuntimeSuffix;
     if (!runtimeSuffix) {
       throw new Error(
@@ -79,6 +86,7 @@ export class Example {
         `/p:RuntimeSuffix=${runtimeSuffix}`,
         targetFramework ? `/p:TargetFramework=${targetFramework}` : "",
         "/bl",
+        ...additionalArgs,
         this.projectFile,
       ],
       {

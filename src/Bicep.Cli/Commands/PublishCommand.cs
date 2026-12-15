@@ -1,20 +1,29 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using System.CommandLine;
 using System.Diagnostics;
 using System.IO.Abstractions;
+using Azure.Core;
 using Bicep.Cli.Arguments;
+using Bicep.Cli.Constants;
 using Bicep.Cli.Helpers;
 using Bicep.Cli.Logging;
 using Bicep.Core;
+using Bicep.Core.Artifacts;
+using Bicep.Core.Artifacts.LegacyModuleAliasMocks;
+using Bicep.Core.Artifacts.Packages;
+using Bicep.Core.Artifacts.References;
+using Bicep.Core.Artifacts.Registries;
+using Bicep.Core.Artifacts.Resolution;
+using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Exceptions;
 using Bicep.Core.Extensions;
-using Bicep.Core.Features;
-using Bicep.Core.Registry;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.SourceLink;
 using Bicep.IO.Abstraction;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Bicep.Cli.Commands
@@ -23,9 +32,10 @@ namespace Bicep.Cli.Commands
     {
         private readonly DiagnosticLogger diagnosticLogger;
         private readonly BicepCompiler compiler;
-        private readonly IModuleDispatcher moduleDispatcher;
+        private readonly IArtifactReferenceFactory referenceFactory;
+        private readonly OciArtifactRegistry ociRegistry;
         private readonly IFileExplorer fileExplorer;
-        private readonly ISourceFileFactory sourceFileFactory;
+        private readonly IBicepConfigurationManager configurationManager;
         private readonly IOContext ioContext;
         private readonly InputOutputArgumentsResolver inputOutputArgumentsResolver;
 
@@ -33,16 +43,18 @@ namespace Bicep.Cli.Commands
             DiagnosticLogger diagnosticLogger,
             BicepCompiler compiler,
             IOContext ioContext,
-            IModuleDispatcher moduleDispatcher,
-            ISourceFileFactory sourceFileFactory,
+            IArtifactReferenceFactory referenceFactory,
+            OciArtifactRegistry ociRegistry,
+            IBicepConfigurationManager configurationManager,
             IFileExplorer fileExplorer,
             InputOutputArgumentsResolver inputOutputArgumentsResolver)
         {
             this.diagnosticLogger = diagnosticLogger;
             this.compiler = compiler;
-            this.moduleDispatcher = moduleDispatcher;
+            this.referenceFactory = referenceFactory;
+            this.ociRegistry = ociRegistry;
             this.fileExplorer = fileExplorer;
-            this.sourceFileFactory = sourceFileFactory;
+            this.configurationManager = configurationManager;
             this.ioContext = ioContext;
             this.inputOutputArgumentsResolver = inputOutputArgumentsResolver;
         }
@@ -59,7 +71,7 @@ namespace Bicep.Cli.Commands
             {
                 if (publishSource)
                 {
-                    await ioContext.Error.WriteLineAsync($"Cannot publish with source when the target is an ARM template file.");
+                    await ioContext.Error.Writer.WriteLineAsync($"Cannot publish with source when the target is an ARM template file.");
                     return 1;
                 }
 
@@ -100,41 +112,114 @@ namespace Bicep.Cli.Commands
             return 0;
         }
 
-        private async Task PublishModuleAsync(ArtifactReference target, BinaryData compiledArmTemplate, BinaryData? bicepSources, string? documentationUri, bool overwriteIfExists)
+        private async Task PublishModuleAsync(OciArtifactReference target, BinaryData compiledArmTemplate, BinaryData? bicepSources, string? documentationUri, bool overwriteIfExists)
         {
             try
             {
                 // If we don't want to overwrite, ensure module doesn't exist
-                if (!overwriteIfExists && await this.moduleDispatcher.CheckModuleExists(target))
+                if (!overwriteIfExists && await this.ociRegistry.CheckArtifactExists(target))
                 {
                     throw new BicepException($"The module \"{target.FullyQualifiedReference}\" already exists in registry. Use --force to overwrite the existing module.");
                 }
-                await this.moduleDispatcher.PublishModule(target, compiledArmTemplate, bicepSources, documentationUri);
+                await this.ociRegistry.PublishModule(target, ModuleArtifactPackage.FromTemplate(compiledArmTemplate, bicepSources, documentationUri));
             }
-            catch (ExternalArtifactException exception)
+            catch (ArtifactException exception)
             {
                 throw new BicepException($"Unable to publish module \"{target.FullyQualifiedReference}\": {exception.Message}");
             }
         }
 
-        private ArtifactReference ValidateReference(string targetModuleReference, IOUri targetModuleUri)
+        private OciArtifactReference ValidateReference(string targetModuleReference, IOUri targetModuleUri)
         {
-            var dummyReferencingFile = this.sourceFileFactory.CreateBicepFile(targetModuleUri, string.Empty);
+            // A moduleAliasesMock alias is resolved to a local file, which cannot be published.
+            var result = new ModuleAliasMockRule(this.fileExplorer, this.configurationManager).TryRedirect(targetModuleUri, ArtifactType.Module, ArtifactAddress.Parse(targetModuleReference)) ??
+                this.referenceFactory.TryCreateModuleReference(targetModuleUri, targetModuleReference);
 
-            if (!this.moduleDispatcher.TryGetArtifactReference(dummyReferencingFile, ArtifactType.Module, targetModuleReference).IsSuccess(out var moduleReference, out var failureBuilder))
+            if (!result.IsSuccess(out var moduleReference, out var failureBuilder))
             {
-                // TODO: We should probably clean up the dispatcher contract so this sort of thing isn't necessary (unless we change how target module is set in this command)
                 var message = failureBuilder(DiagnosticBuilder.ForDocumentStart()).Message;
 
                 throw new BicepException(message);
             }
 
-            if (!this.moduleDispatcher.GetRegistryCapabilities(ArtifactType.Module, moduleReference).HasFlag(RegistryCapabilities.Publish))
+            if (moduleReference is not OciArtifactReference { Tag: not null } ociReference)
             {
                 throw new BicepException($"The specified module target \"{targetModuleReference}\" is not supported.");
             }
 
-            return moduleReference;
+            return ociReference;
+        }
+
+        internal static Command CreateCommand(CommandLineBuilderContext context)
+        {
+            var inputFileArgument = CommonArguments.OptionalInputFile("The path to the .bicep file to publish.");
+            var targetOption = new Option<string>(OptionNames.Target)
+            {
+                Description = "The target module reference.",
+            };
+            var documentationUriOption = new Option<string[]>(OptionNames.DocumentationUri)
+            {
+                Description = "Module documentation URI.",
+                Arity = ArgumentArity.ZeroOrMore,
+            };
+            var noRestoreOption = CommonOptions.NoRestore("Do not restore modules prior to publishing.");
+            var forceOption = CommonOptions.Force("Overwrite existing published module or file.");
+            var withSourceOption = new Option<bool>(OptionNames.WithSource)
+            {
+                Description = "[Experimental] Publish source code with the module.",
+            };
+            var configOption = CommonOptions.Config();
+
+            var command = new Command(CommandNames.Publish, "Publishes the .bicep file to the module registry.")
+            {
+                inputFileArgument,
+                targetOption,
+                documentationUriOption,
+                noRestoreOption,
+                forceOption,
+                withSourceOption,
+                configOption,
+            };
+            command.Validators.Add(result => CommandLineBuilderContext.ValidatePositionalArgument(result, inputFileArgument));
+
+            command.SetAction((result, ct) => context.RunCommandAsync(result.GetValue(configOption), async () =>
+            {
+                var inputFile = result.GetValue(inputFileArgument)
+                    ?? throw new CommandLineException("The input file path was not specified");
+                var target = result.GetValue(targetOption)
+                    ?? throw new CommandLineException("The target module was not specified.");
+
+                var docUriResult = result.GetResult(documentationUriOption);
+                if (docUriResult is not null)
+                {
+                    if (docUriResult.Tokens.Count == 0)
+                    {
+                        throw new CommandLineException("The --documentation-uri parameter expects an argument.");
+                    }
+                    if (docUriResult.Tokens.Count > 1)
+                    {
+                        throw new CommandLineException("The --documentation-uri parameter cannot be specified more than once.");
+                    }
+                }
+
+                var documentationUri = docUriResult?.Tokens.Count == 1 ? docUriResult.Tokens[0].Value : null;
+                if (documentationUri is not null && !Uri.IsWellFormedUriString(documentationUri, UriKind.Absolute))
+                {
+                    throw new CommandLineException("The --documentation-uri should be a well formed uri string.");
+                }
+
+                var args = new PublishArguments(
+                    inputFile,
+                    target,
+                    documentationUri,
+                    result.GetValue(noRestoreOption),
+                    result.GetValue(forceOption),
+                    result.GetValue(withSourceOption));
+
+                return await context.GetCommand<PublishCommand>().RunAsync(args);
+            }));
+
+            return command;
         }
     }
 }

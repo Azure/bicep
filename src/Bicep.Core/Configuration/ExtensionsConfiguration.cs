@@ -8,6 +8,7 @@ using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;
 using Bicep.Core.Semantics.Namespaces;
 using Bicep.Core.TypeSystem.Providers.Extensibility;
+using Bicep.IO.Abstraction;
 
 namespace Bicep.Core.Configuration;
 
@@ -17,25 +18,41 @@ public record ExtensionConfigEntry
 
     public string Value { get; }
 
-    public ExtensionConfigEntry(string value)
+    /// <summary>
+    /// The configuration file that declared this entry, which a local path is resolved against. Null for a configuration that
+    /// wasn't loaded from a file.
+    /// </summary>
+    public IOUri? DeclaringConfigUri { get; }
+
+    public ExtensionConfigEntry(string value, IOUri? declaringConfigUri = null)
     {
         Value = value;
+        DeclaringConfigUri = declaringConfigUri;
     }
 
     public override string ToString()
         => Value;
 }
 
-public partial class ExtensionsConfiguration : ConfigurationSection<ImmutableDictionary<string, ExtensionConfigEntry>>
+public partial class ExtensionsConfiguration : ConfigurationSection<ImmutableDictionary<string, ExtensionConfigEntry>>, IBicepExtensionsConfiguration
 {
     private ExtensionsConfiguration(ImmutableDictionary<string, ExtensionConfigEntry> data) : base(data) { }
 
-    public static ExtensionsConfiguration Bind(JsonElement element)
-        => new(element.ToNonNullObject<ImmutableDictionary<string, string>>()
-            .ToImmutableDictionary(
-                pair => pair.Key,
-                pair => new ExtensionConfigEntry(pair.Value))
-        );
+    public static ExtensionsConfiguration Bind(JsonElement element, ConfigurationBindingContext? context = null)
+    {
+        context ??= ConfigurationBindingContext.None;
+
+        var entries = ImmutableDictionary.CreateBuilder<string, ExtensionConfigEntry>();
+        foreach (var (name, value) in element.ToNonNullObject<ImmutableDictionary<string, string>>())
+        {
+            // Every value is checked, because a local path can't be told apart from a reference until it's used.
+            entries[name] = new ExtensionConfigEntry(
+                value,
+                context.GetDeclaringFileOfRelativePath(value, BicepConfiguration.ExtensionsKey, ConfigurationPropertyPath.Create(name)));
+        }
+
+        return new(entries.ToImmutable());
+    }
 
     public ResultWithDiagnosticBuilder<ExtensionConfigEntry> TryGetExtensionSource(string extensionName)
     {
@@ -64,4 +81,6 @@ public partial class ExtensionsConfiguration : ConfigurationSection<ImmutableDic
 
     public bool IsSysOrBuiltIn(string extensionName)
         => extensionName == SystemNamespaceType.BuiltInName || this.Data.TryGetValue(extensionName)?.BuiltIn == true;
+
+    public IEnumerable<string> ExtensionAliases => this.Data.Keys;
 }

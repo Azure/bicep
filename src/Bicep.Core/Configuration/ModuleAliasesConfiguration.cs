@@ -38,21 +38,30 @@ namespace Bicep.Core.Configuration
         public string? ModulePath { get; init; }
 
         public override string ToString() => this.ModulePath is not null
-            ? $"{Registry}/{ModulePath}"
-            : $"{Registry}";
+                ? $"{Registry}/{ModulePath}"
+                : $"{Registry}";
     }
 
-    public partial class ModuleAliasesConfiguration : ConfigurationSection<ModuleAliases>
+    public partial class ModuleAliasesConfiguration : ConfigurationSection<ModuleAliases>, IBicepModuleAliasesConfiguration
     {
-        private readonly IOUri? configFileUri;
+        private const string TemplateSpecKey = "ts";
 
-        private ModuleAliasesConfiguration(ModuleAliases data, IOUri? configFileUri)
+        private const string OciArtifactKey = "br";
+
+        private readonly ConfigurationBindingContext context;
+
+        private ModuleAliasesConfiguration(ModuleAliases data, ConfigurationBindingContext context)
             : base(data)
         {
-            this.configFileUri = configFileUri;
+            this.context = context;
         }
 
-        public static ModuleAliasesConfiguration Bind(JsonElement element, IOUri? configFileUri) => new(element.ToNonNullObject<ModuleAliases>(), configFileUri);
+        public static ModuleAliasesConfiguration Bind(JsonElement element, ConfigurationBindingContext? context = null)
+        {
+            context ??= ConfigurationBindingContext.None;
+
+            return new(element.ToNonNullObject<ModuleAliases>(), context);
+        }
 
         public ImmutableSortedDictionary<string, OciArtifactModuleAlias> GetOciArtifactModuleAliases()
         {
@@ -73,17 +82,20 @@ namespace Bicep.Core.Configuration
 
             if (!this.Data.TemplateSpecModuleAliases.TryGetValue(aliasName, out var alias))
             {
-                return new(x => x.TemplateSpecModuleAliasNameDoesNotExistInConfiguration(aliasName, configFileUri));
+                // Names the leaf configuration file, because that's where the alias would be added.
+                return new(x => x.TemplateSpecModuleAliasNameDoesNotExistInConfiguration(aliasName, this.context.ConfigFileUri));
             }
+
+            var declaringConfigUri = this.GetDeclaringFile(TemplateSpecKey, aliasName);
 
             if (alias.Subscription is null)
             {
-                return new(x => x.InvalidTemplateSpecAliasSubscriptionNullOrUndefined(aliasName, configFileUri));
+                return new(x => x.InvalidTemplateSpecAliasSubscriptionNullOrUndefined(aliasName, declaringConfigUri));
             }
 
             if (alias.ResourceGroup is null)
             {
-                return new(x => x.InvalidTemplateSpecAliasResourceGroupNullOrUndefined(aliasName, configFileUri));
+                return new(x => x.InvalidTemplateSpecAliasResourceGroupNullOrUndefined(aliasName, declaringConfigUri));
             }
 
             return new(alias);
@@ -98,16 +110,22 @@ namespace Bicep.Core.Configuration
 
             if (!this.Data.OciArtifactModuleAliases.TryGetValue(aliasName, out var alias))
             {
-                return new(x => x.OciArtifactModuleAliasNameDoesNotExistInConfiguration(aliasName, configFileUri));
+                // Names the leaf configuration file, because that's where the alias would be added.
+                return new(x => x.OciArtifactModuleAliasNameDoesNotExistInConfiguration(aliasName, this.context.ConfigFileUri));
             }
 
             if (alias.Registry is null)
             {
-                return new(x => x.InvalidOciArtifactModuleAliasRegistryNullOrUndefined(aliasName, configFileUri));
+                var declaringConfigUri = this.GetDeclaringFile(OciArtifactKey, aliasName);
+
+                return new(x => x.InvalidOciArtifactModuleAliasRegistryNullOrUndefined(aliasName, declaringConfigUri));
             }
 
             return new(alias);
         }
+
+        private IOUri? GetDeclaringFile(string aliasType, string aliasName) =>
+            this.context.GetDeclaringFile(ConfigurationPropertyPath.Create(BicepConfiguration.ModuleAliasesKey, aliasType, aliasName));
 
         private static bool ValidateAliasName(string aliasName, [NotNullWhen(false)] out DiagnosticBuilderDelegate? errorBuilder)
         {
@@ -122,6 +140,6 @@ namespace Bicep.Core.Configuration
         }
 
         [GeneratedRegex("^[a-zA-Z0-9-_]+$", RegexOptions.CultureInvariant)]
-        private static partial Regex ModuleAliasNameRegex();
+        internal static partial Regex ModuleAliasNameRegex();
     }
 }

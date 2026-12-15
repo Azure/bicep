@@ -9,20 +9,15 @@ using Azure.Containers.ContainerRegistry;
 using Azure.Identity;
 using Bicep.Cli.UnitTests;
 using Bicep.Cli.UnitTests.Assertions;
+using Bicep.Core;
 using Bicep.Core.Analyzers.Linter.Rules;
+using Bicep.Core.Artifacts.Catalog.Brm;
 using Bicep.Core.Configuration;
-using Bicep.Core.Modules;
-using Bicep.Core.Registry;
-using Bicep.Core.Registry.Catalog;
-using Bicep.Core.Registry.Catalog.Implementation.PublicRegistries;
-using Bicep.Core.Registry.Oci;
 using Bicep.Core.Samples;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.UnitTests.Baselines;
-using Bicep.Core.UnitTests.Mock.Registry;
-using Bicep.Core.UnitTests.Mock.Registry.Catalog;
-using Bicep.Core.UnitTests.Registry;
+using Bicep.Core.UnitTests.Mock.Artifacts.Catalog.Brm;
 using Bicep.Core.UnitTests.Utils;
 using FluentAssertions;
 using FluentAssertions.Execution;
@@ -43,8 +38,10 @@ public class UseRecentModuleVersionsIntegrationTests : TestBase
 
     private class Options(string CacheRoot)
     {
-        private IPublicModuleIndexHttpClient? _metadataClient = null;
+        private IBrmIndexHttpClient? _metadataClient = null;
         private string? _config = null;
+
+        public string CacheRoot { get; } = CacheRoot;
 
         public string Bicep { get; init; } = "/* bicep contents */";
         public (string module, string[] versions)[] ModulesMetadata { get; init; } = [];
@@ -60,7 +57,6 @@ public class UseRecentModuleVersionsIntegrationTests : TestBase
             {
                 return _config ?? """
                   {
-                    "cacheRootDirectory": "{CACHEROOT}",
                     "analyzers": {
                       "core": {
                         "rules": {
@@ -71,28 +67,27 @@ public class UseRecentModuleVersionsIntegrationTests : TestBase
                       }
                     }
                   }
-                  """.Replace("{DiagnosticLevel}", this.DiagnosticLevel)
-                  .Replace("{CACHEROOT}", CacheRoot.Replace("\\", "\\\\"));
+                  """.Replace("{DiagnosticLevel}", this.DiagnosticLevel);
             }
         }
 
         // Automatically created from ModulesMetadata by default (set manually for testing)
-        internal IPublicModuleIndexHttpClient MetadataClient
+        internal IBrmIndexHttpClient MetadataClient
         {
             set
             {
                 _metadataClient = value;
             }
-            get => _metadataClient is { } ? _metadataClient : PublicModuleIndexHttpClientMocks.Create(
-                ModulesMetadata.Select(mm => new PublicModuleIndexEntry(
+            get => _metadataClient is { } ? _metadataClient : BrmIndexHttpClientMocks.Create(
+                ModulesMetadata.Select(mm => new BrmIndexEntry(
                     mm.module,
                     [.. mm.versions],
-                    new Dictionary<string, PublicModuleIndexProperties>().ToImmutableDictionary()))).Object;
+                    new Dictionary<string, BrmIndexProperties>().ToImmutableDictionary()))).Object;
         }
 
     }
 
-    private async Task<CliResult> Test(Options options)
+    private async Task<CliResult> Test(Options options, string command = "lint", bool restoreFirst = false)
     {
         string testOutputPath = FileHelper.GetUniqueTestOutputPath(TestContext);
 
@@ -109,9 +104,39 @@ public class UseRecentModuleVersionsIntegrationTests : TestBase
         var settings = new InvocationSettings()
         {
             ModuleMetadataClient = options.MetadataClient,
-            ClientFactory = clientFactory
+            ClientFactory = clientFactory,
+            Environment = TestEnvironment.Default.WithVariables((BicepEnvironmentVariables.ArtifactCacheDir, options.CacheRoot)),
         };
-        return await Bicep(settings, "lint", mainFile, options.NoRestore ? "--no-restore" : null);
+        if (restoreFirst)
+        {
+            var restoreResult = await Bicep(settings, "restore", mainFile);
+            restoreResult.Should().Succeed();
+        }
+
+        return await Bicep(settings, command, mainFile, options.NoRestore ? "--no-restore" : null);
+    }
+
+    [TestMethod]
+    [DataRow("build")]
+    [DataRow("lint")]
+    public async Task IfModulesAreAlreadyCached_ShouldCheckModuleVersions(string command)
+    {
+        var result = await Test(new Options(CacheRoot)
+        {
+            Bicep = $$"""
+                module m1 '{{PREFIX}}/fake/avm/res/app/container-app:0.2.0' = {
+                  name: 'm1'
+                }
+                """,
+            DiagnosticLevel = "Error",
+            PublishedModules = [$"{PREFIX}/fake/avm/res/app/container-app:0.2.0"],
+            ModulesMetadata = [("fake/avm/res/app/container-app", ["0.2.0", "0.3.0"])],
+        }, command, restoreFirst: true);
+
+        result.Should().HaveStdout("");
+        result.Should().Fail();
+        result.Should().HaveStderrMatch("*Error use-recent-module-versions: Use a more recent version of module 'fake/avm/res/app/container-app'. The most recent version is 0.3.0.*");
+        result.Should().NotHaveStderrMatch("*Available module versions have not yet been downloaded*");
     }
 
     [TestMethod]
@@ -126,7 +151,7 @@ public class UseRecentModuleVersionsIntegrationTests : TestBase
                 """.Replace("{PREFIX}", PREFIX),
             DiagnosticLevel = "off",
             PublishedModules = [$"{PREFIX}/fake/avm/res/app/container-app:0.2.0"],
-            MetadataClient = PublicModuleIndexHttpClientMocks.CreateToThrow(new Exception("unit test failed: shouldn't try to download in this scenario")).Object,
+            MetadataClient = BrmIndexHttpClientMocks.CreateToThrow(new Exception("unit test failed: shouldn't try to download in this scenario")).Object,
         });
 
         result.Should().NotHaveStderr();
@@ -138,7 +163,7 @@ public class UseRecentModuleVersionsIntegrationTests : TestBase
     // We don't currently cache to disk, but rather on every check to restore modules.
     public async Task IfNoRestoreSpecified_ThenShouldNotDownloadMetadata_AndShouldFailBecauseNoCache()
     {
-        var moduleIndexClientMock = PublicModuleIndexHttpClientMocks.CreateToThrow(new Exception("shouldn't try to download metadata --no-restore is set"));
+        var moduleIndexClientMock = BrmIndexHttpClientMocks.CreateToThrow(new Exception("shouldn't try to download metadata --no-restore is set"));
         var result = await Test(new Options(CacheRoot)
         {
             Bicep = """
@@ -172,7 +197,7 @@ public class UseRecentModuleVersionsIntegrationTests : TestBase
                 }
                 """.Replace("{PREFIX}", PREFIX),
             PublishedModules = [$"{PREFIX}/fake/avm/res/app/container-app:0.2.0"],
-            MetadataClient = PublicModuleIndexHttpClientMocks.CreateToThrow(new Exception("Download failed.")).Object,
+            MetadataClient = BrmIndexHttpClientMocks.CreateToThrow(new Exception("Download failed.")).Object,
         });
 
         result.Should().HaveStderrMatch($"*Warning use-recent-module-versions: Could not download available module versions: Download failed.*");

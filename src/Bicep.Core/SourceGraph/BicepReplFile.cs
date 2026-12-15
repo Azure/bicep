@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
+using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Features;
@@ -14,38 +15,34 @@ public class BicepReplFile : BicepSourceFile
 {
     public BicepReplFile(
         IFileHandle fileHandle,
-        IDirectoryHandle auxiliaryDirectoryHandle,
         ImmutableArray<int> lineStarts,
         ProgramSyntax programSyntax,
-        IConfigurationManager configurationManager,
+        IBicepConfigurationManager configurationManager,
         IFeatureProviderFactory featureProviderFactory,
         IAuxiliaryFileCache auxiliaryFileCache,
+        ArtifactDependencyResolver dependencyResolver,
+        LocalPathResolver localPathResolver,
         IDiagnosticLookup lexingErrorLookup,
         IDiagnosticLookup parsingErrorLookup)
         : base(
-            fileHandle.Uri.ToUri(),
             fileHandle,
             lineStarts,
             programSyntax,
             configurationManager,
             featureProviderFactory,
             auxiliaryFileCache,
+            dependencyResolver,
+            localPathResolver,
             lexingErrorLookup,
             parsingErrorLookup)
     {
-        AuxiliaryDirectoryHandle = auxiliaryDirectoryHandle;
     }
 
     private BicepReplFile(BicepReplFile original) : base(original)
     {
-        AuxiliaryDirectoryHandle = original.AuxiliaryDirectoryHandle;
     }
 
     public override BicepSourceFileKind FileKind => BicepSourceFileKind.ReplFile;
 
-    public IDirectoryHandle AuxiliaryDirectoryHandle { get; }
-
     public override BicepSourceFile ShallowClone() => new BicepReplFile(this);
-
-    protected override IDirectoryHandle GetDirectoryHandle() => this.AuxiliaryDirectoryHandle;
 }

@@ -149,6 +149,75 @@ module appPlanDeploy2 'br/mock-registry-one:demo/plan:v2' = {
   }
 }
 
+module appPlanDeploy3 'br/mock-registry-mocked:plan:v2' = {
+//@    {
+//@      "type": "Microsoft.Resources/deployments",
+//@      "apiVersion": "2025-04-01",
+//@      "resourceGroup": "adotfrank-rg",
+//@      "properties": {
+//@        "expressionEvaluationOptions": {
+//@          "scope": "inner"
+//@        },
+//@        "mode": "Incremental",
+//@        "template": {
+//@          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+//@          "contentVersion": "1.0.0.0",
+//@          "metadata": {
+//@            "_generator": {
+//@              "name": "bicep",
+//@              "version": "dev",
+//@              "templateHash": "15019246960605065046"
+//@            }
+//@          },
+//@          "parameters": {
+//@            "namePrefix": {
+//@              "type": "string"
+//@            },
+//@            "sku": {
+//@              "type": "string",
+//@              "defaultValue": "B1"
+//@            }
+//@          },
+//@          "resources": [
+//@            {
+//@              "type": "Microsoft.Web/serverfarms",
+//@              "apiVersion": "2020-06-01",
+//@              "name": "[format('{0}appPlan', parameters('namePrefix'))]",
+//@              "location": "[resourceGroup().location]",
+//@              "kind": "linux",
+//@              "sku": {
+//@                "name": "[parameters('sku')]"
+//@              },
+//@              "properties": {
+//@                "reserved": true
+//@              }
+//@            }
+//@          ],
+//@          "outputs": {
+//@            "planId": {
+//@              "type": "string",
+//@              "value": "[resourceId('Microsoft.Web/serverfarms', format('{0}appPlan', parameters('namePrefix')))]"
+//@            }
+//@          }
+//@        }
+//@      },
+//@      "dependsOn": [
+//@        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', 'adotfrank-rg')]"
+//@      ]
+//@    },
+  name: 'planDeploy3'
+//@      "name": "planDeploy3",
+  scope: rg
+  params: {
+//@        "parameters": {
+//@        },
+    namePrefix: 'hello'
+//@          "namePrefix": {
+//@            "value": "hello"
+//@          }
+  }
+}
+
 var websites = [
 //@    "websites": [
 //@    ],
@@ -525,7 +594,7 @@ output siteUrls array = [for (site, i) in websites: siteDeploy[i].outputs.siteUr
 //@      }
 //@    }
 
-module passthroughPort 'br:localhost:5000/passthrough/port:v1' = {
+module passthroughPort 'br:port.invalid:5000/passthrough/port:v1' = {
 //@    {
 //@      "type": "Microsoft.Resources/deployments",
 //@      "apiVersion": "2025-04-01",
@@ -577,7 +646,7 @@ module passthroughPort 'br:localhost:5000/passthrough/port:v1' = {
   }
 }
 
-module ipv4 'br:127.0.0.1/passthrough/ipv4:v1' = {
+module ipv4 'br:ipv4.invalid/passthrough/ipv4:v1' = {
 //@    {
 //@      "type": "Microsoft.Resources/deployments",
 //@      "apiVersion": "2025-04-01",
@@ -628,7 +697,7 @@ module ipv4 'br:127.0.0.1/passthrough/ipv4:v1' = {
   }
 }
 
-module ipv4port 'br:127.0.0.1:5000/passthrough/ipv4port:v1' = {
+module ipv4port 'br:ipv4-port.invalid:5000/passthrough/ipv4port:v1' = {
 //@    {
 //@      "type": "Microsoft.Resources/deployments",
 //@      "apiVersion": "2025-04-01",
@@ -679,7 +748,7 @@ module ipv4port 'br:127.0.0.1:5000/passthrough/ipv4port:v1' = {
   }
 }
 
-module ipv6 'br:[::1]/passthrough/ipv6:v1' = {
+module ipv6 'br:ipv6.invalid/passthrough/ipv6:v1' = {
 //@    {
 //@      "type": "Microsoft.Resources/deployments",
 //@      "apiVersion": "2025-04-01",
@@ -730,7 +799,7 @@ module ipv6 'br:[::1]/passthrough/ipv6:v1' = {
   }
 }
 
-module ipv6port 'br:[::1]:5000/passthrough/ipv6port:v1' = {
+module ipv6port 'br:ipv6-port.invalid:5000/passthrough/ipv6port:v1' = {
 //@    {
 //@      "type": "Microsoft.Resources/deployments",
 //@      "apiVersion": "2025-04-01",
@@ -780,3 +849,4 @@ module ipv6port 'br:[::1]:5000/passthrough/ipv6port:v1' = {
 //@          }
   }
 }
+

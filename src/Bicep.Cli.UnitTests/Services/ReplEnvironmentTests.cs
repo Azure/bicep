@@ -59,6 +59,17 @@ public class ReplEnvironmentTests
     }
 
     [TestMethod]
+    public void Multiple_statements_continue_to_evaluate_only_the_last_statement()
+    {
+        var replEnvironment = CreateReplEnvironment();
+        var result = replEnvironment.EvaluateInput("var first = 1\nvar second = 2");
+
+        result.AnnotatedDiagnostics.Should().BeEmpty();
+        replEnvironment.EvaluateInput("second").Value.Should().NotBeNull();
+        replEnvironment.EvaluateInput("first").AnnotatedDiagnostics.Should().NotBeEmpty();
+    }
+
+    [TestMethod]
     public void Type_syntax_is_highlighted()
     {
         var replEnvironment = CreateReplEnvironment();
@@ -152,6 +163,61 @@ public class ReplEnvironmentTests
                 ]
 
                 """));
+    }
+
+    [TestMethod]
+    [DataRow("""
+        getRoleAssignmentName({
+          scope: '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/myRg'
+          principalId: '22222222-2222-2222-2222-222222222222'
+          roleDefinitionId: '/providers/Microsoft.Authorization/roleDefinitions/33333333-3333-3333-3333-333333333333'
+        })
+        """, "eec47c62-a9a9-54dd-b8d8-f9e2839fab35")]
+    [DataRow("subscriptionResourceId('00000000-0000-0000-0000-000000000001', 'Microsoft.Authorization/roleDefinitions', 'reader')",
+        "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Authorization/roleDefinitions/reader")]
+    [DataRow("az.resourceId('00000000-0000-0000-0000-000000000001', 'my-rg', 'Microsoft.Storage/storageAccounts', 'storage')",
+        "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/my-rg/providers/Microsoft.Storage/storageAccounts/storage")]
+    [DataRow("tenantResourceId('Microsoft.Management/managementGroups', 'my-mg')",
+        "/providers/Microsoft.Management/managementGroups/my-mg")]
+    [DataRow("managementGroupResourceId('my-mg', 'Microsoft.Authorization/policyDefinitions', 'policy')",
+        "/providers/Microsoft.Management/managementGroups/my-mg/providers/Microsoft.Authorization/policyDefinitions/policy")]
+    [DataRow("extensionResourceId('/subscriptions/00000000-0000-0000-0000-000000000001', 'Microsoft.Authorization/roleAssignments', 'assignment')",
+        "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Authorization/roleAssignments/assignment")]
+    public void Pure_az_namespace_functions_succeed(string input, string expected)
+    {
+        var outputs = EvaluateInputs([input]);
+
+        outputs.Should().ContainSingle()
+            .Which.Should().BeEquivalentToIgnoringNewlines($"[Orange]'{expected}'[Reset]\n");
+    }
+
+    [TestMethod]
+    [DataRow("subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'reader')")]
+    [DataRow("managementGroupResourceId('Microsoft.Authorization/policyDefinitions', 'policy')")]
+    public void Non_pure_az_namespace_functions_error(string input)
+    {
+        var replEnvironment = CreateReplEnvironment();
+        var result = replEnvironment.EvaluateInput(input);
+
+        result.Value.Should().BeNull();
+        result.AnnotatedDiagnostics.Should().NotBeEmpty();
+        replEnvironment.EvaluateInput("1 + 1").AnnotatedDiagnostics.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void Long_expressions_over_terminal_width_are_printed_correctly()
+    {
+        var outputs = EvaluateInputs([
+            """
+            join(map(sort(filter(range(1, 50), x => x % 3 == 0 && x % 5 != 0), (a, b) => b < a), x => '${x}:${padLeft(string(x * x), 4, '0')}'), '|')
+            """
+        ]);
+
+        outputs.Should().ContainSingle()
+            .Which.Should().BeEquivalentToIgnoringNewlines("""
+                [Orange]'48:2304|42:1764|39:1521|36:1296|33:1089|27:0729|24:0576|21:0441|18:0324|12:0144|9:0081|6:0036|3:0009'[Reset]
+
+                """);
     }
 
     [TestMethod]
@@ -308,6 +374,15 @@ public class ReplEnvironmentTests
     }
 
     [TestMethod]
+    public void ShouldSubmitBuffer_treats_whitespace_only_line_as_blank()
+    {
+        var bufferState = ReplEnvironment.GetBufferState("var foo = {\n  \n", "  ");
+
+        bufferState.ShouldSubmit.Should().BeTrue();
+        bufferState.IsTypeDeclaration.Should().BeFalse();
+    }
+
+    [TestMethod]
     public void LoadFunctions_succeed()
     {
         var mockFileSystem = new MockFileSystem(new Dictionary<string, MockFileData>
@@ -338,12 +413,6 @@ public class ReplEnvironmentTests
             services.WithFileSystem(mockFileSystem);
         });
 
-#if WINDOWS_BUILD
-        var pathPrefix = "C:/";
-#else
-        var pathPrefix = string.Empty;
-#endif
-
         outputs.Should().SatisfyRespectively(
             x => x.Should().BeEquivalentToIgnoringNewlines("""
           {
@@ -365,15 +434,15 @@ public class ReplEnvironmentTests
 
           """),
 
-            x => x.Should().BeEquivalentToIgnoringNewlines($$"""
+            x => x.Should().BeEquivalentToIgnoringNewlines("""
           [
             {
-              [DarkYellow]relativePath[Reset]: [Orange]'{{pathPrefix}}testDir/config/app1.txt'[Reset]
+              [DarkYellow]relativePath[Reset]: [Orange]'config/app1.txt'[Reset]
               [DarkYellow]baseName[Reset]: [Orange]'app1.txt'[Reset]
               [DarkYellow]extension[Reset]: [Orange]'.txt'[Reset]
             }
             {
-              [DarkYellow]relativePath[Reset]: [Orange]'{{pathPrefix}}testDir/config/app2.txt'[Reset]
+              [DarkYellow]relativePath[Reset]: [Orange]'config/app2.txt'[Reset]
               [DarkYellow]baseName[Reset]: [Orange]'app2.txt'[Reset]
               [DarkYellow]extension[Reset]: [Orange]'.txt'[Reset]
             }
@@ -382,6 +451,49 @@ public class ReplEnvironmentTests
           """));
     }
 
+    [TestMethod]
+    public void EvaluateAndGetOutput_InvalidConfigurationInParentDirectory_ReportsConfigurationError()
+    {
+        var mockFileSystem = new MockFileSystem(new Dictionary<string, MockFileData>
+        {
+            ["/repo/bicepconfig.json"] = new MockFileData("{ \"analyzers\": "),
+            ["/repo/src/data.txt"] = new MockFileData("data"),
+        });
+        mockFileSystem.Directory.SetCurrentDirectory("/repo/src");
+
+        var outputs = EvaluateInputs(["1 + 1"], services => services.WithFileSystem(mockFileSystem));
+
+        // Configuration is discovered from the current directory up, and its error is shown instead of an empty output.
+        outputs.Single().Should().Match("*[Red]^ Failed to parse the contents of the Bicep configuration file \"*bicepconfig.json\" as valid JSON: *");
+    }
+    [TestMethod]
+    public void EvaluateAndGetOutput_FileAliasInCurrentDirectoryConfiguration_LoadsFileRelativeToConfiguration()
+    {
+        var mockFileSystem = new MockFileSystem(new Dictionary<string, MockFileData>
+        {
+            ["/repo/bicepconfig.json"] = new MockFileData("""
+                {
+                  "experimentalFeaturesEnabled": { "artifactAliasesAndRedirects": true },
+                  "artifacts": { "aliases": { "data": { "type": "file", "path": "./data" } } }
+                }
+                """),
+            ["/repo/data/greeting.txt"] = new MockFileData("hello"),
+            ["/repo/src/local.txt"] = new MockFileData("local"),
+        });
+        mockFileSystem.Directory.SetCurrentDirectory("/repo/src");
+
+        var outputs = EvaluateInputs(["loadTextContent('data::greeting.txt')", "loadTextContent('file:local.txt')"], services => services.WithFileSystem(mockFileSystem));
+
+        outputs.Should().SatisfyRespectively(
+            x => x.Should().BeEquivalentToIgnoringNewlines("""
+                [Orange]'hello'[Reset]
+
+                """),
+            x => x.Should().BeEquivalentToIgnoringNewlines("""
+                [Orange]'local'[Reset]
+
+                """));
+    }
     private static void EnsureSingleInput(string text)
     {
         var input = text.NormalizeNewlines().Split('\n');

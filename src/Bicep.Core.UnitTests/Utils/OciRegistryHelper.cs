@@ -2,18 +2,24 @@
 // Licensed under the MIT License.
 
 using System.IO.Abstractions.TestingHelpers;
+using Bicep.Core.Artifacts;
+using Bicep.Core.Artifacts.References;
+using Bicep.Core.Artifacts.Registries;
+using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Configuration;
 using Bicep.Core.Features;
-using Bicep.Core.Modules;
-using Bicep.Core.Registry;
-using Bicep.Core.Registry.Catalog;
-using Bicep.Core.Registry.Oci;
+using Bicep.Core.RegistryClients.Oci;
+using Bicep.Core.RegistryClients.Oci.AzureSdk;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.UnitTests.Mock;
-using Bicep.Core.UnitTests.Registry;
+using Bicep.Core.UnitTests.RegistryClients.Oci.AzureSdk;
+using Bicep.Core.Utils;
 using Bicep.IO.Abstraction;
 using Bicep.IO.FileSystem;
+using Bicep.IO.InMemory;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.WindowsAzure.ResourceStack.Common.Memory;
 using Moq;
@@ -23,15 +29,15 @@ namespace Bicep.Core.UnitTests.Utils
     public static class OciRegistryHelper
     {
         public static OciArtifactReference CreateModuleReferenceMock(BicepSourceFile referencingFile, string registry, string repository, string? digest, string? tag)
-            => new(referencingFile, ArtifactType.Module, registry, repository, tag, digest);
+            => new(OciArtifactContext.Create(referencingFile.LoadConfiguration(), referencingFile.LoadFeatures()), ArtifactType.Module, registry, repository, tag, digest);
 
         public static OciArtifactReference ParseModuleReference(string moduleId /* with or without br: */, Uri? parentModuleUri = null)
         {
-            if (moduleId.StartsWith(OciArtifactReferenceFacts.SchemeWithColon))
+            if (ArtifactAddress.Parse(moduleId) is ArtifactAddress.SchemeQualified { Scheme: ArtifactSchemes.Br, Body: var body })
             {
-                moduleId = moduleId[OciArtifactReferenceFacts.SchemeWithColon.Length..];
+                moduleId = body;
             }
-            OciArtifactReference.TryParse(BicepTestConstants.DummyBicepFile, ArtifactType.Module, null, moduleId).IsSuccess(out var moduleReference).Should().BeTrue();
+            OciArtifactReference.TryParse(OciArtifactContext.Create(BicepTestConstants.DummyBicepFile.LoadConfiguration(), BicepTestConstants.DummyBicepFile.LoadFeatures()), ArtifactType.Module, null, ArtifactSchemes.Br, moduleId).IsSuccess(out var moduleReference).Should().BeTrue();
             return moduleReference!;
         }
 
@@ -77,7 +83,13 @@ namespace Bicep.Core.UnitTests.Utils
                 .Setup(m => m.CreateAuthenticatedBlobClient(It.IsAny<CloudConfiguration>(), It.IsAny<Uri>(), It.IsAny<string>()))
                 .Returns(blobClient);
 
-            var registry = new OciArtifactRegistry(clientFactory.Object, StrictMock.Of<IPublicModuleMetadataProvider>().Object);
+            var transportFactory = new ServiceBuilder()
+                .WithContainerRegistryClientFactory(clientFactory.Object)
+                .Build().Construct<IOciRegistryTransportFactory>();
+            var registry = new OciArtifactRegistry(
+                BicepTestConstants.TestRegistryConfiguration,
+                transportFactory,
+                NullLogger<OciArtifactRegistry>.Instance);
 
             return (registry, blobClient);
         }
@@ -90,20 +102,16 @@ namespace Bicep.Core.UnitTests.Utils
             clientFactory.Setup(m => m.CreateAuthenticatedBlobClient(It.IsAny<CloudConfiguration>(), registryUri, repository)).Returns(client);
 
             var containerRegistryManager = new AzureContainerRegistryManager(clientFactory.Object);
-            var configuration = IConfigurationManager.GetBuiltInConfiguration();
-
-            using var compiledStream = new BufferedMemoryStream();
+            var configuration = BicepConfiguration.BuiltIn;
 
             var moduleReference = CreateModuleReference(registry, repository, "v1", null);
-            await containerRegistryManager.PushArtifactAsync(
-                configuration.Cloud,
-                artifactReference: moduleReference,
-                mediaType: mediaType,
-                artifactType: artifactType,
-                config: new OciDescriptor(configContents ?? string.Empty, BicepMediaTypes.BicepModuleConfigV1),
-                layers: layers.Select(layer => new OciDescriptor(layer.contents, layer.mediaType)),
-                new OciManifestAnnotationsBuilder()
-            );
+            var payload = OciArtifactPayload.Create(
+                artifactType,
+                new(BicepMediaTypes.BicepModuleConfigV1, BinaryData.FromString(configContents ?? string.Empty)),
+                layers.Select(layer => new OciBlob(layer.mediaType, BinaryData.FromString(layer.contents))),
+                annotations: [],
+                mediaType);
+            await containerRegistryManager.PushArtifactAsync(configuration.Cloud, moduleReference, payload);
 
             return (client, clientFactory);
         }

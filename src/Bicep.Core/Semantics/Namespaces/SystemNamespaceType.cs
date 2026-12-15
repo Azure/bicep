@@ -87,7 +87,17 @@ namespace Bicep.Core.Semantics.Namespaces
                         {
                             if (argumentTypes[i] is not ArrayType arr)
                             {
-                                return new(LanguageConstants.Array);
+                                // Nullable or union array arguments may not be represented as ArrayType.
+                                // Keep their item type when known, but fall back to an untyped array for `any`.
+                                var itemType = TypeHelper.GetArrayItemTypeOrAny(argumentTypes[i]);
+                                if (itemType is AnyType)
+                                {
+                                    return new(LanguageConstants.Array);
+                                }
+
+                                itemTypes[i] = itemType;
+                                maxLength = null;
+                                continue;
                             }
 
                             itemTypes[i] = arr.Item;
@@ -229,11 +239,12 @@ namespace Bicep.Core.Semantics.Namespaces
 
                 static int? MaxLength(ObjectType @object) => @object.AdditionalProperties is null ? @object.Properties.Count : null;
 
+                // The size of a secure value does not reveal the value itself.
                 yield return new FunctionOverloadBuilder("length")
                     .WithReturnResultBuilder(TryDeriveLiteralReturnType("length", (_, _, _, argumentTypes) => new(argumentTypes.FirstOrDefault() switch
                     {
-                        StringType @string => TypeFactory.CreateIntegerType(@string.MinLength ?? 0, @string.MaxLength, @string.ValidationFlags),
-                        ObjectType @object => TypeFactory.CreateIntegerType(MinLength(@object), MaxLength(@object), @object.ValidationFlags),
+                        StringType @string => TypeFactory.CreateIntegerType(@string.MinLength ?? 0, @string.MaxLength, @string.ValidationFlags & ~TypeSymbolValidationFlags.IsSecure),
+                        ObjectType @object => TypeFactory.CreateIntegerType(MinLength(@object), MaxLength(@object), @object.ValidationFlags & ~TypeSymbolValidationFlags.IsSecure),
                         DiscriminatedObjectType discriminatedObject => TypeFactory.CreateIntegerType(
                             minValue: discriminatedObject.UnionMembersByKey.Values.Min(MinLength),
                             maxValue: discriminatedObject.UnionMembersByKey.Values
@@ -243,6 +254,7 @@ namespace Bicep.Core.Semantics.Namespaces
                     })), LanguageConstants.Int)
                     .WithGenericDescription("Returns the number of characters in a string, elements in an array, or root-level properties in an object.")
                     .WithRequiredParameter("arg", TypeHelper.CreateTypeUnion(LanguageConstants.String, LanguageConstants.Object), "The string to use for getting the number of characters or the object to use for getting the number of root-level properties.")
+                    .WithFlags(FunctionFlags.DoesNotRevealSecrets)
                     .Build();
 
                 yield return new FunctionOverloadBuilder("length")
@@ -256,6 +268,7 @@ namespace Bicep.Core.Semantics.Namespaces
                         LanguageConstants.Int)
                     .WithGenericDescription("Returns the number of characters in a string, elements in an array, or root-level properties in an object.")
                     .WithRequiredParameter("arg", LanguageConstants.Array, "The array to use for getting the number of elements.")
+                    .WithFlags(FunctionFlags.DoesNotRevealSecrets)
                     .Build();
 
                 yield return new FunctionOverloadBuilder("split")
@@ -341,6 +354,7 @@ namespace Bicep.Core.Semantics.Namespaces
                         TypeFactory.CreateStringType(minLength: UniqueStringHashLength, maxLength: UniqueStringHashLength))
                     .WithGenericDescription("Creates a deterministic hash string based on the values provided as parameters. The returned value is 13 characters long.")
                     .WithVariableParameter("arg", LanguageConstants.String, minimumCount: 1, "The value used in the hash function to create a unique string.")
+                    .WithFlags(FunctionFlags.DoesNotRevealSecrets)
                     .Build();
 
                 yield return new FunctionOverloadBuilder("guid")
@@ -348,6 +362,7 @@ namespace Bicep.Core.Semantics.Namespaces
                         TypeFactory.CreateStringType(minLength: GuidLength, maxLength: GuidLength))
                     .WithGenericDescription("Creates a value in the format of a globally unique identifier based on the values provided as parameters.")
                     .WithVariableParameter("arg", LanguageConstants.String, minimumCount: 1, "The value used in the hash function to create the GUID.")
+                    .WithFlags(FunctionFlags.DoesNotRevealSecrets)
                     .Build();
 
                 yield return new FunctionOverloadBuilder("trim")
@@ -611,6 +626,7 @@ namespace Bicep.Core.Semantics.Namespaces
                     .WithReturnResultBuilder(TryDeriveLiteralReturnType("empty", LanguageConstants.Bool), LanguageConstants.Bool)
                     .WithGenericDescription("Determines if an array, object, or string is empty.")
                     .WithRequiredParameter("itemToTest", TypeHelper.CreateTypeUnion(LanguageConstants.Null, LanguageConstants.Object, LanguageConstants.Array, LanguageConstants.String), "The value to check if it is empty.")
+                    .WithFlags(FunctionFlags.DoesNotRevealSecrets)
                     .Build();
 
                 yield return new FunctionOverloadBuilder("contains")
@@ -619,6 +635,7 @@ namespace Bicep.Core.Semantics.Namespaces
                     .WithDescription("Checks whether an object contains a property. The property name comparison is case-insensitive.")
                     .WithRequiredParameter("object", LanguageConstants.Object, "The object")
                     .WithRequiredParameter("propertyName", LanguageConstants.String, "The property name.")
+                    .WithFlags(FunctionFlags.DoesNotRevealSecrets)
                     .Build();
 
                 yield return new FunctionOverloadBuilder("contains")
@@ -627,6 +644,7 @@ namespace Bicep.Core.Semantics.Namespaces
                     .WithDescription("Checks whether an array contains a value. For arrays of simple values, exact match is done (case-sensitive for strings). For arrays of objects or arrays a deep comparison is done.")
                     .WithRequiredParameter("array", LanguageConstants.Array, "The array")
                     .WithRequiredParameter("itemToFind", LanguageConstants.Any, "The value to find.")
+                    .WithFlags(FunctionFlags.DoesNotRevealSecrets)
                     .Build();
 
                 yield return new FunctionOverloadBuilder("contains")
@@ -635,6 +653,7 @@ namespace Bicep.Core.Semantics.Namespaces
                     .WithDescription("Checks whether a string contains a substring. The string comparison is case-sensitive.")
                     .WithRequiredParameter("string", LanguageConstants.String, "The string.")
                     .WithRequiredParameter("itemToFind", LanguageConstants.String, "The value to find.")
+                    .WithFlags(FunctionFlags.DoesNotRevealSecrets)
                     .Build();
 
                 yield return new FunctionOverloadBuilder("intersection")
@@ -654,16 +673,16 @@ namespace Bicep.Core.Semantics.Namespaces
                     .Build();
 
                 yield return new FunctionOverloadBuilder("union")
-                    // TODO even with non-literal types, some type arithmetic could be performed
-                    .WithReturnResultBuilder(TryDeriveLiteralReturnType("union", LanguageConstants.Object), LanguageConstants.Object)
+                    .WithReturnResultBuilder(TryDeriveLiteralReturnType("union", (_, _, _, argumentTypes) =>
+                        new(TypeHelper.MergeObjectTypes(argumentTypes))), LanguageConstants.Object)
                     .WithGenericDescription(UnionDescription)
                     .WithDescription("Returns a single object with all elements from the parameters. Duplicate keys are only included once.")
                     .WithVariableParameter("object", LanguageConstants.Object, minimumCount: 2, "The first object to use for joining elements.")
                     .Build();
 
                 yield return new FunctionOverloadBuilder("union")
-                    // TODO even with non-literal types, some type arithmetic could be performed
-                    .WithReturnResultBuilder(TryDeriveLiteralReturnType("union", LanguageConstants.Array), LanguageConstants.Array)
+                    .WithReturnResultBuilder(TryDeriveLiteralReturnType("union", (_, _, _, argumentTypes) =>
+                        new(TypeFactory.CreateArrayType(TypeHelper.CreateTypeUnion(argumentTypes.Select(TypeHelper.GetArrayItemTypeOrAny))))), LanguageConstants.Array)
                     .WithGenericDescription(UnionDescription)
                     .WithDescription("Returns a single array with all elements from the parameters. Duplicate values are only included once.")
                     .WithVariableParameter("object", LanguageConstants.Array, minimumCount: 2, "The first array to use for joining elements.")
@@ -743,6 +762,7 @@ namespace Bicep.Core.Semantics.Namespaces
                     .WithGenericDescription("Returns the first position of a value within a string. The comparison is case-insensitive.")
                     .WithRequiredParameter("stringToSearch", LanguageConstants.String, "The value that contains the item to find.")
                     .WithRequiredParameter("stringToFind", LanguageConstants.String, "The value to find.")
+                    .WithFlags(FunctionFlags.DoesNotRevealSecrets)
                     .Build();
 
                 yield return new FunctionOverloadBuilder("indexOf")
@@ -750,6 +770,7 @@ namespace Bicep.Core.Semantics.Namespaces
                     .WithGenericDescription("Returns the first position of a value within an array. For arrays of simple values, exact match is done (case-sensitive for strings). For arrays of objects or arrays a deep comparison is done.")
                     .WithRequiredParameter("array", LanguageConstants.Array, "The array that contains the item to find.")
                     .WithRequiredParameter("itemToFind", LanguageConstants.Any, "The value to find.")
+                    .WithFlags(FunctionFlags.DoesNotRevealSecrets)
                     .Build();
 
                 yield return new FunctionOverloadBuilder("lastIndexOf")
@@ -757,6 +778,7 @@ namespace Bicep.Core.Semantics.Namespaces
                     .WithGenericDescription("Returns the last position of a value within a string. The comparison is case-insensitive.")
                     .WithRequiredParameter("stringToSearch", LanguageConstants.String, "The value that contains the item to find.")
                     .WithRequiredParameter("stringToFind", LanguageConstants.String, "The value to find.")
+                    .WithFlags(FunctionFlags.DoesNotRevealSecrets)
                     .Build();
 
                 yield return new FunctionOverloadBuilder("lastIndexOf")
@@ -764,6 +786,7 @@ namespace Bicep.Core.Semantics.Namespaces
                     .WithGenericDescription("Returns the last position of a value within an array. For arrays of simple values, exact match is done (case-sensitive for strings). For arrays of objects or arrays a deep comparison is done.")
                     .WithRequiredParameter("array", LanguageConstants.Array, "The array that contains the item to find.")
                     .WithRequiredParameter("itemToFind", LanguageConstants.Any, "The value to find.")
+                    .WithFlags(FunctionFlags.DoesNotRevealSecrets)
                     .Build();
 
                 yield return new FunctionOverloadBuilder("startsWith")
@@ -771,6 +794,7 @@ namespace Bicep.Core.Semantics.Namespaces
                     .WithGenericDescription("Determines whether a string starts with a value. The comparison is case-insensitive.")
                     .WithRequiredParameter("stringToSearch", LanguageConstants.String, "The value that contains the item to find.")
                     .WithRequiredParameter("stringToFind", LanguageConstants.String, "The value to find.")
+                    .WithFlags(FunctionFlags.DoesNotRevealSecrets)
                     .Build();
 
                 yield return new FunctionOverloadBuilder("endsWith")
@@ -778,6 +802,20 @@ namespace Bicep.Core.Semantics.Namespaces
                     .WithGenericDescription("Determines whether a string ends with a value. The comparison is case-insensitive.")
                     .WithRequiredParameter("stringToSearch", LanguageConstants.String, "The value that contains the item to find.")
                     .WithRequiredParameter("stringToFind", LanguageConstants.String, "The value to find.")
+                    .WithFlags(FunctionFlags.DoesNotRevealSecrets)
+                    .Build();
+
+                yield return new FunctionOverloadBuilder("distinct")
+                    .WithReturnResultBuilder(TryDeriveLiteralReturnType("distinct", LanguageConstants.Array), LanguageConstants.Array)
+                    .WithGenericDescription("Returns a new array with duplicate values removed, preserving order.")
+                    .WithRequiredParameter("array", LanguageConstants.Array, "The array to process.")
+                    .Build();
+
+                yield return new FunctionOverloadBuilder("like")
+                    .WithReturnResultBuilder(TryDeriveLiteralReturnType("like", LanguageConstants.Bool), LanguageConstants.Bool)
+                    .WithGenericDescription("Performs pattern based matching and returns true if input string matches the pattern and supports '*' as a wildcard. The comparison is case-insensitive.")
+                    .WithRequiredParameter("input", LanguageConstants.String, "The string to evaluate.")
+                    .WithRequiredParameter("pattern", LanguageConstants.String, "The value to match.")
                     .Build();
 
                 static long? MinOf(TypeSymbol type) => type switch
@@ -1280,40 +1318,39 @@ namespace Bicep.Core.Semantics.Namespaces
                 {
                     yield return new FunctionOverloadBuilder(LanguageConstants.ReadEnvVarBicepFunctionName)
                         .WithGenericDescription($"Reads the specified environment variable as bicep string.")
-                        .WithRequiredParameter("variableName", LanguageConstants.String, "The name of the environment variable.")
-                        .WithEvaluator(exp => new FunctionCallExpression(exp.SourceSyntax, LanguageConstants.ExternalInputsArmFunctionName, [new StringLiteralExpression(null, "sys.envVar"), .. exp.Parameters]))
+                        .WithRequiredParameter("variableName", LanguageConstants.String, "The name of the environment variable.", flags: FunctionParameterFlags.Constant)
+                        .WithFlags(FunctionFlags.RequiresExternalInput)
+                        .WithEvaluator(exp => new FunctionCallExpression(exp.SourceSyntax, LanguageConstants.ExternalInputBicepFunctionName, [new StringLiteralExpression(null, "sys.envVar"), .. exp.Parameters]))
                         .WithReturnType(LanguageConstants.String)
                         .Build();
 
                     yield return new FunctionOverloadBuilder(LanguageConstants.ReadCliArgBicepFunctionName)
                         .WithGenericDescription($"Reads the specified CLI argument as bicep string.")
-                        .WithRequiredParameter("argumentName", LanguageConstants.String, "The name of the CLI argument.")
-                        .WithEvaluator(exp => new FunctionCallExpression(exp.SourceSyntax, LanguageConstants.ExternalInputsArmFunctionName, [new StringLiteralExpression(null, "sys.cliArg"), .. exp.Parameters]))
+                        .WithRequiredParameter("argumentName", LanguageConstants.String, "The name of the CLI argument.", flags: FunctionParameterFlags.Constant)
+                        .WithFlags(FunctionFlags.RequiresExternalInput)
+                        .WithEvaluator(exp => new FunctionCallExpression(exp.SourceSyntax, LanguageConstants.ExternalInputBicepFunctionName, [new StringLiteralExpression(null, "sys.cliArg"), .. exp.Parameters]))
                         .WithReturnType(LanguageConstants.String)
                         .Build();
                 }
 
                 yield return new FunctionOverloadBuilder(LanguageConstants.ExternalInputBicepFunctionName)
                     .WithGenericDescription("Resolves input from an external source. The input value is resolved during deployment, not at compile time.")
-                    .WithRequiredParameter("name", LanguageConstants.String, "The name of the input provided by the external tool.")
-                    .WithOptionalParameter("config", LanguageConstants.Any, "The configuration for the input. The configuration is specific to the external tool.")
-                    .WithEvaluator(exp => new FunctionCallExpression(exp.SourceSyntax, LanguageConstants.ExternalInputsArmFunctionName, exp.Parameters))
-                    .WithReturnResultBuilder((model, diagnostics, functionCall, argumentTypes) =>
-                    {
-                        var visitor = new CompileTimeConstantVisitor(diagnostics);
-                        foreach (var arg in functionCall.Arguments)
-                        {
-                            arg.Accept(visitor);
-                        }
-
-                        return new(LanguageConstants.Any);
-                    }, LanguageConstants.Any)
+                    .WithRequiredParameter("name", LanguageConstants.String, "The name of the input provided by the external tool.", flags: FunctionParameterFlags.Constant)
+                    .WithOptionalParameter("config", LanguageConstants.Any, "The configuration for the input. The configuration is specific to the external tool.", flags: FunctionParameterFlags.Constant)
+                    .WithFlags(FunctionFlags.RequiresExternalInput)
+                    .WithEvaluator(exp => new FunctionCallExpression(exp.SourceSyntax, LanguageConstants.ExternalInputBicepFunctionName, exp.Parameters))
+                    .WithReturnType(LanguageConstants.Any)
                     .Build();
             }
 
+            static FunctionOverload MarkPureIfEvaluableInParameterFile(FunctionOverload overload) =>
+                LanguageConstants.IdentifierComparer.Equals(overload.Name, "fail") || overload.Flags.HasFlag(FunctionFlags.ParamDefaultsOnly)
+                    ? overload
+                    : overload.WithAdditionalFlags(FunctionFlags.Pure);
+
             foreach (var overload in GetAlwaysPermittedOverloads())
             {
-                yield return new(overload, (_, _) => true);
+                yield return new(MarkPureIfEvaluableInParameterFile(overload), (_, _) => true);
             }
 
             foreach (var overload in GetParamsFilePermittedOverloads(featureProvider))
@@ -1347,10 +1384,10 @@ namespace Bicep.Core.Semantics.Namespaces
              }, null);
         }
 
-        private static FunctionOverload.ResultBuilderDelegate TryDeriveLiteralReturnType(string armFunctionName, TypeSymbol nonLiteralReturnType) =>
+        public static FunctionOverload.ResultBuilderDelegate TryDeriveLiteralReturnType(string armFunctionName, TypeSymbol nonLiteralReturnType) =>
             TryDeriveLiteralReturnType(armFunctionName, (_, _, _, _) => new(nonLiteralReturnType));
 
-        private static FunctionOverload.ResultBuilderDelegate TryDeriveLiteralReturnType(string armFunctionName, FunctionOverload.ResultBuilderDelegate nonLiteralReturnResultBuilder) =>
+        public static FunctionOverload.ResultBuilderDelegate TryDeriveLiteralReturnType(string armFunctionName, FunctionOverload.ResultBuilderDelegate nonLiteralReturnResultBuilder) =>
             (model, diagnostics, functionCall, argumentTypes) =>
             {
                 FunctionResult returnType = ArmFunctionReturnTypeEvaluator.TryEvaluate(armFunctionName, out var diagnosticBuilders, argumentTypes) is { } literalReturnType
@@ -1367,13 +1404,12 @@ namespace Bicep.Core.Semantics.Namespaces
 
         private static TypeSymbol? CalculateLambdaFromArrayParam(GetFunctionArgumentType getArgumentType, int arrayIndex, Func<TypeSymbol, LambdaType> lambdaBuilder)
         {
-            if (getArgumentType(arrayIndex) is not ArrayType arrayType)
+            if (getArgumentType(arrayIndex) is not { } argumentType || !TypeValidator.AreTypesAssignable(argumentType, LanguageConstants.Array))
             {
                 return null;
             }
 
-            var itemType = arrayType.Item;
-            return lambdaBuilder(itemType.Type);
+            return lambdaBuilder(TypeHelper.GetArrayItemTypeOrAny(argumentType));
         }
 
         private static TypeSymbol CalculateIndexTypeOfArray(TypeSymbol arrayType) => TypeFactory.CreateIntegerType(
@@ -1431,7 +1467,7 @@ namespace Bicep.Core.Semantics.Namespaces
 
             if (TryLoadTextContentFromFile(model, diagnostics, (arguments[0], argumentTypes[0]), arguments.Length > 2 ? (arguments[2], argumentTypes[2]) : null, characterLimit)
                 .IsSuccess(out var result, out var errorDiagnostic) &&
-                objectParser.TryExtractFromObject(result.Content, tokenSelectorPath, positionables, out errorDiagnostic, out var token))
+                objectParser.TryExtractFromObject(result.Content, tokenSelectorPath, positionables).IsSuccess(out var token, out errorDiagnostic))
             {
                 return new(ConvertJsonToBicepType(token), ConvertJsonToExpression(token));
             }
@@ -1508,7 +1544,7 @@ namespace Bicep.Core.Semantics.Namespaces
                 encoding = LanguageConstants.SupportedEncodings[encodingType.RawStringValue];
             }
 
-            var auxiliaryFileLoadResult = RelativePath.TryCreate(filePathType.RawStringValue).Transform(model.SourceFile.TryLoadAuxiliaryFile);
+            var auxiliaryFileLoadResult = model.SourceFile.TryLoadAuxiliaryFile(filePathType.RawStringValue);
 
             if (!auxiliaryFileLoadResult.IsSuccess(out var auxiliaryFile, out var errorBuilder))
             {
@@ -1536,7 +1572,7 @@ namespace Bicep.Core.Semantics.Namespaces
                 return new(DiagnosticBuilder.ForPosition(filePathArgument.syntax).CompileTimeConstantRequired());
             }
 
-            var auxiliaryFileLoadResult = RelativePath.TryCreate(filePathType.RawStringValue).Transform(model.SourceFile.TryLoadAuxiliaryFile);
+            var auxiliaryFileLoadResult = model.SourceFile.TryLoadAuxiliaryFile(filePathType.RawStringValue);
 
             if (!auxiliaryFileLoadResult.IsSuccess(out var auxiliaryFile, out var readErrorBuilder))
             {
@@ -2023,7 +2059,7 @@ namespace Bicep.Core.Semantics.Namespaces
                     })
                     .Build();
 
-                if (featureProvider.WaitAndRetryEnabled)
+                if (featureProvider.WaitUntilEnabled)
                 {
                     yield return new DecoratorBuilder(LanguageConstants.WaitUntilPropertyName)
                         .WithDescription("Causes the resource deployment to wait until the given condition is satisfied")
@@ -2040,16 +2076,15 @@ namespace Bicep.Core.Semantics.Namespaces
                         .WithFlags(FunctionFlags.ResourceDecorator)// the decorator is constrained to resources
                         .WithEvaluator(AddDecoratorConfigToResource)
                         .Build();
-
-                    yield return new DecoratorBuilder(LanguageConstants.RetryOnPropertyName)
-                        .WithDescription("Causes the resource deployment to retry when deployment failed with one of the exceptions listed")
-                        .WithParameter("exceptionCodes", LanguageConstants.StringArray, "List of exceptions.", FunctionParameterFlags.Required | FunctionParameterFlags.Constant)
-                        .WithParameter("retryCount", TypeFactory.CreateIntegerType(minValue: 1), "Maximum number if retries on the exception.", FunctionParameterFlags.Constant)
-                        .WithFlags(FunctionFlags.ResourceDecorator)// the decorator is constrained to resources
-                        .WithEvaluator(AddDecoratorConfigToResource)
-                        .Build();
                 }
 
+                yield return new DecoratorBuilder(LanguageConstants.RetryOnPropertyName)
+                    .WithDescription("Causes the resource deployment to retry when deployment failed with one of the exceptions listed")
+                    .WithParameter("exceptionCodes", LanguageConstants.StringArray, "List of exceptions.", FunctionParameterFlags.Required | FunctionParameterFlags.Constant)
+                    .WithParameter("retryCount", TypeFactory.CreateIntegerType(minValue: 1), "Maximum number if retries on the exception.", FunctionParameterFlags.Constant)
+                    .WithFlags(FunctionFlags.ResourceDecorator)// the decorator is constrained to resources
+                    .WithEvaluator(AddDecoratorConfigToResource)
+                    .Build();
 
                 yield return new DecoratorBuilder(LanguageConstants.OnlyIfNotExistsPropertyName)
                     .WithDescription("Causes the resource deployment to be skipped if the resource already exists")
@@ -2057,6 +2092,28 @@ namespace Bicep.Core.Semantics.Namespaces
                     .WithEvaluator(AddDecoratorConfigToResource)
                     .Build();
 
+                if (featureProvider.PatchEnabled)
+                {
+                    yield return new DecoratorBuilder(LanguageConstants.PatchDecoratorName)
+                        .WithDescription("Causes the resource to be deployed using the PATCH HTTP method. This feature is restricted to Azure Policy DeployIfNotExists scenarios.")
+                        .WithFlags(FunctionFlags.ResourceDecorator)
+                        .WithEvaluator(AddDecoratorConfigToResource)
+                        .Build();
+                }
+
+                yield return new DecoratorBuilder(LanguageConstants.NullIfNotFoundDecoratorName)
+                    .WithDescription("Marks an existing resource as nullable, returning null if the resource doesn't exist at deployment time instead of failing.")
+                    .WithFlags(FunctionFlags.ResourceDecorator)
+                    .WithValidator((decoratorName, decoratorSyntax, targetType, typeManager, binder, parsingErrorLookup, diagnosticWriter) =>
+                    {
+                        var decoratorTarget = binder.GetParent(decoratorSyntax);
+                        if (decoratorTarget is ResourceDeclarationSyntax resourceDeclaration && !resourceDeclaration.IsExistingResource())
+                        {
+                            diagnosticWriter.Write(DiagnosticBuilder.ForPosition(decoratorSyntax).NullIfNotFoundOnlyValidOnExistingResources());
+                        }
+                    })
+                    .WithEvaluator(AddDecoratorConfigToResource)
+                    .Build();
 
                 yield return new DecoratorBuilder(LanguageConstants.ParameterSealedPropertyName)
                     .WithDescription("Marks an object parameter as only permitting properties specifically included in the type definition")
@@ -2064,20 +2121,15 @@ namespace Bicep.Core.Semantics.Namespaces
                     .WithAttachableType(LanguageConstants.Object)
                     .WithValidator((decoratorName, decoratorSyntax, targetType, typeManager, binder, parsingErrorLookup, diagnosticWriter) =>
                     {
-                        switch (UnwrapNullableSyntax(GetDeclaredTypeSyntaxOfParent(decoratorSyntax, binder)))
+                        var declaredTypeSyntax = GetDeclaredTypeSyntaxOfParent(decoratorSyntax, binder);
+
+                        if (ResourceDerivedTypeDetector.IsResourceDerivedType(declaredTypeSyntax, binder, typeManager))
                         {
-                            case VariableAccessSyntax variableAccess when binder.GetSymbolInfo(variableAccess) is not AmbientTypeSymbol:
-                                diagnosticWriter.Write(DiagnosticBuilder.ForPosition(decoratorSyntax).DecoratorMayNotTargetTypeAlias(decoratorName));
-                                break;
-                            case AccessExpressionSyntax accessExpression when binder.GetSymbolInfo(accessExpression.BaseExpression) is not BuiltInNamespaceSymbol:
-                                diagnosticWriter.Write(DiagnosticBuilder.ForPosition(decoratorSyntax).DecoratorMayNotTargetTypeAlias(decoratorName));
-                                break;
-                            case ParameterizedTypeInstantiationSyntaxBase parameterized when LanguageConstants.ResourceDerivedTypeNames.Contains(parameterized.Name.IdentifierName):
-                                diagnosticWriter.Write(DiagnosticBuilder.ForPosition(decoratorSyntax).DecoratorMayNotTargetResourceDerivedType(decoratorName));
-                                break;
-                            case ObjectTypeSyntax @object when @object.AdditionalProperties is not null:
-                                diagnosticWriter.Write(DiagnosticBuilder.ForPosition(decoratorSyntax).SealedIncompatibleWithAdditionalPropertiesDeclaration());
-                                break;
+                            diagnosticWriter.Write(DiagnosticBuilder.ForPosition(decoratorSyntax).DecoratorMayNotTargetResourceDerivedType(decoratorName));
+                        }
+                        else if (UnwrapNullableSyntax(declaredTypeSyntax) is ObjectTypeSyntax @object && @object.AdditionalProperties is not null)
+                        {
+                            diagnosticWriter.Write(DiagnosticBuilder.ForPosition(decoratorSyntax).SealedIncompatibleWithAdditionalPropertiesDeclaration());
                         }
                     })
                     .WithEvaluator((functionCall, decorated) =>
@@ -2368,7 +2420,7 @@ namespace Bicep.Core.Semantics.Namespaces
                 return new(DiagnosticBuilder.ForPosition(directoryPathArgument.syntax).CompileTimeConstantRequired());
             }
 
-            var directoryFileLoadResult = RelativePath.TryCreate(directoryPathType.RawStringValue).Transform(path => model.SourceFile.TryListFilesInDirectory(path, pathSearchPattern));
+            var directoryFileLoadResult = model.SourceFile.TryListFilesInAuxiliaryDirectory(directoryPathType.RawStringValue, pathSearchPattern);
 
             if (!directoryFileLoadResult.IsSuccess(out var directoryFiles, out var errorBuilder))
             {

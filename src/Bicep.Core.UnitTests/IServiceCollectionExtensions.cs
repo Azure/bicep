@@ -6,12 +6,14 @@ using Azure.ResourceManager;
 using Azure.ResourceManager.Resources.Mocking;
 using Bicep.Core.Analyzers.Interfaces;
 using Bicep.Core.Analyzers.Linter;
+using Bicep.Core.Artifacts.Resolution;
+using Bicep.Core.Artifacts.Restore;
 using Bicep.Core.AzureApi;
 using Bicep.Core.Configuration;
 using Bicep.Core.Features;
 using Bicep.Core.FileSystem;
-using Bicep.Core.Registry;
-using Bicep.Core.Registry.Catalog.Implementation;
+using Bicep.Core.RegistryClients.Oci.AzureSdk;
+using Bicep.Core.RegistryClients.TemplateSpecs;
 using Bicep.Core.Semantics.Namespaces;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.TypeSystem.Providers;
@@ -20,16 +22,15 @@ using Bicep.Core.TypeSystem.Types;
 using Bicep.Core.UnitTests.Configuration;
 using Bicep.Core.UnitTests.Features;
 using Bicep.Core.UnitTests.Mock;
-using Bicep.Core.UnitTests.Mock.Registry;
-using Bicep.Core.UnitTests.Mock.Registry.Catalog;
 using Bicep.Core.UnitTests.Utils;
 using Bicep.Core.Utils;
 using Bicep.Decompiler;
 using Bicep.IO.Abstraction;
 using Bicep.IO.FileSystem;
-using Bicep.LanguageServer.CompilationManager;
-using Bicep.LanguageServer.Deploy;
-using Bicep.LanguageServer.Providers;
+using Bicep.LanguageServer.Compilation;
+using Bicep.LanguageServer.Features.Custom.Deployments.Services;
+using Bicep.LanguageServer.Features.Custom.InsertResource;
+using Bicep.Testing.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using LocalFileSystem = System.IO.Abstractions.FileSystem;
@@ -51,7 +52,7 @@ public static class IServiceCollectionExtensions
     public static IServiceCollection WithContainerRegistryClientFactory(this IServiceCollection services, IContainerRegistryClientFactory containerRegistryClientFactory)
         => Register(services, containerRegistryClientFactory);
 
-    public static IServiceCollection WithTemplateSpecRepositoryFactory(this IServiceCollection services, ITemplateSpecRepositoryFactory factory)
+    public static IServiceCollection WithTemplateSpecClientFactory(this IServiceCollection services, ITemplateSpecClientFactory factory)
         => Register(services, factory);
 
     public static IServiceCollection WithWorkspace(this IServiceCollection services, IActiveSourceFileSet workspace)
@@ -65,6 +66,12 @@ public static class IServiceCollectionExtensions
     public static IServiceCollection WithEnvironmentVariables(this IServiceCollection services, params (string key, string? value)[] variables)
         => WithEnvironment(services, TestEnvironment.Default.WithVariables(variables));
 
+    public static IServiceCollection WithBicepVersion(this IServiceCollection services, string version, string? commitRef = null)
+        => WithEnvironment(services, TestEnvironment.Default.WithVersion(version, commitRef));
+
+    public static IServiceCollection WithCompilerVersionCheckOptions(this IServiceCollection services, CompilerVersionCheckOptions compilerVersionCheckOptions)
+        => Register(services, compilerVersionCheckOptions);
+
     public static IServiceCollection WithEnvironment(this IServiceCollection services, IEnvironment environment)
         => Register(services, environment);
 
@@ -74,19 +81,22 @@ public static class IServiceCollectionExtensions
     public static IServiceCollection WithFeatureProviderFactory(this IServiceCollection services, IFeatureProviderFactory featureProviderFactory)
         => Register(services, featureProviderFactory);
 
-    public static IServiceCollection WithModuleDispatcher(this IServiceCollection services, IModuleDispatcher moduleDispatcher)
-        => Register(services, moduleDispatcher);
+    public static IServiceCollection WithArtifactReferenceFactory(this IServiceCollection services, IArtifactReferenceFactory referenceFactory)
+        => Register(services, referenceFactory);
+
+    public static IServiceCollection WithRemoteArtifactRestorer(this IServiceCollection services, IRemoteArtifactRestorer restorer)
+        => Register(services, restorer);
 
     public static IServiceCollection WithCompilationManager(this IServiceCollection services, ICompilationManager compilationManager)
         => Register(services, compilationManager);
 
-    public static IServiceCollection WithConfigurationManager(this IServiceCollection services, IConfigurationManager configurationManager)
+    public static IServiceCollection WithConfigurationManager(this IServiceCollection services, IBicepConfigurationManager configurationManager)
         => Register(services, configurationManager);
 
-    public static IServiceCollection WithConfigurationPatch(this IServiceCollection services, Func<RootConfiguration, RootConfiguration> patchFunc)
+    public static IServiceCollection WithConfigurationPatch(this IServiceCollection services, Func<IBicepConfiguration, IBicepConfiguration> patchFunc)
         => Register(services, patchFunc)
-            .AddSingleton<ConfigurationManager>()
-            .AddSingleton<IConfigurationManager, PatchingConfigurationManager>();
+            .AddSingleton<BicepConfigurationManager>()
+            .AddSingleton<IBicepConfigurationManager>(sp => new PatchingConfigurationManager(sp.GetRequiredService<BicepConfigurationManager>(), sp.GetRequiredService<Func<IBicepConfiguration, IBicepConfiguration>>()));
 
     public static IServiceCollection WithDisabledAnalyzersConfiguration(this IServiceCollection services)
         => services.WithConfigurationPatch(c => c.WithAllAnalyzersDisabled());
@@ -94,7 +104,7 @@ public static class IServiceCollectionExtensions
     public static IServiceCollection WithAnalyzersCodesToDisableConfiguration(this IServiceCollection services, params string[] analyzerCodesToDisable)
         => services.WithConfigurationPatch(c => c.WithAllAnalyzers().WithAnalyzersDisabled(analyzerCodesToDisable));
 
-    public static IServiceCollection WithConfiguration(this IServiceCollection services, RootConfiguration configuration)
+    public static IServiceCollection WithConfiguration(this IServiceCollection services, IBicepConfiguration configuration)
         => services.WithConfigurationPatch(c => configuration);
 
     public static IServiceCollection WithBicepAnalyzer(this IServiceCollection services, IBicepAnalyzer bicepAnalyzer)
@@ -158,16 +168,16 @@ public static class IServiceCollectionExtensions
     public static IServiceCollection AddMockArmClient(this IServiceCollection services, MockableResourcesArmClient armClient)
         => AddMockArmClient(services, _ => armClient);
 
-    public static IServiceCollection AddMockArmClient(this IServiceCollection services, Func<RootConfiguration, MockableResourcesArmClient> armClient)
+    public static IServiceCollection AddMockArmClient(this IServiceCollection services, Func<IBicepCloudConfiguration, MockableResourcesArmClient> armClient)
     {
         var clientProvider = StrictMock.Of<IArmClientProvider>();
-        clientProvider.Setup(x => x.CreateArmClient(It.IsAny<RootConfiguration>(), It.IsAny<string?>()))
-            .Returns<RootConfiguration, string?>((config, _) =>
+        clientProvider.Setup(x => x.CreateArmClient(It.IsAny<IBicepCloudConfiguration>(), It.IsAny<string?>()))
+            .Returns<IBicepCloudConfiguration, string?>((cloud, _) =>
             {
                 var clientMock = StrictMock.Of<ArmClient>();
 
                 clientMock.Setup(x => x.GetCachedClient(It.IsAny<Func<ArmClient, MockableResourcesArmClient>>()))
-                    .Returns(armClient(config));
+                    .Returns(armClient(cloud));
 
                 return clientMock.Object;
             });

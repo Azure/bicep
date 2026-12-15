@@ -2,19 +2,20 @@
 // Licensed under the MIT License.
 
 using System.IO.Abstractions.TestingHelpers;
+using Bicep.Core.Artifacts.Codecs;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;
 using Bicep.Core.FileSystem;
-using Bicep.Core.Registry.Extensions;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.UnitTests.Baselines;
 using Bicep.Core.UnitTests.Extensions;
 using Bicep.Core.UnitTests.Features;
 using Bicep.Core.UnitTests.Utils;
-using Bicep.TextFixtures.Assertions;
-using Bicep.TextFixtures.IO;
-using Bicep.TextFixtures.Utils;
+using Bicep.Testing;
+using Bicep.Testing.Assertions;
+using Bicep.Testing.IO;
+using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json.Linq;
@@ -49,7 +50,7 @@ public class ExtensionRegistryTests : TestBase
         }
     }
 
-    [DataTestMethod]
+    [TestMethod]
     [DataRow(false, "", false)]
     [DataRow(false, "as fooExt", false)]
     [DataRow(true, "", true)]
@@ -94,7 +95,7 @@ public class ExtensionRegistryTests : TestBase
         result.Template.Should().NotBeNull();
     }
 
-    [DataTestMethod]
+    [TestMethod]
     [DataRow(false, "", false)]
     [DataRow(false, "as fooExt", false)]
     [DataRow(true, "", true)]
@@ -145,11 +146,42 @@ public class ExtensionRegistryTests : TestBase
     }
 
     [TestMethod]
+    public async Task Filesystem_extensions_can_be_compiled_without_restore()
+    {
+        // Local extension packages are unpacked into the cache on first use, so no restore is needed.
+        var cacheDirectory = FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
+        var services = new ServiceBuilder().WithFeatureOverrides(new(CacheRootDirectory: cacheDirectory));
+
+        var tempDirectory = FileHelper.GetUniqueTestOutputPath(TestContext);
+        Directory.CreateDirectory(tempDirectory);
+
+        var bicepPath = Path.Combine(tempDirectory, "main.bicep");
+        await File.WriteAllTextAsync(bicepPath, """
+            extension './extension.tgz'
+
+            resource fooRes 'fooType@v1' = {
+              identifier: 'foo'
+              properties: {
+                required: 'bar'
+              }
+            }
+            """);
+        await File.WriteAllBytesAsync(
+            Path.Combine(tempDirectory, "extension.tgz"),
+            (await LocalExtensionArtifactCodec.Encode(new(ExtensionResourceTypeHelper.GetTestTypesTgz(), []))).ToArray());
+
+        var compilation = services.Build().GetCompiler().CreateCompilationWithoutRestore(PathHelper.FilePathToFileUrl(bicepPath).ToIOUri());
+
+        CompilationHelper.GetCompilationResult(compilation).Should().NotHaveAnyDiagnostics();
+        cacheDirectory.GetDirectory("local/").EnumerateDirectories().Count().Should().Be(1);
+    }
+
+    [TestMethod]
     public async Task Filesystem_extensions_can_be_compiled()
     {
         // See https://github.com/Azure/bicep/issues/14770 for context
         var typesTgz = ExtensionResourceTypeHelper.GetTestTypesTgz();
-        var extensionTgz = await ExtensionV1Archive.Build(new(typesTgz, false, []));
+        var extensionTgz = await LocalExtensionArtifactCodec.Encode(new(typesTgz, []));
 
         var result = await CompilationHelper.RestoreAndCompile(
           ("main.bicep", new("""
@@ -171,7 +203,7 @@ resource fooRes 'fooType@v1' = {
     {
         // See https://github.com/Azure/bicep/issues/14770 for context
         var typesTgz = ExtensionResourceTypeHelper.GetTestTypesTgz();
-        var extensionTgz = await ExtensionV1Archive.Build(new(typesTgz, false, []));
+        var extensionTgz = await LocalExtensionArtifactCodec.Encode(new(typesTgz, []));
 
         var result = await this.compiler.Compile(
             ("main.bicep", """
@@ -233,7 +265,7 @@ resource fooRes 'fooType@v1' = {
     public async Task Missing_extension_file_raises_a_diagnostic()
     {
         // See https://github.com/Azure/bicep/issues/14770 for context
-        var result = await this.compiler.CompileInline("extension './non_existent.tgz'");
+        var result = await this.compiler.Compile("extension './non_existent.tgz'");
 
         result.Should().HaveDiagnostics([
             ("BCP091", DiagnosticLevel.Error, $"An error occurred reading file. Could not find file '{TestFileUri.FromMockFileSystemPath("./non_existent.tgz")}'."),
@@ -257,6 +289,41 @@ resource fooRes 'fooType@v1' = {
         //var sourceUri = InMemoryFileResolver.GetFileUri("/path/to/main.bicep");
         result.Should().HaveDiagnostics([
             ("BCP091", DiagnosticLevel.Error, $"An error occurred reading file. Could not find file '{TestFileUri.FromMockFileSystemPath("../non_existent.tgz")}'."),
+        ]);
+    }
+
+    [TestMethod]
+    public async Task Referencing_a_non_archive_file_as_an_extension_reports_a_clear_error()
+    {
+        // See https://github.com/Azure/bicep/issues/19165 for context.
+        // The user mistakenly references the bicepconfig.json file directly as an extension package.
+        var result = await this.compiler.Compile(
+            ("main.bicep", "extension 'bicepconfig.json'"),
+            ("bicepconfig.json", """
+                {
+                  "extensions": {
+                    "microsoftGraphV1": "br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:1.0.0"
+                  }
+                }
+                """));
+
+        // Should be a clean diagnostic instead of an unhandled exception.
+        result.Should().HaveDiagnostics([
+            ("BCP192", DiagnosticLevel.Error, """Unable to restore the artifact with reference "bicepconfig.json": The file is not a valid extension package.*"""),
+        ]);
+    }
+
+    [TestMethod]
+    public async Task Referencing_an_arbitrary_garbage_file_as_an_extension_reports_a_clear_error()
+    {
+        // See https://github.com/Azure/bicep/issues/19165 for context.
+        // Any arbitrary non-package content must produce a clear diagnostic, not crash.
+        var result = await this.compiler.Compile(
+            ("main.bicep", "extension 'garbage.tgz'"),
+            ("garbage.tgz", "this is not a valid tgz archive"));
+
+        result.Should().HaveDiagnostics([
+            ("BCP192", DiagnosticLevel.Error, """Unable to restore the artifact with reference "garbage.tgz": The file is not a valid extension package.*"""),
         ]);
     }
 
@@ -365,6 +432,28 @@ output baz string = fooRes.convertBarToBaz('bar')
 
         result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
         result.Template.Should().HaveValueAtPath("$.outputs['baz'].value", "[invokeResourceMethod('fooRes', 'convertBarToBaz', createArray('bar'))]");
+    }
+
+    [TestMethod]
+    // microsoftGraph pins current behavior: an explicit "extension microsoftGraph" reports that the built-in was retired instead.
+    [DataRow("notConfigured")]
+    [DataRow("microsoftGraph")]
+    public async Task Implicit_extension_without_an_extensions_entry_reports_missing_configuration(string extensionName)
+    {
+        var fileSystem = new MockFileSystem();
+        var services = await ExtensionTestHelper.GetServiceBuilderWithPublishedExtension(ExtensionResourceTypeHelper.GetTestTypesTgz(), AllFeaturesEnabled, fileSystem);
+
+        fileSystem.File.WriteAllText("/bicepconfig.json", $$"""
+            {
+              "implicitExtensions": ["{{extensionName}}"]
+            }
+            """);
+
+        var result = await CompilationHelper.RestoreAndCompile(services, "output o string = 'x'");
+
+        var diagnostic = result.ExcludingLinterDiagnostics().Diagnostics.Should().ContainSingle().Subject;
+        diagnostic.Code.Should().Be("BCP397");
+        diagnostic.Message.Should().StartWith($"Extension {extensionName} is incorrectly configured in the Bicep configuration");
     }
 
     [TestMethod]

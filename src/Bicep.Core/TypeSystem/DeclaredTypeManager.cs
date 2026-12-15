@@ -245,7 +245,9 @@ namespace Bicep.Core.TypeSystem
 
             if (semanticModel.Parameters.TryGetValue(syntax.Name.IdentifierName, out var parameterMetadata))
             {
-                return parameterMetadata.TypeReference.Type;
+                var type = parameterMetadata.TypeReference.Type;
+
+                return resourceDerivedTypeResolver.ResolveResourceDerivedTypes(type);
             }
 
             return null;
@@ -346,6 +348,9 @@ namespace Bicep.Core.TypeSystem
                 StringType declaredString => GetModifiedString(declaredString, syntax, validationFlags),
                 BooleanType declaredBoolean => TypeFactory.CreateBooleanType(validationFlags),
                 ObjectType declaredObject => GetModifiedObject(declaredObject, syntax, validationFlags),
+                DiscriminatedObjectType declaredDiscriminated => declaredDiscriminated.ValidationFlags == validationFlags
+                    ? declaredDiscriminated
+                    : new DiscriminatedObjectType(declaredDiscriminated.Name, validationFlags, declaredDiscriminated.DiscriminatorKey, declaredDiscriminated.UnionMembersByKey.Values),
                 _ => declaredType,
             };
         }
@@ -658,7 +663,10 @@ namespace Bicep.Core.TypeSystem
                     }
                     propertyNamesEncountered.Add(propertyName);
 
-                    properties.Add(new(propertyName, propertyType, TypePropertyFlags.Required, DescriptionHelper.TryGetFromDecorator(binder, typeManager, prop)));
+                    // A property marked with '?' (NullableTypeSyntax) is optional, even if its resolved type collapses
+                    // nullability (e.g. 'any?' collapses to 'any', causing IsNullable() to return false).
+                    var propertyFlags = prop.Value is NullableTypeSyntax ? TypePropertyFlags.None : TypePropertyFlags.Required;
+                    properties.Add(new(propertyName, propertyType, propertyFlags, DescriptionHelper.TryGetFromDecorator(binder, typeManager, prop)));
                     nameBuilder.AppendProperty(propertyName, GetPropertyTypeName(prop.Value, propertyType));
                 }
                 else
@@ -1870,9 +1878,8 @@ namespace Bicep.Core.TypeSystem
                     {
                         return null;
                     }
-                    ;
 
-                    return TryCreateAssignment(parameterAssignmentTypeAssignment.Reference.Type, syntax);
+                    return TryCreateAssignment(ResolveDiscriminatedObjects(parameterAssignmentTypeAssignment.Reference.Type, syntax), syntax);
 
                 case ExtensionConfigAssignmentSyntax:
                     if (GetDeclaredTypeAssignment(parent) is not { } extConfigAssignment)
@@ -2097,6 +2104,13 @@ namespace Bicep.Core.TypeSystem
         private TypeSymbol GetDeclaredResourceType(ResourceDeclarationSyntax resource)
         {
             // NOTE: this is closely related to the logic in the other overload. Keep them in sync.
+            if (resource.Type.IsSkipped)
+            {
+                // Parser diagnostics already describe missing or malformed type syntax here.
+                // Short-circuit to avoid emitting a second generic invalid resource type diagnostic.
+                return ErrorType.Empty();
+            }
+
             var stringSyntax = resource.TypeString;
 
             if (stringSyntax != null && stringSyntax.IsInterpolated())
@@ -2296,6 +2310,11 @@ namespace Bicep.Core.TypeSystem
             if (parentResource is not null)
             {
                 flags |= ResourceTypeGenerationFlags.HasParentDefined;
+            }
+
+            if (features.RuntimeValuesInTagsAndSkuEnabled)
+            {
+                flags |= ResourceTypeGenerationFlags.PermitRuntimeValuesInTagsAndSku;
             }
 
             return (flags, parentType as ResourceType);

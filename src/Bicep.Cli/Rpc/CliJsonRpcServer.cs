@@ -2,12 +2,19 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
+using System.IO.Abstractions;
 using Bicep.Cli.Arguments;
+using Bicep.Cli.Commands;
 using Bicep.Cli.Helpers;
-using Bicep.Cli.Helpers.Snapshot;
+using Bicep.Cli.Services;
 using Bicep.Core;
+using Bicep.Core.Configuration;
+using Bicep.Core.Diagnostics;
+using Bicep.Core.Documentation;
 using Bicep.Core.Emit;
+using Bicep.Core.Exceptions;
 using Bicep.Core.Extensions;
+using Bicep.Core.Features;
 using Bicep.Core.Navigation;
 using Bicep.Core.PrettyPrint;
 using Bicep.Core.PrettyPrintV2;
@@ -17,6 +24,7 @@ using Bicep.Core.Syntax;
 using Bicep.Core.Text;
 using Bicep.Core.TypeSystem;
 using Bicep.Core.Utils;
+using Bicep.Core.Utils.Snapshots;
 using Bicep.IO.Abstraction;
 using Newtonsoft.Json.Serialization;
 using StreamJsonRpc;
@@ -26,7 +34,11 @@ namespace Bicep.Cli.Rpc;
 public class CliJsonRpcServer(
     BicepCompiler compiler,
     InputOutputArgumentsResolver inputOutputArgumentsResolver,
-    IEnvironment environment) : ICliJsonRpcProtocol
+    IEnvironment environment,
+    IBicepDocumentationGenerator documentationGenerator,
+    DocsGenerationOptionsResolver docsOptionsResolver,
+    ExplicitConfigurationScopeFactory explicitConfigurationScopeFactory,
+    IBicepConfigurationManager configurationManager) : ICliJsonRpcProtocol
 {
     public static IJsonRpcMessageHandler CreateMessageHandler(Stream inputStream, Stream outputStream)
     {
@@ -47,6 +59,8 @@ public class CliJsonRpcServer(
     /// <inheritdoc/>
     public async Task<CompileResponse> Compile(CompileRequest request, CancellationToken cancellationToken)
     {
+        using var configurationScope = BeginRequest(request.ConfigPath);
+
         var compilation = await GetCompilation(compiler, request.Path);
         var model = compilation.GetEntrypointSemanticModel();
         var diagnostics = GetDiagnostics(compilation).ToImmutableArray();
@@ -63,6 +77,8 @@ public class CliJsonRpcServer(
     /// <inheritdoc/>
     public async Task<CompileParamsResponse> CompileParams(CompileParamsRequest request, CancellationToken cancellationToken)
     {
+        using var configurationScope = BeginRequest(request.ConfigPath);
+
         var compilation = await GetCompilation(compiler, request.Path);
         var model = compilation.GetEntrypointSemanticModel();
         if (model.SourceFile is not BicepParamFile paramFile)
@@ -88,6 +104,8 @@ public class CliJsonRpcServer(
     /// <inheritdoc/>
     public async Task<GetFileReferencesResponse> GetFileReferences(GetFileReferencesRequest request, CancellationToken cancellationToken)
     {
+        using var configurationScope = BeginRequest(request.ConfigPath);
+
         var compilation = await GetCompilation(compiler, request.Path);
         var model = compilation.GetEntrypointSemanticModel();
         var diagnostics = GetDiagnostics(compilation).ToImmutableArray();
@@ -110,6 +128,8 @@ public class CliJsonRpcServer(
     /// <inheritdoc/>
     public async Task<GetMetadataResponse> GetMetadata(GetMetadataRequest request, CancellationToken cancellationToken)
     {
+        using var configurationScope = BeginRequest(request.ConfigPath);
+
         var compilation = await GetCompilation(compiler, request.Path);
         var model = compilation.GetEntrypointSemanticModel();
 
@@ -165,6 +185,8 @@ public class CliJsonRpcServer(
 
     public async Task<GetDeploymentGraphResponse> GetDeploymentGraph(GetDeploymentGraphRequest request, CancellationToken cancellationToken)
     {
+        using var configurationScope = BeginRequest(request.ConfigPath);
+
         var compilation = await GetCompilation(compiler, request.Path);
         var model = compilation.GetEntrypointSemanticModel();
         var dependenciesBySymbol = ResourceDependencyVisitor.GetResourceDependencies(model)
@@ -209,6 +231,8 @@ public class CliJsonRpcServer(
 
     public async Task<GetSnapshotResponse> GetSnapshot(GetSnapshotRequest request, CancellationToken cancellationToken)
     {
+        using var configurationScope = BeginRequest(request.ConfigPath);
+
         var compilation = await GetCompilation(compiler, request.Path);
         if (compilation.Emitter.Parameters() is not { } result ||
             result.Template?.Template is not { } templateContent ||
@@ -224,6 +248,7 @@ public class CliJsonRpcServer(
             templateContent: templateContent,
             parametersContent: parametersContent,
             tenantId: request.Metadata.TenantId,
+            managementGroupId: request.Metadata.ManagementGroupId,
             subscriptionId: request.Metadata.SubscriptionId,
             resourceGroup: request.Metadata.ResourceGroup,
             location: request.Metadata.Location,
@@ -237,6 +262,8 @@ public class CliJsonRpcServer(
     /// <inheritdoc/>
     public async Task<FormatResponse> Format(FormatRequest request, CancellationToken cancellationToken)
     {
+        using var configurationScope = BeginRequest(request.ConfigPath);
+
         var compilation = await GetCompilation(compiler, request.Path);
         var model = compilation.GetEntrypointSemanticModel();
 
@@ -247,15 +274,15 @@ public class CliJsonRpcServer(
 
         string formattedContent;
 
-        if (sourceFile.Features.LegacyFormatterEnabled)
+        if (sourceFile.LoadFeatures().LegacyFormatterEnabled)
         {
-            var v2Options = sourceFile.Configuration.Formatting.Data;
+            var v2Options = sourceFile.LoadConfiguration().Formatting.Data;
             var legacyOptions = PrettyPrintOptions.FromV2Options(v2Options);
             formattedContent = PrettyPrinter.PrintProgram(sourceFile.ProgramSyntax, legacyOptions, sourceFile.LexingErrorLookup, sourceFile.ParsingErrorLookup);
         }
         else
         {
-            var options = sourceFile.Configuration.Formatting.Data;
+            var options = sourceFile.LoadConfiguration().Formatting.Data;
             var context = PrettyPrinterV2Context.Create(options, sourceFile.LexingErrorLookup, sourceFile.ParsingErrorLookup);
 
             using var writer = new StringWriter();
@@ -264,6 +291,42 @@ public class CliJsonRpcServer(
         }
 
         return new(formattedContent);
+    }
+
+    /// <inheritdoc/>
+    public async Task<GenerateDocsResponse> GenerateDocs(GenerateDocsRequest request, CancellationToken cancellationToken)
+    {
+        using var configurationScope = BeginRequest(request.ConfigPath);
+
+        var compilation = await GetCompilation(compiler, request.Path);
+        var diagnostics = GetDiagnostics(compilation).ToImmutableArray();
+        if (compilation.GetAllDiagnosticsByBicepFile().Values
+            .SelectMany(fileDiagnostics => fileDiagnostics)
+            .Any(diagnostic => diagnostic.IsError()))
+        {
+            return new(diagnostics, null);
+        }
+
+        var model = compilation.GetEntrypointSemanticModel();
+        var options = docsOptionsResolver.Resolve(
+            model.Configuration,
+            request.CustomTemplateValues ?? []);
+
+        var result = documentationGenerator.Generate(compilation, options, cancellationToken);
+
+        return new(diagnostics, result);
+    }
+
+    /// <summary>
+    /// Starts handling a request that compiles files. The server is long-running and doesn't watch the file system,
+    /// so configuration cached by an earlier request may be stale and is loaded again.
+    /// </summary>
+    /// <returns>The explicit configuration scope for the request, if <paramref name="configPath"/> is specified.</returns>
+    private IDisposable? BeginRequest(string? configPath)
+    {
+        configurationManager.InvalidateAll();
+
+        return explicitConfigurationScopeFactory.CreateScope(configPath);
     }
 
     private async Task<Compilation> GetCompilation(BicepCompiler compiler, string filePath)
@@ -285,7 +348,7 @@ public class CliJsonRpcServer(
         {
             foreach (var diagnostic in diagnostics)
             {
-                yield return new(bicepFile.FileHandle.Uri, GetRange(bicepFile, diagnostic), diagnostic.Level.ToString(), diagnostic.Code, diagnostic.Message);
+                yield return new(bicepFile.FileHandle.Uri, GetRange(bicepFile, diagnostic), diagnostic.Level.ToString(), diagnostic.Code, diagnostic.Message, diagnostic.Uri?.AbsoluteUri);
             }
         }
     }

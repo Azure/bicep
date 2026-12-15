@@ -16,7 +16,7 @@ using Newtonsoft.Json.Schema;
 
 namespace Bicep.Core.UnitTests.Configuration
 {
-    // Tests the src/vscode-bicep/schemas/bicepconfig.schema.json file
+    // Tests the src/vscode-bicep/resources/configuration/bicepconfig.schema.json file
 
     [TestClass]
     public class BicepConfigSchemaTests
@@ -44,7 +44,7 @@ namespace Bicep.Core.UnitTests.Configuration
         }
 
         private const string BicepRootConfigFilePath = "src/Bicep.Core/Configuration/bicepconfig.json";
-        private const string BicepConfigSchemaFilePath = "src/vscode-bicep/schemas/bicepconfig.schema.json";
+        private const string BicepConfigSchemaFilePath = "src/vscode-bicep/resources/configuration/bicepconfig.schema.json";
 
         private const string HelpFileName = "experimental-features.md";
 
@@ -106,7 +106,9 @@ namespace Bicep.Core.UnitTests.Configuration
         {
             IDictionary<string, JObject>? experimentalFeatures = BicepConfigSchema.SelectToken("properties.experimentalFeaturesEnabled.properties")!.ToObject<IDictionary<string, JObject>>();
             Assert.IsNotNull(experimentalFeatures);
-            return experimentalFeatures.ToImmutableDictionary();
+            return experimentalFeatures
+                .Where(kvp => kvp.Value.SelectToken("deprecated")?.Value<bool>() is not true)
+                .ToImmutableDictionary();
         }
 
         private IEnumerable<string> GetExperimentalFeatureIdsFromSchema()
@@ -278,7 +280,7 @@ namespace Bicep.Core.UnitTests.Configuration
             string[] excludedHostsInSchema = ruleSchemas["no-hardcoded-env-urls"].SelectToken("allOf[0].properties.excludedhosts.default")!.Values().Select(v => v.ToString()).ToArray();
 
             // From config
-            RootConfiguration builtinConfig = IConfigurationManager.GetBuiltInConfiguration();
+            IBicepConfiguration builtinConfig = BicepConfiguration.BuiltIn;
             string[]? disallowedHostsInConfig = builtinConfig.Analyzers.GetValue<string[]?>("core.rules.no-hardcoded-env-urls.disallowedhosts", null);
             disallowedHostsInConfig.Should().NotBeNull();
             string[]? excludedHostsInConfig = builtinConfig.Analyzers.GetValue<string[]?>("core.rules.no-hardcoded-env-urls.excludedhosts", null);
@@ -403,7 +405,7 @@ namespace Bicep.Core.UnitTests.Configuration
         public void DefaultConfig_ShouldValidateAgainstSchema()
         {
             // Arrange
-            var builtinConfig = IConfigurationManager.GetBuiltInConfiguration().ToUtf8Json();
+            var builtinConfig = BicepConfiguration.BuiltIn.ToUtf8Json();
             builtinConfig.Should().NotBeNull();
             var bicepConfigJson = JObject.Parse(builtinConfig!);
 
@@ -428,6 +430,26 @@ namespace Bicep.Core.UnitTests.Configuration
             errors.Should().HaveCount(1);
             errors.Single().Path.Should().Be("extensions.sys");
             isValid.Should().BeFalse();
+        }
+
+        [TestMethod]
+        [DataRow("""{ "company": { "type": "oci", "registry": "contoso.azurecr.io", "repositoryPrefix": "bicep/modules" } }""", true)]
+        [DataRow("""{ "specs": { "type": "ts", "subscriptionId": "00000000-0000-0000-0000-000000000000", "resourceGroup": "specs-rg" } }""", true)]
+        [DataRow("""{ "modules": { "type": "file", "path": "../modules" } }""", true)]
+        [DataRow("""{ "avm": { "type": "oci", "registry": "contoso.azurecr.io" } }""", true)]
+        [DataRow("""{ "avm": { "type": "file", "path": "./avm" } }""", false)]
+        [DataRow("""{ "company": { "type": "oci" } }""", false)]
+        [DataRow("""{ "company": { "type": "blob" } }""", false)]
+        [DataRow("""{ "modules": { "type": "file", "path": "/modules" } }""", false)]
+        [DataRow("""{ "bad/name": { "type": "oci", "registry": "contoso.azurecr.io" } }""", false)]
+        [DataRow("""{ "oci": { "type": "oci", "registry": "contoso.azurecr.io" } }""", false)]
+        [DataRow("""{ "BR": { "type": "oci", "registry": "contoso.azurecr.io" } }""", false)]
+        [DataRow("""{ "files": { "type": "file", "path": "./files" } }""", true)]
+        public void UserConfig_ArtifactAliasDefinition_IsValidatedBySchema(string aliases, bool expectedValid)
+        {
+            var bicepConfigJson = JObject.Parse($$"""{ "artifacts": { "aliases": {{aliases}} } }""");
+
+            bicepConfigJson.IsValid(BicepConfigSchemaAsJSchema, out IList<ValidationError> _).Should().Be(expectedValid);
         }
 
         [TestMethod]

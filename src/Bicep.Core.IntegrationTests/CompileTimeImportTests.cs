@@ -113,6 +113,41 @@ public class CompileTimeImportTests
     }
 
     [TestMethod]
+    public void Exporting_declarations_that_reference_deployment_context_functions_should_compile()
+    {
+        var result = CompilationHelper.Compile("""
+            @export()
+            var defaultSubnetId = resourceId('resourceGroup', 'Microsoft.Network/virtualNetworks/subnets', 'vnet', 'subnet')
+
+            @export()
+            func getLocation() string => resourceGroup().location
+            """);
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+    }
+
+    // https://github.com/Azure/bicep/issues/20041
+    [TestMethod]
+    public void Importing_function_that_references_deployment_context_function_into_bicep_should_compile()
+    {
+        var result = CompilationHelper.Compile(
+            ("main.bicep", """
+                import { getBuiltInRoleId } from 'roles.bicep'
+
+                output foundryUserRoleId string = getBuiltInRoleId('53ca6127-db72-4b80-b1b0-d745d6d5456d')
+                """),
+            ("roles.bicep", """
+                @export()
+                func getBuiltInRoleId(roleDefinitionId string) string => resourceId('Microsoft.Authorization/roleDefinitions', roleDefinitionId)
+                """));
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        result.Template.Should().HaveValueAtPath(
+            "functions[0].members.getBuiltInRoleId.output.value",
+            "[resourceId('Microsoft.Authorization/roleDefinitions', parameters('roleDefinitionId'))]");
+    }
+
+    [TestMethod]
     public void Importing_non_template_should_not_raise_diagnostic()
     {
         var result = CompilationHelper.Compile(
@@ -228,6 +263,37 @@ public class CompileTimeImportTests
     }
 
     [TestMethod]
+    public void Imported_private_functions_with_the_same_name_are_ordered_by_namespace()
+    {
+        var result = CompilationHelper.Compile(
+            ("main.bicep", """
+                import { aThing } from 'a.bicep'
+                import { bThing } from 'b.bicep'
+
+                output result string = '${aThing('x')}${bThing('y')}'
+                """),
+            ("a.bicep", """
+                func helper(x string) string => 'a-${x}'
+
+                @export()
+                func aThing(x string) string => helper(x)
+                """),
+            ("b.bicep", """
+                func helper(x string) string => 'b-${x}'
+
+                @export()
+                func bThing(x string) string => helper(x)
+                """));
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        result.Template.Should().HaveValueAtPath("functions[0].namespace", EmitConstants.UserDefinedFunctionsNamespace);
+        result.Template.Should().HaveValueAtPath("functions[1].namespace", "_1");
+        result.Template.Should().HaveValueAtPath("functions[2].namespace", "_2");
+        result.Template.Should().HaveValueAtPath("functions[0].members.aThing.output.value", "[_1.helper(parameters('x'))]");
+        result.Template.Should().HaveValueAtPath("functions[0].members.bThing.output.value", "[_2.helper(parameters('x'))]");
+    }
+
+    [TestMethod]
     public void Type_symbols_imported_from_ARM_json_should_have_declarations_injected_into_compiled_template()
     {
         var result = CompilationHelper.Compile(
@@ -281,6 +347,34 @@ public class CompileTimeImportTests
                 }
             }
             """));
+    }
+
+    [TestMethod]
+    [DataRow("*: any", "{}")]
+    [DataRow("@description('Extra settings')\n*: any", """{"metadata":{"description":"Extra settings"}}""")]
+    [DataRow("*: any?", """{"nullable":true}""")]
+    public void Additional_properties_typed_as_any_round_trip_through_ARM_json(string additionalProperties, string expectedSchema)
+    {
+        var producer = CompilationHelper.Compile($$"""
+            @export()
+            type Config = {
+                {{additionalProperties}}
+            }
+            """);
+
+        producer.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        producer.Template.Should().HaveJsonAtPath("definitions.Config.additionalProperties", expectedSchema);
+
+        var consumer = CompilationHelper.Compile(
+            ("main.bicep", """
+                import { Config } from 'producer.json'
+
+                param config Config = { enabled: true, label: 'extra' }
+                """),
+            ("producer.json", producer.Template!.ToString()));
+
+        consumer.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        consumer.Template.Should().HaveJsonAtPath("definitions.Config.additionalProperties", expectedSchema);
     }
 
     // https://github.com/Azure/bicep/issues/13248

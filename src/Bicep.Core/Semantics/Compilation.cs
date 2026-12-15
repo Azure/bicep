@@ -3,10 +3,10 @@
 
 using System.Collections.Immutable;
 using Bicep.Core.Analyzers.Interfaces;
+using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Emit;
 using Bicep.Core.Extensions;
-using Bicep.Core.Registry;
 using Bicep.Core.Semantics.Namespaces;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Utils;
@@ -24,16 +24,16 @@ namespace Bicep.Core.Semantics
             INamespaceProvider namespaceProvider,
             SourceFileGrouping sourceFileGrouping,
             IBicepAnalyzer linterAnalyzer,
-            IArtifactReferenceFactory artifactReferenceFactory,
             ISourceFileFactory sourceFileFactory,
-            ImmutableDictionary<ISourceFile, ISemanticModel> modelLookup)
+            ImmutableDictionary<ISourceFile, ISemanticModel> modelLookup,
+            CompilerVersionCheckOptions compilerVersionCheckOptions)
         {
             this.Environment = environment;
             this.SourceFileGrouping = sourceFileGrouping;
             this.NamespaceProvider = namespaceProvider;
             this.LinterAnalyzer = linterAnalyzer;
-            this.ArtifactReferenceFactory = artifactReferenceFactory;
             this.SourceFileFactory = sourceFileFactory;
+            this.CompilerVersionCheckOptions = compilerVersionCheckOptions;
 
             this.lazySemanticModelLookup = sourceFileGrouping.SourceFiles.ToImmutableDictionary(
                 sourceFile => sourceFile.FileHandle.Uri,
@@ -55,9 +55,9 @@ namespace Bicep.Core.Semantics
 
         public INamespaceProvider NamespaceProvider { get; }
 
-        public IArtifactReferenceFactory ArtifactReferenceFactory { get; }
-
         public IEnvironment Environment { get; }
+
+        public CompilerVersionCheckOptions CompilerVersionCheckOptions { get; }
 
         public IBicepAnalyzer LinterAnalyzer;
 
@@ -109,10 +109,10 @@ namespace Bicep.Core.Semantics
         private SemanticModel CreateSemanticModel(BicepSourceFile bicepFile) => new(
             this.LinterAnalyzer,
             this.NamespaceProvider,
-            this.ArtifactReferenceFactory,
             this,
             this.SourceFileGrouping,
             this.Environment,
-            bicepFile);
+            bicepFile,
+            this.CompilerVersionCheckOptions);
     }
 }

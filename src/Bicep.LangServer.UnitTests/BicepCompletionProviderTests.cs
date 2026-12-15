@@ -4,10 +4,9 @@
 using System.Numerics;
 using Azure.Deployments.Core.Definitions.Schema;
 using Bicep.Core;
+using Bicep.Core.Artifacts.Catalog.Brm;
 using Bicep.Core.Extensions;
 using Bicep.Core.Features;
-using Bicep.Core.Registry.Catalog;
-using Bicep.Core.Registry.Catalog.Implementation.PublicRegistries;
 using Bicep.Core.Syntax;
 using Bicep.Core.TypeSystem;
 using Bicep.Core.UnitTests;
@@ -15,11 +14,9 @@ using Bicep.Core.UnitTests.Features;
 using Bicep.Core.UnitTests.Mock;
 using Bicep.Core.UnitTests.Utils;
 using Bicep.LangServer.UnitTests.Completions;
-using Bicep.LanguageServer.Completions;
-using Bicep.LanguageServer.Providers;
+using Bicep.LanguageServer.Features.Language.Completion;
+using Bicep.LanguageServer.Features.Language.Completion.Snippets;
 using Bicep.LanguageServer.Settings;
-using Bicep.LanguageServer.Snippets;
-using Bicep.LanguageServer.Telemetry;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -42,7 +39,7 @@ namespace Bicep.LangServer.UnitTests
             var mockHttpMessageHandler = new MockHttpMessageHandler();
             mockHttpMessageHandler.When("*").Respond("application/json", "{}");
 
-            var publicModuleMetadataProvider = StrictMock.Of<IPublicModuleMetadataProvider>();
+            var publicModuleMetadataProvider = StrictMock.Of<IBrmMetadataProvider>();
 
             var helper = ServiceBuilder.Create(services => services
                 .AddSingleton<ILanguageServerFacade>(server)
@@ -50,9 +47,8 @@ namespace Bicep.LangServer.UnitTests
                 .AddSingleton<ISnippetsProvider, SnippetsProvider>()
                 .AddSingleton<ISettingsProvider, SettingsProvider>()
                 .AddSingleton<IModuleReferenceCompletionProvider, ModuleReferenceCompletionProvider>()
-                .AddHttpClient<IPublicModuleMetadataProvider, PublicModuleMetadataProvider>()
+                .AddHttpClient<IBrmMetadataProvider, BrmMetadataProvider>()
                     .ConfigurePrimaryHttpMessageHandler(() => mockHttpMessageHandler).Services
-                .AddSingleton<ITelemetryProvider, TelemetryProvider>()
                 .AddSingleton<BicepCompletionProvider>()
                 .AddSingleton(publicModuleMetadataProvider.Object)
             );
@@ -61,6 +57,37 @@ namespace Bicep.LangServer.UnitTests
         }
 
         private static ServiceBuilder Services => new ServiceBuilder().WithEmptyAzResources();
+
+        [TestMethod]
+        [DataRow("targetScope = |")]
+        [DataRow("targetScope = '|'")]
+        [DataRow("targetScope = 'management|'")]
+        [DataRow("targetScope = 'res|'")]
+        [DataRow("targetScope = 'management|Group'")]
+        [DataRow("targetScope = 'resourceGroup'|")]
+        [DataRow("targetScope = 'sub|'")]
+        [DataRow("targetScope = 'ten|'")]
+        [DataRow("targetScope = management|")]
+        [DataRow("targetScope = res|")]
+        public async Task TargetScopeValuesShouldReturnScopeCompletions(string textWithCursor)
+        {
+            var (text, cursor) = ParserHelper.GetFileWithSingleCursor(textWithCursor, "|");
+            var compilation = Services.BuildCompilation(text);
+            var context = BicepCompletionContext.Create(compilation, cursor);
+
+            var completions = await CreateProvider().GetFilteredCompletions(compilation, context, CancellationToken.None);
+            var scopeCompletions = completions.Where(c => c.Kind == CompletionItemKind.EnumMember).ToArray();
+
+            scopeCompletions.Select(c => c.Label).Should().BeEquivalentTo(
+                "'managementGroup'", "'resourceGroup'", "'subscription'", "'tenant'");
+
+            foreach (var completion in scopeCompletions)
+            {
+                var edit = completion.TextEdit!.TextEdit!;
+                var completedText = text[..edit.Range.Start.Character] + edit.NewText + text[edit.Range.End.Character..];
+                completedText.Should().Be($"targetScope = {completion.Label}");
+            }
+        }
 
         [TestMethod]
         public async Task DeclarationContextShouldReturnKeywordCompletions()
@@ -213,6 +240,47 @@ output o int = 42
             paramCompletion.TextEdit!.TextEdit!.NewText.Should().Be(expectedParam);
             paramCompletion.CommitCharacters.Should().BeNull();
             paramCompletion.Detail.Should().Be(expectedParam);
+        }
+
+        [TestMethod]
+        public async Task GetFilteredCompletions_WithNestedResourceDeclarations_ReturnsQualifiedResourceReferences()
+        {
+            var compilation = Services.BuildCompilation(@"
+resource parent 'Microsoft.Foo/foos@2020-09-01' = {
+  name: 'foo'
+
+  resource child 'bars' = {
+    name: 'bar'
+
+    resource grandchild 'bazs' = {
+      name: 'baz'
+    }
+  }
+}
+
+var v =
+");
+            var offset = compilation.GetEntrypointSemanticModel().Root.VariableDeclarations.Select(x => x.DeclaringVariable).Single().Value.Span.Position;
+
+            var context = BicepCompletionContext.Create(compilation, offset);
+            var completionProvider = CreateProvider();
+            var completions = (await completionProvider.GetFilteredCompletions(compilation, context, CancellationToken.None)).ToList();
+
+            var resourceCompletions = completions
+                .Where(c => c.Kind == SymbolKind.Resource.ToCompletionItemKind())
+                .ToDictionary(c => c.Label);
+
+            resourceCompletions.Keys.Should().BeEquivalentTo([
+                "parent",
+                "parent::child",
+                "parent::child::grandchild",
+            ]);
+
+            var nestedResourceCompletion = resourceCompletions["parent::child::grandchild"];
+            nestedResourceCompletion.InsertTextFormat.Should().Be(InsertTextFormat.PlainText);
+            nestedResourceCompletion.TextEdit!.TextEdit!.NewText.Should().Be("parent::child::grandchild");
+            nestedResourceCompletion.CommitCharacters.Should().BeEquivalentTo([":",]);
+            nestedResourceCompletion.Detail.Should().Be("parent::child::grandchild");
         }
 
         [TestMethod]
@@ -404,7 +472,7 @@ output length int =
                 });
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow("// |")]
         [DataRow("/* |")]
         [DataRow("param foo // |")]
