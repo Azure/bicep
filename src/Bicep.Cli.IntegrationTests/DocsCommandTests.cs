@@ -31,13 +31,11 @@ public class DocsCommandTests : TestBase
     private const string ConventionalConfigFileName = "bicepconfig.json";
     private const string FixturePrefix = "Files/DocsCommandTests/Comprehensive/";
 
-    private static InvocationSettings DocsEnabledSettings() => InvocationSettings.Default;
-
     private string SaveComprehensiveFixture() =>
         FileHelper.SaveEmbeddedResourcesWithPathPrefix(TestContext, Assembly.GetExecutingAssembly(), FixturePrefix);
 
     [TestMethod]
-    public async Task DocsCommand_IsAvailableWithoutBicepConfigFeatureFlag()
+    public async Task DocCommand_IsAvailableWithoutBicepConfigFeatureFlag()
     {
         var root = FileHelper.SaveResultFiles(
             TestContext,
@@ -47,15 +45,28 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, "main.bicep"));
 
         result.ExitCode.Should().Be(0);
         result.Stdout.Should().Contain("# No feature flag");
-        result.Stderr.Should().Contain(
-            "following experimental Bicep features have been enabled: docs");
+        result.Stderr.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public async Task DocsAlias_GeneratesDocumentationAndWarnsToUseDoc()
+    {
+        var root = FileHelper.SaveResultFiles(
+            TestContext,
+            [new("main.bicep", "metadata name = 'Alias'")]);
+
+        var result = await Bicep("docs", "generate", "--stdout", Path.Combine(root, "main.bicep"));
+
+        result.ExitCode.Should().Be(0);
+        result.Stdout.Should().Contain("# Alias");
+        result.Stderr.TrimEnd().Should().Be("WARNING: 'bicep docs' has been renamed to 'bicep doc'. Use 'bicep doc' instead.");
     }
 
     [TestMethod]
@@ -67,13 +78,14 @@ public class DocsCommandTests : TestBase
         var expectedFile = Path.Combine(moduleRoot, "README.expected.md");
         File.WriteAllText(outputFile, "stale content");
 
-        var result = await Bicep("docs", "generate", mainFile);
+        var result = await Bicep("doc", "generate", mainFile);
 
         using (new AssertionScope())
         {
             result.ExitCode.Should().Be(0);
             result.Stdout.Should().BeEmpty();
-            result.Stderr.Should().Contain("docs");
+            result.Stderr.Should().NotContain(
+                "following experimental Bicep features have been enabled: docs");
             File.ReadAllText(outputFile).Should().Be(File.ReadAllText(expectedFile));
             File.ReadAllText(outputFile).Should().NotContain("stale content");
         }
@@ -87,7 +99,7 @@ public class DocsCommandTests : TestBase
         var outputFile = Path.Combine(moduleRoot, "README.md");
         File.Delete(outputFile);
 
-        var outputResult = await Bicep("docs", "generate", "--stdout", mainFile);
+        var outputResult = await Bicep("doc", "generate", "--stdout", mainFile);
 
         outputResult.ExitCode.Should().Be(0);
         outputResult.Stdout.Should().Be(File.ReadAllText(Path.Combine(moduleRoot, "README.expected.md")));
@@ -111,7 +123,7 @@ public class DocsCommandTests : TestBase
             """);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             mainFile,
@@ -168,11 +180,11 @@ public class DocsCommandTests : TestBase
                     """),
             ]);
         var generateResult = await Bicep(
-            "docs",
+            "doc",
             "generate",
             Path.Combine(root, "module.bicep"));
         var outputResult = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, "module.bicep"));
@@ -185,13 +197,41 @@ public class DocsCommandTests : TestBase
         File.Exists(Path.Combine(root, "README.md")).Should().BeFalse();
 
         var overrideResult = await Bicep(
-            "docs",
+            "doc",
             "generate",
             Path.Combine(root, "module.bicep"),
             "--outfile",
             Path.Combine(root, "OVERRIDE.md"));
         overrideResult.ExitCode.Should().Be(0);
         File.ReadAllText(Path.Combine(root, "OVERRIDE.md")).Should().Be(expected);
+    }
+
+    [TestMethod]
+    public async Task BicepConfig_TemplateInheritedFromBaseConfig_ResolvesRelativeToBaseConfig()
+    {
+        var root = FileHelper.SaveResultFiles(
+            TestContext,
+            [
+                new("modules/storage/module.bicep", "metadata name = 'Inherited template'"),
+                new("modules/storage/bicepconfig.json", """{ "extends": "../../shared/bicepconfig.base.json" }"""),
+                new("shared/templates/readme.scriban", "{{ include \"_header.md\" }}\n{{ module.name }}"),
+                new("shared/templates/_header.md", "Shared header"),
+                new("shared/bicepconfig.base.json", """
+                    {
+                      "documentation": {
+                        "template": {
+                          "file": "templates/readme.scriban",
+                          "includeRoot": "templates"
+                        }
+                      }
+                    }
+                    """),
+            ]);
+
+        var result = await Bicep("doc", "generate", "--stdout", Path.Combine(root, "modules", "storage", "module.bicep"));
+
+        result.ExitCode.Should().Be(0);
+        result.Stdout.Should().Be("Shared header\nInherited template\n");
     }
 
     [TestMethod]
@@ -229,17 +269,17 @@ public class DocsCommandTests : TestBase
                     """),
             ]);
         var parentResult = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, "main.bicep"));
         var childResult = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, "mg-scope", "main.bicep"));
         var ordinaryResult = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, "ordinary", "main.bicep"));
@@ -276,7 +316,7 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, "main.bicep"));
@@ -289,7 +329,7 @@ public class DocsCommandTests : TestBase
     [TestMethod]
     public async Task Generate_MissingInputAndPatternReturnsActionableError()
     {
-        var result = await Bicep("docs", "generate");
+        var result = await Bicep("doc", "generate");
 
         result.ExitCode.Should().Be(1);
         result.Stderr.Should().Contain("Either the input file path or the --pattern parameter must be specified");
@@ -302,14 +342,14 @@ public class DocsCommandTests : TestBase
             TestContext,
             [new("main.bicep", "metadata name = 'Example'")]);
 
-        var result = await Bicep("docs", "generate", root);
+        var result = await Bicep("doc", "generate", root);
 
         result.ExitCode.Should().Be(1);
         result.Stderr.Should().Contain("not recognized as a Bicep file");
     }
 
     [TestMethod]
-    public async Task Config_AbsoluteTemplatePathIsSupported()
+    public async Task Config_AbsoluteTemplatePathIsRejected()
     {
         var root = FileHelper.SaveResultFiles(
             TestContext,
@@ -332,13 +372,13 @@ public class DocsCommandTests : TestBase
             }));
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, "main.bicep"));
 
-        result.ExitCode.Should().Be(0);
-        result.Stdout.Should().Be("Absolute template\n");
+        result.ExitCode.Should().Be(1);
+        result.Stderr.Should().Contain("The \"documentation.template.file\" property must be a path relative to the Bicep configuration file");
     }
 
     [TestMethod]
@@ -352,7 +392,7 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             Path.Combine(root, "main.bicep"));
 
@@ -385,7 +425,7 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             Path.Combine(root, "main.bicep"));
 
@@ -417,7 +457,7 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             Path.Combine(root, "module", "main.bicep"));
 
@@ -453,7 +493,7 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--pattern",
             Path.Combine(root, "modules", "*", "main.bicep"));
@@ -481,7 +521,7 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             Path.Combine(root, "target", "main.bicep"));
 
@@ -497,7 +537,7 @@ public class DocsCommandTests : TestBase
             [new("main.bicep", "metadata name = 'Defaults'")]);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             Path.Combine(root, "main.bicep"));
 
@@ -520,7 +560,7 @@ public class DocsCommandTests : TestBase
         var configPath = Path.Combine(root, ConventionalConfigFileName);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, "main.bicep"));
@@ -552,7 +592,7 @@ public class DocsCommandTests : TestBase
             ]);
 
         var generateResult = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--pattern",
             Path.Combine(root, "modules", "*", "module.bicep"));
@@ -568,7 +608,7 @@ public class DocsCommandTests : TestBase
     public async Task Generate_UnmatchedPatternWritesNothing()
     {
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--pattern",
             Path.Combine(FileHelper.GetUniqueTestOutputPath(TestContext), "**", "main.bicep"));
@@ -596,7 +636,7 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--pattern",
             Path.Combine(root, "modules", "*", "main.bicep"));
@@ -624,7 +664,7 @@ public class DocsCommandTests : TestBase
         var secondFile = Path.Combine(root, "second.json");
 
         var fileLast = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             mainFile,
@@ -639,7 +679,7 @@ public class DocsCommandTests : TestBase
             "--custom-template-value",
             "inlineOnly=three");
         var inlineLast = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             mainFile,
@@ -671,7 +711,7 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, "main.bicep"),
@@ -690,7 +730,7 @@ public class DocsCommandTests : TestBase
             [new("main.bicep", "metadata name = 'Missing values'")]);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, "main.bicep"),
@@ -709,7 +749,7 @@ public class DocsCommandTests : TestBase
             [new("main.bicep", "metadata name = 'Empty path'")]);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, "main.bicep"),
@@ -729,10 +769,10 @@ public class DocsCommandTests : TestBase
         path.Setup(systemPath => systemPath.GetFullPath("invalid")).Throws(new ArgumentException("invalid path"));
 
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             services => services.AddSingleton(fileSystem.Object),
             TestContext.CancellationTokenSource.Token,
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             "main.bicep",
@@ -756,10 +796,10 @@ public class DocsCommandTests : TestBase
         file.Setup(systemFile => systemFile.ReadAllText("C:\\values.json")).Throws(new IOException("read failed"));
 
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             services => services.AddSingleton(fileSystem.Object),
             TestContext.CancellationTokenSource.Token,
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             "main.bicep",
@@ -781,7 +821,7 @@ public class DocsCommandTests : TestBase
             ]);
         var pattern = Path.Combine(root, "**", "main.bicep");
 
-        var result = await Bicep(DocsEnabledSettings(), "docs", "generate", "--pattern", pattern);
+        var result = await Bicep(InvocationSettings.Default, "doc", "generate", "--pattern", pattern);
 
         result.ExitCode.Should().Be(1);
         File.Exists(Path.Combine(root, "valid", "README.md")).Should().BeTrue();
@@ -801,7 +841,7 @@ public class DocsCommandTests : TestBase
         var outputRoot = Path.Combine(root, "generated");
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--pattern",
             Path.Combine(root, "modules", "**", "main.bicep"),
@@ -822,7 +862,7 @@ public class DocsCommandTests : TestBase
         var outputRoot = Path.Combine(root, "generated");
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--pattern",
             Path.Combine(root, "*.bicep"),
@@ -843,7 +883,7 @@ public class DocsCommandTests : TestBase
                 new("README.md", "preserve me"),
             ]);
 
-        var result = await Bicep(DocsEnabledSettings(), "docs", "generate", Path.Combine(root, "main.bicep"));
+        var result = await Bicep(InvocationSettings.Default, "doc", "generate", Path.Combine(root, "main.bicep"));
 
         result.ExitCode.Should().Be(1);
         File.ReadAllText(Path.Combine(root, "README.md")).Should().Be("preserve me");
@@ -862,8 +902,8 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            DocsEnabledSettings(),
-            "docs",
+            InvocationSettings.Default,
+            "doc",
             "generate",
             Path.Combine(root, "main.bicep"));
 
@@ -884,8 +924,8 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            DocsEnabledSettings(),
-            "docs",
+            InvocationSettings.Default,
+            "doc",
             "generate",
             Path.Combine(root, "main.bicep"),
             "--diagnostics-format",
@@ -911,12 +951,12 @@ public class DocsCommandTests : TestBase
             new IOException("write failed"));
 
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             services => services
                 .AddSingleton<IFileSystem>(fileSystem)
                 .AddSingleton<IFileExplorer>(fileExplorer),
             TestContext.CancellationTokenSource.Token,
-            "docs",
+            "doc",
             "generate",
             Path.Combine(root, "main.bicep"));
 
@@ -938,12 +978,12 @@ public class DocsCommandTests : TestBase
             new IOException("write failed"));
 
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             services => services
                 .AddSingleton<IFileSystem>(fileSystem)
                 .AddSingleton<IFileExplorer>(fileExplorer),
             TestContext.CancellationTokenSource.Token,
-            "docs",
+            "doc",
             "generate",
             Path.Combine(root, "main.bicep"),
             "--diagnostics-format",
@@ -960,10 +1000,10 @@ public class DocsCommandTests : TestBase
             TestContext,
             [new("main.bicep", "metadata name = 'Example'\nparam value string = 'ok'")]);
 
-        var defaultResult = await Bicep(DocsEnabledSettings(), "docs", "generate", "--stdout", Path.Combine(root, "main.bicep"));
+        var defaultResult = await Bicep(InvocationSettings.Default, "doc", "generate", "--stdout", Path.Combine(root, "main.bicep"));
         var generateResult = await Bicep(
-            DocsEnabledSettings(),
-            "docs",
+            InvocationSettings.Default,
+            "doc",
             "generate",
             Path.Combine(root, "main.bicep"),
             "--outfile",
@@ -982,7 +1022,7 @@ public class DocsCommandTests : TestBase
             [new("main.bicep", "metadata name = 'Example'")]);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             Path.Combine(root, "main.bicep"),
             "--outfile",
@@ -1002,7 +1042,7 @@ public class DocsCommandTests : TestBase
         var mainFile = Path.Combine(root, "main.bicep");
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             mainFile,
             "--outfile",
@@ -1015,7 +1055,7 @@ public class DocsCommandTests : TestBase
         if (OperatingSystem.IsWindows())
         {
             var aliasedResult = await Bicep(
-                "docs",
+                "doc",
                 "generate",
                 mainFile,
                 "--outfile",
@@ -1040,12 +1080,12 @@ public class DocsCommandTests : TestBase
             [new("main.bicep", "metadata name = 'Example'")]);
 
         var outputResult = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, "CON"));
         var generateResult = await Bicep(
-            "docs",
+            "doc",
             "generate",
             Path.Combine(root, "main.bicep"),
             "--outfile",
@@ -1070,7 +1110,7 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--pattern",
             Path.Combine(root, "*.bicep"));
@@ -1088,8 +1128,8 @@ public class DocsCommandTests : TestBase
             [new("main.bicep", "param value invalidType")]);
 
         var result = await Bicep(
-            DocsEnabledSettings(),
-            "docs",
+            InvocationSettings.Default,
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, "main.bicep"),
@@ -1113,8 +1153,8 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            DocsEnabledSettings(),
-            "docs",
+            InvocationSettings.Default,
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, "main.bicep"),
@@ -1137,8 +1177,8 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            DocsEnabledSettings(),
-            "docs",
+            InvocationSettings.Default,
+            "doc",
             "generate",
             "--pattern",
             Path.Combine(root, "*", "main.bicep"),
@@ -1155,7 +1195,7 @@ public class DocsCommandTests : TestBase
     }
 
     [TestMethod]
-    public async Task Generate_PatternCompilationFailureThenSuccess_LogsExperimentalDisclaimerOnce()
+    public async Task Generate_PatternCompilationFailureThenSuccess_DoesNotLogDocsDisclaimer()
     {
         var root = FileHelper.SaveResultFiles(
             TestContext,
@@ -1165,16 +1205,14 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--pattern",
             Path.Combine(root, "*", "main.bicep"));
 
         result.ExitCode.Should().Be(1);
-        result.Stderr.Split(
-                "following experimental Bicep features have been enabled: docs",
-                StringSplitOptions.None)
-            .Should().HaveCount(2);
+        result.Stderr.Should().NotContain(
+            "following experimental Bicep features have been enabled: docs");
         File.Exists(Path.Combine(root, "a-invalid", "README.md")).Should().BeFalse();
         File.Exists(Path.Combine(root, "b-valid", "README.md")).Should().BeTrue();
     }
@@ -1219,26 +1257,26 @@ public class DocsCommandTests : TestBase
             .AddSingleton(fileExplorer.Object);
 
         var defaultResult = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             registerServices,
             TestContext.CancellationTokenSource.Token,
-            "docs",
+            "doc",
             "generate",
             "/main.bicep");
         var sarifResult = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             registerServices,
             TestContext.CancellationTokenSource.Token,
-            "docs",
+            "doc",
             "generate",
             "/main.bicep",
             "--diagnostics-format",
             "sarif");
         var outputSarifResult = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             registerServices,
             TestContext.CancellationTokenSource.Token,
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             "/main.bicep",
@@ -1264,8 +1302,8 @@ public class DocsCommandTests : TestBase
             [new("module.txt", "not bicep")]);
 
         var result = await Bicep(
-            DocsEnabledSettings(),
-            "docs",
+            InvocationSettings.Default,
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, fileName));
@@ -1289,10 +1327,10 @@ public class DocsCommandTests : TestBase
         path.Setup(systemPath => systemPath.GetFullPath("invalid")).Throws(exception);
 
         var result = await Bicep(
-            DocsEnabledSettings(),
+            InvocationSettings.Default,
             services => services.AddSingleton(fileSystem.Object),
             TestContext.CancellationTokenSource.Token,
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             "invalid");
@@ -1312,7 +1350,7 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, "main.bicep"));
@@ -1322,18 +1360,18 @@ public class DocsCommandTests : TestBase
     }
 
     [TestMethod]
-    [DataRow(["docs", "generate", "main.bicep", "--custom-template-value"])]
-    [DataRow(["docs", "generate", "main.bicep", "--custom-template-value", "invalid"])]
-    [DataRow(["docs", "generate", "main.bicep", "--custom-template-value-file-path"])]
-    [DataRow(["docs", "generate", "main.bicep", "--template-file", "template.scriban"])]
-    [DataRow(["docs", "generate", "main.bicep", "--template-root", "templates"])]
-    [DataRow(["docs", "generate", "main.bicep", "--pattern", "**/main.bicep", "--outfile", "README.md"])]
-    [DataRow(["docs", "generate", "main.bicep", "--stdout", "--pattern", "**/main.bicep"])]
-    [DataRow(["docs", "generate", "main.bicep", "--stdout", "--outdir", "docs"])]
-    [DataRow(["docs", "generate", "main.bicep", "--stdout", "--outfile", "README.md"])]
+    [DataRow(["doc", "generate", "main.bicep", "--custom-template-value"])]
+    [DataRow(["doc", "generate", "main.bicep", "--custom-template-value", "invalid"])]
+    [DataRow(["doc", "generate", "main.bicep", "--custom-template-value-file-path"])]
+    [DataRow(["doc", "generate", "main.bicep", "--template-file", "template.scriban"])]
+    [DataRow(["doc", "generate", "main.bicep", "--template-root", "templates"])]
+    [DataRow(["doc", "generate", "main.bicep", "--pattern", "**/main.bicep", "--outfile", "README.md"])]
+    [DataRow(["doc", "generate", "main.bicep", "--stdout", "--pattern", "**/main.bicep"])]
+    [DataRow(["doc", "generate", "main.bicep", "--stdout", "--outdir", "docs"])]
+    [DataRow(["doc", "generate", "main.bicep", "--stdout", "--outfile", "README.md"])]
     public async Task InvalidArguments_ReturnNonZero(string[] arguments)
     {
-        var result = await Bicep(DocsEnabledSettings(), arguments);
+        var result = await Bicep(InvocationSettings.Default, arguments);
 
         result.ExitCode.Should().Be(1);
         result.Stderr.Should().NotBeEmpty();
@@ -1343,8 +1381,8 @@ public class DocsCommandTests : TestBase
     public async Task Generate_RejectsInputPathWithPattern()
     {
         var result = await Bicep(
-            DocsEnabledSettings(),
-            "docs",
+            InvocationSettings.Default,
+            "doc",
             "generate",
             "main.bicep",
             "--pattern",
@@ -1365,8 +1403,8 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            DocsEnabledSettings(),
-            "docs",
+            InvocationSettings.Default,
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, "main.bicep"));
@@ -1386,7 +1424,7 @@ public class DocsCommandTests : TestBase
             ]);
 
         var result = await Bicep(
-            "docs",
+            "doc",
             "generate",
             "--stdout",
             Path.Combine(root, "main.bicep"),
@@ -1482,6 +1520,7 @@ public class DocsCommandTests : TestBase
         var configPath = fileSystem.Path.GetFullPath("/repo/bicepconfig.json");
         var templateRoot = fileSystem.Path.GetFullPath("/repo/templates");
         fileSystem.AddDirectory(templateRoot);
+        var configUri = IOUri.FromFilePath(configPath);
         var configuration = BicepTestConstants.BuiltInConfiguration.With(
             documentation: DocumentationConfiguration.Bind(JsonElementFactory.CreateElement("""
                 {
@@ -1490,8 +1529,8 @@ public class DocsCommandTests : TestBase
                     "includeRoot": "templates"
                   }
                 }
-                """)),
-            configFileIdentifier: IOUri.FromFilePath(configPath));
+                """), new(configUri)),
+            configFileIdentifier: configUri);
         var resolver = new DocsGenerationOptionsResolver(
             new InputOutputArgumentsResolver(fileSystem),
             fileSystem);

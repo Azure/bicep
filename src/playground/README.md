@@ -3,6 +3,54 @@
 The Bicep Playground runs the Bicep compiler in a .NET WebAssembly worker and
 uses Monaco for the Bicep and generated ARM template editors.
 
+## Language server
+
+The Bicep editor is powered by the full Bicep language server
+(`Bicep.LangServer`), hosted in the same WebAssembly worker and connected to
+Monaco's built-in LSP client (`monaco-editor`'s `lsp` namespace). Completions,
+hover, signature help, go to definition, references, rename, code actions,
+formatting, document symbols, semantic highlighting, and diagnostics all come
+from the language server.
+
+- Every workspace file is a Monaco model with a `file:///workspace/<path>` URI.
+  Monaco's LSP client opens each model on the server, so files that reference
+  each other are analyzed together.
+- The workspace is also mirrored into the server's in-memory file system with
+  the playground-only `bicepPlayground/setWorkspaceFiles` notification, so
+  `bicepconfig.json` and files read by `load*` functions are honored.
+  Configuration edits are auto-saved and refresh both compilation and
+  configuration-file diagnostics.
+- The generated ARM template comes from the language server's
+  `bicep/getDeploymentData` request for the selected Bicep file.
+- [`language-server-connection.ts`](./src/language-server/language-server-connection.ts)
+  sits between Monaco's LSP client and the worker. It hides models outside the
+  workspace (such as the console input), converts document changes to full
+  synchronization, disables dynamic capability registration so the server
+  declares its features up front, answers server requests, and replays the
+  session if the worker restarts.
+- The Problems panel lists the markers Monaco creates from the server's
+  diagnostics.
+
+Decompilation, sample loading, and the console use separate worker operations.
+
+## Preview a pull request build
+
+The CI comment on internal pull requests includes Playground commands for
+macOS/Linux and Windows. They download that workflow run's `playground`
+artifact, serve it on http://127.0.0.1:8080 using `npx http-server`, and
+automatically open it in your default browser after the server starts.
+This requires Node.js and the [GitHub CLI](https://cli.github.com/), authenticated
+with `gh auth login`, but no .NET SDK or repository checkout. The **Build
+Playground** job must have succeeded and its artifact must not have expired.
+Press Ctrl+C to stop the server.
+
+The commands use [`run_playground_nightly.sh`](../../scripts/run_playground_nightly.sh)
+or [`run_playground_nightly.ps1`](../../scripts/run_playground_nightly.ps1).
+Without `--run-id`/`-RunId`, they select the latest successful Build workflow on
+`main`. Use
+`--branch`/`-Branch` or `--repo`/`-Repo` to select another branch or repository,
+and `--port`/`-Port` to change the default port of 8080.
+
 ## Prerequisites
 
 - The .NET SDK pinned by [`../../global.json`](../../global.json).

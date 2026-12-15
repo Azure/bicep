@@ -8,8 +8,9 @@ using Bicep.Core.Analyzers.Linter;
 using Bicep.Core.AzureApi;
 using Bicep.Core.Configuration;
 using Bicep.Core.Features;
-using Bicep.Core.Registry;
-using Bicep.Core.Registry.Catalog.Implementation;
+using Bicep.Core.RegistryClients.Oci;
+using Bicep.Core.RegistryClients.Oci.AzureSdk;
+using Bicep.Core.RegistryClients.TemplateSpecs;
 using Bicep.Core.Semantics.Namespaces;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.TypeSystem.Providers;
@@ -36,6 +37,7 @@ namespace Bicep.Testing
             // causes a lot of TestResults garbages. Tests should be more explicit about the file IO types they use.
             this.services = new ServiceCollection()
                 .AddSingleton<IEnvironment>(FakeEnvironment.Default)
+                .AddSingleton(BicepVersionInfo.Development)
                 .AddBicepCore()
                 .AddBicepDecompiler()
                 .AddSingleton<RegistryConfiguration>(new RegistryConfiguration(PermitUntrustedRegistries: true))
@@ -82,7 +84,7 @@ namespace Bicep.Testing
 
         public TestServices AddContainerRegistryClientFactory(IContainerRegistryClientFactory containerRegistryClientFactory) => this.AddSingleton(containerRegistryClientFactory);
 
-        public TestServices AddTemplateSpecRepositoryFactory(ITemplateSpecRepositoryFactory templateSpecRepositoryFactory) => this.AddSingleton(templateSpecRepositoryFactory);
+        public TestServices AddTemplateSpecClientFactory(ITemplateSpecClientFactory templateSpecClientFactory) => this.AddSingleton(templateSpecClientFactory);
 
         public TestServices AddExternalArtifactManager(TestExternalArtifactManager artifactManager)
         {

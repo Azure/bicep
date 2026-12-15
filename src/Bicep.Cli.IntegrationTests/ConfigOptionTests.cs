@@ -207,7 +207,7 @@ public class ConfigOptionTests : TestBase
     [DataRow("teardown", "{params}")]
     [DataRow("local-deploy", "{params}")]
     [DataRow("console")]
-    [DataRow("docs", "generate", "{bicep}")]
+    [DataRow("doc", "generate", "{bicep}")]
     public async Task Command_WithMissingConfig_FailsBeforeRunning(params string[] commandArgs)
     {
         var fileSet = CreateProject();

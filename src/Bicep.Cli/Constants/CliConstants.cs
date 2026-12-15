@@ -23,6 +23,7 @@ namespace Bicep.Cli.Constants
         public const string WhatIf = "what-if";
         public const string Teardown = "teardown";
         public const string Console = "console";
+        public const string Doc = "doc";
         public const string Docs = "docs";
         public const string DocsGenerate = "generate";
         public const string Root = "";

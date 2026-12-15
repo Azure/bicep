@@ -2,12 +2,12 @@
 // Licensed under the MIT License.
 using System.Collections.Immutable;
 using Bicep.Core.Analyzers.Interfaces;
-using Bicep.Core.Artifacts.Redirects;
+using Bicep.Core.Artifacts.Resolution;
+using Bicep.Core.Artifacts.Restore;
 using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;
 using Bicep.Core.Navigation;
-using Bicep.Core.Registry;
 using Bicep.Core.Semantics;
 using Bicep.Core.Semantics.Namespaces;
 using Bicep.Core.SourceGraph;
@@ -33,28 +33,31 @@ public class BicepCompiler
     }
 
     private readonly IEnvironment environment;
+    private readonly BicepVersionInfo bicepVersion;
     private readonly INamespaceProvider namespaceProvider;
     private readonly IBicepAnalyzer bicepAnalyzer;
     private readonly IFileExplorer fileExplorer;
-    private readonly RedirectingArtifactResolver referenceResolver;
-    private readonly IArtifactRestorer restorer;
+    private readonly ArtifactDependencyResolver dependencyResolver;
+    private readonly IRemoteArtifactRestorer restorer;
     private readonly CompilerVersionCheckOptions compilerVersionCheckOptions;
 
     public BicepCompiler(
         IEnvironment environment,
+        BicepVersionInfo bicepVersion,
         INamespaceProvider namespaceProvider,
         IBicepAnalyzer bicepAnalyzer,
         IFileExplorer fileExplorer,
-        RedirectingArtifactResolver referenceResolver,
-        IArtifactRestorer restorer,
+        ArtifactDependencyResolver dependencyResolver,
+        IRemoteArtifactRestorer restorer,
         ISourceFileFactory sourceFileFactory,
         CompilerVersionCheckOptions compilerVersionCheckOptions)
     {
         this.environment = environment;
+        this.bicepVersion = bicepVersion;
         this.namespaceProvider = namespaceProvider;
         this.bicepAnalyzer = bicepAnalyzer;
         this.fileExplorer = fileExplorer;
-        this.referenceResolver = referenceResolver;
+        this.dependencyResolver = dependencyResolver;
         this.restorer = restorer;
         this.SourceFileFactory = sourceFileFactory;
         this.compilerVersionCheckOptions = compilerVersionCheckOptions;
@@ -65,7 +68,7 @@ public class BicepCompiler
     public Compilation CreateCompilationWithoutRestore(IOUri bicepUri, IActiveSourceFileLookup? workspace = null, bool markAllForRestore = false)
     {
         workspace ??= new ActiveSourceFileSet();
-        var sourceFileGrouping = SourceFileGroupingBuilder.Build(fileExplorer, referenceResolver, restorer, workspace, this.SourceFileFactory, bicepUri, markAllForRestore);
+        var sourceFileGrouping = SourceFileGroupingBuilder.Build(fileExplorer, dependencyResolver, restorer, workspace, this.SourceFileFactory, bicepUri, markAllForRestore);
 
         return Create(sourceFileGrouping);
     }
@@ -87,10 +90,15 @@ public class BicepCompiler
         // (the diagnostics will be collected during compilation)
         var artifactsToRestore = sourceFileGrouping.GetArtifactsToRestore(forceRestore);
 
-        if (await restorer.RestoreAsync(ArtifactHelper.GetValidArtifactReferences(artifactsToRestore), forceRestore ? RestoreMode.Force : RestoreMode.IfMissing))
+        if (await restorer.RestoreAsync(artifactsToRestore.GetRemoteArtifactReferences(), forceRestore ? RestoreMode.Force : RestoreMode.IfMissing))
         {
             // modules had to be restored - recompile
-            sourceFileGrouping = SourceFileGroupingBuilder.Rebuild(fileExplorer, referenceResolver, restorer, workspace, this.SourceFileFactory, sourceFileGrouping);
+            sourceFileGrouping = SourceFileGroupingBuilder.Rebuild(fileExplorer, dependencyResolver, restorer, workspace, this.SourceFileFactory, sourceFileGrouping);
+        }
+        else
+        {
+            // Nothing needed restoring, but analyzer metadata may still be missing from memory.
+            await bicepAnalyzer.PrepareAsync(sourceFileGrouping);
         }
         return Create(sourceFileGrouping);
     }
@@ -101,10 +109,10 @@ public class BicepCompiler
         var sourceFileGrouping = compilation.SourceFileGrouping;
         var artifactsToRestore = sourceFileGrouping.GetArtifactsToRestore(forceRestore);
 
-        if (await restorer.RestoreAsync(ArtifactHelper.GetValidArtifactReferences(artifactsToRestore), forceRestore ? RestoreMode.Force : RestoreMode.IfMissing))
+        if (await restorer.RestoreAsync(artifactsToRestore.GetRemoteArtifactReferences(), forceRestore ? RestoreMode.Force : RestoreMode.IfMissing))
         {
             // artifacts had to be restored - recompile
-            sourceFileGrouping = SourceFileGroupingBuilder.Rebuild(fileExplorer, referenceResolver, restorer, workspace, this.SourceFileFactory, sourceFileGrouping);
+            sourceFileGrouping = SourceFileGroupingBuilder.Rebuild(fileExplorer, dependencyResolver, restorer, workspace, this.SourceFileFactory, sourceFileGrouping);
         }
 
         return GetModuleRestoreDiagnosticsByBicepFile(sourceFileGrouping, [.. artifactsToRestore], forceRestore);
@@ -113,6 +121,7 @@ public class BicepCompiler
     private Compilation Create(SourceFileGrouping sourceFileGrouping)
         => new(
             environment,
+            bicepVersion,
             namespaceProvider,
             sourceFileGrouping,
             bicepAnalyzer,
@@ -120,19 +129,19 @@ public class BicepCompiler
             [],
             compilerVersionCheckOptions);
 
-    private static ImmutableDictionary<BicepSourceFile, ImmutableArray<IDiagnostic>> GetModuleRestoreDiagnosticsByBicepFile(SourceFileGrouping sourceFileGrouping, ImmutableHashSet<ArtifactResolutionInfo> originalModulesToRestore, bool forceModulesRestore)
+    private static ImmutableDictionary<BicepSourceFile, ImmutableArray<IDiagnostic>> GetModuleRestoreDiagnosticsByBicepFile(SourceFileGrouping sourceFileGrouping, ImmutableHashSet<ArtifactDependency> originalModulesToRestore, bool forceModulesRestore)
     {
         static IDiagnostic? DiagnosticForModule(SourceFileGrouping grouping, IArtifactReferenceSyntax moduleDeclaration)
             => grouping.TryGetSourceFile(moduleDeclaration).IsSuccess(out _, out var errorBuilder) ? null : errorBuilder(DiagnosticBuilder.ForPosition(moduleDeclaration.SourceSyntax));
 
-        static IEnumerable<(BicepSourceFile, IDiagnostic)> GetDiagnosticsForModulesToRestore(SourceFileGrouping grouping, ImmutableHashSet<ArtifactResolutionInfo> originalArtifactsToRestore)
+        static IEnumerable<(BicepSourceFile, IDiagnostic)> GetDiagnosticsForModulesToRestore(SourceFileGrouping grouping, ImmutableHashSet<ArtifactDependency> originalArtifactsToRestore)
         {
-            foreach (var artifact in originalArtifactsToRestore)
+            foreach (var dependency in originalArtifactsToRestore)
             {
-                if (artifact.Syntax is not null and not ExtensionDeclarationSyntax &&
-                    DiagnosticForModule(grouping, artifact.Syntax) is { } diagnostic)
+                if (dependency.Syntax is not null and not ExtensionDeclarationSyntax &&
+                    DiagnosticForModule(grouping, dependency.Syntax) is { } diagnostic)
                 {
-                    yield return (artifact.ReferencingFile, diagnostic);
+                    yield return (dependency.ReferencingFile, diagnostic);
                 }
             }
         }

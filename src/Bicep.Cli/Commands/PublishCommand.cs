@@ -10,14 +10,16 @@ using Bicep.Cli.Constants;
 using Bicep.Cli.Helpers;
 using Bicep.Cli.Logging;
 using Bicep.Core;
+using Bicep.Core.Artifacts;
 using Bicep.Core.Artifacts.LegacyModuleAliasMocks;
+using Bicep.Core.Artifacts.Packages;
+using Bicep.Core.Artifacts.References;
+using Bicep.Core.Artifacts.Registries;
+using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Exceptions;
 using Bicep.Core.Extensions;
-using Bicep.Core.Features;
-using Bicep.Core.Registry;
-using Bicep.Core.Registry.Oci;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.SourceLink;
 using Bicep.IO.Abstraction;
@@ -30,11 +32,10 @@ namespace Bicep.Cli.Commands
     {
         private readonly DiagnosticLogger diagnosticLogger;
         private readonly BicepCompiler compiler;
-        private readonly IArtifactReferenceResolver referenceResolver;
+        private readonly IArtifactReferenceFactory referenceFactory;
         private readonly OciArtifactRegistry ociRegistry;
         private readonly IFileExplorer fileExplorer;
         private readonly IBicepConfigurationManager configurationManager;
-        private readonly IFeatureProviderFactory featureProviderFactory;
         private readonly IOContext ioContext;
         private readonly InputOutputArgumentsResolver inputOutputArgumentsResolver;
 
@@ -42,20 +43,18 @@ namespace Bicep.Cli.Commands
             DiagnosticLogger diagnosticLogger,
             BicepCompiler compiler,
             IOContext ioContext,
-            IArtifactReferenceResolver referenceResolver,
+            IArtifactReferenceFactory referenceFactory,
             OciArtifactRegistry ociRegistry,
             IBicepConfigurationManager configurationManager,
-            IFeatureProviderFactory featureProviderFactory,
             IFileExplorer fileExplorer,
             InputOutputArgumentsResolver inputOutputArgumentsResolver)
         {
             this.diagnosticLogger = diagnosticLogger;
             this.compiler = compiler;
-            this.referenceResolver = referenceResolver;
+            this.referenceFactory = referenceFactory;
             this.ociRegistry = ociRegistry;
             this.fileExplorer = fileExplorer;
             this.configurationManager = configurationManager;
-            this.featureProviderFactory = featureProviderFactory;
             this.ioContext = ioContext;
             this.inputOutputArgumentsResolver = inputOutputArgumentsResolver;
         }
@@ -102,7 +101,7 @@ namespace Bicep.Cli.Commands
             SourceArchive? sourceArchive = null;
             if (publishSource)
             {
-                sourceArchive = SourceArchive.CreateFrom(compilation.SourceFileGrouping);
+                sourceArchive = SourceArchive.CreateFrom(compilation);
                 Trace.WriteLine("Publishing Bicep module with source");
             }
 
@@ -122,9 +121,9 @@ namespace Bicep.Cli.Commands
                 {
                     throw new BicepException($"The module \"{target.FullyQualifiedReference}\" already exists in registry. Use --force to overwrite the existing module.");
                 }
-                await this.ociRegistry.PublishModule(target, new ModulePackage(compiledArmTemplate, bicepSources, documentationUri));
+                await this.ociRegistry.PublishModule(target, ModuleArtifactPackage.FromTemplate(compiledArmTemplate, bicepSources, documentationUri));
             }
-            catch (ExternalArtifactException exception)
+            catch (ArtifactException exception)
             {
                 throw new BicepException($"Unable to publish module \"{target.FullyQualifiedReference}\": {exception.Message}");
             }
@@ -133,8 +132,8 @@ namespace Bicep.Cli.Commands
         private OciArtifactReference ValidateReference(string targetModuleReference, IOUri targetModuleUri)
         {
             // A moduleAliasesMock alias is resolved to a local file, which cannot be published.
-            var result = new ModuleAliasMockRule(this.fileExplorer, this.configurationManager, this.featureProviderFactory).TryRedirect(targetModuleUri, ArtifactType.Module, ArtifactAddress.Parse(targetModuleReference)) ??
-                this.referenceResolver.TryResolve(targetModuleUri, ArtifactType.Module, targetModuleReference);
+            var result = new ModuleAliasMockRule(this.fileExplorer, this.configurationManager).TryRedirect(targetModuleUri, ArtifactType.Module, ArtifactAddress.Parse(targetModuleReference)) ??
+                this.referenceFactory.TryCreateModuleReference(targetModuleUri, targetModuleReference);
 
             if (!result.IsSuccess(out var moduleReference, out var failureBuilder))
             {

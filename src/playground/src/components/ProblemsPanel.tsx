@@ -2,13 +2,14 @@
 // Licensed under the MIT License.
 import { editor, MarkerSeverity } from "monaco-editor/editor/editor.api";
 import React from "react";
+import type { FileDiagnostic } from "../compiler/compiler-protocol";
 
 interface Props {
   compilationError: string | undefined;
-  diagnostics: editor.IMarkerData[];
+  diagnostics: FileDiagnostic[];
   sourceName: string;
   onClose(): void;
-  onSelect(diagnostic: editor.IMarkerData): void;
+  onSelect(diagnostic: FileDiagnostic): void;
 }
 
 export const ProblemsPanel: React.FC<Props> = ({
@@ -86,8 +87,8 @@ export const ProblemsPanel: React.FC<Props> = ({
               </span>
               <span className="problem-message">{diagnostic.message}</span>
               <span className="problem-location">
-                {sourceName}:{diagnostic.startLineNumber}:
-                {diagnostic.startColumn}
+                {diagnostic.filePath ?? sourceName}:{diagnostic.startLineNumber}
+                :{diagnostic.startColumn}
               </span>
             </button>
           </li>

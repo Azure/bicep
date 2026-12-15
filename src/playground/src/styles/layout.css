@@ -118,6 +118,20 @@
   overflow: hidden;
 }
 
+.editor-pane.has-file-tabs {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+[data-pane="bicep"] .editor-surface {
+  display: flex;
+  flex-direction: column;
+}
+
+.file-editor {
+  flex: 1;
+  min-height: 0;
+}
+
 .problems-panel {
   display: grid;
   min-height: min(140px, 50dvh);

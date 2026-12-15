@@ -8,12 +8,15 @@ using System.Text.Json;
 using Azure.Core;
 using Bicep.Cli.Arguments;
 using Bicep.Cli.Constants;
+using Bicep.Core.Artifacts;
+using Bicep.Core.Artifacts.Codecs;
+using Bicep.Core.Artifacts.Packages;
+using Bicep.Core.Artifacts.References;
+using Bicep.Core.Artifacts.Registries;
+using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Exceptions;
 using Bicep.Core.Extensions;
-using Bicep.Core.Registry;
-using Bicep.Core.Registry.Extensions;
-using Bicep.Core.Registry.Oci;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.TypeSystem;
 using Bicep.Core.TypeSystem.Providers.Az;
@@ -29,7 +32,7 @@ using Microsoft.Extensions.Logging;
 namespace Bicep.Cli.Commands
 {
     public class PublishExtensionCommand(
-        IArtifactReferenceResolver referenceResolver,
+        IArtifactReferenceFactory referenceFactory,
         OciArtifactRegistry ociRegistry,
         IFileExplorer fileExplorer,
         InputOutputArgumentsResolver inputOutputArgumentsResolver,
@@ -67,7 +70,7 @@ namespace Bicep.Cli.Commands
             }
             OciArtifactReference? reference = null;
             IFileHandle? fileTarget = null;
-            if (args.TargetExtensionReference.StartsWith("br:") || args.TargetExtensionReference.StartsWith("ts:"))
+            if (ArtifactAddress.Parse(args.TargetExtensionReference) is ArtifactAddress.SchemeQualified { Scheme: ArtifactSchemes.Br or ArtifactSchemes.Oci or ArtifactSchemes.TemplateSpecs or ArtifactSchemes.File })
             {
                 reference = ValidateReference(args.TargetExtensionReference, GetCurrentDirectoryReferencingFileUri());
             }
@@ -97,9 +100,8 @@ namespace Bicep.Cli.Commands
             var binaries = SupportedArchitectures.All.Select(TryGetBinary).WhereNotNull().ToImmutableArray();
             var tarPayload = await GetTypesTarPayload(args, binaries, cancellationToken);
 
-            var package = new ExtensionPackage(
+            var package = new ExtensionArtifactPackage(
                 Types: tarPayload,
-                LocalDeployEnabled: binaries.Any(),
                 Binaries: binaries)
             {
                 BinaryLayerVersion = args.Contract,
@@ -111,7 +113,7 @@ namespace Bicep.Cli.Commands
             }
             else if (fileTarget is not null)
             {
-                fileTarget.Write(await ExtensionV1Archive.Build(package));
+                fileTarget.Write(await LocalExtensionArtifactCodec.Encode(package));
             }
             else
             {
@@ -152,7 +154,7 @@ namespace Bicep.Cli.Commands
             return await CreateTypesTar(indexHandle);
         }
 
-        private async Task PublishExtensionAsync(OciArtifactReference target, ExtensionPackage package, bool overwriteIfExists)
+        private async Task PublishExtensionAsync(OciArtifactReference target, ExtensionArtifactPackage package, bool overwriteIfExists)
         {
             try
             {
@@ -165,7 +167,7 @@ namespace Bicep.Cli.Commands
                 await ociRegistry.PublishExtension(target, package);
                 Trace.WriteLine($"Successfully published extension package to \"{target.FullyQualifiedReference}\".");
             }
-            catch (ExternalArtifactException exception)
+            catch (ArtifactException exception)
             {
                 throw new BicepException($"Unable to publish extension \"{target.FullyQualifiedReference}\": {exception.Message}");
             }
@@ -179,7 +181,7 @@ namespace Bicep.Cli.Commands
 
         private OciArtifactReference ValidateReference(string targetReference, IOUri referencingFileUri)
         {
-            if (!referenceResolver.TryResolve(referencingFileUri, ArtifactType.Extension, targetReference).IsSuccess(out var extensionReference, out var failureBuilder))
+            if (!referenceFactory.TryCreateExtensionReference(referencingFileUri, targetReference).IsSuccess(out var extensionReference, out var failureBuilder))
             {
                 var message = failureBuilder(DiagnosticBuilder.ForDocumentStart()).Message;
 
@@ -225,7 +227,7 @@ namespace Bicep.Cli.Commands
 
         private async Task<IFileHandle> GetTypesFromExtension(IOUri binaryUri, CancellationToken cancellationToken)
         {
-            await using var extension = await localExtensionFactory.Start(binaryUri);
+            await using var extension = await localExtensionFactory.Start(binaryUri, cancellationToken);
 
             Trace.WriteLine($"Requesting extension type definitions from binary \"{binaryUri.Path}\" via gRPC.");
             var typeFiles = await extension.GetTypeFiles(cancellationToken);

@@ -4,13 +4,15 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Text;
+using Bicep.Core.Artifacts;
+using Bicep.Core.Artifacts.Catalog.Brm;
+using Bicep.Core.Artifacts.References;
+using Bicep.Core.Artifacts.Registries;
+using Bicep.Core.Artifacts.Restore;
 using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;
 using Bicep.Core.FileSystem;
-using Bicep.Core.Modules;
-using Bicep.Core.Registry;
-using Bicep.Core.Registry.Catalog;
 using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.SourceLink;
@@ -22,6 +24,7 @@ using Bicep.IO.InMemory;
 using Bicep.LanguageServer.Compilation;
 using Bicep.LanguageServer.Features.Custom.ModuleRestore;
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using OmniSharp.Extensions.LanguageServer.Protocol;
@@ -36,8 +39,8 @@ namespace Bicep.LangServer.IntegrationTests.Registry
         [TestMethod]
         public async Task DisposeAfterCreateShouldNotThrow()
         {
-            var restorer = Repository.Create<IArtifactRestorer>();
-            await using var scheduler = new ModuleRestoreScheduler(restorer.Object);
+            var restorer = Repository.Create<IRemoteArtifactRestorer>();
+            await using var scheduler = new ModuleRestoreScheduler(restorer.Object, NullLogger<ModuleRestoreScheduler>.Instance);
             // intentional extra call to dispose()
             await scheduler.DisposeAsync();
         }
@@ -45,8 +48,8 @@ namespace Bicep.LangServer.IntegrationTests.Registry
         [TestMethod]
         public async Task DisposeAfterStartShouldNotThrow()
         {
-            var restorer = Repository.Create<IArtifactRestorer>();
-            await using (var scheduler = new ModuleRestoreScheduler(restorer.Object))
+            var restorer = Repository.Create<IRemoteArtifactRestorer>();
+            await using (var scheduler = new ModuleRestoreScheduler(restorer.Object, NullLogger<ModuleRestoreScheduler>.Instance))
             {
                 scheduler.Start();
 
@@ -54,7 +57,7 @@ namespace Bicep.LangServer.IntegrationTests.Registry
                 await scheduler.DisposeAsync();
             }
 
-            await using (var scheduler = new ModuleRestoreScheduler(restorer.Object))
+            await using (var scheduler = new ModuleRestoreScheduler(restorer.Object, NullLogger<ModuleRestoreScheduler>.Instance))
             {
                 await Task.Yield();
                 await Task.Delay(TimeSpan.FromSeconds(1));
@@ -66,8 +69,8 @@ namespace Bicep.LangServer.IntegrationTests.Registry
         [TestMethod]
         public async Task PublicMethodsShouldThrowAfterDispose()
         {
-            var restorer = Repository.Create<IArtifactRestorer>();
-            var scheduler = new ModuleRestoreScheduler(restorer.Object);
+            var restorer = Repository.Create<IRemoteArtifactRestorer>();
+            var scheduler = new ModuleRestoreScheduler(restorer.Object, NullLogger<ModuleRestoreScheduler>.Instance);
             await scheduler.DisposeAsync();
 
             Action startFail = () => scheduler.Start();
@@ -81,7 +84,7 @@ namespace Bicep.LangServer.IntegrationTests.Registry
         public async Task RestoreShouldBeScheduledAsRequested()
         {
             var mockRegistry = new MockRegistry();
-            var restorer = new ArtifactRestorer([mockRegistry], Mock.Of<IPublicModuleMetadataProvider>());
+            var restorer = new RemoteArtifactRestorer([mockRegistry], Mock.Of<IBrmMetadataProvider>());
 
             var firstUri = DocumentUri.From("foo://one");
             var firstSource = new TaskCompletionSource<bool>();
@@ -101,7 +104,7 @@ namespace Bicep.LangServer.IntegrationTests.Registry
             var secondFileSet = CreateArtifactReferences(mockRegistry, "three", "four");
             var thirdFileSet = CreateArtifactReferences(mockRegistry, "five", "six");
 
-            await using (var scheduler = new ModuleRestoreScheduler(restorer))
+            await using (var scheduler = new ModuleRestoreScheduler(restorer, NullLogger<ModuleRestoreScheduler>.Instance))
             {
                 scheduler.RequestModuleRestore(compilationManager.Object, firstUri, firstFileSet);
                 scheduler.RequestModuleRestore(compilationManager.Object, secondUri, secondFileSet);
@@ -151,36 +154,60 @@ namespace Bicep.LangServer.IntegrationTests.Registry
             }
         }
 
-        private static ImmutableArray<ExternalArtifactReference> CreateArtifactReferences(MockRegistry mockRegistry, params string[] references) => references
-            .Select(x => (ExternalArtifactReference)new MockArtifactRef(BicepTestConstants.DummyBicepFile, x))
+        [TestMethod]
+        public async Task FailedRestoreShouldNotStopLaterRestores()
+        {
+            var failingReferences = CreateArtifactReferences(new MockRegistry(), "failing");
+            var succeedingReferences = CreateArtifactReferences(new MockRegistry(), "succeeding");
+            var restorer = Repository.Create<IRemoteArtifactRestorer>();
+            restorer.Setup(m => m.RestoreAsync(It.Is<IEnumerable<RemoteArtifactReference>>(references => references.SequenceEqual(failingReferences)), RestoreMode.IfMissing)).ThrowsAsync(new InvalidOperationException("Restore failed."));
+            restorer.Setup(m => m.RestoreAsync(It.Is<IEnumerable<RemoteArtifactReference>>(references => references.SequenceEqual(succeedingReferences)), RestoreMode.IfMissing)).ReturnsAsync(true);
+
+            var succeedingUri = DocumentUri.From("foo://succeeding");
+            var refreshed = new TaskCompletionSource<bool>();
+            var compilationManager = Repository.Create<ICompilationManager>();
+            compilationManager.Setup(m => m.RefreshCompilation(succeedingUri, false)).Callback(() => refreshed.SetResult(true));
+
+            await using var scheduler = new ModuleRestoreScheduler(restorer.Object, NullLogger<ModuleRestoreScheduler>.Instance);
+            scheduler.Start();
+            scheduler.RequestModuleRestore(compilationManager.Object, DocumentUri.From("foo://failing"), failingReferences);
+            scheduler.RequestModuleRestore(compilationManager.Object, succeedingUri, succeedingReferences);
+
+            await IntegrationTestHelper.WithTimeoutAsync(refreshed.Task);
+        }
+
+        private static ImmutableArray<RemoteArtifactReference> CreateArtifactReferences(MockRegistry mockRegistry, params string[] references) => references
+            .Select(x => (RemoteArtifactReference)new MockArtifactRef(BicepTestConstants.DummyBicepFile, x))
             .ToImmutableArray();
 
-        private class MockRegistry : IArtifactRegistry
+        private class MockRegistry : IRemoteArtifactRegistry
         {
-            public ConcurrentStack<IEnumerable<ExternalArtifactReference>> ModuleRestores { get; } = new();
+            public ConcurrentStack<IEnumerable<RemoteArtifactReference>> ModuleRestores { get; } = new();
 
-            public string Scheme => "mock";
+            public ImmutableArray<string> Schemes { get; } = ["mock"];
 
-            public bool CanHandle(ExternalArtifactReference reference) => reference is MockArtifactRef;
+            public bool CanHandle(RemoteArtifactReference reference) => reference is MockArtifactRef;
 
-            public IFileHandle? TryGetEntryPoint(ExternalArtifactReference _) => null;
+            public Artifact? TryOpen(RemoteArtifactReference _) => null;
 
-            public Task<IDictionary<ExternalArtifactReference, DiagnosticBuilder.DiagnosticBuilderDelegate>> RestoreAsync(IEnumerable<ExternalArtifactReference> references, RestoreMode mode)
+            public Task<IDictionary<RemoteArtifactReference, DiagnosticBuilder.DiagnosticBuilderDelegate>> RestoreAsync(IEnumerable<RemoteArtifactReference> references, RestoreMode mode)
             {
                 this.ModuleRestores.Push(references);
-                return Task.FromResult<IDictionary<ExternalArtifactReference, DiagnosticBuilder.DiagnosticBuilderDelegate>>(new Dictionary<ExternalArtifactReference, DiagnosticBuilder.DiagnosticBuilderDelegate>());
+                return Task.FromResult<IDictionary<RemoteArtifactReference, DiagnosticBuilder.DiagnosticBuilderDelegate>>(new Dictionary<RemoteArtifactReference, DiagnosticBuilder.DiagnosticBuilderDelegate>());
             }
         }
 
-        private class MockArtifactRef : ExternalArtifactReference
+        private class MockArtifactRef : RemoteArtifactReference
         {
             public MockArtifactRef(BicepSourceFile referencingFile, string value)
-                : base(TemplateSpecArtifactContext.Create(referencingFile.LoadConfiguration(), referencingFile.LoadFeatures()), "mock", ArtifactType.Module)
+                : base(TemplateSpecArtifactContext.Create(referencingFile.LoadConfiguration(), referencingFile.LoadFeatures()), ArtifactType.Module)
             {
                 this.Value = value;
             }
 
             public string Value { get; }
+
+            public override string FullyQualifiedReference => $"mock:{this.Value}";
 
             public override string UnqualifiedReference => this.Value;
         }

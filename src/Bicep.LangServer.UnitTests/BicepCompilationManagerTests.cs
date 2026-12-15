@@ -4,10 +4,10 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using Bicep.Core;
 using Bicep.Core.Analyzers.Linter;
-using Bicep.Core.Artifacts.Redirects;
+using Bicep.Core.Artifacts.Resolution;
+using Bicep.Core.Artifacts.Restore;
 using Bicep.Core.Configuration;
 using Bicep.Core.Extensions;
-using Bicep.Core.Registry;
 using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.UnitTests;
@@ -519,10 +519,11 @@ module moduleB './moduleB.bicep' = {
 
             var compilationProvider = new BicepCompilationProvider(
                 BicepTestConstants.EmptyEnvironment,
+                BicepVersionInfo.Development,
                 TestTypeHelper.CreateEmptyNamespaceProvider(),
                 fileExplorer,
-                services.Construct<RedirectingArtifactResolver>(),
-                services.Construct<IArtifactRestorer>(),
+                services.Construct<ArtifactDependencyResolver>(),
+                services.Construct<IRemoteArtifactRestorer>(),
                 BicepTestConstants.LinterAnalyzer,
                 BicepTestConstants.SourceFileFactory,
                 CompilerVersionCheckOptions.Default);

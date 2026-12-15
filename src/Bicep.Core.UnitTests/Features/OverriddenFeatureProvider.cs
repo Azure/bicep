@@ -17,8 +17,6 @@ public class OverriddenFeatureProvider : IFeatureProvider
         this.overrides = overrides;
     }
 
-    public string AssemblyVersion => overrides.AssemblyVersion ?? features.AssemblyVersion;
-
     public IDirectoryHandle CacheRootDirectory => overrides.CacheRootDirectory ?? features.CacheRootDirectory;
 
     public bool OciEnabled => overrides.OciEnabled ?? features.OciEnabled;
@@ -52,5 +50,9 @@ public class OverriddenFeatureProvider : IFeatureProvider
     public bool RuntimeValuesInTagsAndSkuEnabled => overrides.RuntimeValuesInTagsAndSkuEnabled ?? features.RuntimeValuesInTagsAndSkuEnabled;
 
     public bool AzExtensionConfigEnabled => overrides.AzExtensionConfigEnabled ?? features.AzExtensionConfigEnabled;
+
+    public bool ArtifactAliasesAndRedirectsEnabled => overrides.ArtifactAliasesAndRedirectsEnabled ?? features.ArtifactAliasesAndRedirectsEnabled;
+
+    public bool ConditionalFlowAnalysisEnabled => overrides.ConditionalFlowAnalysisEnabled ?? features.ConditionalFlowAnalysisEnabled;
 
 }

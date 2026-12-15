@@ -6,17 +6,18 @@ using Azure.Bicep.Types.Az;
 using Azure.Containers.ContainerRegistry;
 using Bicep.Core.Analyzers.Linter;
 using Bicep.Core.Analyzers.Linter.Rules;
+using Bicep.Core.Artifacts.References;
+using Bicep.Core.Artifacts.Registries;
+using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;
 using Bicep.Core.Features;
 using Bicep.Core.FileSystem;
 using Bicep.Core.Json;
-using Bicep.Core.Registry;
-using Bicep.Core.Registry.Catalog;
-using Bicep.Core.Registry.Oci;
-using Bicep.Core.Registry.Oci.Oras;
-using Bicep.Core.Registry.Sessions;
+using Bicep.Core.RegistryClients.Oci;
+using Bicep.Core.RegistryClients.Oci.AzureSdk;
+using Bicep.Core.RegistryClients.TemplateSpecs;
 using Bicep.Core.Semantics.Namespaces;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
@@ -43,8 +44,6 @@ namespace Bicep.Core.UnitTests
 {
     public static class BicepTestConstants
     {
-        public const string DevAssemblyFileVersion = "dev";
-
         public const string BicepRegistryFolderName = "br";
 
         public const string GeneratorTemplateHashPath = "metadata._generator.templateHash";
@@ -61,7 +60,15 @@ namespace Bicep.Core.UnitTests
 
         public static readonly IAuxiliaryFileCache AuxiliaryFileCache = new AuxiliaryFileCache();
 
-        public static readonly ISourceFileFactory SourceFileFactory = new SourceFileFactory(ConfigurationManager, FeatureProviderFactory, AuxiliaryFileCache, FileExplorer);
+        public static readonly LocalPathResolver LocalPathResolver = new(FileExplorer, ConfigurationManager, FeatureProviderFactory);
+
+        // Without registries: source files only resolve auxiliary files through it, which are always local.
+        public static readonly ArtifactDependencyResolver DependencyResolver = ArtifactDependencyResolver.Create(
+            new ArtifactReferenceFactory([], ConfigurationManager, FeatureProviderFactory, new RemoteArtifactContextFactory(ConfigurationManager, FeatureProviderFactory), LocalPathResolver),
+            FileExplorer,
+            ConfigurationManager);
+
+        public static readonly ISourceFileFactory SourceFileFactory = new SourceFileFactory(ConfigurationManager, FeatureProviderFactory, AuxiliaryFileCache, FileExplorer, DependencyResolver, LocalPathResolver);
 
         public static readonly BicepFile DummyBicepFile = CreateDummyBicepFile();
 
@@ -71,7 +78,7 @@ namespace Bicep.Core.UnitTests
 
         public static readonly IContainerRegistryClientFactory ClientFactory = StrictMock.Of<IContainerRegistryClientFactory>().Object;
 
-        public static readonly ITemplateSpecRepositoryFactory TemplateSpecRepositoryFactory = StrictMock.Of<ITemplateSpecRepositoryFactory>().Object;
+        public static readonly ITemplateSpecClientFactory TemplateSpecClientFactory = StrictMock.Of<ITemplateSpecClientFactory>().Object;
 
         // Rules that are currently skipped due to configuration for ProgramsShouldProduceExpectedDiagnostics
         public static readonly string[] TestAnalyzersToSkip = [UseRecentApiVersionRule.Code, UseRecentModuleVersionsRule.Code, NoHardcodedLocationRule.Code, ExplicitValuesForLocationParamsRule.Code, NoLocationExprOutsideParamsRule.Code, NoModuleNameRule.Code, NoHardcodedOutputsRule.Code, UseDescriptionParametersRule.Code, UseDescriptionVarsRule.Code, UseDescriptionOutputRule.Code, UseDescriptionTypeRule.Code, UseDescriptionTypePropertyRule.Code];
@@ -84,18 +91,31 @@ namespace Bicep.Core.UnitTests
 
         public static readonly OciArtifactContext OciArtifactContext = OciArtifactContext.Create(BuiltInConfiguration, Features);
 
+        public static IArtifactReferenceFactory CreateArtifactReferenceFactory(IBicepConfiguration configuration)
+        {
+            var configurationManager = configuration.WithStaticConfiguration();
+            var featureProviderFactory = new OverriddenFeatureProviderFactory(new FeatureProviderFactory(configurationManager, FileExplorer), FeatureOverrides);
+
+            return new ArtifactReferenceFactory(
+                CreateRegistries(),
+                configurationManager,
+                featureProviderFactory,
+                new RemoteArtifactContextFactory(configurationManager, featureProviderFactory),
+                new LocalPathResolver(FileExplorer, configurationManager, featureProviderFactory));
+        }
+
         public static readonly INamespaceProvider NamespaceProvider = new NamespaceProvider(ResourceTypeProviderFactory);
 
         public static readonly IServiceProvider EmptyServiceProvider = new Mock<IServiceProvider>(MockBehavior.Loose).Object;
 
-        public static IArtifactRegistry[] CreateRegistries()
+        public static IRemoteArtifactRegistry[] CreateRegistries()
         {
             var transportFactory = new ServiceBuilder()
                 .WithContainerRegistryClientFactory(ClientFactory)
                 .Build().Construct<IOciRegistryTransportFactory>();
             return [
                 new OciArtifactRegistry(TestRegistryConfiguration, transportFactory, NullLogger<OciArtifactRegistry>.Instance),
-                new TemplateSpecModuleRegistry(TemplateSpecRepositoryFactory),
+                new TemplateSpecArtifactRegistry(TemplateSpecClientFactory),
             ];
         }
 
@@ -204,6 +224,8 @@ namespace Bicep.Core.UnitTests
                 configurationManager,
                 featureProviderFactory ?? FeatureProviderFactory,
                 BicepTestConstants.AuxiliaryFileCache,
+                DependencyResolver,
+                LocalPathResolver,
                 EmptyDiagnosticLookup.Instance,
                 EmptyDiagnosticLookup.Instance);
         }
