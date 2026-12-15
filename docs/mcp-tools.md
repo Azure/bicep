@@ -12,8 +12,9 @@ We have built a Bicep MCP server with agentic tools to support Bicep code genera
 - `list_extension_resource_types`: Lists all available resource types for a Bicep extension. Accepts a canonical OCI artifact reference (e.g., `br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:1.0.0`).
 - `get_extension_resource_type_schema`: Gets the schema for a specific extension resource type. Accepts a canonical OCI artifact reference, resource type, and API version.
 - `list_well_known_extensions`: Lists well-known Bicep extensions (e.g., Microsoft Graph) with their dynamically-discovered version tags from MCR. This is not an exhaustive list; other extensions may exist. Use this to discover extensions and their versions for use with the extension resource type tools.
-- `list_avm_metadata`: Lists up-to-date metadata for all Azure Verified Modules (AVM). The return value is a newline-separated list of AVM metadata. Each line includes the module name, description, versions, and documentation URI for a specific module.
-- `get_bicep_file_diagnostics`: Analyzes a Bicep file (`.bicep`) or Bicep parameters file (`.bicepparam`) and returns all compilation diagnostics including errors, warnings, and informational messages.
+- `list_avm_metadata`: Lists up-to-date metadata for all Azure Verified Modules (AVM), including each module's path, description, available versions, and documentation URI.
+- `build_bicep`: Compiles a Bicep file (`.bicep`) to an ARM template JSON string and returns the result along with any compilation diagnostics (errors, warnings, and informational messages).
+- `build_bicepparam`: Compiles a Bicep parameters file (`.bicepparam`) to an ARM parameters JSON string and associated ARM template JSON, returning the result along with any compilation diagnostics (errors, warnings, and informational messages).
 - `format_bicep_file`: Formats a Bicep file (`.bicep`) or Bicep parameters file (`.bicepparam`) according to official Bicep formatting standards, respecting `bicepconfig.json` settings.
 - `get_file_references`: Analyzes a Bicep or Bicep parameters file and returns a list of all files it references, including modules, parameter files, and other dependencies.
 - `decompile_arm_template_file`: Converts an ARM template JSON file into Bicep syntax (`.bicep`). Accepts files with `.json`, `.jsonc`, or `.arm` extensions.
@@ -83,7 +84,7 @@ If any of the tools are missing from the list of available tools, start/restart 
 
    ![Agent Mode Selection][06]
 
-1. Click on the tool icon in the GitHub Copilot chat window and search for "Bicep (PREVIEW)".
+1. Click on the tool icon in the GitHub Copilot chat window and search for "Bicep".
 
    ![Bicep MCP Tool Selection][07]
 
