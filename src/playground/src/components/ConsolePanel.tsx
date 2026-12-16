@@ -233,11 +233,11 @@ export const ConsolePanel: React.FC<Props> = ({
     setBusy,
   ]);
 
-  async function submit() {
-    if (running.current || !input.trim()) {
+  // Keyboard submission passes the editor's value, which can be newer than the rendered input state.
+  async function submit(command = input) {
+    if (running.current || !command.trim()) {
       return;
     }
-    const command = input;
     historyIndex.current = history.length;
     const operation = ++operationId.current;
     running.current = true;
@@ -287,7 +287,9 @@ export const ConsolePanel: React.FC<Props> = ({
     if (event.keyCode === KeyCode.Enter && !event.shiftKey) {
       event.preventDefault();
       event.stopPropagation();
-      void submit();
+      void submit(
+        codeEditor.getModel()?.getValue(editor.EndOfLinePreference.LF),
+      );
       return;
     }
 

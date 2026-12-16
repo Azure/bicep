@@ -1,7 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-using Bicep.Core.Registry;
+using Bicep.Core.Artifacts.Resolution;
+using Bicep.Core.Artifacts.Restore;
 using Bicep.LanguageServer.Utils;
 using Microsoft.WindowsAzure.ResourceStack.Common.Extensions;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
@@ -15,12 +16,14 @@ namespace Bicep.LanguageServer.Features.Language.CodeLens
     // Provides code lenses for a range in a Bicep document
     public class BicepCodeLensHandler : CodeLensHandlerBase
     {
-        private readonly IExternalArtifactContextFactory externalArtifactContextFactory;
+        private readonly IRemoteArtifactRestorer restorer;
+        private readonly IRemoteArtifactContextFactory remoteArtifactContextFactory;
         private readonly DocumentSelectorFactory documentSelectorFactory;
 
-        public BicepCodeLensHandler(IExternalArtifactContextFactory externalArtifactContextFactory, DocumentSelectorFactory documentSelectorFactory)
+        public BicepCodeLensHandler(IRemoteArtifactRestorer restorer, IRemoteArtifactContextFactory remoteArtifactContextFactory, DocumentSelectorFactory documentSelectorFactory)
         {
-            this.externalArtifactContextFactory = externalArtifactContextFactory;
+            this.restorer = restorer;
+            this.remoteArtifactContextFactory = remoteArtifactContextFactory;
             this.documentSelectorFactory = documentSelectorFactory;
         }
 
@@ -28,7 +31,7 @@ namespace Bicep.LanguageServer.Features.Language.CodeLens
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var lenses = ExternalSourceCodeLensProvider.GetCodeLenses(externalArtifactContextFactory, request, cancellationToken);
+            var lenses = ExternalSourceCodeLensProvider.GetCodeLenses(restorer, remoteArtifactContextFactory, request, cancellationToken);
 
             return Task.FromResult<CodeLensContainer?>(new CodeLensContainer(lenses));
         }

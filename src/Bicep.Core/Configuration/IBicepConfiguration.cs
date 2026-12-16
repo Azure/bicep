@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
+using Bicep.Core.Configuration.LegacyModuleAliasMocks;
 using Bicep.Core.Diagnostics;
 using Bicep.IO.Abstraction;
 
@@ -19,6 +20,8 @@ namespace Bicep.Core.Configuration
         IBicepModuleAliasesConfiguration ModuleAliases { get; }
 
         IBicepModuleAliasesMockConfiguration ModuleAliasesMock { get; }
+
+        IBicepArtifactsConfiguration Artifacts { get; }
 
         IBicepExtensionsConfiguration Extensions { get; }
 
@@ -50,10 +53,9 @@ namespace Bicep.Core.Configuration
         bool IsBuiltIn { get; }
 
         /// <summary>
-        /// Returns all diagnostics produced while loading this configuration.
-        /// For an inherited chain, this includes diagnostics from every file in the chain.
-        /// Each diagnostic's message already includes the source config file URI so callers
-        /// can report exactly which file caused the problem.
+        /// Returns the configuration diagnostics. An error means the configuration couldn't be loaded, and the built-in defaults are in effect;
+        /// warnings (such as deprecated settings) don't change the configuration. Each diagnostic's message names the configuration file
+        /// or environment variable that caused it.
         /// </summary>
         IEnumerable<IDiagnostic> GetDiagnostics();
     }

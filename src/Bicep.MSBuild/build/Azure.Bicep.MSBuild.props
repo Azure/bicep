@@ -1,6 +1,13 @@
 <Project TreatAsLocalProperty="TaskAssembly">
   <PropertyGroup>
+    <!--
+      .NET MSBuild 17.8+ (.NET SDK 8+) loads the net8.0 tasks, which support batch compilation through a single long-lived Bicep CLI JSON-RPC process.
+      Other MSBuild hosts (e.g. .NET Framework MSBuild in Visual Studio) load the netstandard2.0 tasks, which start a Bicep CLI process per file.
+    -->
+    <_BicepSupportsBatchCompilation>false</_BicepSupportsBatchCompilation>
+    <_BicepSupportsBatchCompilation Condition=" '$(MSBuildRuntimeType)' == 'Core' and $([MSBuild]::VersionGreaterThanOrEquals('$(MSBuildVersion)', '17.8')) ">true</_BicepSupportsBatchCompilation>
     <TaskAssembly>$(MSBuildThisFileDirectory)..\tasks\netstandard2.0\Azure.Bicep.MSBuild.dll</TaskAssembly>
+    <TaskAssembly Condition=" $(_BicepSupportsBatchCompilation) == 'true' ">$(MSBuildThisFileDirectory)..\tasks\net8.0\Azure.Bicep.MSBuild.dll</TaskAssembly>
     <BicepDefaultOutputFileExtension Condition=" $(BicepDefaultOutputFileExtension) == '' ">.json</BicepDefaultOutputFileExtension>
     <BicepParamDefaultOutputFileExtension Condition=" $(BicepParamDefaultOutputFileExtension) == '' ">.parameters.json</BicepParamDefaultOutputFileExtension>
   </PropertyGroup>
@@ -17,4 +24,6 @@
 
   <UsingTask TaskName="Bicep" AssemblyFile="$(TaskAssembly)" />
   <UsingTask TaskName="BicepParam" AssemblyFile="$(TaskAssembly)" />
-</Project>
+  <UsingTask TaskName="BicepRpcCompile" AssemblyFile="$(TaskAssembly)" Condition=" $(_BicepSupportsBatchCompilation) == 'true' " />
+  <UsingTask TaskName="BicepParamRpcCompile" AssemblyFile="$(TaskAssembly)" Condition=" $(_BicepSupportsBatchCompilation) == 'true' " />
+</Project> 

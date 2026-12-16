@@ -4,8 +4,10 @@
 using System.Diagnostics;
 using System.Net;
 using System.ServiceProcess;
+using Bicep.Core;
+using Bicep.Core.Artifacts.Catalog;
+using Bicep.Core.Artifacts.Catalog.Brm;
 using Bicep.Core.Features;
-using Bicep.Core.Registry.Catalog;
 using Bicep.Core.Tracing;
 using Bicep.Core.Utils;
 using Bicep.LanguageServer.Features.Custom.Build;
@@ -120,7 +122,8 @@ namespace Bicep.LanguageServer
         {
             await server.Initialize(cancellationToken);
 
-            server.LogInfo($"Bicep version: {environment.GetVersionString()}, OS: {environment.CurrentPlatform?.ToString() ?? "unknown"}, Architecture: {environment.CurrentArchitecture}");
+            var bicepVersion = server.GetRequiredService<BicepVersionInfo>();
+            server.LogInfo($"Bicep version: {bicepVersion}, OS: {environment.CurrentPlatform?.ToString() ?? "unknown"}, Architecture: {environment.CurrentArchitecture}");
             server.LogInfo($"Running on processId {System.Environment.ProcessId}");
 
             if (FeatureProvider.TracingEnabled)
@@ -138,7 +141,7 @@ namespace Bicep.LanguageServer
 #pragma warning restore VSTHRD003 // Avoid awaiting foreign Tasks
             }
 
-            var publicModuleMetadataProvider = server.GetRequiredService<IPublicModuleMetadataProvider>();
+            var publicModuleMetadataProvider = server.GetRequiredService<IBrmMetadataProvider>();
             publicModuleMetadataProvider.StartCache();
         }
 

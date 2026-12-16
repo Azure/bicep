@@ -36,7 +36,7 @@
         },
         "mode": "Incremental",
         "parameters": {
-          "subnetName": "[if(not(empty(variables('networkSubnetName'))), createObject('value', variables('networkSubnetName')), createObject('value', format('{0}{1}', variables('abbrs'), variables('resourceToken'))))]"
+          "subnetName": "[variables('abbrs')]"
         },
         "template": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#"

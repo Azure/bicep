@@ -8,12 +8,13 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.RegularExpressions;
 using Bicep.Core;
+using Bicep.Core.Artifacts;
+using Bicep.Core.Artifacts.Catalog;
+using Bicep.Core.Artifacts.References;
 using Bicep.Core.Configuration;
+using Bicep.Core.Extensions;
 using Bicep.Core.Parsing;
-using Bicep.Core.Registry;
-using Bicep.Core.Registry.Catalog;
-using Bicep.Core.Registry.Catalog.Implementation;
-using Bicep.Core.Registry.Oci;
+using Bicep.Core.RegistryClients.Oci;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
 using Bicep.LanguageServer.Settings;
@@ -266,7 +267,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             }
 
             // Top-level Bicep registry completions
-            AddCompletionItem(OciArtifactReferenceFacts.SchemeWithColon, null, "Bicep registry", ModuleCompletionPriority.FullPath, "module registry completion");
+            AddCompletionItem($"{ArtifactSchemes.Br}:", null, "Bicep registry", ModuleCompletionPriority.FullPath, "module registry completion");
             if (!bicepModuleAliases.IsEmpty)
             {
                 // br/<alias>
@@ -345,11 +346,13 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             {
                 var versions = (await module.TryGetVersionsAsync())
                     .Where(v => v.IsBicepModule != false)
+                    .OrderByRegistryTag(v => v.Version)
+                    .Reverse()
                     .ToArray();
 
                 for (int i = 0; i < versions.Length; ++i)
                 {
-                    var version = versions[versions.Length - 1 - i].Version; // Show versions from most recent to oldest
+                    var version = versions[i].Version;
                     var insertText = $"'{trimmedText}{version}'$0";
 
                     // Module version is last completion, no follow-up completions triggered

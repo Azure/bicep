@@ -10,7 +10,6 @@ namespace Bicep.Core.Features
     {
         public static IFeatureProvider AllDisabled { get; } = new RecordBasedFeatureProvider(ExperimentalFeaturesEnabled.AllDisabled);
 
-        public string AssemblyVersion => throw new NotImplementedException();
         public IDirectoryHandle CacheRootDirectory => throw new NotImplementedException();
         public bool OciEnabled => features.OciEnabled;
         public bool SymbolicNameCodegenEnabled => features.SymbolicNameCodegen;
@@ -28,5 +27,7 @@ namespace Bicep.Core.Features
         public bool PatchEnabled => features.Patch;
         public bool RuntimeValuesInTagsAndSkuEnabled => features.RuntimeValuesInTagsAndSku;
         public bool AzExtensionConfigEnabled => features.AzExtensionConfig;
+        public bool ArtifactAliasesAndRedirectsEnabled => features.ArtifactAliasesAndRedirects;
+        public bool ConditionalFlowAnalysisEnabled => features.ConditionalFlowAnalysis;
     }
 }

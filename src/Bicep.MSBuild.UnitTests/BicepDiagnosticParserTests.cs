@@ -28,4 +28,14 @@ public class BicepDiagnosticParserTests
 
         BicepDiagnosticParser.ReconstructDiagnostic(result).Should().Be(line);
     }
+
+    [DataRow("Info", false, "Info")]
+    [DataRow("Info", true, "Warning")]
+    [DataRow("Warning", true, "Warning")]
+    [DataRow("Error", true, "Error")]
+    [TestMethod]
+    public void GetEffectiveCategory_promotes_info_only_when_requested(string category, bool treatInfoAsWarnings, string expected)
+    {
+        BicepDiagnosticParser.GetEffectiveCategory(category, treatInfoAsWarnings).Should().Be(expected);
+    }
 }

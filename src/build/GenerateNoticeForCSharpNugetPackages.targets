@@ -14,6 +14,19 @@
     </PropertyGroup>
   </Target>
 
+  <!--
+    The notice generator targets are not imported in the outer build of multi-targeting projects (where GenerateNuspec runs),
+    so generate the notice in an inner build and copy it to the location the outer build packs from.
+    The assets file is shared by all target frameworks, so the notice covers the dependencies of all of them.
+  -->
+  <Target Name="GenerateNoticeForCrossTargetingBuild" BeforeTargets="GenerateNuspec" Condition=" '$(IsCrossTargetingBuild)' == 'true' ">
+    <PropertyGroup>
+      <_NoticeInnerTargetFramework>$(TargetFrameworks.Split(';')[0])</_NoticeInnerTargetFramework>
+    </PropertyGroup>
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="GenerateNotice" Properties="TargetFramework=$(_NoticeInnerTargetFramework)" />
+    <Copy SourceFiles="$(IntermediateOutputPath)$(_NoticeInnerTargetFramework)\ThirdPartyNotices.txt" DestinationFiles="$(NoticeFilePath)" />
+  </Target>
+
   <ItemGroup>
     <!-- 
       Ensure the notice file is included in the package at the root.

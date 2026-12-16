@@ -3,11 +3,13 @@
 
 using System.Text.Json;
 using Bicep.Cli.UnitTests.Assertions;
-using Bicep.Core.Registry;
-using Bicep.Core.Registry.Oci;
+using Bicep.Core.Artifacts.Codecs;
+using Bicep.Core.Artifacts.Packages;
+using Bicep.Core.RegistryClients.Oci;
+using Bicep.Core.RegistryClients.Oci.AzureSdk;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Features;
-using Bicep.Core.UnitTests.Registry;
+using Bicep.Core.UnitTests.RegistryClients.Oci.AzureSdk;
 using Bicep.Core.UnitTests.Utils;
 using Bicep.IO.Abstraction;
 using Bicep.Local.Deploy.Extensibility;
@@ -185,7 +187,7 @@ public class PublishExtensionContractTests : TestBase
             .WithFeatureOverrides(new(TestContext, RegistryEnabled: true))
             .WithContainerRegistryClientFactory(clientFactory);
         var linuxX64 = SupportedArchitectures.All.Single(x => x.Name == "linux-x64");
-        var package = new ExtensionPackage(ExtensionResourceTypeHelper.GetTestTypesTgz(), LocalDeployEnabled: true, [new ExtensionBinary(linuxX64, BinaryData.FromString("linux-x64 binary"))])
+        var package = new ExtensionArtifactPackage(ExtensionResourceTypeHelper.GetTestTypesTgz(), [new ExtensionBinary(linuxX64, BinaryData.FromString("linux-x64 binary"))])
         {
             BinaryLayerVersion = ExtensionBinaryLayerVersion.V2,
         };
@@ -212,7 +214,7 @@ public class PublishExtensionContractTests : TestBase
     {
         var (clientFactory, blobClient) = CreateMockRegistry();
         var features = new FeatureProviderOverrides(cacheRoot ?? FileHelper.GetCacheRootDirectory(TestContext), RegistryEnabled: true);
-        var settings = new InvocationSettings(features, clientFactory, BicepTestConstants.TemplateSpecRepositoryFactory);
+        var settings = new InvocationSettings(features, clientFactory, BicepTestConstants.TemplateSpecClientFactory);
 
         return (settings, blobClient);
     }

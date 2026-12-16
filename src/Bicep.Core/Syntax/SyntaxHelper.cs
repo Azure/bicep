@@ -109,5 +109,18 @@ namespace Bicep.Core.Syntax
             NonNullAssertionSyntax nonNullAssertion => UnwrapNonNullAssertion(nonNullAssertion.BaseExpression),
             _ => syntax,
         };
+
+        public static SyntaxBase UnwrapParentheses(SyntaxBase syntax) => syntax switch
+        {
+            ParenthesizedExpressionSyntax parenthesized => UnwrapParentheses(parenthesized.Expression),
+            _ => syntax,
+        };
+
+        public static SyntaxBase UnwrapParenthesesAndNonNullAssertions(SyntaxBase syntax) => syntax switch
+        {
+            ParenthesizedExpressionSyntax parenthesized => UnwrapParenthesesAndNonNullAssertions(parenthesized.Expression),
+            NonNullAssertionSyntax nonNullAssertion => UnwrapParenthesesAndNonNullAssertions(nonNullAssertion.BaseExpression),
+            _ => syntax,
+        };
     }
 }

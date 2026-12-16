@@ -139,9 +139,9 @@ namespace Bicep.Core.Analyzers.Linter
         /// <summary>
         /// Create a diagnostic message for a span that has a customized string.
         /// </summary>
-        protected Diagnostic CreateDiagnostic(TextSpan span, string message) => new(
+        protected Diagnostic CreateDiagnostic(DiagnosticLevel level, TextSpan span, string message) => new(
             span,
-            DefaultDiagnosticLevel,
+            level,
             DiagnosticSource.CoreLinter,
             Code,
             message)

@@ -2,7 +2,9 @@
 // Licensed under the MIT License.
 
 using Bicep.Core.UnitTests;
+using Bicep.Core.UnitTests.Utils;
 using Bicep.Decompiler.ArmHelpers;
+using Bicep.Decompiler.Exceptions;
 using Bicep.IO.Abstraction;
 using Bicep.IO.InMemory;
 using FluentAssertions;
@@ -169,5 +171,1072 @@ public class BicepDecompilerTests : TestBase
         """;
 
         TemplateHelpers.IsBicepGeneratedTemplate(JObject.Parse(template)).Should().BeFalse();
+    }
+
+    private static Task<DecompileResult> DecompileAsync(string templateJson)
+    {
+        var fileExplorer = new InMemoryFileExplorer();
+        var bicepUri = IOUri.FromFilePath("/main.bicep");
+        var decompiler = BicepDecompiler.Create(s => s.AddSingleton<IFileExplorer>(fileExplorer));
+
+        return decompiler.Decompile(bicepUri, templateJson);
+    }
+
+    [TestMethod]
+    public async Task Decompiler_handles_empty_symbolic_resources_object()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "foo": {
+              "type": "string"
+            }
+          },
+          "resources": {},
+          "outputs": {
+            "foo": {
+              "type": "string",
+              "value": "[parameters('foo')]"
+            }
+          }
+        }
+        """);
+
+        var bicepOutput = result.FilesToSave[result.EntrypointUri];
+        bicepOutput.Should().Contain("param foo string");
+        bicepOutput.Should().Contain("output foo string = foo");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_handles_symbolic_name_clashes_and_escaping()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "sa": {
+              "type": "string"
+            }
+          },
+          "resources": {
+            "sa": {
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "[parameters('sa')]",
+              "location": "westus",
+              "sku": {
+                "name": "Standard_LRS"
+              },
+              "kind": "StorageV2"
+            },
+            "a::b": {
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "storageab1",
+              "location": "westus",
+              "sku": {
+                "name": "Standard_LRS"
+              },
+              "kind": "StorageV2"
+            },
+            "a_b": {
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "storageab2",
+              "location": "westus",
+              "sku": {
+                "name": "Standard_LRS"
+              },
+              "kind": "StorageV2",
+              "dependsOn": [
+                "sa",
+                "a::b"
+              ]
+            }
+          },
+          "outputs": {
+            "saKind": {
+              "type": "string",
+              "value": "[reference('sa', 'full').kind]"
+            },
+            "saKey": {
+              "type": "securestring",
+              "value": "[listKeys('sa').keys[0].value]"
+            }
+          }
+        }
+        """);
+
+        var bicepOutput = result.FilesToSave[result.EntrypointUri];
+        bicepOutput.Should().Contain("resource sa_resource 'Microsoft.Storage/storageAccounts@2022-09-01' = {");
+        bicepOutput.Should().Contain("resource a_b 'Microsoft.Storage/storageAccounts@2022-09-01' = {");
+        bicepOutput.Should().Contain("resource Microsoft_Storage_storageAccounts_a_b 'Microsoft.Storage/storageAccounts@2022-09-01' = {");
+        bicepOutput.Should().Contain("output saKind string = sa_resource.kind");
+        bicepOutput.Should().Contain("output saKey string = sa_resource.listKeys().keys[0].value");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_throws_for_invalid_existing_property_on_symbolic_resource()
+    {
+        Func<Task> act = () => DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "resources": {
+            "sa": {
+              "existing": "yes",
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "mystorage"
+            }
+          }
+        }
+        """);
+
+        await act.Should().ThrowAsync<ConversionFailedException>()
+            .WithMessage("*Expected the value of the \"existing\" property to be a boolean.*");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_throws_for_invalid_resources_type()
+    {
+        Func<Task> act = () => DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "resources": "invalid"
+        }
+        """);
+
+        await act.Should().ThrowAsync<ConversionFailedException>()
+            .WithMessage("*Expected \"resources\" to be an array or object*");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_handles_references_options_patch_and_nullable_in_symbolic_templates()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "definitions": {
+            "legacyNullableUnion": {
+              "type": "string",
+              "allowedValues": ["a", "b", null],
+              "nullable": true
+            }
+          },
+          "parameters": {
+            "names": {
+              "type": "array",
+              "defaultValue": ["a", "b"]
+            },
+            "existingName": {
+              "type": "string",
+              "nullable": true
+            },
+            "existingId": {
+              "type": "string",
+              "defaultValue": "[resourceId('Microsoft.Storage/storageAccounts', parameters('existingName'))]"
+            }
+          },
+          "resources": {
+            "existingSa": {
+              "existing": true,
+              "@options": {
+                "nullIfNotFound": []
+              },
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "[parameters('existingName')]"
+            },
+            "sa1": {
+              "@options": {
+                "onlyIfNotExists": [],
+                "retryOn": [["Conflict", "TooManyRequests"]]
+              },
+              "method": "PATCH",
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "mysa1",
+              "location": "westus",
+              "sku": { "name": "Standard_LRS" },
+              "kind": "StorageV2"
+            },
+            "sas": {
+              "copy": {
+                "name": "sas",
+                "count": "[length(parameters('names'))]"
+              },
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "[parameters('names')[copyIndex()]]",
+              "location": "westus",
+              "sku": { "name": "Standard_LRS" },
+              "kind": "StorageV2"
+            }
+          },
+          "outputs": {
+            "allKinds": {
+              "type": "array",
+              "value": "[map(references('sas', 'full'), lambda('s', lambdaVariables('s').kind))]"
+            },
+            "allProps": {
+              "type": "array",
+              "value": "[references('sas')]"
+            },
+            "existingSaId": {
+              "type": "string",
+              "nullable": true,
+              "value": "[resourceId('Microsoft.Storage/storageAccounts', parameters('existingName'))]"
+            }
+          }
+        }
+        """);
+
+        var bicepOutput = result.FilesToSave[result.EntrypointUri];
+        bicepOutput.Should().Contain("type legacyNullableUnion = ('a' | 'b')?");
+        bicepOutput.Should().Contain("param existingName string?");
+        bicepOutput.Should().Contain("param existingId string = resourceId('Microsoft.Storage/storageAccounts', existingName)");
+        bicepOutput.Should().Contain("@nullIfNotFound()");
+        bicepOutput.Should().Contain("@onlyIfNotExists()");
+        bicepOutput.Should().Contain("@retryOn([\n  'Conflict'\n  'TooManyRequests'\n])");
+        bicepOutput.Should().Contain("@patch()");
+        bicepOutput.Should().Contain("output allKinds array = map(sas, s => s.kind)");
+        bicepOutput.Should().Contain("output allProps array = map(sas, item => item.properties)");
+        bicepOutput.Should().Contain("output existingSaId string? = existingSa.id");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_does_not_add_parent_property_when_child_has_explicit_scope()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "resources": {
+            "p4_res1": {
+              "existing": true,
+              "type": "Microsoft.Rp1/resource1",
+              "apiVersion": "2020-06-01",
+              "scope": "/",
+              "name": "p4res1"
+            },
+            "p4_child1": {
+              "type": "Microsoft.Rp1/resource1/child1",
+              "apiVersion": "2020-06-01",
+              "scope": "/",
+              "name": "[format('{0}/{1}', 'p4res1', 'child1')]"
+            }
+          }
+        }
+        """);
+
+        var bicepOutput = result.FilesToSave[result.EntrypointUri];
+        bicepOutput.Should().Contain("scope: tenant()");
+        bicepOutput.Should().NotContain("parent: p4_res1");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_handles_nested_template_with_parameters_and_omitted_eval_options_and_param_copy()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "items": {
+              "type": "array",
+              "defaultValue": ["a", "b"]
+            }
+          },
+          "resources": {
+            "myDeploy": {
+              "type": "Microsoft.Resources/deployments",
+              "apiVersion": "2021-04-01",
+              "name": "nestedDeploy",
+              "properties": {
+                "mode": "Incremental",
+                "parameters": {
+                  "mappedItems": {
+                    "copy": [
+                      {
+                        "name": "value",
+                        "count": "[length(parameters('items'))]",
+                        "input": "[concat('prefix-', parameters('items')[copyIndex('value')])]"
+                      }
+                    ]
+                  }
+                },
+                "template": {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "contentVersion": "1.0.0.0",
+                  "parameters": {
+                    "mappedItems": {
+                      "type": "array"
+                    }
+                  },
+                  "resources": []
+                }
+              }
+            }
+          }
+        }
+        """);
+
+        var bicepOutput = result.FilesToSave[result.EntrypointUri];
+        bicepOutput.Should().Contain("module myDeploy './nested_myDeploy.bicep' = {");
+        bicepOutput.Should().Contain("mappedItems: [for item in items: 'prefix-${item}']");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_only_imports_parent_referenced_symbols_and_avoids_extracted_path_collisions()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "definitions": {
+            "_1.innerHelper": {
+              "type": "string",
+              "metadata": {
+                "__bicep_imported_from!": { "sourceTemplate": "../a/shared.bicep" }
+              }
+            },
+            "_1.outerType": {
+              "type": "array",
+              "items": { "$ref": "#/definitions/_1.innerHelper" },
+              "metadata": {
+                "__bicep_imported_from!": { "sourceTemplate": "../a/shared.bicep" }
+              }
+            },
+            "_2.otherType": {
+              "type": "int",
+              "metadata": {
+                "__bicep_imported_from!": { "sourceTemplate": "../b/shared.bicep" }
+              }
+            }
+          },
+          "parameters": {
+            "p1": { "$ref": "#/definitions/_1.outerType" },
+            "p2": { "$ref": "#/definitions/_2.otherType" }
+          },
+          "resources": {}
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().Contain("import * as imported_shared from './imported_shared.bicep'");
+        mainBicep.Should().Contain("param p1 imported_shared.outerType");
+        mainBicep.Should().NotContain("innerHelper");
+        // Second colliding ../b/shared.bicep falls back to inline instead of overwriting imported_shared.bicep
+        mainBicep.Should().Contain("type _2_otherType = int");
+
+        var sharedUri = result.EntrypointUri.Resolve("./imported_shared.bicep");
+        var sharedBicep = result.FilesToSave[sharedUri];
+        sharedBicep.Should().Contain("@export()\ntype outerType = innerHelper[]");
+        sharedBicep.Should().NotContain("@export()\ntype innerHelper");
+    }
+
+    [TestMethod]
+    [DataRow(
+        "extensible resource unknown property",
+        """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "imports": { "k8s": { "provider": "Kubernetes", "version": "1.0.0" } },
+          "resources": {
+            "svc": {
+              "import": "k8s",
+              "type": "core/Service@v1",
+              "unknownProp": true,
+              "properties": {}
+            }
+          }
+        }
+        """,
+        "*Unrecognized top-level resource property 'unknownProp'*")]
+    [DataRow(
+        "decorators on array item type",
+        """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "definitions": {
+            "secrets": {
+              "type": "array",
+              "items": { "type": "securestring" }
+            }
+          },
+          "resources": {}
+        }
+        """,
+        "*Type decorators are not supported on array item types*")]
+    [DataRow(
+        "unrecognized type schema property",
+        """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "definitions": {
+            "custom": {
+              "type": "string",
+              "pattern": "^[a-z]+$"
+            }
+          },
+          "resources": {}
+        }
+        """,
+        "*Unrecognized type schema property 'pattern'*")]
+    [DataRow(
+        "empty union allowedValues",
+        """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "definitions": {
+            "empty": {
+              "type": "string",
+              "allowedValues": []
+            }
+          },
+          "resources": {}
+        }
+        """,
+        "*Expected at least one union type member*")]
+    [DataRow(
+        "scope combined with resourceGroup",
+        """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "resources": {
+            "lock": {
+              "type": "Microsoft.Authorization/locks",
+              "apiVersion": "2020-05-01",
+              "name": "myLock",
+              "scope": "/",
+              "resourceGroup": "otherRg",
+              "properties": { "level": "CanNotDelete" }
+            }
+          }
+        }
+        """,
+        "*Cannot specify \"scope\" together with \"subscriptionId\" or \"resourceGroup\"*")]
+    [DataRow(
+        "extension config schema missing defaultValue",
+        """
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "extensions": {
+            "k8s": {
+              "name": "Kubernetes",
+              "version": "1.0.0",
+              "config": {
+                "kubeConfig": { "type": "securestring" }
+              }
+            }
+          },
+          "resources": {}
+        }
+        """,
+        "*Extension config property 'kubeConfig' on 'k8s' is missing a 'defaultValue'*")]
+    public async Task Decompiler_fails_explicitly_instead_of_silently_dropping_unsupported_constructs(string _, string templateJson, string expectedErrorPattern)
+    {
+        Func<Task> act = () => DecompileAsync(templateJson);
+        await act.Should().ThrowAsync<ConversionFailedException>().WithMessage(expectedErrorPattern);
+    }
+
+    [TestMethod]
+    public async Task Decompiler_emits_todo_for_non_builtin_extension_and_preserves_mismatched_module_guard_condition()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "extensions": {
+            "graph": {
+              "name": "MicrosoftGraph",
+              "version": "1.0.0"
+            }
+          },
+          "parameters": {
+            "deployMod": { "type": "bool" },
+            "otherCond": { "type": "bool" }
+          },
+          "resources": {
+            "m": {
+              "condition": "[parameters('deployMod')]",
+              "type": "Microsoft.Resources/deployments",
+              "apiVersion": "2022-09-01",
+              "name": "m",
+              "properties": {
+                "expressionEvaluationOptions": { "scope": "inner" },
+                "mode": "Incremental",
+                "template": {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "languageVersion": "2.0",
+                  "contentVersion": "1.0.0.0",
+                  "resources": {},
+                  "outputs": { "val": { "type": "string", "value": "hi" } }
+                }
+              }
+            }
+          },
+          "outputs": {
+            "matching": {
+              "type": "string",
+              "nullable": true,
+              "value": "[tryGet(tryGet(tryGet(if(parameters('deployMod'), reference('m'), null()), 'outputs'), 'val'), 'value')]"
+            },
+            "mismatched": {
+              "type": "string",
+              "nullable": true,
+              "value": "[tryGet(tryGet(tryGet(if(parameters('otherCond'), reference('m'), null()), 'outputs'), 'val'), 'value')]"
+            }
+          }
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().Contain("// TODO: Configure extension 'MicrosoftGraph@1.0.0'");
+        mainBicep.Should().Contain("output matching string? = m.?outputs.?val");
+        mainBicep.Should().Contain("output mismatched string? = (otherCond ? reference('m') : null).?outputs.?val.?value");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_handles_ternary_module_params_coalesce_property_access_and_nested_module_name_collisions()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "useDefault": { "type": "bool" },
+            "a": { "type": "object", "nullable": true },
+            "b": { "type": "object" }
+          },
+          "resources": {
+            "child": {
+              "type": "Microsoft.Resources/deployments",
+              "apiVersion": "2022-09-01",
+              "name": "outerChild",
+              "properties": {
+                "expressionEvaluationOptions": { "scope": "inner" },
+                "mode": "Incremental",
+                "parameters": {
+                  "val": "[if(parameters('useDefault'), createObject('value', 'default'), createObject('value', coalesce(parameters('a'), parameters('b')).name))]"
+                },
+                "template": {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "languageVersion": "2.0",
+                  "contentVersion": "1.0.0.0",
+                  "parameters": { "val": { "type": "string" } },
+                  "resources": {
+                    "child": {
+                      "type": "Microsoft.Resources/deployments",
+                      "apiVersion": "2022-09-01",
+                      "name": "innerChild",
+                      "properties": {
+                        "expressionEvaluationOptions": { "scope": "inner" },
+                        "mode": "Incremental",
+                        "template": {
+                          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                          "languageVersion": "2.0",
+                          "contentVersion": "1.0.0.0",
+                          "resources": {}
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().Contain("module child './nested_child.bicep'");
+        mainBicep.Should().Contain("val: (useDefault ? 'default' : (a ?? b).name)");
+
+        var outerChildUri = result.EntrypointUri.Resolve("./nested_child.bicep");
+        var innerChildUri = result.EntrypointUri.Resolve("./nested_child_1.bicep");
+        result.FilesToSave.Should().ContainKey(outerChildUri);
+        result.FilesToSave.Should().ContainKey(innerChildUri);
+        result.FilesToSave[outerChildUri].Should().Contain("module child './nested_child_1.bicep'");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_qualifies_primitive_types_shadowed_by_params_and_collapses_resource_derived_discriminators()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "definitions": {
+            "taggedUnion": {
+              "type": "object",
+              "discriminator": {
+                "propertyName": "computeType",
+                "mapping": {
+                  "DataFactory": {
+                    "type": "object",
+                    "metadata": {
+                      "__bicep_resource_derived_type!": {
+                        "source": "Microsoft.MachineLearningServices/workspaces/computes@2020-04-01#properties/properties/discriminator/mapping/DataFactory"
+                      }
+                    }
+                  },
+                  "Databricks": {
+                    "type": "object",
+                    "metadata": {
+                      "__bicep_resource_derived_type!": {
+                        "source": "Microsoft.MachineLearningServices/workspaces/computes@2020-04-01#properties/properties/discriminator/mapping/Databricks"
+                      }
+                    }
+                  },
+                  "foo": {
+                    "type": "object",
+                    "properties": {
+                      "computeType": { "type": "string", "allowedValues": ["foo"] },
+                      "bar": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "parameters": {
+            "string": { "type": "string", "defaultValue": "hello" }
+          },
+          "resources": {},
+          "outputs": {
+            "message": { "type": "string", "value": "[parameters('string')]" }
+          }
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().Contain("param string sys.string = 'hello'");
+        mainBicep.Should().Contain("output message sys.string = string");
+        mainBicep.Should().Contain("| resourceInput<'Microsoft.MachineLearningServices/workspaces/computes@2020-04-01'>.properties");
+        mainBicep.Should().Contain("computeType: 'foo'");
+        mainBicep.Should().Contain("bar: sys.string");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_does_not_overwrite_reserved_outer_file_from_nested_compile_time_import()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "resources": {
+            "child": {
+              "type": "Microsoft.Resources/deployments",
+              "apiVersion": "2022-09-01",
+              "name": "child",
+              "properties": {
+                "expressionEvaluationOptions": { "scope": "inner" },
+                "mode": "Incremental",
+                "template": {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "languageVersion": "2.0",
+                  "contentVersion": "1.0.0.0",
+                  "definitions": {
+                    "sharedType": {
+                      "type": "string",
+                      "metadata": {
+                        "__bicep_imported_from!": {
+                          "sourceTemplate": "main.bicep"
+                        }
+                      }
+                    }
+                  },
+                  "parameters": {
+                    "p": { "$ref": "#/definitions/sharedType" }
+                  },
+                  "resources": {}
+                },
+                "parameters": {
+                  "p": { "value": "hello" }
+                }
+              }
+            }
+          }
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        var nestedUri = result.EntrypointUri.Resolve("./nested_child.bicep");
+        mainBicep.Should().Contain("module child './nested_child.bicep'");
+        result.FilesToSave.Should().ContainKey(nestedUri);
+        result.FilesToSave[nestedUri].Should().Contain("type sharedType = string");
+        result.FilesToSave[nestedUri].Should().NotContain("import {");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_renames_function_declaration_on_symbol_collision()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "greet": { "type": "string" }
+          },
+          "functions": [
+            {
+              "namespace": "__bicep",
+              "members": {
+                "greet": {
+                  "parameters": [
+                    { "name": "name", "type": "string" }
+                  ],
+                  "output": {
+                    "type": "string",
+                    "value": "[format('Hello {0}', parameters('name'))]"
+                  }
+                }
+              }
+            }
+          ],
+          "resources": {},
+          "outputs": {
+            "result": {
+              "type": "string",
+              "value": "[__bicep.greet(parameters('greet'))]"
+            }
+          }
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().Contain("param greet string");
+        mainBicep.Should().Contain("func greet_FUNCTION(name string) string => 'Hello ${name}'");
+        mainBicep.Should().Contain("output result string = greet_FUNCTION(greet)");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_disambiguates_extension_alias_collisions_and_shadowed_primitives()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "extensions": {
+            "kubernetes": {
+              "name": "Kubernetes",
+              "version": "1.0.0"
+            },
+            "string": {
+              "name": "CustomExt",
+              "version": "1.0.0"
+            }
+          },
+          "parameters": {
+            "kubernetes": { "type": "string", "defaultValue": "k" }
+          },
+          "resources": {},
+          "outputs": {
+            "msg": { "type": "string", "value": "[parameters('kubernetes')]" }
+          }
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().MatchRegex(@"extension kubernetes\s+as kubernetes_extension");
+        mainBicep.Should().Contain("extension string");
+        mainBicep.Should().Contain("param kubernetes sys.string = 'k'");
+        mainBicep.Should().Contain("output msg sys.string = kubernetes");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_handles_single_collapsed_discriminator_min_int64_literal_and_explicit_non_nullable_primitives()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "definitions": {
+            "nullableStr": {
+              "type": "string",
+              "nullable": true
+            },
+            "onlyDerivedDiscriminator": {
+              "type": "object",
+              "discriminator": {
+                "propertyName": "computeType",
+                "mapping": {
+                  "DataFactory": {
+                    "type": "object",
+                    "metadata": {
+                      "__bicep_resource_derived_type!": {
+                        "source": "Microsoft.MachineLearningServices/workspaces/computes@2020-04-01#properties/properties/discriminator/mapping/DataFactory"
+                      }
+                    }
+                  },
+                  "Databricks": {
+                    "type": "object",
+                    "metadata": {
+                      "__bicep_resource_derived_type!": {
+                        "source": "Microsoft.MachineLearningServices/workspaces/computes@2020-04-01#properties/properties/discriminator/mapping/Databricks"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "extremeInt": {
+              "type": "int",
+              "allowedValues": [-9223372036854775808, 0]
+            }
+          },
+          "parameters": {
+            "plainNonNullable": {
+              "type": "string",
+              "nullable": false
+            },
+            "refNonNullable": {
+              "$ref": "#/definitions/nullableStr",
+              "nullable": false
+            }
+          },
+          "resources": {}
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().NotContain("@discriminator");
+        mainBicep.Should().Contain("type onlyDerivedDiscriminator = resourceInput<'Microsoft.MachineLearningServices/workspaces/computes@2020-04-01'>.properties");
+        mainBicep.Should().Contain("type extremeInt = -9223372036854775808 | 0");
+        mainBicep.Should().Contain("param plainNonNullable string");
+        mainBicep.Should().NotContain("param plainNonNullable string!");
+        mainBicep.Should().Contain("param refNonNullable nullableStr!");
+    }
+
+    private static JToken RecompileWithSymbolicNames(string bicepContent)
+    {
+        var bicepConfig = """
+        {
+          "experimentalFeaturesEnabled": {
+            "symbolicNameCodegen": true,
+            "resourceTypedParamsAndOutputs": true
+          }
+        }
+        """;
+        var compileResult = CompilationHelper.Compile(
+            new ServiceBuilder(),
+            ("main.bicep", bicepContent),
+            ("bicepconfig.json", bicepConfig));
+        compileResult.Template.Should().NotBeNull("decompiled Bicep should compile cleanly");
+        return compileResult.Template!;
+    }
+
+    [TestMethod]
+    public async Task Decompiler_preserves_secure_decorator_on_complex_and_resource_derived_types_across_roundtrip()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "dictSecret": {
+              "type": "secureObject",
+              "additionalProperties": { "type": "string" }
+            },
+            "objSecret": {
+              "type": "secureObject",
+              "properties": {
+                "token": { "type": "string" }
+              }
+            },
+            "unionSecret": {
+              "type": "secureString",
+              "allowedValues": ["a", "b"]
+            },
+            "derivedSecret": {
+              "type": "secureString",
+              "metadata": {
+                "__bicep_resource_derived_type!": {
+                  "source": "Microsoft.Storage/storageAccounts@2022-09-01#properties/location"
+                }
+              }
+            }
+          },
+          "resources": {}
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        var recompiled = RecompileWithSymbolicNames(mainBicep);
+
+        recompiled["parameters"]!["dictSecret"]!["type"]!.ToString().Should().BeEquivalentTo("secureObject");
+        recompiled["parameters"]!["objSecret"]!["type"]!.ToString().Should().BeEquivalentTo("secureObject");
+        recompiled["parameters"]!["unionSecret"]!["type"]!.ToString().Should().BeEquivalentTo("secureString");
+        recompiled["parameters"]!["derivedSecret"]!["type"]!.ToString().Should().BeEquivalentTo("secureString");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_preserves_scope_and_child_full_name_semantics_across_roundtrip()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "resources": {
+            "scopedVnet": {
+              "existing": true,
+              "type": "Microsoft.Network/virtualNetworks",
+              "apiVersion": "2023-05-01",
+              "resourceGroup": "other-rg",
+              "name": "scoped-vnet"
+            },
+            "localSubnet": {
+              "existing": true,
+              "type": "Microsoft.Network/virtualNetworks/subnets",
+              "apiVersion": "2023-05-01",
+              "name": "scoped-vnet/default"
+            },
+            "vnet": {
+              "type": "Microsoft.Network/virtualNetworks",
+              "apiVersion": "2023-05-01",
+              "name": "my-vnet",
+              "location": "eastus"
+            },
+            "subnet": {
+              "type": "Microsoft.Network/virtualNetworks/subnets",
+              "apiVersion": "2023-05-01",
+              "name": "my-vnet/default",
+              "dependsOn": ["vnet"]
+            }
+          },
+          "outputs": {
+            "subnetFullName": {
+              "type": "string",
+              "value": "[resourceInfo('subnet').name]"
+            }
+          }
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().NotContain("parent:");
+
+        var recompiled = RecompileWithSymbolicNames(mainBicep);
+        recompiled["resources"]!["scopedVnet"]!["resourceGroup"]!.ToString().Should().Be("other-rg");
+        recompiled["resources"]!["localSubnet"]!["resourceGroup"].Should().BeNull();
+        recompiled["outputs"]!["subnetFullName"]!["value"]!.ToString().Should().Be("my-vnet/default");
+    }
+
+    [TestMethod]
+    public async Task Decompiler_preserves_case_sensitive_condition_guard_across_roundtrip()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "environment": { "type": "string" }
+          },
+          "resources": {
+            "sa": {
+              "condition": "[equals(parameters('environment'), 'Prod')]",
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "mysa",
+              "location": "eastus",
+              "sku": { "name": "Standard_LRS" },
+              "kind": "StorageV2"
+            }
+          },
+          "outputs": {
+            "endpoint": {
+              "type": "string",
+              "nullable": true,
+              "value": "[tryGet(if(equals(parameters('environment'), 'prod'), reference('sa'), null()), 'primaryEndpoints', 'blob')]"
+            }
+          }
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().Contain("((environment == 'prod') ? sa.properties : null).?primaryEndpoints.blob");
+
+        var recompiled = RecompileWithSymbolicNames(mainBicep);
+        recompiled["outputs"]!["endpoint"]!["value"]!.ToString().Should().Contain("'prod'");
+    }
+
+    [TestMethod]
+    [DataRow("""{"type":"array","prefixItems":[{"type":"string"}],"items":{"type":"int"}}""")]
+    [DataRow("""{"type":"array","prefixItems":[{"type":"string"}],"items":true}""")]
+    [DataRow("""{"type":"array","prefixItems":[{"type":"string"}]}""")]
+    public async Task Decompiler_rejects_prefixItems_without_items_false(string schemaJson)
+    {
+        var template = $$"""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "definitions": {
+            "badTuple": {{schemaJson}}
+          },
+          "resources": {}
+        }
+        """;
+
+        var act = async () => await DecompileAsync(template);
+        await act.Should().ThrowAsync<ConversionFailedException>()
+            .WithMessage("*prefixItems*items*false*");
+    }
+
+    [TestMethod]
+    [DataRow("\"definitions\": []", "definitions")]
+    [DataRow("\"functions\": {}", "functions")]
+    public async Task Decompiler_rejects_unexpected_top_level_template_property_types(string sectionJson, string propertyName)
+    {
+        var template = $$"""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          {{sectionJson}},
+          "resources": {}
+        }
+        """;
+
+        var act = async () => await DecompileAsync(template);
+        await act.Should().ThrowAsync<ConversionFailedException>()
+            .WithMessage($"*Unexpected type for template property '{propertyName}'*");
     }
 }

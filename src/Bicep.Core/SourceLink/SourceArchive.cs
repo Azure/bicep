@@ -6,9 +6,10 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using Bicep.Core.Artifacts;
+using Bicep.Core.Artifacts.References;
 using Bicep.Core.Extensions;
-using Bicep.Core.Registry;
-using Bicep.Core.Registry.Oci;
+using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Text;
 using Bicep.Core.Utils;
@@ -95,8 +96,10 @@ namespace Bicep.Core.SourceLink
             return BinaryData.FromStream(stream);
         }
 
-        public static SourceArchive CreateFrom(SourceFileGrouping sourceFileGrouping)
+        public static SourceArchive CreateFrom(Compilation compilation)
         {
+            var sourceFileGrouping = compilation.SourceFileGrouping;
+
             if (sourceFileGrouping.EntryPoint is not BicepFile)
             {
                 throw new InvalidOperationException("The entry point must be a Bicep file.");
@@ -105,8 +108,7 @@ namespace Bicep.Core.SourceLink
             var metadataBySourceFile = CreateMetadataBySourceFile(sourceFileGrouping);
             var sourceDocumentLink = CreateSourceFileLinks(sourceFileGrouping, metadataBySourceFile);
             var entryPointPath = metadataBySourceFile[sourceFileGrouping.EntryPoint].Path;
-            var bicepVersion = sourceFileGrouping.EntryPoint.LoadFeatures().AssemblyVersion;
-            var metadata = new SourceArchiveMetadata(CurrentMetadataVersion, bicepVersion, entryPointPath, [.. metadataBySourceFile.Values], sourceDocumentLink);
+            var metadata = new SourceArchiveMetadata(CurrentMetadataVersion, compilation.BicepVersion.AssemblyFileVersion, entryPointPath, [.. metadataBySourceFile.Values], sourceDocumentLink);
             var fileEntries = metadataBySourceFile.ToFrozenDictionary(x => x.Value.ArchivePath, x => x.Key.Text);
 
             return new SourceArchive(metadata, fileEntries);
@@ -123,11 +125,11 @@ namespace Bicep.Core.SourceLink
                     continue;
                 }
 
-                foreach (var artifactResolutionInfo in grouping)
+                foreach (var dependency in grouping)
                 {
-                    if (artifactResolutionInfo.Syntax is { Path: { } path } &&
-                        artifactResolutionInfo.Result.TryUnwrap() is { } fileHandle &&
-                        sourceFileGrouping.SourceFileLookup.TryGetValue(fileHandle.Uri, out var sourceFileResult) &&
+                    if (dependency.Syntax is { Path: { } path } &&
+                        dependency is ArtifactDependency.Loaded { Artifact: ModuleArtifact artifact } &&
+                        sourceFileGrouping.SourceFileLookup.TryGetValue(artifact.EntryPoint.Uri, out var sourceFileResult) &&
                         sourceFileResult.IsSuccess(out var referencedFile) &&
                         ShouldArchiveSourceFile(referencedFile))
                     {
@@ -204,19 +206,14 @@ namespace Bicep.Core.SourceLink
             };
 
             var sourceArtifactIdBySourceFileUri = sourceFileGrouping.ArtifactLookup.Values
-                .Where(x => x.Result.IsSuccess() && x.Reference is OciArtifactReference { Type: ArtifactType.Module })
-                .DistinctBy(x => x.Result.Unwrap().Uri)
-                .ToDictionary(x => x.Result.Unwrap().Uri, x =>
-                {
+                .OfType<ArtifactDependency.Loaded>()
+                .Select(x => x.Artifact)
+                .OfType<ModuleArtifact>()
+                .Where(x => x.Reference is OciArtifactReference)
+                .DistinctBy(x => x.EntryPoint.Uri)
+                .ToDictionary(x => x.EntryPoint.Uri, x =>
                     // Only include sourceArtifactId for those that were published with source.
-                    if (x.Reference is OciArtifactReference moduleArtifactReference &&
-                        moduleArtifactReference.TryLoadSourceArchive().IsSuccess())
-                    {
-                        return moduleArtifactReference.FullyQualifiedReference;
-                    }
-
-                    return null;
-                });
+                    x.TryGetSources().IsSuccess() ? x.Reference.FullyQualifiedReference : null);
 
             var entryPointDirectoryUri = sourceFileGrouping.EntryPoint.FileHandle.Uri.Resolve(".");
             var cacheRootDirectoryUri = sourceFileGrouping.EntryPoint.LoadFeatures().CacheRootDirectory.Uri;

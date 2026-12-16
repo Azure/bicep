@@ -105,7 +105,7 @@ The language server expands a module whose Bicep source it can read:
   not the user's to fix, so its nodes never report errors.
 - Any other remote module is a leaf whose `sourceStatus` says why it shows no children:
 
-  | `sourceStatus` | Meaning                                                              | Module toggle                   |
+  | `sourceStatus` | Meaning                                                              | Fold button (toolbar and menu)  |
   | -------------- | -------------------------------------------------------------------- | ------------------------------- |
   | `unrestored`   | A registry module not in the cache yet                               | Expand: restores, then opens    |
   | `error`        | Its restore failed, or its archive cannot be read; see `sourceError` | Error color; expand tries again |
@@ -121,8 +121,9 @@ restores anything, and nothing in the designer restores a module in the backgrou
 retry after an error forces the restore, so it does not report the failure the module dispatcher
 remembers; a forced restore now clears that memory. The restore does not recompile the document, whose
 compilation does not depend on the module. When it settles the webview fetches the graph, and opens the
-module if its children arrived; otherwise the toggle shows the new status. Until the module has opened
-(its children laid out) or shows its new status, its toggle shows a progress ring and is disabled; the
+module if its children arrived; otherwise the fold button shows the new status, and an error also shows as
+an icon in the module's header. Until the module has opened (its children laid out) or shows its new
+status, its header and fold button show a progress ring and the button is disabled; the
 restoring modules are core view state, so a restore already running is not started again.
 
 Children can also arrive without the user asking: the language server restores the registry modules a
@@ -147,11 +148,11 @@ the graph) yields `layoutFailed`.
 
 The response status controls the next step:
 
-| Status         | Client action                                 |
-| -------------- | --------------------------------------------- |
-| `ok`           | Apply node positions and fit the graph bounds |
-| `graphChanged` | Reconcile and retry the same layout mode      |
-| `layoutFailed` | Reveal the graph at its current positions     |
+| Status         | Client action                              |
+| -------------- | ------------------------------------------ |
+| `ok`           | Apply node positions; frame a hidden graph |
+| `graphChanged` | Reconcile and retry the same layout mode   |
+| `layoutFailed` | Reveal the graph at its current positions  |
 
 Source locations are resolved on demand through `document/revealNode` and are not stored in graph
 metadata. The language server answers with the declaring document's URI: a file, or a read-only
@@ -177,7 +178,11 @@ the error count do not invalidate layout.
 After an invalidating change, the webview renders and measures the graph. It requests layout only when
 topology or dimensions differ from the last successful layout input.
 
-- Automatic layout may skip unchanged input and fits the viewport after success.
+- Automatic layout may skip unchanged input. A graph that was just opened or replaced springs out from the middle of the view,
+  and the camera zooms to frame it in step with the nodes. The zoom finishes early, so the graph never grows past
+  its final size on screen and shrinks back. A visible graph keeps its camera: its nodes
+  move to the new layout around the node nearest the middle of the view, as in a reset, since zooming
+  while nodes move makes the whole graph appear to shrink. Fit View frames it on request.
 - **Reset Graph Layout** bypasses the unchanged-input check and preserves the viewport. It also keeps the
   node nearest the middle of the view where it is and moves the new layout around it, rather than
   centering the layout's box, which would shift every node when opening or closing a container has
@@ -202,8 +207,8 @@ the module was. The module then opens around them with the same single morph and
 module. If that layout fails they are placed at the module's center rather than left hidden. The opened
 module may overlap its neighbors until the user runs Reset Layout.
 The camera and unrelated nodes stay fixed. Under reduced motion the frame snaps and nothing fades.
-Collapsing or expanding is an undo step that replays as the toggle does, so a step is always undone in the
-collapse state it was recorded in. Like a drag, the toggle is ignored while a source edit or Reset Layout is
+Collapsing or expanding is an undo step that replays as the fold button does, so a step is always undone in
+the collapse state it was recorded in. Like a drag, folding is ignored while a source edit or Reset Layout is
 in flight.
 
 ### Positions and drawing
@@ -245,8 +250,27 @@ Later stages extend these boundaries rather than move them:
   added the `subgraph` layout, which places a module's new children around it; keeping placed
   nodes fixed in a whole-graph layout is still open. Resource containers (stage 4) followed suit: they
   render through the same `ContainerNode` as modules, and `isCollapsible` is "has children".
-- Selection (stage 5) is view state beside focus. The canvas raises it through `Graph`, and dragging a
-  selection moves several nodes through the same position rules.
+- Selection (stage 5) is a set of node IDs in core view state beside focus. Selecting one node also
+  focuses and raises it; dragging an unselected node raises it without changing selection, and
+  dragging a node in a multiple selection moves every selected subtree in one undo step. Graph
+  refreshes prune removed or hidden selections, and collapsing a container replaces its selected
+  descendants with the container. Selection is not an undo step.
+- `Viewport` takes a `mode` (`pan`, its default, or `select` or `hand`, which the canvas uses) that decides what a left
+  press does, through a `PanZoom` filter: `select` draws a marquee on the background instead of
+  panning (and from a node when Alt, Ctrl, or Cmd is held, which `Graph`'s `marqueeOnModifiedDrag`
+  lets through by not starting the node drag), and `hand` disables node drags so the press pans. In
+  `select` and `hand`, a right press pans, and a right click without travel is reported as a
+  context-menu request on release, so a right drag never opens a menu; `pan` mode ignores right presses. `lib/graph` hit-tests the marquee against drawn node boxes
+  (`getNodeIdsInMarquee`); the canvas feature turns clicks, marquees, and right clicks into
+  selection changes and owns the V/H shortcuts and hold-Space, which switches to the
+  hand tool while Space is held. The cursors live in `ui/cursors.ts`:
+  the app's default arrow, the pointing hand for clickable controls, and the tool cursors, whose
+  shapes the dock reuses as icons. `Viewport` takes the tool's `cursor` and a
+  `grabbingCursor` shown while panning; without the latter, panning hides the
+  pointer behind the translucent grab indicator. In `select`, a press on a node shows neither.
+- The node context menu is a screen-space canvas sibling of the viewport, not graph content, and
+  opens only for a single selection. It exposes source navigation only; source-editing actions,
+  and a floating node toolbar for them, are deferred.
 - Rename (stage 6) remaps IDs in the view state, the positions map, and the undo history.
 - Placeholders (stage 7) stay outside the graph; a committed drop becomes a position. A module dropped
   collapsed is added to the collapsed set before its node arrives. Keeping placed nodes fixed while
@@ -392,8 +416,8 @@ only durable source of truth.
   nothing and never shows the preview. Escape during a drag is consumed
   in the capture phase so it cancels the drag without also dismissing the palette.
 
-The creation dock is a bottom-center `FloatingPanel` that shows only available
-tools (currently Resources) and keeps a minimum width of three tools. It shares the app's bottom chrome
+The dock is a bottom-center `FloatingPanel` toolbar: the Select (`V`) and Hand (`H`) navigation modes,
+a divider, then the available creation tools (currently Resources). It shares the app's bottom chrome
 grid with the status: the status sits at the left, shows only errors (a link to the Problems panel) or
 the empty state, and truncates before it can reach the dock. Both keep the same 16px inset from the
 bottom edge that the other chrome keeps from the top, so their bottom edges line up. As the primary
@@ -492,7 +516,8 @@ CSS variable on `<html>`. [atoms.ts](../src/ui/theme/atoms.ts) observes both and
   ([themes.ts](../src/ui/theme/themes.ts)): light, dark, high contrast, or high contrast light.
 - With `bicep.visualizer.matchColorTheme` on, [color-theme.ts](../src/ui/theme/color-theme.ts)
   builds the theme from about twenty theme colors: the editor background for the canvas, the editor
-  foreground for text, focus and link colors for accents, chart colors for modules and success,
+  foreground for text, focus and link colors for accents (including the selection ring and the
+  selection marquee), chart colors for modules and success,
   error colors, and toolbar and scrollbar colors. Translucent colors are composited into solid
   surfaces. `descriptionForeground` is not used: nearly every theme leaves it at the workbench's
   default gray.
@@ -530,7 +555,7 @@ CSS variable on `<html>`. [atoms.ts](../src/ui/theme/atoms.ts) observes both and
 | Core layout     | Node positions (centers), including those of hidden nodes                             |
 | `lib/graph`     | Shown nodes and edges, measured sizes, drawn boxes, animation, and paint order        |
 | Canvas          | The rendered surface and its drop target                                              |
-| Dock            | Creation tools and palette launcher                                                   |
+| Dock            | Select/Hand navigation modes, creation tools, and palette launcher                    |
 | Palette         | Catalog, search, browsing view, recent types, drag state, and preview                 |
 | Export          | Export options, preview visibility, target element, and progress                      |
 | Status          | User-facing graph status, derived from core graph facts                               |
@@ -555,7 +580,7 @@ through the canvas's `useCanvasDropTarget`.
 | Source step can no longer replay exactly    | Disable it until a graph update confirms it |
 | Workspace edit rejected                     | Remove pending state and log the failure    |
 | Required values are unresolved              | Emit empty values for later source editing  |
-| Remote module source cannot be shown        | Explain it on the module's toggle           |
+| Remote module source cannot be shown        | Explain it on the module's fold button      |
 
 Graph reconciliation silently discards stale history entries when resources disappear. Failed
 designer actions are logged to the webview console, without an in-canvas notification.

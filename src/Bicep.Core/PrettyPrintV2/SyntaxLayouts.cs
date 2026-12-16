@@ -420,7 +420,8 @@ namespace Bicep.Core.PrettyPrintV2
                 syntax.Children,
                 syntax.CloseBracket,
                 separator: LineOrCommaSpace,
-                padding: LineOrEmpty);
+                padding: LineOrEmpty,
+                forceBreak: StartsWithNewline(syntax.Children) && syntax.Items.Any(x => x.Decorators.Any()));
 
         private IEnumerable<Document> LayoutTypeDeclarationSyntax(TypeDeclarationSyntax syntax) =>
             this.LayoutLeadingNodes(syntax.LeadingNodes)

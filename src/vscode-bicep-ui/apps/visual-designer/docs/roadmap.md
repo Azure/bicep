@@ -6,8 +6,8 @@ criteria. Uncompleted stages are not a commitment to a particular release. See
 
 ## Product principles
 
-- Preserve the graph-viewing experience when editing is disabled: pan, zoom, local node repositioning,
-  focus, double-click-to-source, reset layout, and export must continue to work.
+- Preserve the graph-viewing experience when editing is disabled: pan, zoom, selection, local node
+  repositioning, double-click-to-source, reset layout, and export must continue to work.
 - Keep Bicep source as the source of truth for resources and modules. Visual graph positions and
   transient creation previews must not silently modify it.
 - Keep creation **drag-first**. Do not add click-to-create as an alternate mouse gesture; a dragged
@@ -20,33 +20,40 @@ criteria. Uncompleted stages are not a commitment to a particular release. See
 
 ## Current baseline
 
-- `bicep.visualizer.experimental.enableResourceEditing` defaults to false and currently hides the
-  creation dock. Viewer interactions remain available; resource creation is the only implemented
-  resource-editing feature so far.
+- `bicep.visualizer.experimental.enableResourceEditing` defaults to false and controls only the
+  dock's Resources tool; resource creation is the only implemented resource-editing feature so far.
 - The dock has only a working Resources tool; unimplemented tools are not shown. The resource palette is
   drag-only, with a type catalog, API-version choice, and Featured, Recent (session-local), and All
   browsing views; search covers the whole catalog.
+- The dock also offers Select (`V`) and Hand (`H`), whatever the setting: click, modifier-click,
+  and marquee multi-selection, moving a selection together, right-drag and hold-Space panning, and
+  a node context menu with Go to Source and Collapse/Expand. Hand pans from nodes without moving or
+  selecting them.
+- A node toolbar floats above the node the pointer rests on, or else the one selected node, with
+  Go to Source and, for containers, Collapse/Expand, at screen size whatever the zoom. It replaces
+  the fold toggle containers used to draw in their headers, which keep only restore progress and
+  error status icons.
 - The visualizer follows the VS Code theme **kind** (light, dark, high contrast) using curated graph
   palettes by default. The optional `bicep.visualizer.matchColorTheme` setting instead derives the
   colors from the active color theme, falling back to the curated palette where a theme color is
   missing or lacks contrast. Export offers Current and explicit theme choices.
 - A correlated resource drop and undo of its independent creation preserve the other
   nodes' positions and the camera. Edge changes and other topology changes can still reflow the
-  graph; automatic layout currently fits the viewport.
+  graph; automatic layout frames a newly opened graph but keeps the camera for one already shown.
 - Node clicks use total pointer travel to distinguish dragging, and cancellation does not change
-  focus. With resource editing off, the creation dock is absent without disabling viewer gestures.
+  focus or selection.
 - Bicep source edits use a version-checked `WorkspaceEdit` and VS Code's dirty-file/undo behavior;
   the host also rejects resource creation when editing is disabled. Resource creation, node drags,
   and Reset Layout share a session-local **Undo/Redo** timeline through the history-bar buttons
   and shortcuts while the designer has focus.
   Source replay validates document version and contents; visual layout is not persisted.
-- Graph nodes do not currently distinguish deployed from `existing` resources. Node IDs contain
-  symbolic names; a rename can look like removal and addition to the graph.
+- Graph nodes do not currently distinguish deployed from `existing` resources (stage 7 adds this).
+  Node IDs contain symbolic names; a rename can look like removal and addition to the graph.
 - Local modules, and registry modules whose published Bicep source is in the local module cache,
   expand as containers with child resources and can be collapsed manually to look like resource
   nodes. Collapse state is session-local, survives graph refreshes while IDs remain stable,
   and does not edit Bicep source or move the camera and unrelated nodes. A remote module whose source
-  cannot be shown has a disabled toggle that says why, and one whose restore failed can be retried.
+  cannot be shown has a disabled fold button that says why, and one whose restore failed can be retried.
 
 These details are documented in [Architecture](./architecture.md), the
 [dock](../src/features/dock/components/Dock.tsx),
@@ -57,7 +64,7 @@ These details are documented in [Architecture](./architecture.md), the
 
 ## Recommended delivery order
 
-Stages 0 through 3 are complete. Dependencies, not calendar dates, gate the remaining stages. Stage 4
+Stages 0 through 5, and the node toolbar that starts stage 6 (6a), are complete. Dependencies, not calendar dates, gate the remaining stages. Stage 4
 is viewer-only: it makes no source edits, does not depend on the editing setting, and benefits
 everyone who views a graph, so it comes first.
 
@@ -66,34 +73,33 @@ the camera or unaffected nodes, and keeps the positions of hidden nodes, which s
 stage 7 also need; they still need layout that keeps placed nodes fixed, which stage 2 does not
 provide. A collapsed module also gives module drops (stages 7 and 8) a compact initial form that
 avoids a large reflow (a module can be marked collapsed before its node arrives), and lets rename
-(stage 6) preserve collapsed state from the start. Stage 4 is implemented and awaits review; the editing stages do not
-wait for it.
+(stage 6) preserve collapsed state from the start. Stage 4 is merged.
 
 Resource placeholders in stage 7 depend only on the stage 0 mutation and layout rules, so they can
 proceed alongside stages 5 and 6; module references also build on stage 2. The order within stages
 6 and 7 can respond to user feedback.
 
-| Stage                                 | Deliverable                                                                    | Depends on | Exit criterion                                                                                    |
-| ------------------------------------- | ------------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------- |
-| 0. Foundations (complete)             | Viewer regression coverage, gesture fix, mutation rules, undo/layout rules     | —          | Disabled editing still behaves as before; every source mutation is version-checked and reversible |
-| 1. Low-risk discovery (complete)      | Optional VS Code theme matching; Featured/All and then Recent palette views    | —          | Theme and palette changes do not create source edits or surprise existing viewers                 |
-| 2. Module presentation (complete)     | Distinct collapsed-module styling and manual collapse/expand                   | 0          | Local modules toggle without source edits or loss of graph context                                |
-| 3. Remote-module expansion (complete) | Linked-source remote modules with child resources                              | 2          | Remote children and source links work; unavailable source is explicit                             |
-| 4. Resource containers                | Source-defined RG/MG/VNet/subnet containers                                    | 2          | Agreed containment rules yield readable nested containers in themes and exports                   |
-| 5. Interaction model                  | Experimental Select/Hand, selection state, contextual toolbar and context menu | 0          | Gestures and shortcuts are predictable without changing the default viewer mode                   |
-| 6. Focused source edits               | LSP-backed rename, then Convert to existing                                    | 5          | Edits preview/validate correctly, preserve graph context, and undo/redo in the editor             |
-| 7. Drag-first creation                | Placeholder-first resources; references to existing local modules              | 0, 2       | Cancel does not edit or lay out the graph; commit honors the placement/layout contract            |
-| 8. Module authoring                   | New local module files                                                         | 7          | The new file and parent declaration are one previewed, undoable operation                         |
-| 9. Module refactoring                 | Multi-select and Extract to Module                                             | 5, 8       | A language-server refactoring safely rewrites files and references in one operation               |
+| Stage                                 | Deliverable                                                                 | Depends on | Exit criterion                                                                                    |
+| ------------------------------------- | --------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------- |
+| 0. Foundations (complete)             | Viewer regression coverage, gesture fix, mutation rules, undo/layout rules  | —          | Disabled editing still behaves as before; every source mutation is version-checked and reversible |
+| 1. Low-risk discovery (complete)      | Optional VS Code theme matching; Featured/All and then Recent palette views | —          | Theme and palette changes do not create source edits or surprise existing viewers                 |
+| 2. Module presentation (complete)     | Distinct collapsed-module styling and manual collapse/expand                | 0          | Local modules toggle without source edits or loss of graph context                                |
+| 3. Remote-module expansion (complete) | Linked-source remote modules with child resources                           | 2          | Remote children and source links work; unavailable source is explicit                             |
+| 4. Resource containers (complete)     | Source-defined RG/MG/VNet/subnet containers                                 | 2          | Agreed containment rules yield readable nested containers in themes and exports                   |
+| 5. Interaction model (complete)       | Select/Hand, multi-selection, and node context menu                         | 0          | Gestures and shortcuts are predictable, and every viewing action keeps a gesture                  |
+| 6. Node actions and rename            | Node toolbar (complete), then LSP-backed rename                             | 5          | Explicit edits validate correctly, preserve graph context, and undo/redo in the editor            |
+| 7. Drag-first creation                | Placeholder-first new or `existing` resources; existing local modules       | 0, 2       | Cancel does not edit or lay out the graph; commit honors the placement/layout contract            |
+| 8. Module authoring                   | New local module files                                                      | 7          | The new file and parent declaration are one previewed, undoable operation                         |
+| 9. Module refactoring                 | Extract to Module from a multiple selection                                 | 5, 8       | A language-server refactoring safely rewrites files and references in one operation               |
 
 ### Stage 0: viewer safety and undo foundation (complete)
 
 1. Click-versus-drag detection uses **total pointer travel since pointer-down** and a four-pixel
    threshold. A `pointercancel` does not focus or select a node. Regression tests cover slow,
    multi-event drags and true clicks.
-2. Preserve the flag-off experience: no editing dock or editing-only shortcut interception; existing
-   focus, local drag, background pan, zoom, double-click-to-source, status, and export stay usable.
-3. Editing controls and gestures are not rendered or bound when the setting is off. The extension
+2. Preserve the flag-off experience: no resource creation UI; local drag, pan, zoom,
+   double-click-to-source, status, and export stay usable.
+3. Resource creation is not rendered when the setting is off. The extension
    rechecks the setting before applying a resource edit, preserves document-version validation,
    and logs failures without showing canvas notifications.
 4. The resource-editing opt-in gates resource actions. Module source editing is not implicitly
@@ -138,10 +144,11 @@ Favorites, waits on the same user-wide versus workspace decision.
 **Collapsed appearance.** A collapsed module is laid out like a resource node: the colored
 folder icon, the symbolic name, and a `MODULE` type label. The expanded container's header shows
 the smaller folder icon, the name, and the same `MODULE` label inline, the pattern every container
-header follows (see [stage 4](#stage-4-resource-containers-implemented-pending-review)). An expanded frame is a region rather
+header follows (see [stage 4](#stage-4-resource-containers-complete)). An expanded frame is a region rather
 than an object, so it casts no shadow: only nodes and collapsed containers stand above the canvas.
 A trailing toggle uses VS Code's `unfold` (expand) and `fold` (collapse) codicons, the same vocabulary as
-editor folding. The toggle appears while the module is hovered or selected, or when it has keyboard focus, so
+editor folding. (Stage 6 replaced this toggle with the node toolbar's fold button; see
+[stage 6](#stage-6-node-actions-and-rename).) The toggle appears while the module is hovered or selected, or when it has keyboard focus, so
 graphs with many modules stay uncluttered. The same focus, error, collection, theme, and export
 treatment applies in either state, and exports omit the toggle.
 
@@ -182,7 +189,7 @@ icon, collapsed or expanded, so it can be told from a local module at a glance. 
 with `isRemote`. The cloud is drawn in a darker gold from the folder itself, like the folder's tab, so
 it reads as one icon in every theme rather than as a badge added on top.
 
-### Stage 4: resource containers (implemented, pending review)
+### Stage 4: resource containers (complete)
 
 Draw a resource as a container around the declarations the source places inside it, such as a
 resource group (RG) around its modules or a virtual network (VNet) around its subnets. Containment
@@ -271,7 +278,8 @@ headers, so the distinction holds in every theme, in high contrast, and in grays
   not told apart by border style, tint, or accent: those fight the theme and vanish in high
   contrast.
 - **Collapsed:** a collapsed resource container is its resource node. Like a collapsed module, it
-  reveals the expand toggle on hover, selection, or keyboard focus rather than always.
+  reveals the expand toggle on hover, selection, or keyboard focus rather than always. Stage 6
+  moved this toggle into the node toolbar.
 - **Shared treatment:** focus, error, collection, theme matching, and export behave as for
   modules, and exports omit the toggle.
 
@@ -290,54 +298,189 @@ covers crossing-edge paint order, projection and collapse of resource containers
 invalidation on reparenting. Playwright or manual checks cover nesting depth, both
 high-contrast themes, theme matching, and exports.
 
-### Stage 5: navigation and selection
+### Stage 5: navigation and selection (complete)
 
-- In experimental editing mode, Select (`V`) selects nodes and permits node repositioning; Hand
-  (`H`) pans even when the pointer starts on a node. Retain empty-canvas panning in Select until a
-  marquee interaction is deliberately designed. Consider Space as a temporary Hand override.
-- Scope shortcuts to the focused designer webview, not the whole VS Code window. Do not intercept text input
-  in palette search, inline names, or the source editor. Show the active mode and an appropriate
-  cursor.
-- Separate _selected nodes_ from the current single-node focus/z-order state as multi-selection
-  becomes necessary. Add a compact contextual toolbar and a node-specific context menu
-  with Go to Source before adding edit actions.
-- With editing enabled, double-clicking a node, or clicking a node that is already selected, enters
-  inline rename (stage 6), and Go to Source moves to the contextual toolbar and context menu. With
-  editing disabled, double-click keeps revealing source. A second click that starts a drag moves the
-  node instead of entering rename, using the stage 0 total-travel threshold.
-- Roll out mode switching without changing the existing gestures for people who have not opted into
-  editing. Fix the accidental selection problem in stage 0 rather than relying on modes to hide it.
+- The dock offers Select (`V`) and Hand (`H`), whether or not resource editing is enabled; the
+  setting only adds the Resources tool after them. In
+  Select, a click selects one node, Shift/Ctrl/Cmd+click toggles a node in the selection, and a
+  drag on the background draws a marquee selecting the nodes it touches (a container only when
+  enclosed, and then together with everything inside it); a modified marquee adds to the
+  selection. Dragging a node moves it, or every selected node when it belongs to a multiple
+  selection, as one undo step; a node moves once even when its container is selected too. In
+  Hand, a left drag pans even when it starts on a node, and never changes selection or moves
+  nodes. A right drag pans in either tool. The designer draws its own cursors, styled like a node
+  (a filled shape with a thin outline and a soft shadow) and colored like the dock's icons: the
+  outline in the icon color and the fill in the dock's surface, in every theme including matched
+  ones. They are the Codicon `cursor` arrow for Select
+  and as the default everywhere in the designer, a pointing hand over buttons and other clickable
+  controls, and an outlined open hand for Hand and the palette's drag handles that closes while
+  panning or dragging. Text fields keep the text cursor. A pan shows the closed hand, and
+  pressing or dragging a node with Select shows no indicator at all. The active tool is marked without an accent color. In
+  either tool, a trackpad's two-finger swipe pans (Shift+wheel pans
+  horizontally), and a pinch, a mouse wheel, or Ctrl/Cmd+wheel zooms. Browsers do not report the
+  wheel's device, so a mouse wheel is recognized by its notch-sized steps, at any window zoom up to
+  250%. Holding
+  Space switches to Hand until it is released (the dock shows Hand meanwhile), so trackpads can
+  also drag-pan without changing tools; Space keeps its usual meaning while a button or other control has
+  focus, and in text fields.
+- A module's frame is a drag handle, so a plain marquee cannot start on it. Alt/Option+drag, or
+  Ctrl/Cmd+drag, starts a marquee anywhere, including on a node or inside a module's frame, so
+  selecting some of a module's nodes is a modified drag inside it. Together: click a module to select
+  it alone, modified-drag inside it to select some of its nodes, and drag a marquee around it to
+  select it and everything inside. Shift/Ctrl/Cmd+click also adds individual children. Several Linux
+  window managers (KDE, Xfce, and some GNOME setups) take Alt+drag to move windows, so it may never
+  reach the designer there; Ctrl+drag is the alternative. A Ctrl/Cmd marquee adds to the selection,
+  as other modified marquees do.
+- Shortcuts are scoped to the designer webview. Text fields, composition, and modified shortcuts
+  are not intercepted. A left drag on the background now draws a marquee rather than panning, for
+  everyone: pan with Hand, hold Space, right-drag, or the wheel.
+- Selection is separate from focus and paint order. Dragging an unselected node raises it without
+  selecting it. Blank-canvas clicks and Escape clear selection. Refreshes preserve surviving
+  selections; collapsing a container replaces its selected descendants with the container, and
+  removed nodes are forgotten.
+- A right click that leaves exactly one node selected opens that node's context menu with Go to
+  Source; right-clicking an unselected node selects it first, and no menu opens while several
+  nodes are selected. Shift+F10 or the Context Menu key opens the menu for a single selected node,
+  Escape dismisses it without clearing selection, and keyboard focus returns to the canvas. There
+  is no floating node toolbar until there are actions beyond Go to Source; stage 6 adds one.
+- Double-click still reveals source in Select; Hand does not reveal source.
+  The stage 6 proposal keeps this gesture in both viewing and editing mode, and introduces explicit
+  rename actions instead of making a second click on a selected node start editing.
 
-### Stage 6: focused Bicep edits
+### Stage 6: node actions and rename
 
-**Rename symbolic name.** Double-click a node or click an already selected node to edit its name
-inline. Resolve the node's current source location on demand, invoke the existing Bicep LSP rename
-instead of replacing text, validate the document version, and apply the result as a normal VS Code
-edit. Enter commits; Escape cancels; a failed blur commit keeps the draft and explains the error.
-Preserve selection and placement across the graph ID change, including descendants and collapsed
-state when a module's symbolic name changes and edges whose IDs embed the renamed node, so a rename is not treated as a
-topology change. Go to Source from the toolbar or context menu must still work.
+Stage 6 is delivered in two steps. **6a**, the node toolbar (complete), is viewer-only: it makes no source
+edits and does not depend on the editing setting. **6b** adds rename to it. Keep selection,
+navigation, source editing, and container presentation as separate intentions: a familiar gesture
+must not change meaning when the editing setting changes.
 
-**Convert a resource to `existing`.** Offer an explicit selected-resource action, not a change of
-node appearance alone: `existing` stops this declaration from deploying the resource. Show a
-preview of the source diff and any deployment properties that would be removed. Preserve the
-symbolic name and type; require a valid `name` and, where necessary, `scope`. Validate dependent
-declarations and limit the initial version to straightforward resources rather than silently
-rewriting complex nested cases. Add an `isExisting`-style field through server graph, diff,
-client protocol, and node rendering so deployed and referenced resources are distinguishable.
-Keep an unchanged node at its position when only this metadata changes; re-evaluate layout only
-if topology or measured size actually changes. Undo must restore the original declaration.
+| Intention            | Mouse entry point                                    | Keyboard or alternate entry point                 |
+| -------------------- | ---------------------------------------------------- | ------------------------------------------------- |
+| Select               | Click a node; clicking it again keeps it selected    | Existing selection and context-menu controls      |
+| Go to Source         | Double-click a node, or use its toolbar              | Toolbar button or context menu                    |
+| Collapse/expand      | The container's toolbar, shown on hover or selection | Toolbar button or context menu                    |
+| Rename symbolic name | Rename in the node's toolbar (6b)                    | `F2` on the canvas, or Rename in the context menu |
+
+Double-click continues to reveal the declaration in Select with editing on or off. It does not
+rename, expand a container, or reveal source in Hand. A second click on a selected node does not
+open an input; a second click that becomes a drag continues to move the node using the stage 0
+total-travel threshold. Rename is therefore intentional, not a side effect of selecting or moving.
+
+**Node toolbar (6a, complete).** One compact floating bar of actions for a node, in Select. It shows for the
+node the pointer rests on, and otherwise for the one selected node, so a node's actions are a hover
+away without changing the selection. One bar shows at a time: hovering another node moves the bar
+there, and it returns to the selected node afterwards. No bar is shown for an empty or multiple
+selection unless the pointer rests on a node; batch actions remain a later concern.
+
+- **Hover.** The bar follows the pointer only once it settles on a node (150 ms), so sweeping across
+  a dense graph does not flash bars, and outlasts the pointer leaving the node (300 ms), so the
+  pointer can cross the gap into it. The bar keeps its node while the pointer is over it. The bar is opaque and fades in
+  quickly (120 ms, none under reduced motion); translucency would cost its icons contrast just as the
+  pointer aims at them, read as disabled, and is not allowed in high-contrast themes. Hovering a container's header targets the container; hovering a node
+  inside it targets that node. Touch has no hover: selecting a node shows its bar.
+- The icon buttons are **Go to Source**, then **Collapse** or **Expand** for a node that has (or can
+  restore) children, then, once 6b ships, **Rename** after a separator, so viewing and editing actions
+  stay apart. Tooltips name the actions. Reuse the dock and control bars' floating surface, icon
+  buttons, theme, and high-contrast treatment.
+- The fold button has every state of a container's fold control: a pair of diagonal arrows drawn
+  in the codicon style, pointing out to expand and in to collapse (the `fold` chevrons read as a
+  close icon at toolbar size), a
+  progress ring while a registry module is restored, the error color and message when its restore
+  failed (expanding retries), and a disabled button whose tooltip says why when the module has no
+  source to show. Folding is one undo step and is ignored while a source edit or Reset Layout is in
+  flight. The context menu offers the same **Collapse** or **Expand** beside Go to Source.
+- Right-align the bar just above the node, which for an expanded container is its header, with a
+  twelve-pixel gap; over a container wider than the view, align it with the part in view. While it
+  holds only a few buttons, this keeps it out of the way of the node's name. It is in screen space,
+  so its buttons keep their size at any zoom, outside the measured graph and the export subtree. It
+  follows the node through camera, drag, and layout changes without affecting any of them.
+- Keep it inside the canvas: when there is no room above, place it below the node, or below an
+  expanded container's header. Hide it when its node is out of view rather than pinning it to the
+  viewport. Never move the camera to fit it.
+- Hide it in Hand, during a node drag, marquee, or pan, while a context menu or export is open, and
+  while renaming. It returns afterwards. Presses on it never select, drag, or double-click a node, or
+  pan the canvas.
+- It is a `toolbar` named for its node, with Left/Right/Home/End moving between its buttons. Showing
+  it never takes focus. Escape from it returns focus to the canvas without clearing the selection.
+
+**No fold control inside containers.** The toolbar replaces the toggle that stages 2 to 4 drew in
+container headers. That toggle zoomed with the graph, so zoomed out it became too small to hit, and
+beside the toolbar there would be two fold controls for one container. The toolbar's button keeps
+its size at any zoom. What the user should see without pointing at a container stays in its header,
+as a status icon rather than a control: a progress ring while a module is restored, and an error icon,
+with the message as its tooltip, when its source could not be loaded. Exports omit both. A container
+is recognizable as one without the toggle: an expanded one is a frame around its children, and a
+collapsed one is a module folder or a resource with a type label.
+
+**Rename symbolic name (6b).** The toolbar, the context menu, and `F2` open the same inline editor in
+the node's symbolic-name label, including an expanded container's header. Focus the input and select
+the current name. Keep the node's size while drafting so typing does not trigger layout. Enter
+commits; Escape cancels. Clicking away cancels an uncommitted draft; blur never changes source.
+Invalid input or a failed commit keeps the draft, focus, and an inline error so the user can correct
+it. A pending commit cannot be submitted twice.
+
+Show Rename only when the relevant editing opt-in is enabled and the declaration is in writable
+source. Do not show a permanently disabled editing button to viewers or for nodes declared inside
+published module source. Availability comes from the declaring document, not the node's cloud
+icon: a registry-module declaration in a local file is different from a declaration inside its
+published source.
+
+Resolve the node's current source location on demand and use the existing Bicep LSP prepare-rename
+and rename operations, not text replacement or a synthetic graph rename. Recheck eligibility at the
+host, validate every affected document's version and writability, and apply the result as a normal
+VS Code workspace edit. Preview edits that span files before applying them. `F2` is scoped to a
+single eligible selection with canvas focus in Select; it does not intercept typing, focused
+controls, composition, or modified shortcuts.
+
+Preserve selection, placement, and collapse state across the graph ID change. Reconcile every
+visible instance of a declaration when a local module file is referenced more than once, not just
+the node that started the rename. A module rename must also remap its descendants and edges whose
+IDs embed the module path. Carry those mappings into layout and history state, including hidden
+descendants, so a rename is not mistaken for a removal and addition or an excuse to reflow the
+graph. Undo/redo must reverse the source edit and identity mapping together; multi-file rename needs
+the typed reversible transaction described in [Undo and redo](#undo-and-redo).
+
+**Click-to-rename, later.** A click on the name of an already selected node could later become a
+faster way into rename, as in file explorers, but not as the first or only one: it is
+undiscoverable, a press on the name still drags the node, and it competes with double-click. If
+users ask for it, it applies only in Select with editing on, to a single selected node whose name
+was clicked without travel past the drag threshold, and enters rename only once the double-click
+interval passes without a second click. A subtle highlight of the name, not a text cursor after a
+hover delay, would hint at it, since the press still moves the node.
+
+**Delivery boundary.** Ship 6a for everyone. Then add resource rename under the existing
+resource-editing opt-in, including resources declared in writable local module files. Module
+symbolic-name editing waits for an explicitly chosen broader opt-in; do not silently extend the
+resource-only setting. Complete rename's identity reconciliation and undo contract before adding
+another source mutation.
+
+Converting a resource to `existing` is not planned for now. It stops a declaration from deploying,
+must strip properties `existing` does not allow, and must check whatever depends on it, which is a
+risky edit for a rare need; editing the source is a fine fallback. Referencing a resource that
+already exists is what users need, and stage 7 creates `existing` resources directly.
 
 ### Stage 7: drag-first creation and its layout contract
 
 **Resource placeholder.** Drag a generic resource placeholder onto the canvas, then open the
-existing searchable type/API-version picker anchored to the drop point. The placeholder is a
+existing searchable type/API-version picker anchored to the drop point. The picker also asks whether
+to create a new resource or reference an **existing** one. The placeholder is a
 temporary overlay outside the authoritative graph: dragging, choosing, Escape, and cancellation
 neither modify Bicep nor request graph layout. After a valid choice, reuse the existing
 version-checked creation flow and correlate the returned node with the original graph coordinate.
 Do not add click-to-create. The post-choice pending node remains distinct from the pre-choice
 placeholder. If resource containers (stage 4) are present, dropping inside one is visual placement
 only; it must not set a parent, scope, or network relationship.
+
+**Existing resources.** Choosing existing generates
+`resource <name> '<type>@<version>' existing = { name: ... }` through the same version-checked
+creation, correlated placement, and undo as a new resource. It needs input a new resource does
+not: the resource's `name`, which the picker asks for (a parameter reference or a literal), and a
+`scope` when the resource lives outside the file's target scope. Validate both before inserting.
+Graph nodes then need to tell deployed from referenced resources, which no node does today: add
+an `isExisting` field through the server graph, graph comparison, client protocol, and node
+rendering, drawn as a subtle badge that stays legible in every theme and export. It is metadata,
+not topology, so it never invalidates layout. It benefits every viewer, so it can ship ahead of the
+placeholder, for `existing` resources already in source.
 
 **Module reference.** Start with dragging a module affordance and choosing an existing local
 `.bicep` file. Validate the relative path, required parameters, scope, and generated symbolic
@@ -358,8 +501,8 @@ workspace operation. Registry-module authoring and Extract to Module are separat
 | Reset/Tidy Layout requested by the user                     | Recompute layout as requested, with the existing viewport-preservation contract                                 |
 
 Layout invalidation already exempts a correlated `addNode` and the matching independent resource
-removal on undo. Edges can still trigger reflow, and automatic structural layout fits
-the viewport. Review those cases before introducing placeholders or module drops; do not
+removal on undo. Edges can still trigger reflow, which moves nodes
+under a fixed camera. Review those cases before introducing placeholders or module drops; do not
 present the entire policy as shipped behavior.
 
 ### Stage 8: new module files
@@ -402,16 +545,23 @@ refactoring.
 
 ## Validation and release gates
 
-- **Viewer:** with editing off, dock/edit actions are absent, and existing navigation, graph
-  interactions, export, and double-click-to-source still work.
+- **Viewer:** with editing off, the Resources tool and resource edits are absent, and navigation,
+  selection, graph interactions, export, and double-click-to-source still work.
 - **Gestures:** one-pixel pointer moves accumulating past the threshold do not select; true
-  clicks select; cancelled drags do not; Hand never moves nodes; V/H/Space do not fire while typing.
-  With editing on, double-click and a second click on a selected node enter rename, while a second
-  click that becomes a drag only moves the node.
+  clicks select; cancelled drags do not; Hand never moves nodes; V/H do not fire while typing.
+  Stage 6 must retain double-click-to-source in Select with editing on or off; a second click on a
+  selected node does not rename, and a second click that becomes a drag only moves it. Toolbar
+  buttons and inline inputs do not initiate graph gestures.
+- **Node actions (stage 6):** one bar follows the hovered node or a single selection without changing layout or
+  camera, remains usable under zoom and near viewport edges, and is absent from exports, Hand,
+  active gestures, and a multiple selection the pointer is not on, and a hovered node's bar settles before it shows, and outlasts the trip into it. Its fold button and the context menu share one action and
+  its states, and containers keep only their status icons. Rename entry points
+  share eligibility checks; Enter commits, Escape/click-away cancel without edits, and failures
+  preserve an editable draft with an explicit error. Keyboard focus and text-entry undo remain local.
 - **Creation/layout:** a placeholder cancelled under pan/zoom creates no file edit, graph node, or
   layout request. An independent placed resource does not move the camera; module children and
   edge changes follow the documented structural-layout policy.
-- **Mutations:** rename, `existing` conversion, and module insertion handle stale documents
+- **Mutations:** rename, `existing` creation, and module insertion handle stale documents
   and invalid input explicitly, preserve correct graph metadata, and undo/redo through VS Code.
   Check interleaving with visual drags and direct edits in the source editor.
 - **Presentation:** light/dark custom themes, both high-contrast modes, export overrides, and
@@ -441,6 +591,5 @@ interactions, theme/export, and source/visual undo scenarios.
    explicit Tidy Layout prompt?
 4. Should Recent persist beyond the designer session, and if Favorites are added, are both
    user-wide or workspace-specific?
-5. Resource containers (stage 4): are the proposed parent and RG/MG scope rules and their
-   exclusions right? Should extension resources scoped to a resource (role assignments, locks,
-   diagnostic settings) ever be contained?
+5. Resource containers follow the shipped parent and RG/MG scope rules. Should extension resources
+   scoped to a resource (role assignments, locks, diagnostic settings) ever be contained?

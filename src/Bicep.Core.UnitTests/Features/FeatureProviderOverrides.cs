@@ -21,13 +21,14 @@ public record FeatureProviderOverrides(
     bool? WaitUntilEnabled = default,
     bool? LocalDeployEnabled = default,
     bool? ResourceInfoCodegenEnabled = default,
-    string? AssemblyVersion = BicepTestConstants.DevAssemblyFileVersion,
     bool? ModuleExtensionConfigsEnabled = default,
     bool? UserDefinedConstraintsEnabled = default,
     bool? DeployCommandsEnabled = default,
     bool? PatchEnabled = default,
     bool? RuntimeValuesInTagsAndSkuEnabled = default,
-    bool? AzExtensionConfigEnabled = default)
+    bool? AzExtensionConfigEnabled = default,
+    bool? ArtifactAliasesAndRedirectsEnabled = default,
+    bool? ConditionalFlowAnalysisEnabled = default)
 {
     public FeatureProviderOverrides(
         TestContext testContext,
@@ -43,13 +44,14 @@ public record FeatureProviderOverrides(
         bool? WaitUntilEnabled = default,
         bool? LocalDeployEnabled = default,
         bool? ResourceInfoCodegenEnabled = default,
-        string? AssemblyVersion = BicepTestConstants.DevAssemblyFileVersion,
         bool? ModuleExtensionConfigsEnabled = default,
         bool? UserDefinedConstraintsEnabled = default,
         bool? DeployCommandsEnabled = default,
         bool? PatchEnabled = default,
         bool? RuntimeValuesInTagsAndSkuEnabled = default,
-        bool? AzExtensionConfigEnabled = default) : this(
+        bool? AzExtensionConfigEnabled = default,
+        bool? ArtifactAliasesAndRedirectsEnabled = default,
+        bool? ConditionalFlowAnalysisEnabled = default) : this(
             FileHelper.GetCacheRootDirectory(testContext),
             RegistryEnabled,
             OciEnabled,
@@ -63,12 +65,13 @@ public record FeatureProviderOverrides(
             WaitUntilEnabled,
             LocalDeployEnabled,
             ResourceInfoCodegenEnabled,
-            AssemblyVersion,
             ModuleExtensionConfigsEnabled,
             UserDefinedConstraintsEnabled,
             DeployCommandsEnabled,
             PatchEnabled,
             RuntimeValuesInTagsAndSkuEnabled,
-            AzExtensionConfigEnabled)
+            AzExtensionConfigEnabled,
+            ArtifactAliasesAndRedirectsEnabled,
+            ConditionalFlowAnalysisEnabled)
     { }
 }

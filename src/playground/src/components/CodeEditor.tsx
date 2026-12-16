@@ -4,13 +4,7 @@
 // effect, so bundlers cannot tree-shake unused features. Start with the API-only
 // entry point and explicitly import only the contributions the playground uses.
 import * as monaco from "monaco-editor/editor/editor.api";
-import "monaco-editor/editor/contrib/semanticTokens/browser/documentSemanticTokens";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
-import { BicepLanguage } from "../../../monarch/src/bicep";
-import {
-  CompilerRequestSupersededError,
-  DotnetInterop,
-} from "../compiler/compiler-client";
 import { useColorMode } from "../theme/color-mode";
 
 let editorThemesDefined = false;
@@ -18,7 +12,11 @@ let editorThemesDefined = false;
 interface Props {
   options: monaco.editor.IStandaloneEditorConstructionOptions;
   initialContent: string;
-  contentRevision?: number;
+  /**
+   * An externally owned model to display. When omitted, the editor owns a model created from
+   * `initialContent`.
+   */
+  model?: monaco.editor.ITextModel;
   onContentChange?: (model: monaco.editor.ITextModel, content: string) => void;
   onKeyDown?: (
     event: monaco.IKeyboardEvent,
@@ -33,20 +31,20 @@ export interface CodeEditorHandle {
 }
 
 export const CodeEditor = forwardRef<CodeEditorHandle, Props>((props, ref) => {
-  const {
-    options,
-    initialContent,
-    contentRevision,
-    onContentChange,
-    onKeyDown,
-  } = props;
+  const { options, initialContent, model, onContentChange, onKeyDown } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor>(undefined);
   const modelRef = useRef<monaco.editor.ITextModel>(undefined);
+  const ownedModelRef = useRef<monaco.editor.ITextModel>(undefined);
+  const viewStatesRef = useRef(
+    new WeakMap<
+      monaco.editor.ITextModel,
+      monaco.editor.ICodeEditorViewState | null
+    >(),
+  );
   const onContentChangeRef = useRef(onContentChange);
   const onKeyDownRef = useRef(onKeyDown);
   onKeyDownRef.current = onKeyDown;
-  const initialContentRef = useRef(initialContent);
   const initialOptionsRef = useRef(options);
   const colorMode = useColorMode();
 
@@ -78,9 +76,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>((props, ref) => {
     [],
   );
 
-  useEffect(() => {
-    onContentChangeRef.current = onContentChange;
-  }, [onContentChange]);
+  onContentChangeRef.current = onContentChange;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -92,43 +88,65 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>((props, ref) => {
     const editor = monaco.editor.create(container, {
       ...initialOptionsRef.current,
       theme: getEditorTheme(colorMode),
-      value: initialContentRef.current,
+      model: null,
     });
-    const model = editor.getModel();
-    if (!model) {
-      editor.dispose();
-      throw new Error("Monaco did not create an editor model.");
-    }
 
     const contentChangeSubscription = editor.onDidChangeModelContent(() => {
-      onContentChangeRef.current?.(model, model.getValue());
+      const currentModel = editor.getModel();
+      if (currentModel) {
+        onContentChangeRef.current?.(currentModel, currentModel.getValue());
+      }
     });
     const keyDownSubscription = editor.onKeyDown((event) => {
       onKeyDownRef.current?.(event, editor);
     });
 
     editorRef.current = editor;
-    modelRef.current = model;
-    onContentChangeRef.current?.(model, model.getValue());
 
     return () => {
       contentChangeSubscription.dispose();
       keyDownSubscription.dispose();
       editor.dispose();
-      if (!model.isDisposed()) {
-        model.dispose();
-      }
+      ownedModelRef.current?.dispose();
+      ownedModelRef.current = undefined;
       editorRef.current = undefined;
       modelRef.current = undefined;
     };
   }, []);
 
   useEffect(() => {
-    const model = modelRef.current;
-    if (model && model.getValue() !== initialContent) {
-      model.setValue(initialContent);
+    const editor = editorRef.current;
+    // An external model can be replaced (and disposed) before its owner re-renders with the new one.
+    if (!editor || model?.isDisposed()) {
+      return;
     }
-  }, [contentRevision, initialContent]);
+
+    const nextModel =
+      model ??
+      (ownedModelRef.current ??= monaco.editor.createModel(
+        initialContent,
+        initialOptionsRef.current.language,
+      ));
+    const currentModel = editor.getModel();
+    if (currentModel === nextModel) {
+      return;
+    }
+
+    if (currentModel) {
+      viewStatesRef.current.set(currentModel, editor.saveViewState());
+    }
+    modelRef.current = nextModel;
+    editor.setModel(nextModel);
+    editor.restoreViewState(viewStatesRef.current.get(nextModel) ?? null);
+    // initialContent only seeds the owned model; later changes are applied by the effect below.
+  }, [model]);
+
+  useEffect(() => {
+    const ownedModel = ownedModelRef.current;
+    if (ownedModel && ownedModel.getValue() !== initialContent) {
+      ownedModel.setValue(initialContent);
+    }
+  }, [initialContent]);
 
   useEffect(() => {
     monaco.editor.setTheme(getEditorTheme(colorMode));
@@ -177,48 +195,4 @@ function defineEditorThemes(): void {
 
 function getEditorTheme(colorMode: "dark" | "light"): string {
   return colorMode === "dark" ? "bicep-dark" : "bicep-light";
-}
-
-export function registerBicep(
-  interop: DotnetInterop,
-  getSourcePath: () => string | undefined,
-) {
-  monaco.languages.register({
-    id: "bicep",
-    extensions: [".bicep"],
-    aliases: ["bicep"],
-  });
-
-  const tokenizationRegistration = monaco.languages.setMonarchTokensProvider(
-    "bicep",
-    BicepLanguage,
-  );
-  const semanticTokensRegistration =
-    monaco.languages.registerDocumentSemanticTokensProvider("bicep", {
-      getLegend: () => interop.getSemanticTokensLegend(),
-      provideDocumentSemanticTokens: async (model) => {
-        try {
-          return await interop.getSemanticTokens(
-            model.getValue(),
-            getSourcePath(),
-          );
-        } catch (error) {
-          if (error instanceof CompilerRequestSupersededError) {
-            return null;
-          }
-
-          throw error;
-        }
-      },
-      releaseDocumentSemanticTokens: () => {
-        return;
-      },
-    });
-
-  return {
-    dispose: () => {
-      tokenizationRegistration.dispose();
-      semanticTokensRegistration.dispose();
-    },
-  };
 }

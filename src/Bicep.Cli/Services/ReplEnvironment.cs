@@ -18,31 +18,30 @@ using Bicep.Core.Syntax;
 using Bicep.Core.Syntax.Visitors;
 using Bicep.Core.Text;
 using Bicep.IO.Abstraction;
-using Bicep.IO.InMemory;
 using Newtonsoft.Json.Linq;
 
 namespace Bicep.Cli.Services;
 
 public class ReplEnvironment
 {
-    private readonly InMemoryFileExplorer fileExplorer = new();
     private readonly BicepCompiler compiler;
+    private readonly IFileExplorer fileExplorer;
     private readonly ReplEvaluator evaluator;
 
-    // Auxiliary directory for resolving relative paths for load* functions.
-    private readonly IDirectoryHandle auxiliaryDirectory;
-
-    private static readonly IOUri replFileUri = IOUri.FromFilePath("/session.biceprepl");
+    // The session isn't saved to disk, but it's placed in the current directory, so that configuration is discovered and
+    // load functions resolve paths as they would for a Bicep file in that directory.
+    private readonly IOUri replFileUri;
     private readonly List<string> history = [];
     private int lastHistoryIndex = -1;
 
     public ReplEnvironment(
         BicepCompiler compiler,
-        IFileSystem auxiliaryFileSystem,
-        IFileExplorer auxiliaryFileExplorer)
+        IFileSystem fileSystem,
+        IFileExplorer fileExplorer)
     {
         this.compiler = compiler;
-        this.auxiliaryDirectory = auxiliaryFileExplorer.GetDirectory(IOUri.FromFilePath(auxiliaryFileSystem.Directory.GetCurrentDirectory()));
+        this.fileExplorer = fileExplorer;
+        this.replFileUri = IOUri.FromFilePath(fileSystem.Path.Combine(fileSystem.Directory.GetCurrentDirectory(), "session.biceprepl"));
         this.evaluator = new(CompileInternal);
     }
 
@@ -148,12 +147,12 @@ public class ReplEnvironment
 
     private Compilation CompileInternal(string fullContent)
     {
-        var fileHandle = fileExplorer.GetFile(replFileUri);
-        var sourceFile = compiler.SourceFileFactory.CreateBicepReplFile(fileHandle, this.auxiliaryDirectory, fullContent);
+        var fileHandle = this.fileExplorer.GetFile(this.replFileUri);
+        var sourceFile = compiler.SourceFileFactory.CreateBicepReplFile(fileHandle, fullContent);
         var workspace = new ActiveSourceFileSet();
         workspace.UpsertSourceFile(sourceFile);
 
-        return compiler.CreateCompilationWithoutRestore(replFileUri, workspace);
+        return compiler.CreateCompilationWithoutRestore(this.replFileUri, workspace);
     }
 
     // TODO: There's probably a better way to do this...
@@ -162,10 +161,21 @@ public class ReplEnvironment
         // Calculate the offset where user's text starts in the compiled content
         // User's text is always at the end, so: totalLength - userTextLength = startOffset
         var textOffset = compiledTextLength - userText.Length;
-        var annotatedDiagnostics = diagnostics
-            .Where(d => d.Span.Position >= textOffset && d.Span.Position <= compiledTextLength) // only diagnostics that overlap with user text
-            .Select(d => new PrintHelper.AnnotatedDiagnostic(d, () => new TextSpan(d.Span.Position - textOffset, d.Span.Length)));
-        return annotatedDiagnostics;
+
+        foreach (var diagnostic in diagnostics)
+        {
+            if (diagnostic.Span.Position >= textOffset && diagnostic.Span.Position <= compiledTextLength)
+            {
+                // A diagnostic that overlaps with the user's text.
+                yield return new(diagnostic, () => new TextSpan(diagnostic.Span.Position - textOffset, diagnostic.Span.Length));
+            }
+            else if (diagnostic.IsError())
+            {
+                // An error the user didn't type, such as an invalid configuration file, still prevents evaluation, so it's
+                // shown at the start of the input.
+                yield return new(diagnostic, () => new TextSpan(0, 0));
+            }
+        }
     }
 
     [return: NotNullIfNotNull(nameof(value))]

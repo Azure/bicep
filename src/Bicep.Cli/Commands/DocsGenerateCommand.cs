@@ -233,11 +233,12 @@ public class DocsGenerateCommand(
     internal static Command CreateCommand(CommandLineBuilderContext context)
     {
         var command = new Command(
-            CommandNames.Docs,
-            "[Experimental] Generates documentation for Bicep modules.")
+            CommandNames.Doc,
+            "Generates documentation for Bicep modules.")
         {
             CreateGenerateCommand(context),
         };
+        command.Aliases.Add(CommandNames.Docs);
 
         return command;
     }
@@ -258,14 +259,14 @@ public class DocsGenerateCommand(
             Arity = ArgumentArity.ZeroOrMore,
             AllowMultipleArgumentsPerToken = false,
         };
-        var outDirOption = CommonOptions.OutDir("Saves the generated README.md files beneath the specified directory.");
+        var outDirOption = CommonOptions.OutDir("Saves the generated documentation beneath the specified directory.");
         var outFileOption = CommonOptions.OutFile("Saves the generated documentation as the specified file path.");
         var patternOption = CommonOptions.Pattern("Generates documentation for all files matching the glob pattern. Cannot be used with the input path.");
         var noRestoreOption = CommonOptions.NoRestore("Skips restoring external modules.");
         var diagnosticsFormatOption = CommonOptions.DiagnosticsFormat();
         var configOption = CommonOptions.Config();
 
-        var command = new Command(CommandNames.DocsGenerate, "[Experimental] Generates documentation files for Bicep modules.")
+        var command = new Command(CommandNames.DocsGenerate, "Generates documentation files for Bicep modules.")
         {
             inputFileArgument,
             stdoutOption,

@@ -11,6 +11,7 @@ using Bicep.Cli.Constants;
 using Bicep.Cli.Rpc;
 using Bicep.Cli.Services;
 using Bicep.Core;
+using Bicep.Core.Configuration;
 using Bicep.Core.Documentation;
 using Bicep.Core.Features;
 using Bicep.Core.Utils;
@@ -22,10 +23,11 @@ namespace Bicep.Cli.Commands;
 public class JsonRpcCommand(
     BicepCompiler compiler,
     InputOutputArgumentsResolver inputOutputArgumentsResolver,
-    IEnvironment environment,
+    BicepVersionInfo bicepVersion,
     IBicepDocumentationGenerator documentationGenerator,
     DocsGenerationOptionsResolver docsOptionsResolver,
-    ExplicitConfigurationScopeFactory explicitConfigurationScopeFactory) : ICommand
+    ExplicitConfigurationScopeFactory explicitConfigurationScopeFactory,
+    IBicepConfigurationManager configurationManager) : ICommand
 {
     public async Task<int> RunAsync(JsonRpcArguments args, CancellationToken cancellationToken)
     {
@@ -69,10 +71,11 @@ public class JsonRpcCommand(
         var server = new CliJsonRpcServer(
             compiler,
             inputOutputArgumentsResolver,
-            environment,
+            bicepVersion,
             documentationGenerator,
             docsOptionsResolver,
-            explicitConfigurationScopeFactory);
+            explicitConfigurationScopeFactory,
+            configurationManager);
         jsonRpc.AddLocalRpcTarget<ICliJsonRpcProtocol>(server, null);
 
         jsonRpc.StartListening();

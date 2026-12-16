@@ -129,9 +129,23 @@ namespace Bicep.Core.UnitTests.Diagnostics.LinterRuleTests
             }
         }
 
+        [TestMethod]
+        public async Task Uses_the_configured_diagnostic_level()
+        {
+            var compilation = await Compile(
+                "extensionConfig mockExt with { secureStringRequiredProp: 'SECRET', stringRequiredProp: 'value' }",
+                "extensionConfigs: { mockExt: { secureStringRequiredProp: 'SECRET', stringRequiredProp: 'value' } }",
+                ruleLevel: DiagnosticLevel.Error);
+
+            compilation.GetSourceFileDiagnostics(MainUri).Should().ContainSingleDiagnostic(
+                StacksExtensibilityCompatibilityRule.Code,
+                DiagnosticLevel.Error,
+                CoreResources.StacksExtensibilityCompatibilityRule_SecurePropertyValueIsNotReference);
+        }
+
         #region Helpers
 
-        private async Task<Compilation> Compile(string extConfigAssignments, string moduleBody)
+        private async Task<Compilation> Compile(string extConfigAssignments, string moduleBody, DiagnosticLevel? ruleLevel = null)
         {
             const string extDeclarations = """
                 extension 'br:mcr.microsoft.com/bicep/extensions/mockext/v1:1.2.3' as mockExt
@@ -141,6 +155,10 @@ namespace Bicep.Core.UnitTests.Diagnostics.LinterRuleTests
                 .ForInMemoryCompilation()
                 .WithFeatureOverrides<FeatureProviderOverrides, OverriddenFeatureProviderFactory>(
                     new(TestContext, ModuleExtensionConfigsEnabled: true));
+            if (ruleLevel is { } level)
+            {
+                compiler = compiler.WithConfiguration(TestConfigurationBuilder.Create().WithAnalyzer(StacksExtensibilityCompatibilityRule.Code, level).Build());
+            }
             var artifactManager = new TestExternalArtifactManager(compiler);
             await artifactManager.PublishExtension(CreateMockExt());
 
