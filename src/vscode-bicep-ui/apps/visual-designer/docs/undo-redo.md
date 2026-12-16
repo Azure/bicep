@@ -182,6 +182,7 @@ silently pass its `WorkspaceEdit` through that handler.
   multiple visualizer panels, multi-file partial failures, and keyboard focus in the webview.
 
 See [Architecture](./architecture.md) for graph reconciliation and
-[Roadmap](./roadmap.md) for later editing stages. The VS Code [commands guide](https://code.visualstudio.com/api/extension-guides/command)
+[property inspector ideas](./designs/property-inspector.md) for an example of a reversible edit.
+The VS Code [commands guide](https://code.visualstudio.com/api/extension-guides/command)
 and [extension API reference](https://code.visualstudio.com/api/references/vscode-api#WorkspaceEdit)
 describe the public primitives; neither provides a document-targeted undo-stack operation.
