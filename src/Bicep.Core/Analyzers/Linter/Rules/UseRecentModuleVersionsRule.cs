@@ -15,6 +15,7 @@ using Bicep.Core.Parsing;
 using Bicep.Core.RegistryClients.Oci;
 using Bicep.Core.Resources;
 using Bicep.Core.Semantics;
+using Bicep.Core.SemanticVersioning;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
 using Bicep.Core.Text;
@@ -146,20 +147,10 @@ namespace Bicep.Core.Analyzers.Linter.Rules
                 .FirstOrDefault(m => m.ModuleName.EqualsOrdinally(fullModuleName))
                 ?.GetCachedVersions()
                 .Select(v => v.Version)
-                .ToArray()
                 ?? [];
 
-            if (availableVersions.Length == 0)
+            if (StrictSemVersionHelper.GetLatestNewerVersion(availableVersions, tag) is { } mostRecentVersion)
             {
-                // If the module doesn't exist, we assume the compiler will flag as an error, no need for us to show anything in the linter.  Or else
-                //   the cache is not up to date, again we ignore until the cache is updated.
-                yield break;
-            }
-
-            var moreRecentVersions = GetMoreRecentModuleVersions(availableVersions, publicModulePath, tag);
-            if (moreRecentVersions.Length > 0)
-            {
-                var mostRecentVersion = moreRecentVersions[0];
                 var replacementSpan = TryGetReplacementSpan(moduleSyntax, tag);
                 if (replacementSpan.HasValue) // if not found, should still fail, just not have a fix
                 {
@@ -167,7 +158,7 @@ namespace Bicep.Core.Analyzers.Linter.Rules
                         errorSpan,
                         replacementSpan.Value,
                         string.Format(CoreResources.UseRecentModuleVersionRule_ErrorMessageFormat, publicModulePath),
-                        [mostRecentVersion]);
+                        mostRecentVersion);
                 }
             }
         }
@@ -181,28 +172,6 @@ namespace Bicep.Core.Analyzers.Linter.Rules
             }
 
             return repoPath.Substring(LanguageConstants.BicepPublicMcrPathPrefix.Length);
-        }
-
-        public static string[] GetMoreRecentModuleVersions(string[] availableVersions, string modulePath, string referencedVersion)
-        {
-            if (!SemVersion.TryParse(referencedVersion, SemVersionStyles.Strict, out SemVersion? requestedSemver))
-            {
-                // Invalid semantic version
-                return [];
-            }
-
-            if (!availableVersions.Any())
-            {
-                // The module name is not recognized.
-                return [];
-            }
-
-            var availableParsedVersions = availableVersions
-                .Select(v => (version: v, semVersion: SemVersion.Parse(v, SemVersionStyles.Strict)));
-
-            return [.. availableParsedVersions.Where(v => v.semVersion.ComparePrecedenceTo(requestedSemver) > 0)
-                .OrderByDescending(v => v.semVersion, SemVersion.PrecedenceComparer)
-                .Select(v => v.version)];
         }
 
         // Find the portion of the module/path:version string that corresponds to the module version,
@@ -220,14 +189,12 @@ namespace Bicep.Core.Analyzers.Linter.Rules
             return null;
         }
 
-        private static Failure CreateFailureWithFix(TextSpan errorSpan, TextSpan replacementSpan, string message, string[] acceptableVersionsSorted)
+        private static Failure CreateFailureWithFix(TextSpan errorSpan, TextSpan replacementSpan, string message, string preferredVersion)
         {
             CodeFix? fix = null;
 
             if (!replacementSpan.IsNil)
             {
-                // Choose the most recent for the suggested auto-fix
-                var preferredVersion = acceptableVersionsSorted[0];
                 var codeReplacement = new CodeReplacement(replacementSpan, preferredVersion);
 
                 fix = new CodeFix( //asfdg run resx generator
@@ -237,7 +204,7 @@ namespace Bicep.Core.Analyzers.Linter.Rules
                     codeReplacement);
             }
 
-            return new Failure(errorSpan, message, acceptableVersionsSorted, fix is null ? [] : [fix]);
+            return new Failure(errorSpan, message, [preferredVersion], fix is null ? [] : [fix]);
         }
     }
 }
