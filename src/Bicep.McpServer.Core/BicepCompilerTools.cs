@@ -44,7 +44,7 @@ public sealed class BicepCompilerTools(
     public record BuildBicepResult(
         [Description("Whether the compilation succeeded without errors")]
         bool Success,
-        [Description("The compiled ARM template JSON, or null if compilation failed")]
+        [Description("The compiled ARM template JSON, or null if compilation failed or output was excluded")]
         string? Template,
         [Description("The list of diagnostics from compilation")]
         ImmutableArray<DiagnosticDefinition> Diagnostics);
@@ -52,9 +52,9 @@ public sealed class BicepCompilerTools(
     public record BuildBicepparamResult(
         [Description("Whether the compilation succeeded without errors")]
         bool Success,
-        [Description("The compiled parameters JSON, or null if compilation failed")]
+        [Description("The compiled parameters JSON, or null if compilation failed or output was excluded")]
         string? Parameters,
-        [Description("The compiled ARM template JSON, or null if not applicable or compilation failed")]
+        [Description("The compiled ARM template JSON, or null if not applicable, compilation failed, or output was excluded")]
         string? Template,
         [Description("The list of diagnostics from compilation")]
         ImmutableArray<DiagnosticDefinition> Diagnostics);
@@ -65,14 +65,16 @@ public sealed class BicepCompilerTools(
 
     Use this tool to:
     - Compile Bicep source code to ARM template JSON
-    - Check for compilation errors before deployment
+    - Check for compilation errors and linter diagnostics before deployment
     - Obtain the ARM template output for inspection or deployment
 
     The compiled ARM template JSON is returned along with any compilation diagnostics (errors, warnings, and informational messages).
-    The file path must be absolute. If compilation fails due to errors, the Template field will be null.
+    Set excludeOutput to true to omit the compiled ARM template JSON when only checking diagnostics/linting.
+    The file path must be absolute. If compilation fails due to errors or excludeOutput is true, the Template field will be null.
     """)]
     public async Task<BuildBicepResult> BuildBicep(
-        [Description("The path to the .bicep file")] string filePath)
+        [Description("The path to the .bicep file")] string filePath,
+        [Description("When true, omits the compiled ARM template JSON from the response to reduce payload size when only checking diagnostics/linting. Default: false")] bool excludeOutput = false)
     {
         var fileUri = IOUri.FromFilePath(filePath);
         if (!fileUri.HasBicepExtension())
@@ -83,7 +85,10 @@ public sealed class BicepCompilerTools(
         var compilation = await compiler.CreateCompilation(fileUri);
         var result = compilation.Emitter.Template();
 
-        return new BuildBicepResult(result.Success, result.Template, GetDiagnostics(result.Diagnostics));
+        return new BuildBicepResult(
+            result.Success,
+            excludeOutput ? null : result.Template,
+            GetDiagnostics(result.Diagnostics));
     }
 
     [McpServerTool(Title = "Build Bicep Parameters", Destructive = false, Idempotent = true, OpenWorld = true, ReadOnly = true, UseStructuredContent = true)]
@@ -92,14 +97,16 @@ public sealed class BicepCompilerTools(
 
     Use this tool to:
     - Compile Bicep parameters source code to ARM parameters JSON
-    - Check for compilation errors before deployment
+    - Check for compilation errors and linter diagnostics before deployment
     - Obtain the parameters JSON output for inspection or deployment
 
     The compiled parameters JSON and the associated ARM template JSON are returned along with any compilation diagnostics (errors, warnings, and informational messages).
-    The file path must be absolute. If compilation fails due to errors, the Parameters field will be null.
+    Set excludeOutput to true to omit the compiled parameters JSON and ARM template JSON when only checking diagnostics/linting.
+    The file path must be absolute. If compilation fails due to errors or excludeOutput is true, the Parameters and Template fields will be null.
     """)]
     public async Task<BuildBicepparamResult> BuildBicepparam(
-        [Description("The path to the .bicepparam file")] string filePath)
+        [Description("The path to the .bicepparam file")] string filePath,
+        [Description("When true, omits the compiled parameters JSON and ARM template JSON from the response to reduce payload size when only checking diagnostics/linting. Default: false")] bool excludeOutput = false)
     {
         var fileUri = IOUri.FromFilePath(filePath);
         if (!fileUri.HasBicepParamExtension())
@@ -110,7 +117,11 @@ public sealed class BicepCompilerTools(
         var compilation = await compiler.CreateCompilation(fileUri);
         var result = compilation.Emitter.Parameters();
 
-        return new BuildBicepparamResult(result.Success, result.Parameters, result.Template?.Template, GetDiagnostics(result.Diagnostics));
+        return new BuildBicepparamResult(
+            result.Success,
+            excludeOutput ? null : result.Parameters,
+            excludeOutput ? null : result.Template?.Template,
+            GetDiagnostics(result.Diagnostics));
     }
 
     [McpServerTool(Title = "Format Bicep File", Destructive = false, Idempotent = true, OpenWorld = true, ReadOnly = true, UseStructuredContent = true)]
@@ -127,7 +138,7 @@ public sealed class BicepCompilerTools(
     - Newline character (LF, CRLF, CR)
     - Whether to insert a final newline
     
-    The file path must be absolute. Formatting preserves semantic meaning and only changes whitespace and layout. Files with syntax errors will still be formatted to the extent possible.
+    The file path must be absolute. This tool returns the formatted content without modifying the file on disk. Formatting preserves semantic meaning and only changes whitespace and layout. Files with syntax errors will still be formatted to the extent possible.
     """)]
     public async Task<FormatResult> FormatBicepFile(
         [Description("The path to the .bicep or .bicepparam file")] string filePath)
@@ -150,14 +161,14 @@ public sealed class BicepCompilerTools(
 
     [McpServerTool(Title = "Get File References", Destructive = false, Idempotent = true, OpenWorld = true, ReadOnly = true, UseStructuredContent = true)]
     [Description("""
-    Analyzes a Bicep file (.bicep) or Bicep parameters file (.bicepparam) and returns a list of all files referenced by the entry file, including modules, parameter files, and any other dependencies.
+    Analyzes a Bicep file (.bicep) or Bicep parameters file (.bicepparam) and returns the entrypoint and Bicep files loaded into its compilation, referenced auxiliary files, and discovered configuration files.
 
     Use this tool to:
     - Identify all files that a Bicep or Bicep parameters file depends on
     - Perform dependency or impact analysis before making changes
     - Understand the structure and external links of a Bicep deployment
 
-    The result is a list of absolute URIs for each referenced file. The file path must be absolute. Only direct references are included; transitive references require additional calls.
+    The result is a list of absolute file URIs. The file path must be absolute. Loaded transitive Bicep dependencies are included; unresolved dependencies may be absent.
     """)]
     public async Task<GetFileReferencesResult> GetFileReferences(
         [Description("The path to the .bicep or .bicepparam file")] string filePath)

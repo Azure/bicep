@@ -71,12 +71,12 @@ public sealed class BicepTools(
 
     [McpServerTool(Title = "List available Azure resource types", Destructive = false, Idempotent = true, OpenWorld = false, ReadOnly = true, UseStructuredContent = true)]
     [Description("""
-    Lists all available Azure resource types and their API versions for a specific Azure resource provider namespace.
+    Lists Azure resource types and their API versions in Bicep's bundled type catalog for a specific Azure resource provider namespace.
     Use this tool to:
-    - Discover what resource types are available in a provider (e.g., what can be created under Microsoft.Storage)
-    - Find the latest API versions for Azure resources
-    - Explore the complete resource type catalog for a given provider
-    Data is sourced directly from Azure Resource Provider APIs, ensuring accuracy and currency.
+    - Discover resource types in the bundled catalog for a provider (e.g., Microsoft.Storage)
+    - Find API versions included in the bundled catalog
+    - Explore the bundled resource type catalog for a given provider
+    Data is not queried live from Azure and does not establish availability in a particular cloud, region, or subscription.
     Example provider namespaces: Microsoft.Compute, Microsoft.Storage, Microsoft.Network, Microsoft.Web, Microsoft.KeyVault
     """)]
     public ResourceTypeListResult ListAzureResourceTypes(
@@ -127,6 +127,7 @@ public sealed class BicepTools(
     - Find the API versions for extension resources
     The extensionReference must be a canonical OCI artifact reference in the format "br:<registry>/<repository>:<tag>"
     (e.g., "br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:1.0.0").
+    Only supported well-known extensions are accepted; arbitrary extension references are not supported.
     Use list_well_known_extensions to discover available extensions and their versions.
     """)]
     public async Task<ResourceTypeListResult> ListExtensionResourceTypes(
@@ -150,6 +151,7 @@ public sealed class BicepTools(
     - Generate accurate Bicep code with proper property names and types
     The extensionReference must be a canonical OCI artifact reference in the format "br:<registry>/<repository>:<tag>"
     (e.g., "br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:1.0.0").
+    Only supported well-known extensions are accepted; arbitrary extension references are not supported.
     Use list_well_known_extensions to discover available extensions and their versions.
     Specify the resource type (e.g., Microsoft.Graph/applications) and API version (e.g., v1.0 or beta).
     """)]
@@ -172,13 +174,13 @@ public sealed class BicepTools(
 
     [McpServerTool(Title = "Get Bicep best-practices", Destructive = false, Idempotent = true, OpenWorld = false, ReadOnly = true, UseStructuredContent = true)]
     [Description("""
-    Retrieves comprehensive, up-to-date best practices and coding standards for authoring Bicep templates.
+    Retrieves up-to-date best practices and coding standards for authoring Bicep templates.
     Use this tool when:
     - Generating new Bicep code to ensure it follows current best practices
-    - Reviewing existing Bicep code for quality improvements
+    - Reviewing or modifying existing Bicep code for quality improvements
     - Learning recommended patterns for common scenarios
     - Understanding security, maintainability, and reliability guidelines
-    Covers naming conventions, code organization, parameter usage, resource declarations, module composition, security recommendations, performance optimization, and testing approaches.
+    Covers module and parameter usage, repository compatibility and verification, resource and child-resource declarations, user-defined and resource-derived types, secret handling, null-handling syntax, extensions, and formatting.
     The practices are maintained by the Bicep team and reflect current recommended approaches.
     """)]
     public BestPracticesResult GetBicepBestPractices() => new(BestPracticesMarkdownLazy.Value.ToString());
@@ -218,9 +220,9 @@ public sealed class BicepTools(
     Use this tool to:
     - Discover available Bicep extensions beyond Azure (az) resources
     - Find available versions for Microsoft Graph and other extensions
-    - Get extension names and versions to use with list_extension_resource_types and get_extension_resource_type_schema
+    - Get extension OCI references and version tags to use with list_extension_resource_types and get_extension_resource_type_schema
     Extensions provide resource types for non-Azure providers like Microsoft Graph.
-    Use the returned extension name and version with other tools to explore extension resource types.
+    Combine the returned ociReference and an available tag (e.g., "<ociReference>:<tag>") when calling list_extension_resource_types or get_extension_resource_type_schema.
     """)]
     public async Task<WellKnownExtensionsResult> ListWellKnownExtensions()
     {
