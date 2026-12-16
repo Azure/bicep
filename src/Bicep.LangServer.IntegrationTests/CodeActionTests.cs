@@ -13,7 +13,6 @@ using Bicep.Core.Text;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.UnitTests.FileSystem;
-using Bicep.Core.UnitTests.PrettyPrintV2;
 using Bicep.Core.UnitTests.Utils;
 using Bicep.IO.FileSystem;
 using Bicep.LangServer.IntegrationTests.Assertions;
@@ -45,6 +44,7 @@ namespace Bicep.LangServer.IntegrationTests
         private const string RemoveUnusedParameterTitle = "Remove unused parameter";
         private const string RemoveUnusedVariableTitle = "Remove unused variable";
         private const string RemoveUnusedImportTitle = "Remove unused import";
+        private const string FixAllOccurrencesTitlePrefix = "Fix all occurrences of ";
 
         [TestMethod]
         [DataRow(true, "string", "securestring")]
@@ -143,7 +143,8 @@ namespace Bicep.LangServer.IntegrationTests
                         }
 
                         var bicepFixes = allFixables.Where(SpansOverlapOrAbut).SelectMany(f => f.Fixes).ToHashSet();
-                        var quickFixList = quickFixes!.Where(x => x.CodeAction?.Kind == CodeActionKind.QuickFix).ToList();
+                        // "Fix all occurrences" actions aggregate several diagnostics and are covered by their own tests
+                        var quickFixList = quickFixes!.Where(x => x.CodeAction?.Kind == CodeActionKind.QuickFix && x.CodeAction.Title?.StartsWith(FixAllOccurrencesTitlePrefix) != true).ToList();
 
                         var bicepFixTitles = bicepFixes.Select(f => f.Title);
                         var quickFixTitles = quickFixList.Select(f => f.CodeAction?.Title);

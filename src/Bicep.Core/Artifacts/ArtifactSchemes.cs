@@ -19,5 +19,10 @@ namespace Bicep.Core.Artifacts
         public const string TemplateSpecs = "ts";
 
         public const string File = "file";
+
+        /// <summary>
+        /// Returns true if <paramref name="scheme"/> names artifacts in a registry, rather than local files.
+        /// </summary>
+        public static bool IsRegistryScheme(string scheme) => scheme is Br or Oci or TemplateSpecs;
     }
 }

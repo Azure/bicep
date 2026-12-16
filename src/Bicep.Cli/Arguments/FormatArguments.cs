@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.Configuration;
 using Bicep.IO.Abstraction;
 
 namespace Bicep.Cli.Arguments;

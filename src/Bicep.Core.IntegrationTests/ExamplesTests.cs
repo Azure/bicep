@@ -2,10 +2,11 @@
 // Licensed under the MIT License.
 
 using System.Diagnostics.CodeAnalysis;
+using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Emit;
 using Bicep.Core.Extensions;
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.PrettyPrint;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.UnitTests.Baselines;
@@ -90,8 +91,8 @@ namespace Bicep.Core.IntegrationTests
             var bicepFile = baselineFolder.EntryFile;
 
             var program = ParserHelper.Parse(embeddedBicep.Contents, out var lexingErrorLookup, out var parsingErrorLookup);
-            var context = PrettyPrinterV2Context.Create(PrettyPrinterV2Options.Default, lexingErrorLookup, parsingErrorLookup);
-            var formattedContents = PrettyPrinterV2.Print(program, context);
+            var context = PrettyPrinterContext.Create(FormattingConfiguration.Default, lexingErrorLookup, parsingErrorLookup);
+            var formattedContents = PrettyPrinter.Print(program, context);
             formattedContents.Should().NotBeNull();
 
             bicepFile.WriteToOutputFolder(formattedContents);

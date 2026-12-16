@@ -4,7 +4,7 @@ using System.Collections.Immutable;
 using BenchmarkDotNet.Attributes;
 using Bicep.Core;
 using Bicep.Core.Extensions;
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.PrettyPrint;
 using Bicep.Core.Samples;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Utils;
@@ -50,9 +50,9 @@ public class PrettyPrint
         {
             var compilation = await compiler.CreateCompilation(new Uri($"file:///{dataSet.Name}/main.bicep").ToIOUri(), skipRestore: true);
             var semanticModel = compilation.GetEntrypointSemanticModel();
-            var context = PrettyPrinterV2Context.From(semanticModel);
+            var context = PrettyPrinterContext.From(semanticModel);
 
-            PrettyPrinterV2.Print(semanticModel.Root.Syntax, context);
+            PrettyPrinter.Print(semanticModel.Root.Syntax, context);
         }
     }
 }

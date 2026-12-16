@@ -37,7 +37,7 @@ internal sealed class FlowConditionResolver(IBinder binder, ITypeManager typeMan
             return check;
         }
 
-        syntax = UnwrapParentheses(syntax);
+        syntax = SyntaxHelper.UnwrapParentheses(syntax);
         return syntax is VariableAccessSyntax or AccessExpressionSyntax && TryGetReference(syntax) is { } reference
             ? new(syntax, reference, BinaryOperator.Equals, new BooleanFlowLiteral(true), Negated: false)
             : null;
@@ -61,7 +61,7 @@ internal sealed class FlowConditionResolver(IBinder binder, ITypeManager typeMan
     /// </summary>
     public FlowPredicate? TryGetPredicate(SyntaxBase syntax)
     {
-        syntax = UnwrapParentheses(syntax);
+        syntax = SyntaxHelper.UnwrapParentheses(syntax);
         switch (syntax)
         {
             case UnaryOperationSyntax { Operator: UnaryOperator.Not } unary:
@@ -89,7 +89,7 @@ internal sealed class FlowConditionResolver(IBinder binder, ITypeManager typeMan
     /// </summary>
     public FlowEqualityCheck? TryGetLiteralComparison(SyntaxBase syntax)
     {
-        if (UnwrapParentheses(syntax) is not BinaryOperationSyntax comparison)
+        if (SyntaxHelper.UnwrapParentheses(syntax) is not BinaryOperationSyntax comparison)
         {
             return null;
         }
@@ -107,8 +107,8 @@ internal sealed class FlowConditionResolver(IBinder binder, ITypeManager typeMan
             return null;
         }
 
-        var left = UnwrapParentheses(comparison.LeftExpression);
-        var right = UnwrapParentheses(comparison.RightExpression);
+        var left = SyntaxHelper.UnwrapParentheses(comparison.LeftExpression);
+        var right = SyntaxHelper.UnwrapParentheses(comparison.RightExpression);
         if (TryGetReference(left) is { } leftReference && TryGetLiteral(right) is { } rightLiteral)
         {
             return new(left, leftReference, normalizedOperation, rightLiteral, negated);
@@ -124,7 +124,7 @@ internal sealed class FlowConditionResolver(IBinder binder, ITypeManager typeMan
 
     public FlowReference? TryGetReference(SyntaxBase syntax)
     {
-        syntax = UnwrapParentheses(syntax);
+        syntax = SyntaxHelper.UnwrapParentheses(syntax);
         if (TryGetTrackedSymbol(syntax) is { } symbol)
         {
             return new SymbolFlowReference(symbol);
@@ -137,7 +137,7 @@ internal sealed class FlowConditionResolver(IBinder binder, ITypeManager typeMan
         }
 
         var propertyName = access is ArrayAccessSyntax arrayAccess
-            ? (UnwrapParentheses(arrayAccess.IndexExpression) as StringSyntax)?.TryGetLiteralValue()
+            ? (SyntaxHelper.UnwrapParentheses(arrayAccess.IndexExpression) as StringSyntax)?.TryGetLiteralValue()
             : access.TryGetPropertyName();
 
         return propertyName is not null && TryGetReference(access.BaseExpression) is { } parent
@@ -147,7 +147,7 @@ internal sealed class FlowConditionResolver(IBinder binder, ITypeManager typeMan
 
     public static bool ContainsSafeAccess(SyntaxBase syntax)
     {
-        while (UnwrapParentheses(syntax) is AccessExpressionSyntax access)
+        while (SyntaxHelper.UnwrapParentheses(syntax) is AccessExpressionSyntax access)
         {
             if (access.IsSafeAccess)
             {
@@ -165,7 +165,7 @@ internal sealed class FlowConditionResolver(IBinder binder, ITypeManager typeMan
         var negated = false;
         while (true)
         {
-            syntax = UnwrapParentheses(syntax);
+            syntax = SyntaxHelper.UnwrapParentheses(syntax);
             if (syntax is not UnaryOperationSyntax { Operator: UnaryOperator.Not } unary)
             {
                 return (syntax, negated);
@@ -230,7 +230,7 @@ internal sealed class FlowConditionResolver(IBinder binder, ITypeManager typeMan
 
     private Symbol? TryGetTrackedSymbol(SyntaxBase syntax)
     {
-        if (UnwrapParentheses(syntax) is not VariableAccessSyntax variable)
+        if (SyntaxHelper.UnwrapParentheses(syntax) is not VariableAccessSyntax variable)
         {
             return null;
         }
@@ -241,15 +241,5 @@ internal sealed class FlowConditionResolver(IBinder binder, ITypeManager typeMan
             or ModuleSymbol { IsCollection: false } or ResourceSymbol { IsCollection: false }
             ? binder.GetSymbolInfo(variable)
             : null;
-    }
-
-    private static SyntaxBase UnwrapParentheses(SyntaxBase syntax)
-    {
-        while (syntax is ParenthesizedExpressionSyntax parenthesized)
-        {
-            syntax = parenthesized.Expression;
-        }
-
-        return syntax;
     }
 }

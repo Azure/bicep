@@ -3,8 +3,6 @@
 using System.ComponentModel.Composition;
 using System.Text;
 using System.Text.RegularExpressions;
-using Bicep.Core.PrettyPrint.Options;
-using Bicep.Core.PrettyPrintV2;
 using Bicep.Core.TypeSystem.Types;
 
 namespace Bicep.Core.Parsing

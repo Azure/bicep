@@ -375,6 +375,58 @@ namespace Bicep.Cli.IntegrationTests
             }
         }
 
+        [TestMethod]
+        public async Task Decompile_AdditionalOutputFileExists_ShouldRequireForce()
+        {
+            var template = """
+                {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "contentVersion": "1.0.0.0",
+                  "resources": [
+                    {
+                      "type": "Microsoft.Resources/deployments",
+                      "apiVersion": "2022-09-01",
+                      "name": "inner",
+                      "properties": {
+                        "mode": "Incremental",
+                        "expressionEvaluationOptions": { "scope": "inner" },
+                        "template": {
+                          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                          "contentVersion": "1.0.0.0",
+                          "resources": []
+                        }
+                      }
+                    }
+                  ]
+                }
+                """;
+            var (jsonPath, bicepPath) = Setup(TestContext, template);
+            var outputDir = Path.GetDirectoryName(bicepPath)!;
+
+            var (_, _, initialResult) = await Bicep("decompile", jsonPath);
+            initialResult.Should().Be(0);
+
+            var nestedPath = Directory.GetFiles(outputDir, "nested_*.bicep").Should().ContainSingle().Subject;
+            File.Delete(bicepPath);
+            File.WriteAllText(nestedPath, "// user content");
+
+            var (output, error, result) = await Bicep("decompile", jsonPath);
+
+            using (new AssertionScope())
+            {
+                result.Should().Be(1);
+                output.Should().BeEmpty();
+                error.Should().Contain($"The output file \"{nestedPath}\" already exists. Use --force to overwrite the existing file.");
+                error.Should().NotContain("Decompilation failed");
+                File.Exists(bicepPath).Should().BeFalse();
+                File.ReadAllText(nestedPath).Should().Be("// user content");
+            }
+
+            var (_, _, forceResult) = await Bicep("decompile", "--force", jsonPath);
+            forceResult.Should().Be(0);
+            File.ReadAllText(nestedPath).Should().NotBe("// user content");
+        }
+
         private static (string jsonPath, string bicepPath) Setup(TestContext context, string template = EmptyTemplate, string? inputFile = null, string? outputDir = null)
         {
             var jsonPath = FileHelper.SaveResultFile(context, inputFile ?? "main.json", template);

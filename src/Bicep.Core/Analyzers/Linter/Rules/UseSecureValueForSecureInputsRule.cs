@@ -67,9 +67,8 @@ public sealed class UseSecureValueForSecureInputsRule : LinterRuleBase
         {
             foreach (var mismatch in SecureAssignmentChecker.EnumerateInsecureValuesForSecureParameters(model, assignment))
             {
-                var diagnostic = CreateDiagnostic(mismatch.Syntax.Span,
-                    string.Format(CoreResources.UseSecureValueForSecureInputsRule_ModuleParameterMessageFormat, mismatch.Path)) with
-                { Level = diagnosticLevel };
+                var diagnostic = CreateDiagnostic(diagnosticLevel, mismatch.Syntax.Span,
+                    string.Format(CoreResources.UseSecureValueForSecureInputsRule_ModuleParameterMessageFormat, mismatch.Path));
                 yield return ReferenceEquals(mismatch.Syntax, assignment.Value)
                     ? WithSecureParameterFix(model, assignment.Value, diagnostic)
                     : diagnostic;
@@ -105,7 +104,9 @@ public sealed class UseSecureValueForSecureInputsRule : LinterRuleBase
                 DeclaringParameter: { Type: TypeVariableAccessSyntax typeSyntax, Modifier: null }
             } parameter ||
             model.GetSymbolInfo(typeSyntax) is not AmbientTypeSymbol { Name: LanguageConstants.TypeNameString or LanguageConstants.ObjectType } ||
-            parameter.IsSecure())
+            parameter.DeclaringParameter.HasSecureDecorator(model.Binder, model.TypeManager) ||
+            // Literal narrowing by @allowed discards the secure flag, so adding @secure() would leave the warning.
+            model.GetTypeInfo(value) is not (StringType or ObjectType))
         {
             return diagnostic;
         }

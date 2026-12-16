@@ -81,7 +81,7 @@ namespace Bicep.Core.Samples
                 .AddSingleton(BicepTestConstants.ClientFactory)
                 .AddSingleton(BicepTestConstants.TemplateSpecClientFactory));
 
-            var resolver = services.Construct<IArtifactReferenceResolver>();
+            var referenceFactory = services.Construct<IArtifactReferenceFactory>();
             var sourceFileFactory = services.Construct<ISourceFileFactory>();
             var referencingUri = BicepTestConstants.DummyBicepFile.FileHandle.Uri;
 
@@ -91,7 +91,7 @@ namespace Bicep.Core.Samples
             {
                 var target = publishInfo.Metadata.Target;
 
-                if (!resolver.TryResolve(referencingUri, ArtifactType.Module, target).IsSuccess(out var @ref) || @ref is not OciArtifactReference targetReference)
+                if (!referenceFactory.TryCreateModuleReference(referencingUri, target).IsSuccess(out var @ref) || @ref is not OciArtifactReference targetReference)
                 {
                     throw new InvalidOperationException($"Module '{moduleName}' has an invalid target reference '{target}'. Specify a reference to an OCI artifact.");
                 }
@@ -114,14 +114,14 @@ namespace Bicep.Core.Samples
                 .AddSingleton(BicepTestConstants.ClientFactory)
                 .AddSingleton(BicepTestConstants.TemplateSpecClientFactory));
 
-            var resolver = services.Construct<IArtifactReferenceResolver>();
+            var referenceFactory = services.Construct<IArtifactReferenceFactory>();
             var sourceFileFactory = services.Construct<ISourceFileFactory>();
             var referencingUri = BicepTestConstants.DummyBicepFile.FileHandle.Uri;
             var clientMocksBySubscription = new Dictionary<string, Mock<ITemplateSpecClient>>();
 
             foreach (var (moduleName, templateSpecInfo) in templateSpecs)
             {
-                if (!resolver.TryResolve(referencingUri, ArtifactType.Module, templateSpecInfo.Metadata.Target).IsSuccess(out var @ref) || @ref is not TemplateSpecArtifactReference reference)
+                if (!referenceFactory.TryCreateModuleReference(referencingUri, templateSpecInfo.Metadata.Target).IsSuccess(out var @ref) || @ref is not TemplateSpecArtifactReference reference)
                 {
                     throw new InvalidOperationException($"Module '{moduleName}' has an invalid target reference '{templateSpecInfo.Metadata.Target}'. Specify a reference to a template spec.");
                 }

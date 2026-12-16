@@ -21,9 +21,12 @@ Key classes: `Compilation` → `SemanticModel` → `TypeManager`, `Binder`, `Tem
 - **File header required**: `// Copyright (c) Microsoft Corporation.` + `// Licensed under the MIT License.`
 - **Null-forgiving `!` operator is banned** in product code (allowed in tests)
 - **`Console.Write`/`Console.WriteLine` are banned**—use proper logging
+- **File I/O**: Prefer `Bicep.IO.Abstraction` (`IOUri`, `IFileExplorer`) over `System.IO` (`Path`, `File`, `Directory`)—banned-API analyzers enforce this in core/decompiler projects
+- **Type visibility**: `Bicep.Core` types are `public` by convention; avoid introducing `internal` types piecemeal
+- **Trimming**: `Bicep.Core` (`EnableTrimAnalyzer`) and `Bicep.Cli` (`TrimMode=partial`) must remain trim-clean (`IL2026` is an error); prefer explicit `JToken` casts over `ToObject<T>()`
 - Syntax trees and data structures are **immutable by default**
 - Prefer **collection expressions** (`[a, b]`) over `.ToList()` / `new List<T>{}`
-- Line endings: `LF` (configured in `.editorconfig`)
+- Line endings: `LF` (configured in `.editorconfig`), but **preserve existing line endings** on files that use `CRLF` (e.g. `bicepconfig.schema.json`, `docs/experimental-features.md`)
 - TypeScript/JSON: 2-space indent
 
 ## Build and Test
@@ -57,7 +60,9 @@ cd src/vscode-bicep-ui && npm ci && npm run build
 Integration test datasets live in `src/Bicep.Core.Samples/Files/baselines/`. Each dataset has `main.bicep` plus assertion files (`.diagnostics`, `.formatted`, `.symbols`, `.syntax`, `.tokens`, `.ir`, `main.json`, etc.).
 
 - **Update baselines**: run VS Code task "Update Baselines" or `dotnet test -- --filter TestCategory=Baseline --test-parameter SetBaseLine=true`
+- **Rebuild after updating baselines**: baseline files in `Bicep.Core.Samples` and `Bicep.Decompiler.IntegrationTests` are embedded resources, so rebuild the test project before re-running with `--no-build`
 - **Always inspect baseline diffs** before committing—unexplained changes block PRs
+- **New Bicep syntax must include a decompilation roundtrip test** under `src/Bicep.Decompiler.IntegrationTests/Files/Roundtrip_SymbolicNames/` (`input/` → compile → decompile → `output/`)
 - Folders prefixed with `Invalid` expect compilation failure
 
 ## Key Patterns
@@ -68,6 +73,15 @@ Diagnostics are defined centrally in `DiagnosticBuilder.DiagnosticBuilderInterna
 ```csharp
 DiagnosticBuilder.ForPosition(span).SomeError(args)
 ```
+Before assigning a new `BCP` code, check open PRs in addition to `main` to avoid code collisions.
+
+### Decompiler
+
+- **Never silently fail**: if ARM JSON input cannot be accurately decompiled (unrecognized properties, unsupported schema keywords, decorators in positions Bicep syntax cannot represent, conflicting scope properties), either throw `ConversionFailedException` or emit an explicit placeholder / `// TODO:` comment so the author knows action is required.
+- **Prefer general transformations over brittle pattern matching**: normalize/flatten ARM constructs (e.g. `ExpressionHelpers.FlattenStringOperations`, flattening `tryGet`/property access chains, delegating `copy`-bearing objects to `ParseJObject`) rather than matching one rigid nested expression shape.
+- **Reuse `Bicep.Core` helpers**: prefer existing core utilities (e.g. `StringExtensions.Rfc6901Decode`, `LanguageConstants`, `SyntaxFactory`) over duplicating parsing or escaping logic.
+- **Keep `TemplateConverter` modular**: `TemplateConverter` orchestrates `TemplateConversionContext`, `ExpressionConverter`, `ResourceConverter`, `TypeSchemaConverter`, and `CompileTimeImportExtractor`—place new logic in the matching collaborator.
+- **Validate against real-world templates**: test decompiler changes against broad samples (e.g. `azure-quickstart-templates`) and compare decompiled output with the original `.bicep` source.
 
 ### Visitor Pattern
 
@@ -87,3 +101,4 @@ Core services registered via `AddBicepCore()` extension method. MCP server uses 
 - Design proposals required for significant changes
 - Snippet templates live in `src/Bicep.LangServer/Files/SnippetTemplates/`
 - Central package management enabled (`src/Directory.Packages.props`)—add package versions there, not in individual `.csproj` files
+- `bicepconfig.json` must only accept relative paths (resolved relative to the config file), never absolute paths

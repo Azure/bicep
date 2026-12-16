@@ -4,9 +4,9 @@
 using System.Text.RegularExpressions;
 using Bicep.Core.Analyzers.Linter.Common;
 using Bicep.Core.CodeAction;
+using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Parsing;
-using Bicep.Core.PrettyPrintV2;
 using Bicep.Core.Semantics;
 using Bicep.Core.Syntax;
 using Bicep.Core.Text;
@@ -143,7 +143,7 @@ namespace Bicep.Core.Analyzers.Linter.Rules
         private static CodeFix? TryCreateCodeFix(SemanticModel model, ParameterSymbol parameterSymbol)
         {
             var decorator = SyntaxFactory.CreateDecorator("secure");
-            var newline = model.Configuration.Formatting.Data.NewlineKind.ToEscapeSequence();
+            var newline = model.Configuration.Formatting.NewlineKind.ToEscapeSequence();
             var decoratorText = $"{decorator}{newline}";
 
             if (TryGetDirectLocalTypeAlias(parameterSymbol.DeclaringParameter.Type, model) is { } typeAliasSymbol &&

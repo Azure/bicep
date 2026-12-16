@@ -12,7 +12,7 @@ using Bicep.Core.Configuration;
 using Bicep.Core.Extensions;
 using Bicep.Core.Navigation;
 using Bicep.Core.Parsing;
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.PrettyPrint;
 using Bicep.Core.Resources;
 using Bicep.Core.Rewriters;
 using Bicep.Core.Semantics;
@@ -203,8 +203,8 @@ namespace Bicep.LanguageServer.Features.Custom.InsertResource
                 model => new TypeCasingFixerRewriter(model),
                 model => new ReadOnlyPropertyRemovalRewriter(model));
 
-            var printerOptions = configuration.Formatting.Data;
-            var printed = PrettyPrinterV2.PrintValid(bicepFile.ProgramSyntax, printerOptions);
+            var printerOptions = configuration.Formatting;
+            var printed = PrettyPrinter.PrintValid(bicepFile.ProgramSyntax, printerOptions);
 
             var newline = printerOptions.NewlineKind.ToEscapeSequence();
             var newlineCharacters = newline.ToCharArray();

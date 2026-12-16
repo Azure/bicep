@@ -67,7 +67,7 @@ public static class IServiceCollectionExtensions
         => WithEnvironment(services, TestEnvironment.Default.WithVariables(variables));
 
     public static IServiceCollection WithBicepVersion(this IServiceCollection services, string version, string? commitRef = null)
-        => WithEnvironment(services, TestEnvironment.Default.WithVersion(version, commitRef));
+        => Register(services, BicepVersionInfo.Development with { Version = version, CommitRef = commitRef });
 
     public static IServiceCollection WithCompilerVersionCheckOptions(this IServiceCollection services, CompilerVersionCheckOptions compilerVersionCheckOptions)
         => Register(services, compilerVersionCheckOptions);
@@ -81,8 +81,8 @@ public static class IServiceCollectionExtensions
     public static IServiceCollection WithFeatureProviderFactory(this IServiceCollection services, IFeatureProviderFactory featureProviderFactory)
         => Register(services, featureProviderFactory);
 
-    public static IServiceCollection WithArtifactReferenceResolver(this IServiceCollection services, IArtifactReferenceResolver referenceResolver)
-        => Register(services, referenceResolver);
+    public static IServiceCollection WithArtifactReferenceFactory(this IServiceCollection services, IArtifactReferenceFactory referenceFactory)
+        => Register(services, referenceFactory);
 
     public static IServiceCollection WithRemoteArtifactRestorer(this IServiceCollection services, IRemoteArtifactRestorer restorer)
         => Register(services, restorer);

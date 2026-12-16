@@ -7,8 +7,6 @@ namespace Bicep.Core.Features;
 
 public interface IFeatureProvider
 {
-    string AssemblyVersion { get; }
-
     IDirectoryHandle CacheRootDirectory { get; }
 
     bool OciEnabled { get; }
@@ -18,8 +16,6 @@ public interface IFeatureProvider
     bool ResourceTypedParamsAndOutputsEnabled { get; }
 
     bool SourceMappingEnabled { get; }
-
-    bool LegacyFormatterEnabled { get; }
 
     bool TestFrameworkEnabled { get; }
 

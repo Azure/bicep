@@ -887,6 +887,23 @@ namespace Bicep.Core.Semantics.Namespaces
                     return new(TypeFactory.CreateIntegerType(min, max));
                 }
 
+                static FunctionOverload.ResultBuilderDelegate MinMaxArrayResultBuilder(string name, FunctionOverload.ResultBuilderDelegate calculate)
+                {
+                    var evaluate = TryDeriveLiteralReturnType(name, (model, diagnostics, syntax, argumentTypes) => argumentTypes[0] switch
+                    {
+                        TupleType tuple => calculate(model, diagnostics, syntax, [.. tuple.Items.Select(t => t.Type)]),
+                        TypedArrayType typedArray when typedArray.Item.Type is IntegerType or IntegerLiteralType
+                            => new(typedArray.Item.Type),
+                        _ => new(LanguageConstants.Int),
+                    });
+
+                    return (model, diagnostics, syntax, argumentTypes) =>
+                        argumentTypes[0] is ArrayType { MaxLength: 0 }
+                            ? new(ErrorType.Create(DiagnosticBuilder.ForPosition(syntax.Arguments[0])
+                                .SourceValueLengthDomainDisjointFromTargetValueLengthDomain_SourceLow(false, 0, 1)))
+                            : evaluate(model, diagnostics, syntax, argumentTypes);
+                }
+
                 // TODO: Needs to support number type as well
                 // TODO: Docs need updates
                 yield return new FunctionOverloadBuilder("min")
@@ -898,13 +915,7 @@ namespace Bicep.Core.Semantics.Namespaces
 
                 // TODO: Docs need updates
                 yield return new FunctionOverloadBuilder("min")
-                    .WithReturnResultBuilder(TryDeriveLiteralReturnType("min", (model, diagnostics, syntax, argumentTypes) => argumentTypes[0] switch
-                    {
-                        TupleType tuple => CalculateMin(model, diagnostics, syntax, [.. tuple.Items.Select(t => t.Type)]),
-                        TypedArrayType typedArray when typedArray.Item.Type is IntegerType or IntegerLiteralType
-                            => new(typedArray.Item.Type),
-                        _ => new(LanguageConstants.Int),
-                    }), LanguageConstants.Int)
+                    .WithReturnResultBuilder(MinMaxArrayResultBuilder("min", CalculateMin), LanguageConstants.Int)
                     .WithGenericDescription(MinDescription)
                     .WithDescription("Returns the minimum value from an array of integers.")
                     .WithRequiredParameter("intArray", new TypedArrayType(LanguageConstants.Int, TypeSymbolValidationFlags.Default), "The array of integers.")
@@ -921,13 +932,7 @@ namespace Bicep.Core.Semantics.Namespaces
 
                 // TODO: Docs need updates
                 yield return new FunctionOverloadBuilder("max")
-                    .WithReturnResultBuilder(TryDeriveLiteralReturnType("max", (model, diagnostics, syntax, argumentTypes) => argumentTypes[0] switch
-                    {
-                        TupleType tuple => CalculateMax(model, diagnostics, syntax, [.. tuple.Items.Select(t => t.Type)]),
-                        TypedArrayType typedArray when typedArray.Item.Type is IntegerType or IntegerLiteralType
-                            => new(typedArray.Item.Type),
-                        _ => new(LanguageConstants.Int),
-                    }), LanguageConstants.Int)
+                    .WithReturnResultBuilder(MinMaxArrayResultBuilder("max", CalculateMax), LanguageConstants.Int)
                     .WithGenericDescription(MaxDescription)
                     .WithDescription("Returns the maximum value from an array of integers.")
                     .WithRequiredParameter("intArray", new TypedArrayType(LanguageConstants.Int, TypeSymbolValidationFlags.Default), "The array of integers.")
@@ -1544,7 +1549,7 @@ namespace Bicep.Core.Semantics.Namespaces
                 encoding = LanguageConstants.SupportedEncodings[encodingType.RawStringValue];
             }
 
-            var auxiliaryFileLoadResult = RelativePath.TryCreate(filePathType.RawStringValue).Transform(model.SourceFile.TryLoadAuxiliaryFile);
+            var auxiliaryFileLoadResult = model.SourceFile.TryLoadAuxiliaryFile(filePathType.RawStringValue);
 
             if (!auxiliaryFileLoadResult.IsSuccess(out var auxiliaryFile, out var errorBuilder))
             {
@@ -1572,7 +1577,7 @@ namespace Bicep.Core.Semantics.Namespaces
                 return new(DiagnosticBuilder.ForPosition(filePathArgument.syntax).CompileTimeConstantRequired());
             }
 
-            var auxiliaryFileLoadResult = RelativePath.TryCreate(filePathType.RawStringValue).Transform(model.SourceFile.TryLoadAuxiliaryFile);
+            var auxiliaryFileLoadResult = model.SourceFile.TryLoadAuxiliaryFile(filePathType.RawStringValue);
 
             if (!auxiliaryFileLoadResult.IsSuccess(out var auxiliaryFile, out var readErrorBuilder))
             {
@@ -2420,7 +2425,7 @@ namespace Bicep.Core.Semantics.Namespaces
                 return new(DiagnosticBuilder.ForPosition(directoryPathArgument.syntax).CompileTimeConstantRequired());
             }
 
-            var directoryFileLoadResult = RelativePath.TryCreate(directoryPathType.RawStringValue).Transform(path => model.SourceFile.TryListFilesInDirectory(path, pathSearchPattern));
+            var directoryFileLoadResult = model.SourceFile.TryListFilesInAuxiliaryDirectory(directoryPathType.RawStringValue, pathSearchPattern);
 
             if (!directoryFileLoadResult.IsSuccess(out var directoryFiles, out var errorBuilder))
             {

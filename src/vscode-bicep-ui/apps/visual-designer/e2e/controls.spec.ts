@@ -13,6 +13,11 @@ import {
   waitForStableNodePosition,
 } from "./fixtures";
 
+/** The scale in a `translate(...) scale(...)` transform. */
+function getScale(transform: string): number {
+  return Number(/scale\(([^)]+)\)/.exec(transform)?.[1] ?? Number.NaN);
+}
+
 async function interceptExportedImage(page: Page) {
   await page.evaluate(() => {
     const output = window as Window & { capturedExport?: Blob };
@@ -248,8 +253,10 @@ test.describe("Control bar", () => {
   test("fit-view recenters the graph after zoom changes", async ({ page }) => {
     await loadSampleGraph(page, "flat");
 
+    // The graph is still being framed as its nodes spring out; zooming then must not be undone by that framing.
     await page.getByTestId("control-zoom-in").click();
     await page.getByTestId("control-zoom-in").click();
+    await expect.poll(async () => getScale(await getGraphTransform(page)), { timeout: 5_000 }).toBeGreaterThan(1.1);
     const zoomed = await getGraphTransform(page);
 
     await page.getByTestId("control-fit-view").click();

@@ -31,6 +31,48 @@ public class ScenarioTests
     [NotNull] public TestContext? TestContext { get; set; }
 
     [TestMethod]
+    [DataRow("min", "[]")]
+    [DataRow("max", "[]")]
+    [DataRow("min", "empty")]
+    [DataRow("max", "empty")]
+    [DataRow("min", "take([1], 0)")]
+    [DataRow("max", "take([1], 0)")]
+    [DataRow("min", "take(values, 0)")]
+    [DataRow("max", "take(values, 0)")]
+    public void Min_and_max_reject_statically_empty_arrays(string function, string argument)
+    {
+        var result = CompilationHelper.Compile($"""
+            param values int[]
+            var empty = []
+            output value int = {function}({argument})
+            """);
+
+        result.ExcludingLinterDiagnostics().Should().HaveDiagnostics(new[]
+        {
+            ("BCP333", DiagnosticLevel.Error, "The provided value (whose length will always be less than or equal to 0) is too short to assign to a target for which the minimum allowable length is 1."),
+        });
+    }
+
+    [TestMethod]
+    public void Min_and_max_accept_nonempty_and_unknown_length_arrays()
+    {
+        var result = CompilationHelper.Compile("""
+            param values int[]
+            param value int
+            output minLiteral 1 = min([1, 2])
+            output maxLiteral 2 = max([1, 2])
+            output minSingle int = min([value])
+            output maxSingle int = max([value])
+            output minValues int = min(values)
+            output maxValues int = max(values)
+            output minArguments int = min(1, value)
+            output maxArguments int = max(1, value)
+            """);
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+    }
+
+    [TestMethod]
     // https://github.com/azure/bicep/issues/3636
     public void Test_Issue3636()
     {

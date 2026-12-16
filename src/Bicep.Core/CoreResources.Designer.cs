@@ -583,6 +583,24 @@ namespace Bicep.Core {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to A file loaded with a load*() function should not be the default build output of the Bicep file that loads it..
+        /// </summary>
+        internal static string NoBuildOutputAsInputRule_Description {
+            get {
+                return ResourceManager.GetString("NoBuildOutputAsInputRule_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The file &apos;{0}&apos; has the same name as this Bicep file, so building this file with the default output location would overwrite it. Rename one of the files or build with --outfile..
+        /// </summary>
+        internal static string NoBuildOutputAsInputRule_MessageFormat {
+            get {
+                return ResourceManager.GetString("NoBuildOutputAsInputRule_MessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Functions resourceGroup().location and deployment().location should only be used as the default value of a parameter..
         /// </summary>
         internal static string NoLocExprOutsideParamsRuleDescription {
@@ -615,6 +633,87 @@ namespace Bicep.Core {
         internal static string NoModuleNameRule_Description {
             get {
                 return ResourceManager.GetString("NoModuleNameRule_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Remove the null-coalescing operator (??).
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_CoalesceFix {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_CoalesceFix", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The null-coalescing operator (??) is redundant because the left operand can never be null here..
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_CoalesceMessage {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_CoalesceMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Simplify the conditional expression.
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_ComparisonFix {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_ComparisonFix", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This null check is redundant because it always evaluates to &apos;{0}&apos; here..
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_ComparisonMessageFormat {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_ComparisonMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Remove null checks, non-null assertions (!), safe access operators (.?) and null-coalescing operators (??) that are redundant because the value can never be null..
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_Description {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Remove the non-null assertion operator (!).
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_NonNullAssertionFix {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_NonNullAssertionFix", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The non-null assertion operator (!) is redundant because the expression can never be null here..
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_NonNullAssertionMessage {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_NonNullAssertionMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Remove the safe access operator (?).
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_SafeAccessFix {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_SafeAccessFix", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The safe access operator (.?) is redundant because the accessed value can never be null here..
+        /// </summary>
+        internal static string NoRedundantNullChecksRule_SafeAccessMessage {
+            get {
+                return ResourceManager.GetString("NoRedundantNullChecksRule_SafeAccessMessage", resourceCulture);
             }
         }
         

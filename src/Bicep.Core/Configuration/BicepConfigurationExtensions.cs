@@ -28,7 +28,7 @@ namespace Bicep.Core.Configuration
             string? cacheRootDirectory = null,
             bool? experimentalFeaturesWarning = null,
             ExperimentalFeaturesEnabled? experimentalFeaturesEnabled = null,
-            IBicepFormattingConfiguration? formatting = null,
+            FormattingConfiguration? formatting = null,
             IBicepDocumentationConfiguration? documentation = null,
             IBicepCompilerConfiguration? compiler = null,
             IOUri? configFileIdentifier = null,
@@ -98,7 +98,7 @@ namespace Bicep.Core.Configuration
                 configuration.ExperimentalFeaturesEnabled.WriteTo(writer);
 
                 writer.WritePropertyName(BicepConfiguration.FormattingKey);
-                ((IWritableConfigurationSection)configuration.Formatting).WriteTo(writer);
+                configuration.Formatting.WriteTo(writer);
 
                 writer.WritePropertyName(BicepConfiguration.DocumentationKey);
                 ((IWritableConfigurationSection)configuration.Documentation).WriteTo(writer);

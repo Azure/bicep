@@ -66,6 +66,9 @@ public class ConfigurationChainResolverTests
     [TestMethod]
     [DataRow("""{ "extends": 5 }""")]
     [DataRow("""{ "extends": "/absolute/base.json" }""")]
+    // Rejected on every platform, not only on Windows.
+    [DataRow("""{ "extends": "C:\\absolute\\base.json" }""")]
+    [DataRow("""{ "extends": "\\\\server\\share\\base.json" }""")]
     public void Resolve_InvalidExtendsInBase_IsReportedOnTheBase(string baseContents)
     {
         var resolution = Resolve(

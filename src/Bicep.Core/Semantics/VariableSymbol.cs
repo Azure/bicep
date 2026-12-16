@@ -17,13 +17,7 @@ namespace Bicep.Core.Semantics
 
         public override SymbolKind Kind => SymbolKind.Variable;
 
-        public bool IsCopyVariable => UnwrapIfParenthesized(DeclaringVariable.Value) is ForSyntax;
-
-        private static SyntaxBase UnwrapIfParenthesized(SyntaxBase syntax) => syntax switch
-        {
-            ParenthesizedExpressionSyntax parenthesized => UnwrapIfParenthesized(parenthesized.Expression),
-            _ => syntax,
-        };
+        public bool IsCopyVariable => SyntaxHelper.UnwrapParentheses(DeclaringVariable.Value) is ForSyntax;
 
         public override IEnumerable<Symbol> Descendants
         {

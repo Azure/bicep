@@ -185,28 +185,4 @@ public class BicepConfigurationTests
         configuration.Data.Examples.Sources.Single().Exclude.Should().BeEmpty();
         configuration.Data.Examples.Reassignments.Single().From.Exclude.Should().BeEmpty();
     }
-
-    [TestMethod]
-    [DynamicData(nameof(GetTestData))]
-    public void RootConfiguration_LeadingTildeInCacheRootDirectory_ExpandPath(string cacheRootDirectory, string expectedExpandedDirectory)
-    {
-        var configuration = BicepTestConstants.BuiltInConfiguration.With(cacheRootDirectory: cacheRootDirectory);
-
-        configuration.CacheRootDirectory.Should().Be(expectedExpandedDirectory);
-    }
-
-    private static IEnumerable<object[]> GetTestData()
-    {
-        var homeDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-
-        return new[]
-        {
-            new object[] { "~", homeDirectory },
-            ["~/", $"{homeDirectory}/"],
-            ["~\\", $"{homeDirectory}\\"],
-            ["~/foo/bar", $"{homeDirectory}/foo/bar"],
-            ["~\\foo\\bar", $"{homeDirectory}\\foo\\bar"],
-            ["~\\foo/bar", $"{homeDirectory}\\foo/bar"],
-        };
-    }
 }

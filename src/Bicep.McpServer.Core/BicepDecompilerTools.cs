@@ -32,7 +32,7 @@ public sealed class BicepDecompilerTools(
     - Modernize legacy infrastructure-as-code
     
     Accepts files with .json, .jsonc, or .arm extensions. The file path must be absolute.
-    The result includes the entrypoint URI and all generated Bicep files (which may include additional modules for nested/linked templates).
+    This tool returns the entrypoint URI and all generated Bicep files (which may include additional modules for nested/linked templates) without writing files to disk.
     
     Note: Decompilation is a best-effort process. Some ARM template features may require manual adjustment in the generated Bicep code. Review the output for any TODO comments or warnings.
     """)]
@@ -66,6 +66,7 @@ public sealed class BicepDecompilerTools(
     - Generate .bicepparam files from existing ARM deployments
     
     Accepts files with .json, .jsonc, or .arm extensions. The file path must be absolute.
+    This tool returns the entrypoint URI and generated file contents without writing files to disk.
     
     The generated .bicepparam file includes a 'using' statement placeholder that must be completed, all parameters with their values preserved, and KeyVault references converted to az.getSecret() function calls if present.
     """)]

@@ -29,11 +29,10 @@ namespace Bicep.Core.Syntax
 
         public SyntaxBase? TryGetBody() => UnwrapBody(Value);
 
-        private static SyntaxBase? UnwrapBody(SyntaxBase body) => body switch
+        private static SyntaxBase? UnwrapBody(SyntaxBase body) => SyntaxHelper.UnwrapParentheses(body) switch
         {
             SkippedTriviaSyntax => null,
             ForSyntax @for => @for.Body,
-            ParenthesizedExpressionSyntax parenthesized => UnwrapBody(parenthesized.Expression),
             var otherwise => otherwise,
         };
 

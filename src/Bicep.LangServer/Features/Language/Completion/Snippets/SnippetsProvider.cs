@@ -5,11 +5,11 @@ using System.Collections.Concurrent;
 using System.DirectoryServices.Protocols;
 using System.Text;
 using System.Text.RegularExpressions;
+using Bicep.Core.Configuration;
 using Bicep.Core;
 using Bicep.Core.Features;
 using Bicep.Core.Parsing;
 using Bicep.Core.PrettyPrint;
-using Bicep.Core.PrettyPrintV2;
 using Bicep.Core.Resources;
 using Bicep.Core.Syntax;
 using Bicep.Core.TypeSystem;
@@ -134,7 +134,7 @@ public class SnippetsProvider : ISnippetsProvider
             (_, _) => SyntaxFactory.CreateFreeformToken(TokenType.Unrecognized, GetTabStop(tabStopIndex++)),
             discriminatedObjectKey);
 
-        var output = PrettyPrinterV2.PrintValid(syntax, PrettyPrinterV2Options.Default with { IndentKind = IndentKind.Tab }) + GetTabStop(0);
+        var output = PrettyPrinter.PrintValid(syntax, FormattingConfiguration.Default with { IndentKind = IndentKind.Tab }) + GetTabStop(0);
         return new Snippet(output, CompletionPriority.Medium, label, RequiredPropertiesDescription);
     }
 

@@ -156,7 +156,13 @@ public class NamespaceProvider : INamespaceProvider
             return ErrorType.Create(diagBuilder.MicrosoftGraphBuiltinRetired(syntax));
         }
 
-        return ErrorType.Create(diagBuilder.InvalidExtension_NotABuiltInExtension(sourceFile.LoadConfiguration().ConfigFileUri, extensionName));
+        // Names the file that declared the extension as built-in, which may be a base configuration.
+        var config = sourceFile.LoadConfiguration();
+        var declaringConfigUri = config.Extensions.TryGetExtensionSource(extensionName).IsSuccess(out var extensionEntry)
+            ? extensionEntry.DeclaringConfigUri
+            : config.ConfigFileUri;
+
+        return ErrorType.Create(diagBuilder.InvalidExtension_NotABuiltInExtension(declaringConfigUri, extensionName));
     }
 
     private ResultWithDiagnosticBuilder<NamespaceType> GetNamespaceTypeForArtifact(ArtifactDependency dependency, BicepSourceFile sourceFile, ResourceScope targetScope, string? aliasName)

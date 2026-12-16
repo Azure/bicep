@@ -4,7 +4,7 @@
 using System.Collections.Immutable;
 using Bicep.Core.Extensions;
 using Bicep.Core.Parsing;
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.PrettyPrint;
 using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
@@ -115,7 +115,7 @@ public static class CodeFixHelper
             }
         }
 
-        var prettyPrintContext = PrettyPrinterV2Context.Create(model.Configuration.Formatting.Data, model.LexingErrorLookup, model.ParsingErrorLookup);
+        var prettyPrintContext = PrettyPrinterContext.Create(model.Configuration.Formatting, model.LexingErrorLookup, model.ParsingErrorLookup);
         var codeReplacement = CreatePrettyPrintedInsertionCodeReplacement(program, prettyPrintContext, insertAfterSyntax, leadingNewLine, newSyntaxList, existingSyntaxProceedingInsert);
 
         return new(
@@ -125,7 +125,7 @@ public static class CodeFixHelper
             codeReplacement);
     }
 
-    private static CodeReplacement CreatePrettyPrintedInsertionCodeReplacement(ProgramSyntax existingProgram, PrettyPrinterV2Context prettyPrintContext, SyntaxBase insertAfterSyntax, Token? leadingNewLine, IEnumerable<SyntaxBase> syntaxToInsert, SyntaxBase? existingSyntaxProceedingInsert)
+    private static CodeReplacement CreatePrettyPrintedInsertionCodeReplacement(ProgramSyntax existingProgram, PrettyPrinterContext prettyPrintContext, SyntaxBase insertAfterSyntax, Token? leadingNewLine, IEnumerable<SyntaxBase> syntaxToInsert, SyntaxBase? existingSyntaxProceedingInsert)
     {
         if (existingSyntaxProceedingInsert is null || existingSyntaxProceedingInsert is Token { Type: TokenType.EndOfFile } || object.ReferenceEquals(insertAfterSyntax, existingProgram.EndOfFile))
         {
@@ -156,9 +156,9 @@ public static class CodeFixHelper
                 prettyPrintContext, leadingNewLine, new ProgramSyntax(syntaxToInsert, newProceedingToken), newProceedingToken));
     }
 
-    private static string GetPrettyPrintedSyntaxWithSurroundingNewLines(PrettyPrinterV2Context context, Token? leadingToken, ProgramSyntax program, Token? trailingToken)
+    private static string GetPrettyPrintedSyntaxWithSurroundingNewLines(PrettyPrinterContext context, Token? leadingToken, ProgramSyntax program, Token? trailingToken)
     {
-        var prettyPrintedSyntax = PrettyPrinterV2.Print(program, context).Trim(); // trim any trailing whitespace because we're handling it here
+        var prettyPrintedSyntax = PrettyPrinter.Print(program, context).Trim(); // trim any trailing whitespace because we're handling it here
 
         return $"{leadingToken?.ToString() ?? string.Empty}{prettyPrintedSyntax}{trailingToken?.ToString() ?? string.Empty}";
     }
