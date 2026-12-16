@@ -9,7 +9,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Web.Services.Configuration;
 
-namespace Bicep.Core.PrettyPrintV2.Documents
+namespace Bicep.Core.PrettyPrint.Documents
 {
     public sealed class FunctionTailObjectOrArrayDocument : GlueDocument
     {

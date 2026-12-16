@@ -15,7 +15,6 @@ namespace Bicep.Core.Features
         public bool SymbolicNameCodegenEnabled => features.SymbolicNameCodegen;
         public bool ResourceTypedParamsAndOutputsEnabled => features.ResourceTypedParamsAndOutputs;
         public bool SourceMappingEnabled => features.SourceMapping;
-        public bool LegacyFormatterEnabled => features.LegacyFormatter;
         public bool TestFrameworkEnabled => features.TestFramework;
         public bool AssertsEnabled => features.Assertions;
         public bool WaitUntilEnabled => features.WaitUntil;

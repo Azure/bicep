@@ -7,12 +7,13 @@ using System.Drawing.Text;
 using System.Text;
 using System.Text.RegularExpressions;
 using Azure.Core.GeoJson;
+using Bicep.Core.Configuration;
 using Bicep.Core;
 using Bicep.Core.CodeAction;
 using Bicep.Core.Extensions;
 using Bicep.Core.Navigation;
 using Bicep.Core.Parsing;
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.PrettyPrint;
 using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
@@ -74,7 +75,7 @@ public class ExpressionAndTypeExtractor : ICodeFixProvider
         this.semanticModel = semanticModel;
     }
 
-    private string NewLine => semanticModel.Configuration.Formatting.Data.NewlineKind.ToEscapeSequence();
+    private string NewLine => semanticModel.Configuration.Formatting.NewlineKind.ToEscapeSequence();
 
     public IEnumerable<CodeFix> GetFixes(SemanticModel semanticModel, IReadOnlyList<SyntaxBase> matchingNodes)
     {
@@ -345,9 +346,9 @@ public class ExpressionAndTypeExtractor : ICodeFixProvider
 
     private string PrettyPrintDeclaration(StatementSyntax paramDeclarationSyntax)
     {
-        var declarationText = PrettyPrinterV2.PrintValid(paramDeclarationSyntax, PrettyPrinterV2Options.Default);
+        var declarationText = PrettyPrinter.PrintValid(paramDeclarationSyntax, FormattingConfiguration.Default);
         var p = new Parser(declarationText);
-        var prettyDeclarationText = PrettyPrinterV2.PrintValid(p.Program(), PrettyPrinterV2Options.Default);
+        var prettyDeclarationText = PrettyPrinter.PrintValid(p.Program(), FormattingConfiguration.Default);
         return prettyDeclarationText;
     }
 

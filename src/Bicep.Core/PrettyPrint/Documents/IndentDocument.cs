@@ -3,11 +3,11 @@
 
 using System.Collections.Immutable;
 
-namespace Bicep.Core.PrettyPrintV2.Documents
+namespace Bicep.Core.PrettyPrint.Documents
 {
-    public sealed class GroupDocument : ContainerDocument
+    public sealed class IndentDocument : ContainerDocument
     {
-        public GroupDocument(IEnumerable<Document> documents)
+        public IndentDocument(IEnumerable<Document> documents)
             : base([.. documents])
         {
         }

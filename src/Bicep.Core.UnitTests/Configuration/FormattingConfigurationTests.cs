@@ -1,14 +1,14 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.Configuration;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace Bicep.Core.UnitTests.PrettyPrintV2
+namespace Bicep.Core.UnitTests.Configuration
 {
     [TestClass]
-    public class PrettyPrinterV2OptionsTests
+    public class FormattingConfigurationTests
     {
         [TestMethod]
         [DataRow(-10, 0)]
@@ -18,9 +18,9 @@ namespace Bicep.Core.UnitTests.PrettyPrintV2
         [DataRow(3000, 1000)]
         public void Create_VariousIndentSizes_NormalizesSizes(int indentSize, int expectedIndentSize)
         {
-            var options = new PrettyPrinterV2Options(IndentSize: indentSize);
+            var options = new FormattingConfiguration(IndentSize: indentSize);
 
-            options.IndentSize.Should().BeGreaterThanOrEqualTo(expectedIndentSize);
+            options.IndentSize.Should().Be(expectedIndentSize);
 
             options = options with { IndentSize = indentSize };
 
@@ -35,7 +35,7 @@ namespace Bicep.Core.UnitTests.PrettyPrintV2
         [DataRow(100, 100)]
         public void Create_VariousWidths_NormalizesWidths(int width, int expectedWidth)
         {
-            var options = new PrettyPrinterV2Options(Width: width);
+            var options = new FormattingConfiguration(Width: width);
 
             options.Width.Should().Be(expectedWidth);
 

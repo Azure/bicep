@@ -1,15 +1,16 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.Configuration;
+using Bicep.Core.PrettyPrint;
 using Bicep.Core.UnitTests.Utils;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace Bicep.Core.UnitTests.PrettyPrintV2
+namespace Bicep.Core.UnitTests.PrettyPrint
 {
     [TestClass]
-    public class PrettyPrinterV2Tests
+    public class PrettyPrinterTests
     {
         private readonly static string ProgramText = """
             var foo = {
@@ -37,7 +38,7 @@ namespace Bicep.Core.UnitTests.PrettyPrintV2
         [DataRow(IndentKind.Tab, NewlineKind.CR, 2, true, "var foo = {\r\tprop1: true\r\tprop2: false\r\tprop3: {\r\t\tnestedProp1: 1\r\t\tnestedProp2: 2\r\t}\r}\r\rvar bar = [\r\t1\r\t2\r\t{\r\t\tprop1: true\r\t\tprop2: false\r\t}\r]\r")]
         public void Print_VariousOptions_PrintsAccordingly(IndentKind indentKind, NewlineKind newlineKind, int indentSize, bool insertFinalNewline, string expectedOutput)
         {
-            var options = PrettyPrinterV2Options.Default with
+            var options = FormattingConfiguration.Default with
             {
                 IndentKind = indentKind,
                 NewlineKind = newlineKind,
@@ -46,9 +47,9 @@ namespace Bicep.Core.UnitTests.PrettyPrintV2
             };
 
             var program = ParserHelper.Parse(ProgramText, out var lexingErrorLookup, out var parsingErrorLookup);
-            var context = PrettyPrinterV2Context.Create(options, lexingErrorLookup, parsingErrorLookup);
+            var context = PrettyPrinterContext.Create(options, lexingErrorLookup, parsingErrorLookup);
 
-            var output = PrettyPrinterV2.Print(program, context);
+            var output = PrettyPrinter.Print(program, context);
 
             output.Should().Be(expectedOutput);
         }
@@ -58,9 +59,9 @@ namespace Bicep.Core.UnitTests.PrettyPrintV2
         {
             var programText = " var foo = { \n prop1: true  \n   \nprop2: false }\n";
             var program = ParserHelper.Parse(programText, out var lexingErrorLookup, out var parsingErrorLookup);
-            var context = PrettyPrinterV2Context.Create(PrettyPrinterV2Options.Default, lexingErrorLookup, parsingErrorLookup);
+            var context = PrettyPrinterContext.Create(FormattingConfiguration.Default, lexingErrorLookup, parsingErrorLookup);
 
-            var output = PrettyPrinterV2.Print(program, context);
+            var output = PrettyPrinter.Print(program, context);
 
             output.Should().Be("var foo = {\n  prop1: true\n\n  prop2: false\n}\n");
         }
@@ -70,9 +71,9 @@ namespace Bicep.Core.UnitTests.PrettyPrintV2
         {
             var programText = "\n\n\n \n \n // comment  \nvar foo = true\n \n // comment \n \n";
             var program = ParserHelper.Parse(programText, out var lexingErrorLookup, out var parsingErrorLookup);
-            var context = PrettyPrinterV2Context.Create(PrettyPrinterV2Options.Default, lexingErrorLookup, parsingErrorLookup);
+            var context = PrettyPrinterContext.Create(FormattingConfiguration.Default, lexingErrorLookup, parsingErrorLookup);
 
-            var output = PrettyPrinterV2.Print(program, context);
+            var output = PrettyPrinter.Print(program, context);
 
             output.Should().Be("// comment  \nvar foo = true\n\n// comment \n");
         }
@@ -82,9 +83,9 @@ namespace Bicep.Core.UnitTests.PrettyPrintV2
         {
             var programText = " var foo = {\n prop1: true\n\n\n \n\n   \n\n\nprop2: false}\n\n \n/* leading comment */ \n\n\n   \nvar bar = 1\n";
             var program = ParserHelper.Parse(programText, out var lexingErrorLookup, out var parsingErrorLookup);
-            var context = PrettyPrinterV2Context.Create(PrettyPrinterV2Options.Default, lexingErrorLookup, parsingErrorLookup);
+            var context = PrettyPrinterContext.Create(FormattingConfiguration.Default, lexingErrorLookup, parsingErrorLookup);
 
-            var output = PrettyPrinterV2.Print(program, context);
+            var output = PrettyPrinter.Print(program, context);
 
             output.Should().Be("var foo = {\n  prop1: true\n\n  prop2: false\n}\n\n/* leading comment */\n\nvar bar = 1\n");
         }

@@ -17,7 +17,6 @@ using Bicep.Core.Extensions;
 using Bicep.Core.Features;
 using Bicep.Core.Navigation;
 using Bicep.Core.PrettyPrint;
-using Bicep.Core.PrettyPrintV2;
 using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
@@ -272,25 +271,7 @@ public class CliJsonRpcServer(
             throw new InvalidOperationException($"Expected a .bicep or .bicepparam file");
         }
 
-        string formattedContent;
-
-        if (sourceFile.LoadFeatures().LegacyFormatterEnabled)
-        {
-            var v2Options = sourceFile.LoadConfiguration().Formatting.Data;
-            var legacyOptions = PrettyPrintOptions.FromV2Options(v2Options);
-            formattedContent = PrettyPrinter.PrintProgram(sourceFile.ProgramSyntax, legacyOptions, sourceFile.LexingErrorLookup, sourceFile.ParsingErrorLookup);
-        }
-        else
-        {
-            var options = sourceFile.LoadConfiguration().Formatting.Data;
-            var context = PrettyPrinterV2Context.Create(options, sourceFile.LexingErrorLookup, sourceFile.ParsingErrorLookup);
-
-            using var writer = new StringWriter();
-            PrettyPrinterV2.PrintTo(writer, sourceFile.ProgramSyntax, context);
-            formattedContent = writer.ToString();
-        }
-
-        return new(formattedContent);
+        return new(PrettyPrinter.Print(sourceFile.ProgramSyntax, PrettyPrinterContext.From(model)));
     }
 
     /// <inheritdoc/>

@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-namespace Bicep.Core.PrettyPrintV2.Documents
+namespace Bicep.Core.PrettyPrint.Documents
 {
     public static class DocumentOperators
     {

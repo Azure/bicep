@@ -4,8 +4,9 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using Bicep.Core.Configuration;
 using Bicep.Core.Parsing;
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.PrettyPrint;
 using Bicep.Core.Semantics;
 using Bicep.Core.UnitTests.Utils;
 using Bicep.Testing;
@@ -214,9 +215,9 @@ namespace Bicep.Core.UnitTests.Assertions
 
             return new AndConstraint<StringAssertions>(instance);
 
-            static string PrettyPrintAsBicep(string s) => PrettyPrinterV2.PrintValid(
+            static string PrettyPrintAsBicep(string s) => PrettyPrinter.PrintValid(
                 TestCompiler.ForInMemoryCompilation().CompileWithoutRestore(s).Compilation.SourceFileGrouping.EntryPoint.ProgramSyntax,
-                PrettyPrinterV2Options.Default);
+                FormattingConfiguration.Default);
         }
 
         /// <summary>

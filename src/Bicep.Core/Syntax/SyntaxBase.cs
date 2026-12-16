@@ -1,9 +1,9 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 using System.Diagnostics;
+using Bicep.Core.Configuration;
 using Bicep.Core.Extensions;
 using Bicep.Core.Parsing;
-using Bicep.Core.PrettyPrintV2;
 using Bicep.Core.Text;
 using JetBrains.Annotations;
 

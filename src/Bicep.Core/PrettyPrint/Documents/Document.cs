@@ -3,7 +3,7 @@
 
 using System.Collections;
 
-namespace Bicep.Core.PrettyPrintV2.Documents
+namespace Bicep.Core.PrettyPrint.Documents
 {
     /// <summary>
     /// A document represents a set of layouts.

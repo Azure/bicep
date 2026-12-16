@@ -6,12 +6,13 @@ using System.Globalization;
 using System.IO.Abstractions;
 using System.Text;
 using Bicep.Cli.Helpers.Repl;
+using Bicep.Core.Configuration;
 using Bicep.Core;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Emit;
 using Bicep.Core.Extensions;
 using Bicep.Core.Parsing;
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.PrettyPrint;
 using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
@@ -69,8 +70,8 @@ public class ReplEnvironment
 
     public string HighlightSyntax(SyntaxBase syntax)
     {
-        var context = PrettyPrinterV2Context.Create(PrettyPrinterV2Options.Default, EmptyDiagnosticLookup.Instance, EmptyDiagnosticLookup.Instance);
-        var content = PrettyPrinterV2.Print(syntax, context);
+        var context = PrettyPrinterContext.Create(FormattingConfiguration.Default, EmptyDiagnosticLookup.Instance, EmptyDiagnosticLookup.Instance);
+        var content = PrettyPrinter.Print(syntax, context);
 
         return HighlightSyntax(content);
     }

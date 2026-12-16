@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.Configuration;
 using Bicep.Core.Semantics;
 using Bicep.Core.Syntax;
 
@@ -14,7 +14,7 @@ public class MultilineStringCodeFixProvider : ICodeFixProvider
     public IEnumerable<CodeFix> GetFixes(SemanticModel semanticModel, IReadOnlyList<SyntaxBase> matchingNodes)
     {
         // we only want to suggest this replacement if the newline sequence matches that of the file
-        var newlineSequence = semanticModel.Configuration.Formatting.Data.NewlineKind.ToEscapeSequence();
+        var newlineSequence = semanticModel.Configuration.Formatting.NewlineKind.ToEscapeSequence();
 
         foreach (var stringSyntax in matchingNodes.OfType<StringSyntax>())
         {

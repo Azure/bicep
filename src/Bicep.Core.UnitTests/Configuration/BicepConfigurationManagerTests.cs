@@ -251,7 +251,7 @@ namespace Bicep.Core.UnitTests.Configuration
             var chain = GetChain(fileSet);
 
             // Assert — base value is inherited.
-            chain.GetEffectiveConfiguration().Formatting.Data.Width.Should().Be(100);
+            chain.GetEffectiveConfiguration().Formatting.Width.Should().Be(100);
             chain.GetEffectiveConfiguration().GetDiagnostics().Should().BeEmpty();
         }
 
@@ -297,10 +297,10 @@ namespace Bicep.Core.UnitTests.Configuration
 
             // Leaf wins on conflict.
             config.ExperimentalFeaturesWarning.Should().BeTrue();
-            config.Formatting.Data.IndentSize.Should().Be(4);
+            config.Formatting.IndentSize.Should().Be(4);
 
             // Base value inherited — leaf didn't set formatting.width.
-            config.Formatting.Data.Width.Should().Be(80);
+            config.Formatting.Width.Should().Be(80);
 
             // Assert — second call returns same cached instance with same chain structure.
             var chain2 = sut.GetConfigurationChain(fileSet.GetUri("main.bicep"));
@@ -317,8 +317,8 @@ namespace Bicep.Core.UnitTests.Configuration
             var configAfterRebuild = chain3.GetEffectiveConfiguration();
             configAfterRebuild.GetDiagnostics().Should().BeEmpty();
             configAfterRebuild.ExperimentalFeaturesWarning.Should().BeTrue();
-            configAfterRebuild.Formatting.Data.IndentSize.Should().Be(4);
-            configAfterRebuild.Formatting.Data.Width.Should().Be(80);
+            configAfterRebuild.Formatting.IndentSize.Should().Be(4);
+            configAfterRebuild.Formatting.Width.Should().Be(80);
         }
 
         // ── Absolute path rejected ────────────────────────────────────────────
