@@ -1,7 +1,7 @@
 # Bicep MCP server instructions
 
 This MCP server provides tools for authoring accurate, up-to-date Bicep files.
-Because the Bicep language is constantly evolving, check the [Bicep documentation](https://learn.microsoft.com/azure/azure-resource-manager/bicep) when accuracy is needed.
+Because the Bicep language is constantly evolving, check the [Bicep documentation](https://learn.microsoft.com/azure/azure-resource-manager/bicep) when up-to-date information is needed.
 Consider calling `get_bicep_best_practices` when authoring Bicep code where there are no pre-existing authoring conventions.
 
 ## Using MCP tools
