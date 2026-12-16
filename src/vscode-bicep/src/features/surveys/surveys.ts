@@ -37,7 +37,7 @@ const hatsAlwaysOnSurveyInfo: ISurveyInfo = {
   // Enough to be sure we don't ask again before the next survey, but still have flexibility about sending out the next
   //   survey earlier than a year if we want to.
   postponeAfterTakenInDays: monthsToDays(6),
-  surveyPrompt: "Do you have a few minutes to tell us about your experience with Bicep?",
+  surveyPrompt: "Tell us what you think of Bicep. This survey should take about 3 minutes.",
   postponeForLaterInDays: 7,
   surveyStateKey: annualSurveyStateKey,
 };
@@ -239,11 +239,11 @@ export class Survey {
     now: Date,
   ): Promise<void> {
     const dontAskAgain: MessageItemWithId = {
-      title: "Don't ask again",
+      title: "Don't Ask Again",
       id: "dontAskAgain",
     };
-    const later: MessageItemWithId = { title: "Maybe later", id: "later" };
-    const yes: MessageItemWithId = { title: "Yes", id: "yes" };
+    const later: MessageItemWithId = { title: "Remind Me Later", id: "later" };
+    const yes: MessageItemWithId = { title: "Take Survey", id: "yes" };
     const dismissed: MessageItemWithId = {
       title: "(dismissed)",
       id: "dismissed",

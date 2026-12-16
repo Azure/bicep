@@ -132,9 +132,9 @@ describe("Survey", () => {
     const start = new Date();
     let now = start;
 
-    // Show and respond with "Don't ask again"
+    // Show and respond with "Don't Ask Again"
     mocks.respondWith({
-      title: "Don't ask again",
+      title: "Don't Ask Again",
       id: "dontAskAgain",
     });
     await mocks.survey.checkShowSurvey(now);
@@ -244,9 +244,9 @@ describe("Survey", () => {
     const start = new Date();
     let now = start;
 
-    // Ask and respond with "Later"
+    // Ask and respond with "Remind Me Later"
     mocks.respondWith({
-      title: "Maybe later",
+      title: "Remind Me Later",
       id: "later",
     });
     await mocks.survey.checkShowSurvey(now);
@@ -391,7 +391,7 @@ describe("Survey", () => {
       },
     });
 
-    mocks.respondWith({ title: "Maybe later", id: "later" });
+    mocks.respondWith({ title: "Remind Me Later", id: "later" });
     await mocks.survey.checkShowSurvey(now);
 
     expect(mocks.promptCount).toBe(1);
@@ -479,7 +479,7 @@ describe("Survey", () => {
       },
     });
 
-    mocks.respondWith({ title: "Yes", id: "yes" });
+    mocks.respondWith({ title: "Take Survey", id: "yes" });
     await expect(mocks.survey.checkShowSurvey(now)).resolves.toBeUndefined();
 
     expect(mocks.promptCount).toBe(1);
