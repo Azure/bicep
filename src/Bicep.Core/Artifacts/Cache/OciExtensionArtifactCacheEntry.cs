@@ -1,8 +1,10 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using Bicep.Core.Artifacts.Codecs;
 using Bicep.Core.Artifacts.Packages;
 using Bicep.Core.Artifacts.References;
+using Bicep.Core.Extensions;
 using Bicep.Core.RegistryClients.Oci;
 using Bicep.IO.Abstraction;
 
@@ -24,7 +26,19 @@ namespace Bicep.Core.Artifacts.Cache
 
         protected override IFileHandle ContentFile => this.TypesTgzFile;
 
-        public override ExtensionArtifact Open(ArtifactReference reference) => this.layout.Open(reference);
+        public override ExtensionArtifact Open(ArtifactReference reference) =>
+            this.layout.Open(reference, this.HasV2Binaries, "Run \"bicep restore --force\" on the referencing file to restore it again.");
+
+        private bool HasV2Binaries()
+        {
+            if (!this.ManifestFile.TryReadBinaryData().IsSuccess(out var data) || OciManifest.FromBinaryData(data) is not { } manifest)
+            {
+                return false;
+            }
+
+            return SupportedArchitectures.All.Any(architecture => manifest.Layers.Any(layer =>
+                layer.MediaType.Equals(BicepMediaTypes.GetExtensionArtifactLayerV2Binary(architecture), StringComparison.OrdinalIgnoreCase)));
+        }
 
         /// <summary>
         /// Writes a pulled extension into the cache, with this machine's binary if it has binaries, unless another

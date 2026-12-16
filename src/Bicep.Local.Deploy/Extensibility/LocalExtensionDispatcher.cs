@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
@@ -14,11 +15,11 @@ using Azure.Deployments.Engine.Instrumentation;
 using Azure.Deployments.Engine.Workers;
 using Azure.Deployments.Extensibility.Core.V2.Json;
 using Azure.Deployments.Extensibility.Core.V2.Models;
+using Bicep.Core.Artifacts;
 using Bicep.Core.AzureApi;
 using Bicep.Core.Configuration;
 using Bicep.Core.Extensions;
 using Bicep.Core.Semantics;
-using Bicep.Core.TypeSystem.Types;
 using Bicep.IO.Abstraction;
 using Bicep.Local.Deploy.Azure;
 using Bicep.Local.Deploy.Engine;
@@ -36,6 +37,9 @@ public class LocalExtensionDispatcher : IAsyncDisposable
         string Version);
 
     private Dictionary<ExtensionKey, ILocalExtension> RegisteredExtensions = new();
+    private readonly Dictionary<ExtensionKey, HttpLocalExtension> registeredV2Extensions = new();
+    private readonly Dictionary<ExtensionKey, ExtensionBinaryError> unavailableV2Extensions = new();
+    private readonly string correlationRequestId = Guid.NewGuid().ToString();
     private readonly ILocalExtensionFactory localExtensionFactory;
     private readonly WorkerJobDispatcherClient jobDispatcher;
     private readonly LocalDeploymentEngine localDeploymentEngine;
@@ -61,11 +65,16 @@ public class LocalExtensionDispatcher : IAsyncDisposable
         HttpContent content,
         CancellationToken cancellationToken)
     {
-        var extension = RegisteredExtensions[new(extensionInfo.ExtensionName, extensionInfo.ExtensionVersion)];
-
-        var response = await CallExtension(extensionInfo.Method, extension, content, cancellationToken);
+        var key = new ExtensionKey(extensionInfo.ExtensionName, extensionInfo.ExtensionVersion);
+        var response = registeredV2Extensions.TryGetValue(key, out var v2)
+            ? await v2.Call(extensionInfo, content, correlationRequestId, cancellationToken)
+            : unavailableV2Extensions.TryGetValue(key, out var error)
+                ? await GetHttpResponseMessageAsync(new(null, new(new(error.Code, error.Message))), cancellationToken)
+                : await CallExtension(extensionInfo.Method, RegisteredExtensions[key], content, cancellationToken);
 
         // DeploymentEngine performs header validation and expects these two to always be set.
+        response.Headers.Remove("Location");
+        response.Headers.Remove("Version");
         response.Headers.Add("Location", "local");
         response.Headers.Add("Version", extensionInfo.ExtensionVersion);
 
@@ -171,7 +180,7 @@ public class LocalExtensionDispatcher : IAsyncDisposable
         throw new UnreachableException($"Should not reach here, either '{nameof(LocalExtensionOperationResponse.ErrorData)}' or '{nameof(LocalExtensionOperationResponse.Resource)}' should have been set.");
     }
 
-    private IEnumerable<(NamespaceType namespaceType, IOUri binaryUri)> GetBinaryExtensions(Compilation compilation)
+    private IEnumerable<(ExtensionKey key, ExtensionArtifact artifact)> GetExtensionArtifacts(Compilation compilation)
     {
         var namespaceTypes = compilation.GetAllBicepModels()
             .Select(x => x.Root.NamespaceResolver)
@@ -180,22 +189,88 @@ public class LocalExtensionDispatcher : IAsyncDisposable
 
         foreach (var namespaceType in namespaceTypes)
         {
-            if (namespaceType.ExtensionArtifact?.Binary is { } binary)
+            if (namespaceType.ExtensionArtifact is { } artifact)
             {
-                yield return (namespaceType, binary.Uri);
+                yield return (new(namespaceType.Settings.TemplateExtensionName, namespaceType.Settings.TemplateExtensionVersion), artifact);
             }
         }
     }
 
     public async Task InitializeExtensions(Compilation compilation, CancellationToken cancellationToken = default)
     {
-        var binaryExtensions = GetBinaryExtensions(compilation).DistinctBy(x => x.binaryUri);
+        var artifacts = GetExtensionArtifacts(compilation).ToArray();
+        var v2Keys = artifacts.Where(x => x.artifact.V2Binary is not null).Select(x => x.key).ToHashSet();
 
-        foreach (var (namespaceType, binaryUri) in binaryExtensions)
+        // Every artifact of an identity that involves V2 must select the same executable or the same error, so nothing starts on a conflict.
+        var v2Selections = new List<(ExtensionKey Key, ExtensionV2Binary Selection)>();
+        foreach (var group in artifacts.Where(x => v2Keys.Contains(x.key)).DistinctBy(x => x.artifact.Types.Uri).GroupBy(x => x.key))
         {
-            ExtensionKey extensionKey = new(namespaceType.Settings.TemplateExtensionName, namespaceType.Settings.TemplateExtensionVersion);
-            RegisteredExtensions[extensionKey] = await localExtensionFactory.Start(binaryUri, cancellationToken);
+            var selections = group.Select(x => x.artifact.V2Binary ?? new(x.artifact.Binary, null)).ToArray();
+
+            // A stale cache entry can't be compared with the others; its remedy resolves the identity either way.
+            if (selections.FirstOrDefault(x => x.Error?.Code == ExtensionBinaryError.NotCachedCode) is { } stale)
+            {
+                v2Selections.Add((group.Key, stale));
+                continue;
+            }
+
+            if (selections.Any(x => x.File is { } file && !IsV2(group, file)) ||
+                selections.Skip(1).Any(x => !IsSameSelection(selections[0], x)))
+            {
+                throw new InvalidOperationException($"Conflicting local extension artifacts for '{group.Key.Name}@{group.Key.Version}'.");
+            }
+
+            v2Selections.Add((group.Key, selections[0]));
         }
+
+        foreach (var (key, selection) in v2Selections)
+        {
+            if (selection.Error is { } error)
+            {
+                unavailableV2Extensions.Add(key, error);
+            }
+            else if (selection.File is { } binary)
+            {
+                registeredV2Extensions.Add(key, await HttpLocalExtension.Start(binary.Uri, cancellationToken));
+            }
+        }
+
+        var startedBinaries = new HashSet<IOUri>();
+        foreach (var (key, artifact) in artifacts)
+        {
+            if (!v2Keys.Contains(key) && artifact.Binary is { } binary && startedBinaries.Add(binary.Uri))
+            {
+                RegisteredExtensions[key] = await localExtensionFactory.Start(binary.Uri, cancellationToken);
+            }
+        }
+    }
+
+    // A V1 binary selected for an identity that also has V2 artifacts is a conflict, not a fallback.
+    private static bool IsV2(IEnumerable<(ExtensionKey key, ExtensionArtifact artifact)> group, IFileHandle file) =>
+        group.Any(x => x.artifact.V2Binary?.File is { } v2 && v2.Uri.Equals(file.Uri));
+
+    private static bool IsSameSelection(ExtensionV2Binary first, ExtensionV2Binary other)
+    {
+        if (first.Error is not null || other.Error is not null)
+        {
+            // Messages name the reference, which differs between a tag and a digest of the same artifact.
+            return first.Error?.Code == other.Error?.Code;
+        }
+
+        if (first.File is not { } firstFile || other.File is not { } otherFile)
+        {
+            return first.File is null && other.File is null;
+        }
+
+        if (firstFile.Uri.Equals(otherFile.Uri))
+        {
+            return true;
+        }
+
+        // The same artifact referenced by tag and by digest is cached in two places.
+        using var firstStream = firstFile.OpenRead();
+        using var otherStream = otherFile.OpenRead();
+        return SHA256.HashData(firstStream).AsSpan().SequenceEqual(SHA256.HashData(otherStream));
     }
 
     public async Task<LocalDeploymentResult> Deploy(string templateString, string parametersString, Action<LocalDeploymentResult> onUpdate, CancellationToken cancellationToken)
@@ -216,7 +291,8 @@ public class LocalExtensionDispatcher : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await Task.WhenAll(RegisteredExtensions.Values.Select(async extension =>
+        var extensions = RegisteredExtensions.Values.Cast<IAsyncDisposable>().Concat(registeredV2Extensions.Values);
+        await Task.WhenAll(extensions.Select(async extension =>
         {
             try
             {

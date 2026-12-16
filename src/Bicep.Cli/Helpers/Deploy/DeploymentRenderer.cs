@@ -91,7 +91,7 @@ public partial class DeploymentRenderer(IAnsiConsole console)
                     Outputs: view.Deployment?.Outputs,
                     Error: view.Error);
 
-                console.Write(output.ToFormattedString());
+                await console.Profile.Out.Writer.WriteAsync(output.ToFormattedString().AsMemory(), cancellationToken);
                 break;
             default:
                 throw new UnreachableException($"Unsupported output format {outputFormat}.");

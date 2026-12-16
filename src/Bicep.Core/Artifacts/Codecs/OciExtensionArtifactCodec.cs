@@ -89,7 +89,20 @@ public static class OciExtensionArtifactCodec
             }
         }
 
-        return new(payload.GetLayer(typesLayer), binaries.ToImmutable());
+        // V2 binaries aren't advertised in the config, so the layers themselves say which architectures they support.
+        var v2Binaries = ImmutableArray.CreateBuilder<ExtensionBinary>();
+        foreach (var architecture in SupportedArchitectures.All)
+        {
+            if (payload.TryGetLayer(BicepMediaTypes.GetExtensionArtifactLayerV2Binary(architecture)) is { } binary)
+            {
+                v2Binaries.Add(new(architecture, binary));
+            }
+        }
+
+        return new(payload.GetLayer(typesLayer), binaries.ToImmutable())
+        {
+            V2Binaries = v2Binaries.ToImmutable(),
+        };
     }
 
     private static OciExtensionV1Config? DeserializeConfig(BinaryData configData)

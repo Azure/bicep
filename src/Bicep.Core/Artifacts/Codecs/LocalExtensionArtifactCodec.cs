@@ -9,18 +9,16 @@ using Bicep.Core.Extensions;
 namespace Bicep.Core.Artifacts.Codecs;
 
 /// <summary>
-/// Converts an extension package to and from a local extension file: a gzipped tar with <c>types.tgz</c> and one
-/// <c>&lt;architecture&gt;.bin</c> entry per binary.
+/// Converts an extension package to and from a local extension file: a gzipped tar with <c>types.tgz</c>, one
+/// <c>&lt;architecture&gt;.bin</c> entry per V1 (gRPC) binary and one <c>&lt;architecture&gt;.v2.bin</c> entry per V2 (HTTP) binary.
+/// Older Bicep versions ignore the V2 entries and see a types-only package.
 /// </summary>
 public static class LocalExtensionArtifactCodec
 {
     public static async Task<BinaryData> Encode(ExtensionArtifactPackage package)
     {
-        // The archive has no binary layer version, so Read would treat V2 binaries as V1 (gRPC) binaries.
-        if (package.BinaryLayerVersion != ExtensionBinaryLayerVersion.V1 && package.Binaries.Any())
-        {
-            throw new ArgumentException($"Only {ExtensionBinaryLayerVersion.V1} extension binaries can be written to a local extension archive.", nameof(package));
-        }
+        var v1Binaries = package.BinaryLayerVersion == ExtensionBinaryLayerVersion.V1 ? package.Binaries : [];
+        var v2Binaries = package.BinaryLayerVersion == ExtensionBinaryLayerVersion.V2 ? package.Binaries : [];
 
         using var stream = new MemoryStream();
 
@@ -30,9 +28,14 @@ public static class LocalExtensionArtifactCodec
 
             await AddFileToTar(tarWriter, "types.tgz", package.Types);
 
-            foreach (var binary in package.Binaries)
+            foreach (var binary in v1Binaries)
             {
                 await AddFileToTar(tarWriter, $"{binary.Architecture.Name}.bin", binary.Data);
+            }
+
+            foreach (var binary in v2Binaries)
+            {
+                await AddFileToTar(tarWriter, $"{binary.Architecture.Name}.v2.bin", binary.Data);
             }
         }
 
@@ -55,11 +58,17 @@ public static class LocalExtensionArtifactCodec
         }
 
         var binaries = new List<ExtensionBinary>();
+        var v2Binaries = new List<ExtensionBinary>();
         foreach (var architecture in SupportedArchitectures.All)
         {
             if (dataDict.TryGetValue($"{architecture.Name}.bin") is { } binary)
             {
                 binaries.Add(new(architecture, binary));
+            }
+
+            if (dataDict.TryGetValue($"{architecture.Name}.v2.bin") is { } v2Binary)
+            {
+                v2Binaries.Add(new(architecture, v2Binary));
             }
         }
 
@@ -70,7 +79,29 @@ public static class LocalExtensionArtifactCodec
 
         return new(
             Types: types,
-            Binaries: [.. binaries]);
+            Binaries: [.. binaries])
+        {
+            V2Binaries = [.. v2Binaries],
+        };
+    }
+
+    /// <summary>
+    /// Checks for V2 binary entries that <see cref="Decode"/> would return, without reading the binaries.
+    /// </summary>
+    public static bool HasV2Binaries(Stream archive)
+    {
+        using var gzipStream = new GZipStream(archive, CompressionMode.Decompress);
+        using var tarReader = new TarReader(gzipStream);
+
+        while (tarReader.GetNextEntry() is { } entry)
+        {
+            if (SupportedArchitectures.All.Any(architecture => entry.Name == $"{architecture.Name}.v2.bin"))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static async Task AddFileToTar(TarWriter tarWriter, string archivePath, BinaryData binaryData)

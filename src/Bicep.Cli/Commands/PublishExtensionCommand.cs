@@ -89,10 +89,6 @@ namespace Bicep.Cli.Commands
                     throw new BicepException(failureBuilder(DiagnosticBuilder.ForDocumentStart()).Message);
                 }
             }
-            if (args.Contract == ExtensionBinaryLayerVersion.V2 && fileTarget is not null)
-            {
-                throw new CommandLineException($"Only registry (br:) targets are supported with {OptionNames.Contract} v2.");
-            }
             var overwriteIfExists = args.Force;
 
             Trace.WriteLine($"Preparing to publish extension \"{reference?.FullyQualifiedReference ?? fileTarget?.Uri.GetFileName()}\" (force={overwriteIfExists}, indexFile={args.IndexFile ?? "<none>"}, binariesSpecified={args.Binaries.Count}).");
@@ -268,7 +264,7 @@ namespace Bicep.Cli.Commands
             var binWinArm64Option = new Option<string?>(OptionNames.BinWinArm64) { Description = "Path to the win-arm64 binary." };
             var contractOption = new Option<string>(OptionNames.Contract)
             {
-                Description = "The protocol the binaries implement: v1 (gRPC, default) or v2 (Extension API Contract V2 over HTTP). v2 requires an index file, at least one binary, and a br: target.",
+                Description = "The protocol the binaries implement: v1 (gRPC, default) or v2 (Extension API Contract V2 over HTTP). v2 requires an index file and at least one binary.",
                 DefaultValueFactory = _ => "v1",
             };
             contractOption.AcceptOnlyFromAmong("v1", "v2");

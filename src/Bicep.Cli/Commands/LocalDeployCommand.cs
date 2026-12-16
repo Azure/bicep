@@ -54,23 +54,31 @@ public class LocalDeployCommand(
             return 1;
         }
 
+        var outputFormat = args.OutputFormat ?? DeploymentOutputFormat.Default;
         var success = await deploymentRenderer.RenderDeployment(
             DeploymentRenderer.RefreshInterval,
-            (onUpdate) => ProcessDeployment(compilation, templateString, parametersString, onUpdate, cancellationToken),
-            args.OutputFormat ?? DeploymentOutputFormat.Default,
+            (onUpdate) => ProcessDeployment(compilation, templateString, parametersString, outputFormat, onUpdate, cancellationToken),
+            outputFormat,
             cancellationToken);
 
         return success ? 0 : 1;
     }
 
-    private async Task ProcessDeployment(Compilation compilation, string templateString, string parametersString, Action<DeploymentWrapperView> onUpdate, CancellationToken cancellationToken)
+    private async Task ProcessDeployment(Compilation compilation, string templateString, string parametersString, DeploymentOutputFormat outputFormat, Action<DeploymentWrapperView> onUpdate, CancellationToken cancellationToken)
     {
         try
         {
             await using var dispatcher = dispatcherFactory.Create();
 
             await dispatcher.InitializeExtensions(compilation, cancellationToken);
-            await dispatcher.Deploy(templateString, parametersString, result => onUpdate(new(DeploymentProcessor.GetDeploymentView(result), null)), cancellationToken);
+            await dispatcher.Deploy(templateString, parametersString, result =>
+            {
+                var view = DeploymentProcessor.GetDeploymentView(result);
+                var error = outputFormat == DeploymentOutputFormat.Json && DeploymentProcessor.IsTerminal(view.State)
+                    ? DeploymentProcessor.GetLocalExtensionError(result)
+                    : null;
+                onUpdate(new(view, error));
+            }, cancellationToken);
         }
         catch (Exception exception)
         {

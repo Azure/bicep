@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using Bicep.Core.Artifacts.Codecs;
 using Bicep.Core.Artifacts.Packages;
 using Bicep.Core.Artifacts.References;
 using Bicep.Core.RegistryClients.Oci;
@@ -28,7 +29,18 @@ namespace Bicep.Core.Artifacts.Cache
 
         public override bool IsComplete => this.TypesTgzFile.Exists();
 
-        public override ExtensionArtifact Open(ArtifactReference reference) => this.layout.Open(reference);
+        public override ExtensionArtifact Open(ArtifactReference reference) =>
+            this.layout.Open(
+                reference,
+                // Re-read the package only when local deploy asks, so the entry doesn't keep it in memory.
+                () => reference is LocalArtifactReference { File: var file } && HasV2Binaries(file),
+                $"Delete \"{this.CacheDirectory.Uri.GetFilePath()}\" and run the deployment again.");
+
+        private static bool HasV2Binaries(IFileHandle file)
+        {
+            using var stream = file.OpenRead();
+            return LocalExtensionArtifactCodec.HasV2Binaries(stream);
+        }
 
         /// <summary>
         /// Writes a decoded extension package into the cache, unless another compilation (possibly in another process) already has.
