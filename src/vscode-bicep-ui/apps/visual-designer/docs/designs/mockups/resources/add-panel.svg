@@ -1,0 +1,95 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="436" viewBox="0 0 896 436" role="img" aria-labelledby="title desc">
+  <title id="title">Add panel: Resources and Modules</title>
+  <desc id="desc">Two states of one dock popover. In a subscription deployment, storageAccounts is available as an existing reference. The workspace lists files and explains a scope mismatch.</desc>
+  <defs>
+    <g id="storage"><defs><linearGradient id="ad4c4f96-09aa-4f91-ba10-5cb8ad530f74" x1="9" y1="15.83" x2="9" y2="5.79" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#b3b3b3" /><stop offset="0.26" stop-color="#c1c1c1" /><stop offset="1" stop-color="#e6e6e6" /></linearGradient></defs><path d="M.5,5.79h17a0,0,0,0,1,0,0v9.48a.57.57,0,0,1-.57.57H1.07a.57.57,0,0,1-.57-.57V5.79A0,0,0,0,1,.5,5.79Z" fill="url(#ad4c4f96-09aa-4f91-ba10-5cb8ad530f74)" /><path d="M1.07,2.17H16.93a.57.57,0,0,1,.57.57V5.79a0,0,0,0,1,0,0H.5a0,0,0,0,1,0,0V2.73A.57.57,0,0,1,1.07,2.17Z" fill="#37c2b1" /><path d="M2.81,6.89H15.18a.27.27,0,0,1,.26.27v1.4a.27.27,0,0,1-.26.27H2.81a.27.27,0,0,1-.26-.27V7.16A.27.27,0,0,1,2.81,6.89Z" fill="#fff" /><path d="M2.82,9.68H15.19a.27.27,0,0,1,.26.27v1.41a.27.27,0,0,1-.26.27H2.82a.27.27,0,0,1-.26-.27V10A.27.27,0,0,1,2.82,9.68Z" fill="#37c2b1" /><path d="M2.82,12.5H15.19a.27.27,0,0,1,.26.27v1.41a.27.27,0,0,1-.26.27H2.82a.27.27,0,0,1-.26-.27V12.77A.27.27,0,0,1,2.82,12.5Z" fill="#258277" /></g>
+    <g id="codicon-cursor"><path d="M4.00165 2.99863C4.00165 2.17447 4.94264 1.70412 5.60184 2.19877L13.5993 8.19993C14.3679 8.77665 13.96 9.99978 12.9991 9.99978H9.05388C8.74293 9.99978 8.44968 10.1444 8.26043 10.3911L5.7951 13.6051C5.21352 14.3633 4.00165 13.952 4.00165 12.9964V2.99863ZM12.9991 8.99978L5.00165 2.99863V12.9964L7.46698 9.78251C7.84548 9.28907 8.43199 8.99978 9.05388 8.99978L12.9991 8.99978Z"/></g>
+    <g id="codicon-library"><path d="M1 3.24941C1 2.55938 1.55917 2 2.24895 2H2.74852C3.4383 2 3.99747 2.55938 3.99747 3.24941V12.745C3.99747 13.435 3.4383 13.9944 2.74852 13.9944H2.24895C1.55917 13.9944 1 13.435 1 12.745V3.24941ZM2.24895 2.99953C2.11099 2.99953 1.99916 3.11141 1.99916 3.24941V12.745C1.99916 12.883 2.11099 12.9948 2.24895 12.9948H2.74852C2.88648 12.9948 2.99831 12.883 2.99831 12.745V3.24941C2.99831 3.11141 2.88648 2.99953 2.74852 2.99953H2.24895ZM4.99663 3.24941C4.99663 2.55938 5.5558 2 6.24557 2H6.74515C7.43492 2 7.9941 2.55938 7.9941 3.24941V12.745C7.9941 13.435 7.43492 13.9944 6.74515 13.9944H6.24557C5.5558 13.9944 4.99663 13.435 4.99663 12.745V3.24941ZM6.24557 2.99953C6.10762 2.99953 5.99578 3.11141 5.99578 3.24941V12.745C5.99578 12.883 6.10762 12.9948 6.24557 12.9948H6.74515C6.88311 12.9948 6.99494 12.883 6.99494 12.745V3.24941C6.99494 3.11141 6.88311 2.99953 6.74515 2.99953H6.24557ZM11.9723 4.77682C11.7231 4.15733 11.0311 3.84331 10.4011 4.06385L9.81888 4.26764C9.14658 4.50297 8.80684 5.25222 9.07268 5.91326L12.0098 13.2166C12.2589 13.8361 12.9509 14.1502 13.581 13.9296L14.1632 13.7258C14.8355 13.4904 15.1752 12.7412 14.9093 12.0802L11.9723 4.77682ZM10.7311 5.00729C10.8571 4.96318 10.9955 5.02598 11.0453 5.14988L13.9824 12.4532C14.0356 12.5854 13.9676 12.7353 13.8332 12.7823L13.251 12.9862C13.1249 13.0303 12.9865 12.9675 12.9367 12.8436L9.99964 5.5402C9.94647 5.40799 10.0144 5.25815 10.1489 5.21108L10.7311 5.00729Z"/></g>
+    <g id="codicon-search"><path d="M10.0195 10.7266C9.06578 11.5217 7.83875 12 6.5 12C3.46243 12 1 9.53757 1 6.5C1 3.46243 3.46243 1 6.5 1C9.53757 1 12 3.46243 12 6.5C12 7.83875 11.5217 9.06578 10.7266 10.0195L13.8535 13.1464C14.0488 13.3417 14.0488 13.6583 13.8535 13.8536C13.6583 14.0488 13.3417 14.0488 13.1464 13.8536L10.0195 10.7266ZM11 6.5C11 4.01472 8.98528 2 6.5 2C4.01472 2 2 4.01472 2 6.5C2 8.98528 4.01472 11 6.5 11C8.98528 11 11 8.98528 11 6.5Z"/></g>
+    <g id="codicon-close"><path d="M8.70701 8.00001L12.353 4.35401C12.548 4.15901 12.548 3.84201 12.353 3.64701C12.158 3.45201 11.841 3.45201 11.646 3.64701L8.00001 7.29301L4.35401 3.64701C4.15901 3.45201 3.84201 3.45201 3.64701 3.64701C3.45201 3.84201 3.45201 4.15901 3.64701 4.35401L7.29301 8.00001L3.64701 11.646C3.45201 11.841 3.45201 12.158 3.64701 12.353C3.74501 12.451 3.87301 12.499 4.00101 12.499C4.12901 12.499 4.25701 12.45 4.35501 12.353L8.00101 8.70701L11.647 12.353C11.745 12.451 11.873 12.499 12.001 12.499C12.129 12.499 12.257 12.45 12.355 12.353C12.55 12.158 12.55 11.841 12.355 11.646L8.70901 8.00001H8.70701Z"/></g>
+    <style>
+      text { font: 14px "Segoe UI", sans-serif; fill: #e4e4e7 }
+      .strong { font-weight: 600 }
+      .hint { font-size: 13px; fill: #b3b7c0 }
+      .accent { fill: #82c3ff }
+      .surface { fill: #262626; stroke: #474747 }
+      .field { fill: #1a1a1a; stroke: #555 }
+      .line { fill: none; stroke: #c1c4cc; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#343434"/>
+    </pattern>
+    <path id="grip" d="M0 0h.1M6 0h.1M0 6h.1M6 6h.1M0 12h.1M6 12h.1" stroke="#acb1bb" stroke-width="3" stroke-linecap="round"/>
+    <g id="down" transform="translate(-2 -4.5) scale(0.875)" fill="#a1a1aa"><path d="M3.14598 5.85423L7.64598 10.3542C7.84098 10.5492 8.15798 10.5492 8.35298 10.3542L12.853 5.85423C13.048 5.65923 13.048 5.34223 12.853 5.14723C12.658 4.95223 12.341 4.95223 12.146 5.14723L7.99998 9.29323L3.85398 5.14723C3.65898 4.95223 3.34198 4.95223 3.14698 5.14723C2.95198 5.34223 2.95098 5.65923 3.14598 5.85423Z"/></g>
+    <g id="plus" transform="translate(-1 -1) scale(1.125)" fill="#a1a1aa"><path d="M8 1.5C8 1.22386 7.77614 1 7.5 1C7.22386 1 7 1.22386 7 1.5V7H1.5C1.22386 7 1 7.22386 1 7.5C1 7.77614 1.22386 8 1.5 8H7V13.5C7 13.7761 7.22386 14 7.5 14C7.77614 14 8 13.7761 8 13.5V8H13.5C13.7761 8 14 7.77614 14 7.5C14 7.22386 13.7761 7 13.5 7H8V1.5Z"/></g>
+    <g id="folder" transform="scale(1.222222)"><defs><linearGradient id="ba550277-e5d9-459d-bfde-60aa3d6d8bb4" x1="9.252" y1="0.485" x2="8.842" y2="16.966" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffd400" /><stop offset="0.415" stop-color="#ffd000" /><stop offset="0.845" stop-color="#ffc301" /><stop offset="1" stop-color="#ffbd02" /></linearGradient></defs><g id="a2d6bd0e-ea40-44ec-b813-9a41f466150e"><g><path d="M17.579,3.283H9.727a.419.419,0,0,1-.233-.07L7.251,1.721a.42.42,0,0,0-.233-.071H.421A.42.42,0,0,0,0,2.07V15.93a.42.42,0,0,0,.421.42H17.579A.42.42,0,0,0,18,15.93V3.7A.42.42,0,0,0,17.579,3.283Z" fill="#dfa500" /><rect x="1.636" y="2.455" width="4.091" height="0.818" rx="0.172" fill="#fff" /><path d="M17.579,3.263H8.956a.421.421,0,0,0-.3.123L7.272,4.773a.42.42,0,0,1-.3.123H.421A.42.42,0,0,0,0,5.316V15.91a.42.42,0,0,0,.421.419H17.579A.42.42,0,0,0,18,15.91V3.683A.42.42,0,0,0,17.579,3.263Z" fill="url(#ba550277-e5d9-459d-bfde-60aa3d6d8bb4)" /></g></g></g>
+    <g id="shell">
+      <rect width="400" height="340" rx="14" class="surface"/>
+      <path d="M0 48h400M0 290h400" stroke="#474747"/>
+      <use href="#codicon-close" x="369" y="16" fill="#a1a1aa"/>
+      <rect x="16" y="60" width="368" height="36" rx="6" class="field"/>
+      <use href="#grip" x="21" y="114"/>
+      <use href="#plus" x="45" y="112"/>
+      <text x="18" y="320" class="hint">Drag onto the canvas or press Enter to place</text>
+      <g transform="translate(140 350)">
+        <rect width="120" height="48" rx="15" class="surface"/>
+        <rect x="8" y="8" width="32" height="32" rx="6" fill="#404040"/>
+        <use href="#codicon-cursor" transform="translate(15 15) scale(1.125)" fill="#a1a1aa"/>
+      <path transform="translate(47 15) scale(.75)" d="M8 13V7a1.5 1.5 0 0 1 3 0v5V5.5a1.5 1.5 0 0 1 3 0V12V7a1.5 1.5 0 0 1 3 0v6V10a1.5 1.5 0 0 1 3 0v5c0 4-2.5 6-6 6h-1c-2 0-3.5-1-4.5-2.5L4 13a1.5 1.5 0 0 1 2.5-1.5L8 13Z" fill="none" stroke="#a1a1aa" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M76 12v24" stroke="#555"/>
+        <rect x="80" y="8" width="32" height="32" rx="6" fill="#404040"/>
+        <use href="#codicon-library" transform="translate(87 15) scale(1.125)" fill="#a1a1aa"/>
+      </g>
+    </g>
+  </defs>
+  <rect width="896" height="436" rx="12" fill="#1a1a1a"/>
+  <rect width="896" height="436" fill="url(#dots)"/>
+  <path d="M448 0v436" stroke="#474747"/>
+  <g transform="translate(24 18)">
+    <use href="#shell"/>
+    <text x="18" y="30" class="strong">Resources</text>
+    <text x="122" y="30" class="hint">Modules</text>
+    <path d="M18 47h70" stroke="#4da6ff" stroke-width="2"/>
+    <use href="#codicon-search" x="29" y="70" fill="#a1a1aa"/>
+    <text x="56" y="83" class="hint">Search resource types</text>
+    <text x="76" y="125">Resource placeholder</text>
+    <text x="380" y="125" text-anchor="end" class="hint">Choose type later</text>
+    <path d="M16 142h368" stroke="#474747"/>
+    <rect x="16" y="151" width="84" height="25" rx="12.5" fill="#404040"/>
+    <text x="30" y="168" class="strong">Featured</text>
+    <text x="116" y="168" class="hint">Recent</text>
+    <text x="185" y="168" class="hint">All</text>
+    <use href="#down" x="22" y="193"/>
+    <text x="47" y="201" class="strong">Microsoft.Storage</text>
+    <rect x="12" y="214" width="376" height="62" rx="7" fill="#303942" stroke="#4da6ff" stroke-width="1.5"/>
+    <use href="#grip" x="21" y="239"/>
+    <use href="#storage" transform="translate(46 237) scale(0.888889)"/>
+    <text x="76" y="241" class="strong">storageAccounts</text>
+    <text x="76" y="262" class="hint accent">Existing only</text>
+    <rect x="256" y="231" width="120" height="28" rx="14" class="field"/>
+    <text x="269" y="250" class="hint">2023-05-01</text>
+    <use href="#down" x="353" y="243"/>
+  </g>
+  <g transform="translate(472 18)">
+    <use href="#shell"/>
+    <text x="18" y="30" class="hint">Resources</text>
+    <text x="122" y="30" class="strong">Modules</text>
+    <path d="M122 47h58" stroke="#4da6ff" stroke-width="2"/>
+    <text x="30" y="83" class="hint">Source</text>
+    <text x="96" y="83">This workspace</text>
+    <use href="#down" x="357" y="76"/>
+    <text x="76" y="125">New module file</text>
+    <path d="M16 142h368" stroke="#474747"/>
+    <use href="#grip" x="21" y="165"/>
+    <use href="#folder" x="43" y="160"/>
+    <text x="76" y="176">./modules/budget.bicep</text>
+    <use href="#grip" x="21" y="203"/>
+    <use href="#folder" x="43" y="198"/>
+    <text x="76" y="214">./modules/policy.bicep</text>
+    <use href="#folder" x="43" y="236" opacity=".5"/>
+    <text x="76" y="251" class="hint">./modules/logs.bicep</text>
+    <text x="76" y="271" class="hint">Targets a resource group. Set scope in source.</text>
+  </g>
+</svg>

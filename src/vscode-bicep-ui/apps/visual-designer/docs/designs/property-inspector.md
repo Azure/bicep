@@ -1,24 +1,31 @@
-# Inspecting a resource property
+# Edit resource properties
 
-An author wants to change the storage type of `dataDisk02` on `webVm`. Searching the file
-for `storageAccountType` also finds the OS disk and the first data disk. How could the
-designer help the author change the right one?
+Selecting a resource opens its configured properties and any missing required fields.
+The inspector can also show optional properties from the resource type, without adding
+them to the file just because someone opened a section.
 
-## Find the value
+## Find the right disk
 
-Selecting `webVm` could show its configured properties. A search for `storageAccountType`
-could group matches by disk name and logical unit number, with a link to each assignment
-in Bicep. That alone might be useful even if editing stays in the source editor.
+On `webVm`, searching for `storageAccountType` finds the OS disk and two data disks.
+Each result includes its parent path so the author can pick `dataDisk02` even if the
+field isn't set yet.
 
-## Try a reversible edit
+![The inspector distinguishes storage type matches by disk name and logical unit number.](./mockups/inspector/browse-properties.svg)
 
-For a literal value, the author could choose another storage type and review the Bicep
-diff before applying it. Only the selected disk's assignment should change. Cancel would
-leave the file untouched, and a single [undo](../undo-redo.md) would revert the edit.
-If the source changed while the draft was open, the author would need to review it again.
+Choose a storage type for `dataDisk02`. Only that disk's draft changes. If a field
+uses a shared parameter, show the expression and link to its declaration rather than
+silently replacing it with a literal.
 
-If the value comes from a parameter shared by several disks, replacing the expression
-with a literal changes how the template works. Would jumping to the parameter declaration
-be more useful than offering an edit in the inspector?
+![The second data disk gets a managed disk type while the first keeps StandardSSD_LRS.](./mockups/inspector/array.svg)
 
-[More visual designer ideas](../ideas.md)
+## Review one resource at a time
+
+Edits to different sections of the same VM stay together. In this example the author
+changes a disk size, boot diagnostics and a tag. The Bicep diff lets them revert just
+the tag before applying the other two edits.
+
+![Three pending VM edits with a Bicep diff and a separate Revert action for each change.](./mockups/inspector/review-properties.svg)
+
+Cancel discards the draft. **Apply all** writes the remaining changes as one
+[undo step](../undo-redo.md). If the source changed in the meantime, show the conflict
+before applying anything.

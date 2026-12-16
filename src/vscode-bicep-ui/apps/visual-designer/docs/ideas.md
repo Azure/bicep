@@ -1,27 +1,38 @@
 # Visual Designer Ideas
 
-What could the designer tell us that's hard to see in a Bicep file or a JSON diff?
-These are ideas to explore, not commitments to build them. The examples are independent;
-there's no proposed delivery order or agreed UI.
+These are ideas I'm exploring for building a Bicep template visually, not just viewing it.
+The mockups illustrate how that could work. They may change during implementation and
+don't represent delivery commitments.
 
-## Three questions to try with users
+## Authoring on the canvas
 
-- **Which setting am I changing?** A VM can have several disks with the same property names.
-  A [property inspector](./designs/property-inspector.md) could help an author find one disk,
-  check its current value and review a small edit before applying it.
-- **What would these inputs produce?** A single declaration can represent several resources
-  or none at all. A [deployment preview](./designs/deployment-preview.md) could show the
-  predicted instances for a particular parameters file alongside the template.
-- **What changed in this PR?** A reviewer may have only the Git diff of a snapshot.
-  A [visual comparison](./designs/change-review.md) could distinguish a changed setting
-  from a new resource without asking the reviewer to rebuild either revision.
+Today, dragging a resource from the palette onto the canvas inserts a declaration.
+I'd like to separate **placing** something on the canvas from **changing** the Bicep file.
+That would give authors a chance to choose what belongs at the drop point before writing code.
 
-## Other questions worth exploring
+- [Drag and drop a resource](./designs/resource-authoring.md). Pick a type or start with a
+  placeholder, then create a resource or reference an existing one.
+- [Recognize referenced resources and scopes](./designs/scopes-and-containment.md).
+  See which resources the template deploys and which it only uses.
+- [Drag and drop a module](./designs/module-authoring.md). Reuse a workspace file or create
+  one alongside its first call.
+- [Rename a symbol inline](./designs/rename.md). Update references without losing track
+  of the node or its connections.
+- [Edit properties](./designs/property-inspector.md). Find a nested setting, change it
+  and check the resulting Bicep before applying the edit.
 
-- Could following a value across module boundaries explain why two resources are connected?
-- When would it help to rename a symbol or extract a module directly from the graph?
-- Would linking a deployment result back to the graph help diagnose a failure, or is the
-  Deploy pane enough?
+## Other ideas
 
-For how the designer works today, see [architecture](./architecture.md) and
-[undo and redo](./undo-redo.md).
+- **Deployment preview** ([#17614](https://github.com/Azure/bicep/issues/17614)). Show the
+  resources predicted for a parameters file, including individual loop instances and
+  resources excluded by conditions.
+- **Snapshot diffs.** Open a Git diff of `*.snapshot.json` as a graph and jump from a
+  changed resource to the corresponding JSON, without rebuilding either revision.
+- **Value tracing.** Follow a property through module inputs and outputs to the expression
+  that supplies its value.
+- **Extract to module.** Select related resources and preview the inputs and outputs
+  needed to move them into a separate file.
+- **Deployment results.** Link a failed operation in the Deploy pane to its declaration
+  on the canvas.
+
+For current behavior, see [architecture](./architecture.md) and [undo and redo](./undo-redo.md).

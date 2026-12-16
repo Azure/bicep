@@ -1,0 +1,80 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="514" viewBox="0 0 896 514" role="img" aria-labelledby="title desc">
+  <title id="title">Give a referenced group a symbol without moving its contents</title>
+  <desc id="desc">Review the existing group declaration and both scope replacements. Changing the template target is a separate source action.</desc>
+  <defs>
+    <style>
+      text { font: 16px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .title { font-size: 19px; font-weight: 600 }
+      .bold { font-weight: 600 }
+      .small { font-size: 14px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .link { fill: #005b9e }
+      .rule { stroke: #dce0e5 }
+      .code { font: 14px Consolas, monospace }
+      .white { fill: white }
+      .green { fill: #166036 }
+      .error { fill: #922f2f }
+      .warn { fill: #77510b }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="subscription"><defs><radialGradient id="a445c717-9d75-44c7-ba6b-0d8f2383e560" cx="-36.63" cy="17.12" r="11.18" gradientTransform="translate(41.88 -7.4) scale(0.94 0.94)" gradientUnits="userSpaceOnUse"><stop offset="0.27" stop-color="#ffd70f" /><stop offset="0.49" stop-color="#ffcb12" /><stop offset="0.88" stop-color="#feac19" /><stop offset="1" stop-color="#fea11b" /></radialGradient></defs><path id="e3d1e58c-f78e-4fb5-9857-0c9331da9979" d="M13.56,7.19a2.07,2.07,0,0,0,0-2.93h0L10,.69a2.06,2.06,0,0,0-2.92,0h0L3.52,4.26a2.09,2.09,0,0,0,0,2.93l3,3a.61.61,0,0,1,.17.41v5.52a.7.7,0,0,0,.2.5l1.35,1.35a.45.45,0,0,0,.66,0l1.31-1.31h0l.77-.77a.26.26,0,0,0,0-.38l-.55-.56a.29.29,0,0,1,0-.42l.55-.56a.26.26,0,0,0,0-.38L10.4,13a.28.28,0,0,1,0-.41L11,12a.26.26,0,0,0,0-.38l-.77-.78v-.28Zm-5-5.64A1.18,1.18,0,1,1,7.37,2.73,1.17,1.17,0,0,1,8.54,1.55Z" fill="url(#a445c717-9d75-44c7-ba6b-0d8f2383e560)" /><path id="a21a8f7a-61cc-4035-8449-e5c8fe4d4d5e" d="M7.62,16.21h0A.25.25,0,0,0,8,16V11.55a.27.27,0,0,0-.11-.22h0a.25.25,0,0,0-.39.22V16A.27.27,0,0,0,7.62,16.21Z" fill="#ff9300" opacity="0.75" /><rect id="ecd3189c-fb1e-4a0e-a2b6-ba2f11dda484" x="5.69" y="5.45" width="5.86" height="0.69" rx="0.32" fill="#ff9300" opacity="0.75" /><rect id="a1949a3c-4818-4bd1-b236-0d970b92fc62" x="5.69" y="6.57" width="5.86" height="0.69" rx="0.32" fill="#ff9300" opacity="0.75" /></g>
+    <g id="codicon-warning"><path d="M14.831 11.965L9.206 1.714C8.965 1.274 8.503 1 8 1C7.497 1 7.035 1.274 6.794 1.714L1.169 11.965C1.059 12.167 1 12.395 1 12.625C1 13.383 1.617 14 2.375 14H13.625C14.383 14 15 13.383 15 12.625C15 12.395 14.941 12.167 14.831 11.965ZM13.625 13H2.375C2.168 13 2 12.832 2 12.625C2 12.561 2.016 12.5 2.046 12.445L7.671 2.195C7.736 2.075 7.863 2 8 2C8.137 2 8.264 2.075 8.329 2.195L13.954 12.445C13.984 12.501 14 12.561 14 12.625C14 12.832 13.832 13 13.625 13ZM8.75 11.25C8.75 11.664 8.414 12 8 12C7.586 12 7.25 11.664 7.25 11.25C7.25 10.836 7.586 10.5 8 10.5C8.414 10.5 8.75 10.836 8.75 11.25ZM7.5 9V5.5C7.5 5.224 7.724 5 8 5C8.276 5 8.5 5.224 8.5 5.5V9C8.5 9.276 8.276 9.5 8 9.5C7.724 9.5 7.5 9.276 7.5 9Z"/></g>
+  </defs>
+  <rect width="896" height="514" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="514" fill="url(#dots)"/>
+  <path d="M448 0v514" class="rule"/>
+  <g transform="translate(22 18)">
+    <rect x="0" y="0" width="404" height="478" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Declare as existing</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <text x="20" y="89">Resource group</text>
+    <text x="384" y="89" class="small" text-anchor="end">param: sharedGroup</text>
+    <text x="20" y="130" class="small">Symbolic name</text>
+    <rect x="20" y="140" width="364" height="36" rx="6" fill="white" stroke="#0078d4" stroke-width="2"/>
+    <text x="32" y="163">sharedRg</text>
+    <rect x="16" y="211" width="372" height="66" rx="6" fill="#f4f5f7"/>
+    <text x="28" y="236" class="code">name: sharedGroup</text>
+    <text x="28" y="260" class="code">scope: subscription()</text>
+    <text x="20" y="312" class="bold">logs and sharedStorage</text>
+    <text x="384" y="312" class="small link" text-anchor="end">2 scopes</text>
+    <rect x="1" y="332" width="402" height="31" fill="#fff0ee"/>
+    <rect x="1" y="332" width="33" height="31" fill="#ffdad6"/>
+    <text x="17" y="352" class="code error" text-anchor="middle">-</text>
+    <text x="46" y="352" class="code">scope: <tspan class="error" font-weight="600">resourceGroup(sharedGroup)</tspan></text>
+    <rect x="1" y="363" width="402" height="31" fill="#e4f6eb"/>
+    <rect x="1" y="363" width="33" height="31" fill="#c8ecd6"/>
+    <text x="17" y="383" class="code green" text-anchor="middle">+</text>
+    <text x="46" y="383" class="code">scope: <tspan class="green" font-weight="600">sharedRg</tspan></text>
+    <path d="M0 416h404" class="rule"/>
+    <text x="272" y="453" class="small link" text-anchor="end">Cancel</text>
+    <rect x="292" y="430" width="92" height="34" rx="5" fill="#006bbe"/>
+    <text x="338" y="452" class="small bold white" text-anchor="middle">Apply</text>
+  </g>
+  <g transform="translate(470 18)">
+    <rect x="0" y="0" width="404" height="478" rx="12" fill="white" stroke="#cdd0d6" stroke-width="1"/>
+    <text x="20" y="34" class="title">Target scope</text>
+    <text x="384" y="33" class="small" text-anchor="end">main.bicep</text>
+    <path d="M0 54h404" class="rule"/>
+    <use href="#subscription" transform="translate(20 82) scale(1.6)"/>
+    <text x="68" y="103" class="bold">Subscription</text>
+    <rect x="16" y="139" width="372" height="42" rx="6" fill="#f4f5f7"/>
+    <text x="28" y="164" class="code">targetScope = 'subscription'</text>
+    <text x="20" y="227" class="label">SUPPORTED HERE</text>
+    <text x="20" y="267">Resource group</text>
+    <text x="384" y="267" class="small" text-anchor="end">New or existing</text>
+    <text x="20" y="306">Storage account</text>
+    <text x="384" y="306" class="small" text-anchor="end">Existing only</text>
+    <rect x="16" y="337" width="372" height="39" rx="6" fill="#fff4d4"/>
+    <use href="#codicon-warning" transform="translate(28 349)" fill="#77510b"/>
+    <text x="54" y="361" class="small warn">Changing scope can affect every caller.</text>
+    <path d="M0 416h404" class="rule"/>
+    <text x="232" y="453" class="small link" text-anchor="end">Back</text>
+    <rect x="252" y="430" width="132" height="34" rx="5" fill="#006bbe"/>
+    <text x="318" y="452" class="small bold white" text-anchor="middle">Edit in source</text>
+  </g>
+</svg>
