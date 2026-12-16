@@ -129,6 +129,59 @@ public class OciRegistryTransportFactoryTests
         sdk.VerifyNoOtherCalls();
     }
 
+    [TestMethod]
+    public async Task AcrRegistrySession_ResolveAsync_FetchesManifestWithoutDownloadingLayers()
+    {
+        var manifestJson = """
+            {
+              "schemaVersion": 2,
+              "mediaType": "application/vnd.oci.image.manifest.v1+json",
+              "config": {
+                "mediaType": "application/vnd.ms.bicep.module.config.v1+json",
+                "digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+                "size": 2
+              },
+              "layers": [
+                {
+                  "mediaType": "application/vnd.ms.bicep.module.layer.v1+json",
+                  "digest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                  "size": 0
+                }
+              ],
+              "annotations": {
+                "org.opencontainers.image.created": "2026-09-16T08:17:53Z"
+              }
+            }
+            """;
+        var manifestData = BinaryData.FromString(manifestJson);
+        var digest = Bicep.Core.RegistryClients.Oci.OciDescriptor.ComputeDigest(Bicep.Core.RegistryClients.Oci.OciDescriptor.AlgorithmIdentifierSha256, manifestData);
+        var manifestResult = ContainerRegistryModelFactory.GetManifestResult(
+            digest: digest,
+            mediaType: ManifestMediaType.OciImageManifest.ToString(),
+            manifest: manifestData);
+
+        var sdk = StrictMock.Of<IContainerRegistryClientFactory>();
+        var blob = StrictMock.Of<ContainerRegistryContentClient>();
+        var cloud = BicepTestConstants.BuiltInConfiguration.Cloud;
+        var reference = CreateReference("example.azurecr.io", useOrasSdk: false);
+        blob.Setup(x => x.GetManifestAsync("v1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response.FromValue(manifestResult, Moq.Mock.Of<Response>()));
+        sdk.Setup(x => x.CreateAnonymousBlobClient(cloud, new Uri("https://example.azurecr.io"), "modules/foo"))
+            .Returns(blob.Object);
+
+        var (_, oras, _) = CreateFactory();
+        var factory = new OciRegistryTransportFactory(oras, new AzureContainerRegistryManager(sdk.Object));
+        await using var session = factory.CreateSession(reference.Context.Cloud, reference.Registry, reference.Repository, reference.UseOrasSdk);
+
+        var (resolvedDigest, resolvedManifest) = await session.ResolveAsync(reference, CancellationToken.None);
+
+        resolvedDigest.Should().Be(digest);
+        resolvedManifest.Annotations.Should().ContainKey(OciAnnotationKeys.OciOpenContainerImageCreatedAnnotation)
+            .WhoseValue.Should().Be("2026-09-16T08:17:53Z");
+        blob.Verify(x => x.DownloadBlobContentAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        sdk.VerifyAll();
+    }
+
     private static OciArtifactReference CreateReference(string registry, bool useOrasSdk)
     {
         var context = new OciArtifactContext(BicepTestConstants.BuiltInConfiguration.Cloud, BicepTestConstants.Features.CacheRootDirectory, useOrasSdk);
