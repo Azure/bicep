@@ -29,7 +29,7 @@ namespace Bicep.Core.Configuration
 
         IBicepAnalyzersConfiguration Analyzers { get; }
 
-        IBicepFormattingConfiguration Formatting { get; }
+        FormattingConfiguration Formatting { get; }
 
         IBicepDocumentationConfiguration Documentation { get; }
 

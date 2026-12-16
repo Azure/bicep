@@ -1,10 +1,10 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-using Bicep.Core.PrettyPrintV2.Documents;
+using Bicep.Core.PrettyPrint.Documents;
 using Bicep.Core.Syntax;
 
-namespace Bicep.Core.PrettyPrintV2
+namespace Bicep.Core.PrettyPrint
 {
     public partial class SyntaxLayouts
     {

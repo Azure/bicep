@@ -4,11 +4,10 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.RegularExpressions;
 using Bicep.Cli.UnitTests;
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.Configuration;
 using Bicep.Core.Samples;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Assertions;
-using Bicep.Core.UnitTests.Features;
 using Bicep.Core.UnitTests.Utils;
 using FluentAssertions;
 using FluentAssertions.Execution;
@@ -20,25 +19,23 @@ namespace Bicep.Cli.IntegrationTests
     public partial class FormatCommandTests : TestBase
     {
         [TestMethod]
-        public async Task Format_WithLegacyFormatterEnabled_InvokesLegacyFormatter()
+        public async Task Format_IgnoresRetiredLegacyFormatterSetting()
         {
             var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData>()
             {
-                ["main.bicep"] = "var obj = {'longString': 'loooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooong'}",
+                ["main.bicep"] = "var obj = {name: 'example'}",
+                ["bicepconfig.json"] = """
+                    {
+                      "experimentalFeaturesEnabled": { "legacyFormatter": true },
+                      "formatting": { "width": 20, "indentSize": 4 }
+                    }
+                    """,
             });
 
-            var result = await Bicep(
-                services => services
-                    .WithFeatureOverrides(new FeatureProviderOverrides(LegacyFormatterEnabled: true))
-                    .WithFileSystem(fileSystem),
-                "format",
-                "main.bicep");
+            var result = await Bicep(services => services.WithFileSystem(fileSystem), "format", "main.bicep", "--indent-size", "2");
 
             AssertSuccess(result);
-
-            fileSystem.FileExists("main.bicep").Should().BeTrue();
-            fileSystem.File.ReadAllText("main.bicep").Should().Be("var obj = { 'longString': 'loooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooong' }\n");
-
+            fileSystem.File.ReadAllText("main.bicep").Should().Be("var obj = {\n  name: 'example'\n}\n");
         }
 
         [TestMethod]

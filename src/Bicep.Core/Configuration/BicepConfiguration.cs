@@ -72,7 +72,7 @@ namespace Bicep.Core.Configuration
             IBicepExtensionsConfiguration extensions,
             IBicepImplicitExtensionsConfiguration implicitExtensions,
             IBicepAnalyzersConfiguration analyzers,
-            IBicepFormattingConfiguration formatting,
+            FormattingConfiguration formatting,
             IBicepDocumentationConfiguration documentation,
             IBicepCompilerConfiguration compiler,
             ExperimentalFeaturesEnabled experimentalFeaturesEnabled,
@@ -203,7 +203,7 @@ namespace Bicep.Core.Configuration
 
         public IBicepAnalyzersConfiguration Analyzers { get; }
 
-        public IBicepFormattingConfiguration Formatting { get; }
+        public FormattingConfiguration Formatting { get; }
 
         public IBicepDocumentationConfiguration Documentation { get; }
 

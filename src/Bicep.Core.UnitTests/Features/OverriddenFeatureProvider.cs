@@ -27,8 +27,6 @@ public class OverriddenFeatureProvider : IFeatureProvider
 
     public bool SourceMappingEnabled => overrides.SourceMappingEnabled ?? features.SourceMappingEnabled;
 
-    public bool LegacyFormatterEnabled => overrides.LegacyFormatterEnabled ?? features.LegacyFormatterEnabled;
-
     public bool TestFrameworkEnabled => overrides.TestFrameworkEnabled ?? features.TestFrameworkEnabled;
 
     public bool AssertsEnabled => overrides.AssertsEnabled ?? features.AssertsEnabled;

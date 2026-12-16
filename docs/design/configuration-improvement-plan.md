@@ -219,7 +219,7 @@ public sealed record BicepConfiguration(
 - Every section is a `sealed record` that holds data plus the methods that belong with it (alias lookups, `TryGetExtensionSource`). `ConfigurationSection<T>` and `IWritableConfigurationSection` are deleted. Tests change settings with `with`.
 - Sections keep their current class names, so callers that already use a concrete class don't change.
 - Interfaces: the section interfaces with few users are deleted. `IBicepCloudConfiguration` (51 files) and `IBicepConfiguration` (58 files) stay. `CloudConfiguration` and `BicepConfiguration` implement them, and the record properties use the concrete types, so the casts go away without touching every caller. Removing those two interfaces would be a separate rename-only PR, only worth doing if they cause confusion.
-- `FormattingConfiguration` keeps exposing `PrettyPrinterV2Options`: about 19 files read it, and a separate config-owned type would only add a mapping layer.
+- The pretty printer uses `FormattingConfiguration` directly, so there is no separate options type or mapping layer.
 - Paths are resolved when binding, so a record holds absolute `IOUri`s, never strings relative to some config file.
 - Serialization to JSON (`ToUtf8Json`, which only tests use: `BicepConfigurationAssertions`, `BicepConfigSchemaTests`) goes through a source-generated `BicepConfigurationJsonContext`.
 - Typed sections:

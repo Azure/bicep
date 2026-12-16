@@ -1,8 +1,9 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using Bicep.Core.Configuration;
 using Bicep.Core.Emit.Options;
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.PrettyPrint;
 using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
@@ -43,7 +44,7 @@ namespace Bicep.Core.Emit
 
             var program = new ProgramSyntax(processedSyntaxList, SyntaxFactory.EndOfFileToken);
 
-            var output = PrettyPrinterV2.PrintValid(program, PrettyPrinterV2Options.Default);
+            var output = PrettyPrinter.PrintValid(program, FormattingConfiguration.Default);
 
             writer.WriteLine(output);
         }

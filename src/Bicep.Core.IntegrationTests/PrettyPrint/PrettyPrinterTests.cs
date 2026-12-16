@@ -2,7 +2,8 @@
 // Licensed under the MIT License.
 
 using System.Text.RegularExpressions;
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.Configuration;
+using Bicep.Core.PrettyPrint;
 using Bicep.Core.Samples;
 using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.UnitTests.Utils;
@@ -12,7 +13,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bicep.Core.IntegrationTests.PrettyPrint
 {
     [TestClass]
-    public partial class PrettyPrinterV2Tests
+    public partial class PrettyPrinterTests
     {
         public TestContext TestContext { get; set; } = null!;
 
@@ -23,7 +24,7 @@ namespace Bicep.Core.IntegrationTests.PrettyPrint
         public void Print_VariousWidths_OptimizesLayoutAccordingly(int width)
         {
             var dataSet = DataSets.PrettyPrint_LF;
-            var options = new PrettyPrinterV2Options(Width: width);
+            var options = new FormattingConfiguration(Width: width);
 
             var output = Print(dataSet.Bicep, options);
 
@@ -45,7 +46,7 @@ namespace Bicep.Core.IntegrationTests.PrettyPrint
         [TestCategory(BaselineHelper.BaselineTestCategory)]
         public void Print_DataSet_ProducesExpectedOutput(DataSet dataSet)
         {
-            var output = Print(dataSet.Bicep, PrettyPrinterV2Options.Default);
+            var output = Print(dataSet.Bicep, FormattingConfiguration.Default);
             var outputFileName = DataSet.TestFileMainFormatted;
             var outputFile = FileHelper.SaveResultFile(this.TestContext, Path.Combine(dataSet.Name, outputFileName), output);
 
@@ -55,7 +56,7 @@ namespace Bicep.Core.IntegrationTests.PrettyPrint
                 expectedPath: DataSet.GetBaselineUpdatePath(dataSet, outputFileName),
                 actualPath: outputFile);
 
-            AssertConsistentOutput(output, PrettyPrinterV2Options.Default);
+            AssertConsistentOutput(output, FormattingConfiguration.Default);
         }
 
         [TestMethod]
@@ -63,7 +64,7 @@ namespace Bicep.Core.IntegrationTests.PrettyPrint
         [TestCategory(BaselineHelper.BaselineTestCategory)]
         public void Print_DataSet_ProducesConsistentNewlines(DataSet dataSet)
         {
-            var output = Print(dataSet.Bicep, PrettyPrinterV2Options.Default);
+            var output = Print(dataSet.Bicep, FormattingConfiguration.Default);
 
             NewlinePattern().Matches(output)
                 .Select(x => x.Value)
@@ -78,12 +79,12 @@ namespace Bicep.Core.IntegrationTests.PrettyPrint
         public void Print_ParamDataSet_ProducesExpectedOutput(BaselineData_Bicepparam baselineData)
         {
             var data = baselineData.GetData(TestContext);
-            var output = Print(data.Parameters.EmbeddedFile.Contents, PrettyPrinterV2Options.Default, isParamFile: true);
+            var output = Print(data.Parameters.EmbeddedFile.Contents, FormattingConfiguration.Default, isParamFile: true);
 
             data.Formatted.WriteToOutputFolder(output);
             data.Formatted.ShouldHaveExpectedValue();
 
-            AssertConsistentParamsOutput(output, PrettyPrinterV2Options.Default);
+            AssertConsistentParamsOutput(output, FormattingConfiguration.Default);
         }
 
         [TestMethod]
@@ -92,7 +93,7 @@ namespace Bicep.Core.IntegrationTests.PrettyPrint
         public void Print_ParamDataSet_ProducesConsistentNewlines(BaselineData_Bicepparam baselineData)
         {
             var data = baselineData.GetData(TestContext);
-            var output = Print(data.Parameters.EmbeddedFile.Contents, PrettyPrinterV2Options.Default, isParamFile: true);
+            var output = Print(data.Parameters.EmbeddedFile.Contents, FormattingConfiguration.Default, isParamFile: true);
 
             NewlinePattern().Matches(output)
                 .Select(x => x.Value)
@@ -101,21 +102,21 @@ namespace Bicep.Core.IntegrationTests.PrettyPrint
                 .HaveCount(1);
         }
 
-        private static void AssertConsistentOutput(string formatted, PrettyPrinterV2Options options) =>
+        private static void AssertConsistentOutput(string formatted, FormattingConfiguration options) =>
             Print(formatted, options).Should().Be(formatted);
 
-        private static void AssertConsistentParamsOutput(string formatted, PrettyPrinterV2Options options) =>
+        private static void AssertConsistentParamsOutput(string formatted, FormattingConfiguration options) =>
             Print(formatted, options, isParamFile: true).Should().Be(formatted);
 
-        private static string Print(string programText, PrettyPrinterV2Options options, bool isParamFile = false)
+        private static string Print(string programText, FormattingConfiguration options, bool isParamFile = false)
         {
             var program = isParamFile
                 ? ParserHelper.ParamsParse(programText, out var lexingErrorLookup, out var parsingErrorLookup)
                 : ParserHelper.Parse(programText, out lexingErrorLookup, out parsingErrorLookup);
 
-            var context = PrettyPrinterV2Context.Create(options, lexingErrorLookup, parsingErrorLookup);
+            var context = PrettyPrinterContext.Create(options, lexingErrorLookup, parsingErrorLookup);
 
-            return PrettyPrinterV2.Print(program, context);
+            return PrettyPrinter.Print(program, context);
         }
 
         private static IEnumerable<object[]> GetData() => DataSets.AllDataSets

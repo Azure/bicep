@@ -6,7 +6,7 @@ using System.ComponentModel;
 using Bicep.Core;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.PrettyPrint;
 using Bicep.Core.SourceGraph;
 using Bicep.IO.Abstraction;
 using ModelContextProtocol.Server;
@@ -153,10 +153,10 @@ public sealed class BicepCompilerTools(
         var model = compilation.GetEntrypointSemanticModel();
         var sourceFile = model.SourceFile;
 
-        var options = model.Configuration.Formatting.Data;
-        var context = PrettyPrinterV2Context.Create(options, sourceFile.LexingErrorLookup, sourceFile.ParsingErrorLookup);
+        var options = model.Configuration.Formatting;
+        var context = PrettyPrinterContext.Create(options, sourceFile.LexingErrorLookup, sourceFile.ParsingErrorLookup);
 
-        return new FormatResult(PrettyPrinterV2.Print(sourceFile.ProgramSyntax, context));
+        return new FormatResult(PrettyPrinter.Print(sourceFile.ProgramSyntax, context));
     }
 
     [McpServerTool(Title = "Get File References", Destructive = false, Idempotent = true, OpenWorld = true, ReadOnly = true, UseStructuredContent = true)]

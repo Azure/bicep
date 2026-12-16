@@ -3,21 +3,21 @@
 
 using Bicep.Core.Navigation;
 using Bicep.Core.Parsing;
-using Bicep.Core.PrettyPrintV2.Documents;
+using Bicep.Core.PrettyPrint.Documents;
 using Bicep.Core.Syntax;
 
-namespace Bicep.Core.PrettyPrintV2
+namespace Bicep.Core.PrettyPrint
 {
     public partial class SyntaxLayouts : ISyntaxVisitor
     {
         private delegate IEnumerable<Document> SyntaxLayoutSpecifier<TSyntax>(TSyntax syntax)
             where TSyntax : SyntaxBase;
 
-        private readonly PrettyPrinterV2Context context;
+        private readonly PrettyPrinterContext context;
 
         private IEnumerable<Document> current = [];
 
-        public SyntaxLayouts(PrettyPrinterV2Context context)
+        public SyntaxLayouts(PrettyPrinterContext context)
         {
             this.context = context;
         }

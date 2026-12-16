@@ -4,11 +4,12 @@
 using System.Collections.Immutable;
 using Azure.Core;
 using Azure.Deployments.Core.Definitions.Identifiers;
+using Bicep.Core.Configuration;
 using Bicep.Core;
 using Bicep.Core.Decompiler.Rewriters;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.PrettyPrint;
 using Bicep.Core.Rewriters;
 using Bicep.Core.Semantics;
 using Bicep.Core.Semantics.Namespaces;
@@ -275,9 +276,9 @@ Following metadata was not decompiled:
             var syntax = TemplateConverter.DecompileJsonValue(sourceFileFactory, workspace, bicepUri, jsonInput, options);
 
             // TODO: Add bicepUri to BicepDecompileForPasteCommandParams to get actual formatting options.
-            var context = PrettyPrinterV2Context.Create(PrettyPrinterV2Options.Default, EmptyDiagnosticLookup.Instance, EmptyDiagnosticLookup.Instance);
+            var context = PrettyPrinterContext.Create(FormattingConfiguration.Default, EmptyDiagnosticLookup.Instance, EmptyDiagnosticLookup.Instance);
 
-            return syntax is not null ? PrettyPrinterV2.Print(syntax, context) : null;
+            return syntax is not null ? PrettyPrinter.Print(syntax, context) : null;
         }
         catch (Exception)
         {
@@ -295,9 +296,9 @@ Following metadata was not decompiled:
                 continue;
             }
 
-            var options = bicepFile.LoadConfiguration().Formatting.Data;
-            var context = PrettyPrinterV2Context.Create(options, bicepFile.LexingErrorLookup, bicepFile.ParsingErrorLookup);
-            filesToSave[sourceFile.FileHandle.Uri] = PrettyPrinterV2.Print(bicepFile.ProgramSyntax, context);
+            var options = bicepFile.LoadConfiguration().Formatting;
+            var context = PrettyPrinterContext.Create(options, bicepFile.LexingErrorLookup, bicepFile.ParsingErrorLookup);
+            filesToSave[sourceFile.FileHandle.Uri] = PrettyPrinter.Print(bicepFile.ProgramSyntax, context);
         }
 
         return filesToSave.ToImmutableDictionary();

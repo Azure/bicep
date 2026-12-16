@@ -2,22 +2,17 @@
 // Licensed under the MIT License.
 
 using System.CommandLine;
-using System.IO.Abstractions;
 using Bicep.Cli.Arguments;
 using Bicep.Cli.Constants;
 using Bicep.Cli.Helpers;
 using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;
-using Bicep.Core.Features;
-using Bicep.Core.Parsing;
 using Bicep.Core.PrettyPrint;
-using Bicep.Core.PrettyPrintV2;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Text;
 using Bicep.Core.Utils;
 using Bicep.IO.Abstraction;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Bicep.Cli.Commands;
 
@@ -57,49 +52,26 @@ public class FormatCommand(
             throw new InvalidOperationException("Unable to create Bicep source file.");
         }
 
-        if (sourceFile.LoadFeatures().LegacyFormatterEnabled)
-        {
-            var v2Options = GetPrettyPrinterOptions(sourceFile, args);
-            var legacyOptions = PrettyPrintOptions.FromV2Options(v2Options);
-            var output = PrettyPrinter.PrintProgram(sourceFile.ProgramSyntax, legacyOptions, sourceFile.LexingErrorLookup, sourceFile.ParsingErrorLookup);
-
-            if (outputToStdOut)
-            {
-                io.Output.Writer.Write(output);
-                io.Output.Writer.Flush();
-            }
-            else
-            {
-                fileExplorer.GetFile(outputUri).WriteAllText(output);
-            }
-
-            return;
-        }
-
         var options = GetPrettyPrinterOptions(sourceFile, args);
-        var context = PrettyPrinterV2Context.Create(options, sourceFile.LexingErrorLookup, sourceFile.ParsingErrorLookup);
+        var context = PrettyPrinterContext.Create(options, sourceFile.LexingErrorLookup, sourceFile.ParsingErrorLookup);
 
         if (outputToStdOut)
         {
-            PrettyPrinterV2.PrintTo(io.Output.Writer, sourceFile.ProgramSyntax, context);
+            PrettyPrinter.PrintTo(io.Output.Writer, sourceFile.ProgramSyntax, context);
             io.Output.Writer.Flush();
         }
         else
         {
-
             using var stream = fileExplorer.GetFile(outputUri).OpenWrite();
             using var writer = new StreamWriter(stream);
 
-
-            PrettyPrinterV2.PrintTo(writer, sourceFile.ProgramSyntax, context);
+            PrettyPrinter.PrintTo(writer, sourceFile.ProgramSyntax, context);
         }
-
-        return;
     }
 
-    private static PrettyPrinterV2Options GetPrettyPrinterOptions(BicepSourceFile sourceFile, FormatArguments args)
+    private static FormattingConfiguration GetPrettyPrinterOptions(BicepSourceFile sourceFile, FormatArguments args)
     {
-        var options = sourceFile.LoadConfiguration().Formatting.Data;
+        var options = sourceFile.LoadConfiguration().Formatting;
 
         if (args.NewlineKind is not null)
         {

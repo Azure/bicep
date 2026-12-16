@@ -273,7 +273,7 @@ public class ConfigurationInheritanceTests
         config.ExperimentalFeaturesWarning.Should().BeTrue();
 
         // Base value inherited.
-        config.Formatting.Data.Width.Should().Be(100);
+        config.Formatting.Width.Should().Be(100);
 
         await Task.CompletedTask;
     }
@@ -573,7 +573,7 @@ public class ConfigurationInheritanceTests
         paramsChain.LayerCount.Should().Be(2);
         config.GetDiagnostics().Should().BeEmpty();
         config.ExperimentalFeaturesWarning.Should().BeTrue();   // from leaf
-        config.Formatting.Data.Width.Should().Be(100);          // from shared base
+        config.Formatting.Width.Should().Be(100);          // from shared base
 
         await Task.CompletedTask;
     }

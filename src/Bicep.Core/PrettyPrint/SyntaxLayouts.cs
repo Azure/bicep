@@ -4,11 +4,11 @@
 using System.Collections.Immutable;
 using Bicep.Core.Extensions;
 using Bicep.Core.Parsing;
-using Bicep.Core.PrettyPrintV2.Documents;
+using Bicep.Core.PrettyPrint.Documents;
 using Bicep.Core.Syntax;
-using static Bicep.Core.PrettyPrintV2.Documents.DocumentOperators;
+using static Bicep.Core.PrettyPrint.Documents.DocumentOperators;
 
-namespace Bicep.Core.PrettyPrintV2
+namespace Bicep.Core.PrettyPrint
 {
     public partial class SyntaxLayouts
     {
@@ -692,7 +692,7 @@ namespace Bicep.Core.PrettyPrintV2
             // If the last function argument is an object or a lambda with an object body, we would like
             // to make sure it doesn't force break the function argument list into multiple lines when there
             // is enough space. This is done by replacing the GlueDocument (returned by the Bracket operator and forces line breaks)
-            // with a FunctionTailObjectOrArrayDocument, which is handled as a special case in PrettyPrinterV2.
+            // with a FunctionTailObjectOrArrayDocument, which is handled as a special case in PrettyPrinter.
             if (lastArgumentDocument is GlueDocument glueDocument)
             {
                 if (lastArgumentSyntax.Expression is ObjectSyntax or ArraySyntax)

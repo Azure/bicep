@@ -17,8 +17,6 @@ public interface IFeatureProvider
 
     bool SourceMappingEnabled { get; }
 
-    bool LegacyFormatterEnabled { get; }
-
     bool TestFrameworkEnabled { get; }
 
     bool AssertsEnabled { get; }
