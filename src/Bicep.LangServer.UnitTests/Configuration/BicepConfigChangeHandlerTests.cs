@@ -3,6 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Abstractions.TestingHelpers;
+using Bicep.Core.AzureApi;
 using Bicep.Core;
 using Bicep.Core.Analyzers.Linter;
 using Bicep.Core.Configuration;
@@ -227,14 +228,14 @@ namespace Bicep.LangServer.UnitTests.Configuration
             mockFileSystem.AddFile("/base/bicepconfig.base.json", """{ "cloud": { "currentProfile": "Custom", "profiles": { "Custom": { "resourceManagerEndpoint": "https://management.example.invalid", "activeDirectoryAuthority": "https://login.example.invalid" } } } }""");
             mockFileSystem.AddFile("/bicepconfig.json", """{ "extends": "./base/bicepconfig.base.json" }""");
 
-            var published = OpenConfigFile(mockFileSystem, "/bicepconfig.json", CloudConfigurationTrustPolicy.FromEnvironmentValue("{ not json"));
+            var published = OpenConfigFile(mockFileSystem, "/bicepconfig.json", BicepTestConstants.CreateCloudTrustPolicy("{ not json"));
 
             // An invalid environment variable isn't caused by either file; Bicep files show it instead.
             published[DocumentUri.From(InMemoryFileResolver.GetFileUri("/bicepconfig.json"))].Should().BeEmpty();
             published[DocumentUri.From(InMemoryFileResolver.GetFileUri("/base/bicepconfig.base.json"))].Should().BeEmpty();
         }
 
-        private static Dictionary<DocumentUri, Container<Diagnostic>> OpenConfigFile(MockFileSystem mockFileSystem, string configFilePath, CloudConfigurationTrustPolicy? trustPolicy = null)
+        private static Dictionary<DocumentUri, Container<Diagnostic>> OpenConfigFile(MockFileSystem mockFileSystem, string configFilePath, CloudTrustPolicy? trustPolicy = null)
         {
             var published = new Dictionary<DocumentUri, Container<Diagnostic>>();
             var document = BicepCompilationManagerHelper.CreateMockDocument(p => published[p.Uri] = p.Diagnostics);

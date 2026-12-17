@@ -26,14 +26,14 @@ namespace Bicep.LangServer.UnitTests
     {
         private static readonly MockRepository Repository = new(MockBehavior.Strict);
 
-        public static BicepCompilationManager CreateCompilationManager(DocumentUri documentUri, string fileContents, bool upsertCompilation = false, IActiveSourceFileSet? workspace = null, IBicepConfigurationManager? configurationManager = null, RegistryConfiguration? registryConfiguration = null)
+        public static BicepCompilationManager CreateCompilationManager(DocumentUri documentUri, string fileContents, bool upsertCompilation = false, IActiveSourceFileSet? workspace = null, IBicepConfigurationManager? configurationManager = null, IRegistryTrustPolicy? registryTrustPolicy = null)
         {
             workspace ??= new ActiveSourceFileSet();
             PublishDiagnosticsParams? receivedParams = null;
             var document = CreateMockDocument(p => receivedParams = p);
             var server = CreateMockServer(document);
 
-            var bicepCompilationManager = CreateCompilationManager(server.Object, workspace, configurationManager ?? BicepTestConstants.ConfigurationManager, registryConfiguration ?? BicepTestConstants.TestRegistryConfiguration);
+            var bicepCompilationManager = CreateCompilationManager(server.Object, workspace, configurationManager ?? BicepTestConstants.ConfigurationManager, registryTrustPolicy ?? BicepTestConstants.TestRegistryTrustPolicy);
 
             if (upsertCompilation)
             {
@@ -43,7 +43,7 @@ namespace Bicep.LangServer.UnitTests
             return bicepCompilationManager;
         }
 
-        public static BicepCompilationManager CreateCompilationManager(ILanguageServerFacade server, IActiveSourceFileSet workspace, IBicepConfigurationManager configurationManager, RegistryConfiguration registryConfiguration)
+        public static BicepCompilationManager CreateCompilationManager(ILanguageServerFacade server, IActiveSourceFileSet workspace, IBicepConfigurationManager configurationManager, IRegistryTrustPolicy registryTrustPolicy)
         {
             var helper = ServiceBuilder.Create(services => services
                 .AddSingleton<ILanguageServerFacade>(server)
@@ -52,6 +52,7 @@ namespace Bicep.LangServer.UnitTests
                 .AddSingleton<ICompilationProvider, BicepCompilationProvider>()
                 .AddSingleton<IActiveSourceFileSet>(workspace)
                 .WithConfigurationManager(configurationManager)
+                .AddSingleton(registryTrustPolicy)
                 .AddSingleton<BicepCompilationManager>());
 
             return helper.Construct<BicepCompilationManager>();

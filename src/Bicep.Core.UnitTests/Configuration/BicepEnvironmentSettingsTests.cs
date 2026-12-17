@@ -7,6 +7,7 @@ using Bicep.IO.Abstraction;
 using Bicep.Testing.Fakes;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Moq;
 
 namespace Bicep.Core.UnitTests.Configuration;
 
@@ -15,6 +16,19 @@ public class BicepEnvironmentSettingsTests
 {
     private static BicepEnvironmentSettings CreateSettings(string? artifactCacheDir) =>
         new(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.ArtifactCacheDir, artifactCacheDir)));
+
+    [TestMethod]
+    [DataRow(null, new string[0])]
+    [DataRow("", new string[0])]
+    [DataRow("   ", new string[0])]
+    [DataRow("contoso.example.com", new[] { "contoso.example.com" })]
+    [DataRow("a.example.com, b.example.com ; *.c.io", new[] { "a.example.com", "b.example.com", "*.c.io" })]
+    public void TrustedRegistries_DelimitedList_TrimsAndSplitsEntries(string? value, string[] expected)
+    {
+        var settings = new BicepEnvironmentSettings(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.TrustedRegistries, value)));
+
+        settings.TrustedRegistries.Should().Equal(expected);
+    }
 
     [TestMethod]
     public void ArtifactCacheDirectory_AbsolutePath_ReturnsDirectory()
@@ -32,6 +46,25 @@ public class BicepEnvironmentSettingsTests
     {
         CreateSettings(value).ArtifactCacheDirectory.IsSuccess(out var directory, out _).Should().BeTrue();
         directory.Should().BeNull();
+    }
+
+    [TestMethod]
+    public void Constructor_EnvironmentChangesBeforeFirstAccess_UsesOriginalValues()
+    {
+        var environment = new Mock<IEnvironment>(MockBehavior.Strict);
+        var values = new Dictionary<string, string>
+        {
+            [BicepEnvironmentVariables.TrustedClouds] = "[]",
+            [BicepEnvironmentVariables.ArtifactCacheDir] = Path.GetTempPath(),
+        };
+        environment.Setup(x => x.GetVariable(It.IsAny<string>())).Returns((string name) => values.GetValueOrDefault(name));
+
+        var settings = new BicepEnvironmentSettings(environment.Object);
+        values.Clear();
+        values[BicepEnvironmentVariables.TrustedClouds] = "invalid";
+
+        settings.TrustedClouds.Unwrap().Should().BeEmpty();
+        settings.ArtifactCacheDirectory.Unwrap().Should().Be(IOUri.FromFilePath(Path.GetTempPath()));
     }
 
     [TestMethod]

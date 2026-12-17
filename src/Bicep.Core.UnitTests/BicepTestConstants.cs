@@ -9,6 +9,7 @@ using Bicep.Core.Analyzers.Linter.Rules;
 using Bicep.Core.Artifacts.References;
 using Bicep.Core.Artifacts.Registries;
 using Bicep.Core.Artifacts.Resolution;
+using Bicep.Core.AzureApi;
 using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;
@@ -58,7 +59,11 @@ namespace Bicep.Core.UnitTests
 
         public static readonly BicepEnvironmentSettings EmptyEnvironmentSettings = new(EmptyEnvironment);
 
-        public static readonly CloudConfigurationTrustPolicy TestCloudConfigurationTrustPolicy = new();
+        public static readonly CloudTrustPolicy TestCloudTrustPolicy = new(EmptyEnvironmentSettings);
+
+        public static readonly IRegistryTrustPolicy TestRegistryTrustPolicy = new PermissiveRegistryTrustPolicy();
+
+        public static readonly RegistryTrustPolicy BuiltInRegistryTrustPolicy = new(EmptyEnvironmentSettings);
 
         public static readonly BicepConfigurationManager ConfigurationManager = CreateFilesystemConfigurationManager();
 
@@ -120,12 +125,13 @@ namespace Bicep.Core.UnitTests
                 .WithContainerRegistryClientFactory(ClientFactory)
                 .Build().Construct<IOciRegistryTransportFactory>();
             return [
-                new OciArtifactRegistry(TestRegistryConfiguration, transportFactory, NullLogger<OciArtifactRegistry>.Instance),
+                new OciArtifactRegistry(TestRegistryTrustPolicy, transportFactory, NullLogger<OciArtifactRegistry>.Instance),
                 new TemplateSpecArtifactRegistry(TemplateSpecClientFactory),
             ];
         }
 
-        public static readonly RegistryConfiguration TestRegistryConfiguration = new(PermitUntrustedRegistries: true);
+        public static CloudTrustPolicy CreateCloudTrustPolicy(string value) =>
+            new(new BicepEnvironmentSettings(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.TrustedClouds, value))));
 
         public static readonly NamespaceResolver DefaultNamespaceResolver = NamespaceResolver.Create([
             new("az", AzNamespaceType.Create("az", ResourceScope.ResourceGroup, AzResourceTypeProvider, BicepSourceFileKind.BicepFile), null),
@@ -181,8 +187,8 @@ namespace Bicep.Core.UnitTests
             return CreateConfigurationManager(fileExplorer);
         }
 
-        public static BicepConfigurationManager CreateConfigurationManager(IFileExplorer fileExplorer, CloudConfigurationTrustPolicy? trustPolicy = null)
-            => new(fileExplorer, trustPolicy ?? TestCloudConfigurationTrustPolicy, new ExplicitConfigurationContext(), EmptyEnvironmentSettings);
+        public static BicepConfigurationManager CreateConfigurationManager(IFileExplorer fileExplorer, CloudTrustPolicy? trustPolicy = null)
+            => new(fileExplorer, trustPolicy ?? TestCloudTrustPolicy, new ExplicitConfigurationContext(), EmptyEnvironmentSettings);
 
         public static FeatureProviderFactory CreateFeatureProviderFactory(IBicepConfigurationManager configurationManager, IFileExplorer fileExplorer)
             => new(configurationManager, fileExplorer, EmptyEnvironment, EmptyEnvironmentSettings);

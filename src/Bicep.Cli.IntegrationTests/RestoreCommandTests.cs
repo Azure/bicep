@@ -766,7 +766,7 @@ module empty 'br:{registry}/{repository}@{moduleDigest}' = {{
             var bicepFilePath = Path.Combine(tempDirectory, "main.bicep");
             File.WriteAllText(bicepFilePath, $"module mod 'br:{registry}/{repository}:v1' = {{ name: 'mod' }}");
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory.Object, templateSpecClientFactory.Object, registryConfiguration: new(PermitUntrustedRegistries: false));
+            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory.Object, templateSpecClientFactory.Object, registryTrustPolicy: BicepTestConstants.BuiltInRegistryTrustPolicy);
             var (output, error, result) = await Bicep(settings, "restore", bicepFilePath);
 
             using (new AssertionScope())

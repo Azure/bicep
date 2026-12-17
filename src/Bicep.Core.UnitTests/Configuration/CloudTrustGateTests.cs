@@ -15,7 +15,7 @@ namespace Bicep.Core.UnitTests.Configuration;
 [TestClass]
 public class CloudTrustGateTests
 {
-    private static readonly CloudConfigurationTrustPolicy BuiltInOnlyTrustPolicy = new();
+    private static readonly CloudTrustPolicy BuiltInOnlyTrustPolicy = BicepTestConstants.TestCloudTrustPolicy;
 
     [TestMethod]
     public void ArmClientProvider_WithUntrustedCloud_ThrowsBeforeAcquiringCredentials()

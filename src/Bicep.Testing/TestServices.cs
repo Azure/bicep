@@ -40,7 +40,7 @@ namespace Bicep.Testing
                 .AddSingleton(BicepVersionInfo.Development)
                 .AddBicepCore()
                 .AddBicepDecompiler()
-                .AddSingleton<RegistryConfiguration>(new RegistryConfiguration(PermitUntrustedRegistries: true))
+                .AddSingleton<IRegistryTrustPolicy, PermissiveRegistryTrustPolicy>()
                 .AddSingleton<IActiveSourceFileSet, ActiveSourceFileSet>();
             this.dirty = true;
         }

@@ -87,7 +87,7 @@ namespace Bicep.Core.UnitTests.Utils
                 .WithContainerRegistryClientFactory(clientFactory.Object)
                 .Build().Construct<IOciRegistryTransportFactory>();
             var registry = new OciArtifactRegistry(
-                BicepTestConstants.TestRegistryConfiguration,
+                BicepTestConstants.TestRegistryTrustPolicy,
                 transportFactory,
                 NullLogger<OciArtifactRegistry>.Instance);
 

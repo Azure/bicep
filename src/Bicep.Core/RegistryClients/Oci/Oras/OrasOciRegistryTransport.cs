@@ -20,7 +20,7 @@ using OrasRepositoryClient = OrasProject.Oras.Registry.Remote.Repository;
 namespace Bicep.Core.RegistryClients.Oci.Oras;
 
 public class OrasOciRegistryTransport(
-    RegistryConfiguration registryConfiguration,
+    IRegistryTrustPolicy registryTrustPolicy,
     DockerCredentialProvider dockerCredentialProvider,
     ITokenCredentialFactory tokenCredentialFactory,
     IHttpClientFactory httpClientFactory) : IOciRegistryTransport
@@ -107,7 +107,7 @@ public class OrasOciRegistryTransport(
         bool useDockerCredentials = true,
         bool allowAnonymousFallback = false)
     {
-        if (!registryConfiguration.IsRegistryTrusted(registry))
+        if (!registryTrustPolicy.IsRegistryTrusted(registry))
         {
             throw new ArtifactException($"Cannot connect to registry \"{registry}\" because it is not in the list of trusted registries.");
         }
