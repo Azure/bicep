@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-namespace Bicep.Core;
+namespace Bicep.Core.Configuration;
 
 public static class BicepEnvironmentVariables
 {

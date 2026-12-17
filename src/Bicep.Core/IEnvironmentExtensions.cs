@@ -1,6 +1,6 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
-namespace Bicep.Core.Utils;
+namespace Bicep.Core;
 
 public static class IEnvironmentExtensions
 {

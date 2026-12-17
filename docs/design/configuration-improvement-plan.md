@@ -423,11 +423,7 @@ Tests:
   - `BICEP_PARAMETERS_OVERRIDES` (`BuildParamsCommand`).
   - `BICEP_TRACING_ENABLED` and `BICEP_TRACING_VERBOSITY`: `FeatureProvider` reads them into static fields with `System.Environment`; check where they're read before DI is set up.
   - `Bicep.MSBuild` and `Bicep.Local.Extension` don't use Bicep.Core's services and keep reading directly.
-- **Environment types in the right namespaces.** A rename-only PR:
-  - Rename `Bicep.Core.Utils.Environment` to `BicepEnvironment`, because the old name clashes with `System.Environment` wherever `Bicep.Core.Utils` is imported (hence `new Utils.Environment()` and the fully qualified `System.Environment` calls in `FeatureProvider`), and rename `BicepEnvironmentVariables` to `BicepEnvironmentVariableNames`, because it holds names while `BicepEnvironmentSettings` holds the values.
-  - Move `BicepEnvironmentVariableNames` and `BicepEnvironmentSettings` into `Bicep.Core.Configuration`: they're Bicep's process-wide settings, the counterpart of `bicepconfig.json`, and their users (the configuration manager, `CloudConfigurationTrustPolicy`) are there.
-  - Move `IEnvironment`, `BicepEnvironment` and `IEnvironmentExtensions` out of `Bicep.Core.Utils` into `Bicep.Core`. They're access to the process (any variable, directories, platform, version), not utilities and not configuration: most callers (`readEnvironmentVariable()`, the CLI version output, `DockerCredentialProvider`) have nothing to do with configuration.
-  - Drop the `System.Environment` qualifications the old class name forced.
+- **Environment types (completed).** `IEnvironment`, `BicepEnvironment` and `IEnvironmentExtensions` live in `Bicep.Core` for process access. `BicepEnvironmentVariables` and `BicepEnvironmentSettings` live in `Bicep.Core.Configuration` for Bicep-specific settings. Compiler version metadata is separate (`BicepVersionInfo`).
 
 ---
 

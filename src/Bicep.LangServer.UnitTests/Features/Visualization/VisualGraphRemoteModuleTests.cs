@@ -45,8 +45,8 @@ public class VisualGraphRemoteModuleTests
     public VisualGraphRemoteModuleTests()
     {
         var fileExplorer = new FileSystemFileExplorer(this.fileSystem);
-        var configurationManager = new BicepConfigurationManager(fileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
-        var featureProviderFactory = new FeatureProviderFactory(configurationManager, fileExplorer);
+        var configurationManager = BicepTestConstants.CreateConfigurationManager(fileExplorer);
+        var featureProviderFactory = BicepTestConstants.CreateFeatureProviderFactory(configurationManager, fileExplorer);
 
         this.cacheRootDirectory = featureProviderFactory.GetFeatureProvider(new IOUri("file", "", "/dummy.bicep")).CacheRootDirectory;
     }

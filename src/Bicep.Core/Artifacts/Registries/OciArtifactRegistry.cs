@@ -11,6 +11,7 @@ using Bicep.Core.Artifacts.Cache;
 using Bicep.Core.Artifacts.Codecs;
 using Bicep.Core.Artifacts.Packages;
 using Bicep.Core.Artifacts.References;
+using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;
 using Bicep.Core.Features;

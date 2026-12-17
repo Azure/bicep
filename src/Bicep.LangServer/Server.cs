@@ -52,10 +52,9 @@ namespace Bicep.LanguageServer
     public class Server : IDisposable
     {
         private readonly OmnisharpLanguageServer server;
-        private readonly IEnvironment environment;
+
         public Server(BicepLangServerOptions bicepLangServerOptions, Action<LanguageServerOptions> onOptionsFunc)
         {
-            environment = new Core.Utils.Environment();
             server = OmnisharpLanguageServer.PreInit(options =>
             {
                 options
@@ -123,8 +122,9 @@ namespace Bicep.LanguageServer
             await server.Initialize(cancellationToken);
 
             var bicepVersion = server.GetRequiredService<BicepVersionInfo>();
+            var environment = server.GetRequiredService<IEnvironment>();
             server.LogInfo($"Bicep version: {bicepVersion}, OS: {environment.CurrentPlatform?.ToString() ?? "unknown"}, Architecture: {environment.CurrentArchitecture}");
-            server.LogInfo($"Running on processId {System.Environment.ProcessId}");
+            server.LogInfo($"Running on processId {Environment.ProcessId}");
 
             if (FeatureProvider.TracingEnabled)
             {

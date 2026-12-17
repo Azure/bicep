@@ -14,10 +14,10 @@ public record TestEnvironment(
 {
     public static TestEnvironment Default = new(
         [],
-        System.Environment.CurrentDirectory,
-        System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile));
+        Environment.CurrentDirectory,
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
-    private readonly IEnvironment realEnvironment = new Core.Utils.Environment();
+    private readonly IEnvironment realEnvironment = new BicepEnvironment();
 
     public IEnvironment WithVariables(params (string key, string? value)[] variables)
         => this with { Variables = variables.ToImmutableDictionary(x => x.key, x => x.value) };

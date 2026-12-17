@@ -31,11 +31,6 @@ public class BicepConfigurationManager : IBicepConfigurationManager
 
     private readonly ImmutableArray<ConfigurationDiagnostic> environmentDiagnostics;
 
-    public BicepConfigurationManager(IFileExplorer fileExplorer, CloudConfigurationTrustPolicy cloudTrustPolicy)
-        : this(fileExplorer, cloudTrustPolicy, new ExplicitConfigurationContext(), BicepEnvironmentSettings.Empty)
-    {
-    }
-
     public BicepConfigurationManager(
         IFileExplorer fileExplorer,
         CloudConfigurationTrustPolicy cloudTrustPolicy,

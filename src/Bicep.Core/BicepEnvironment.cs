@@ -3,23 +3,23 @@
 using System.Runtime.InteropServices;
 using Azure.Core.Pipeline;
 
-namespace Bicep.Core.Utils;
+namespace Bicep.Core;
 
-public class Environment : IEnvironment
+public class BicepEnvironment : IEnvironment
 {
     private static readonly Lazy<OSPlatform?> lazyCurrentOsPlatform = new(() => TryGetCurrentOSPlatform());
 
     public string? GetVariable(string variable)
-        => System.Environment.GetEnvironmentVariable(variable);
+        => Environment.GetEnvironmentVariable(variable);
 
     public IEnumerable<string> GetVariableNames()
-        => System.Environment.GetEnvironmentVariables().Keys.OfType<string>();
+        => Environment.GetEnvironmentVariables().Keys.OfType<string>();
 
     public string CurrentDirectory
-        => System.Environment.CurrentDirectory;
+        => Environment.CurrentDirectory;
 
     public string HomeDirectory
-        => System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile);
+        => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     public Architecture CurrentArchitecture => RuntimeInformation.ProcessArchitecture;
 

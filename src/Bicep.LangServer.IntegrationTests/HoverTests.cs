@@ -1037,7 +1037,7 @@ resource testRes 'Test.Rp/discriminatorTests@2020-01-01' = {
             string? tag)
         {
             var fileExplorer = new FileSystemFileExplorer(mockFileSystem);
-            var featureProvider = new FeatureProvider(BicepTestConstants.BuiltInConfiguration, fileExplorer);
+            var featureProvider = new FeatureProvider(BicepTestConstants.BuiltInConfiguration, fileExplorer, BicepTestConstants.EmptyEnvironment, BicepTestConstants.EmptyEnvironmentSettings);
 
             var cachePath = digest is not null
                 ? $"br/{registry}/{repository.Replace("/", "$")}/{digest.Replace(":", "#")}"

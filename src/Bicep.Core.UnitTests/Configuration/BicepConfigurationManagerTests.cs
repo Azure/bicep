@@ -22,7 +22,7 @@ namespace Bicep.Core.UnitTests.Configuration
 
         private static IBicepConfigurationChain GetChain(TestFileSet fileSet, string sourceFile = "main.bicep")
         {
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
             return sut.GetConfigurationChain(fileSet.GetUri(sourceFile));
         }
 
@@ -134,7 +134,7 @@ namespace Bicep.Core.UnitTests.Configuration
                     }
                     """));
             var trustPolicy = CloudConfigurationTrustPolicy.FromEnvironmentValue("{ not json");
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, trustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer, trustPolicy);
 
             var configuration = sut.GetConfigurationChain(fileSet.GetUri("main.bicep")).GetEffectiveConfiguration();
 
@@ -149,7 +149,7 @@ namespace Bicep.Core.UnitTests.Configuration
         {
             var fileSet = InMemoryTestFileSet.Create(("main.bicep", ""));
             var trustPolicy = CloudConfigurationTrustPolicy.FromEnvironmentValue("{ not json");
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, trustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer, trustPolicy);
 
             var configuration = sut.GetConfigurationChain(fileSet.GetUri("main.bicep")).GetEffectiveConfiguration();
 
@@ -193,7 +193,7 @@ namespace Bicep.Core.UnitTests.Configuration
                                     "activeDirectoryAuthority": "https://login.example.invalid"
                                 }]
                                 """);
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, trustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer, trustPolicy);
 
             sut.GetConfigurationChain(fileSet.GetUri("main.bicep"))
                     .GetEffectiveConfiguration().GetDiagnostics().Should().BeEmpty();
@@ -285,7 +285,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 }
                 """));
 
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
 
             // Act — load chain once.
             var chain1 = sut.GetConfigurationChain(fileSet.GetUri("main.bicep"));
@@ -504,7 +504,7 @@ namespace Bicep.Core.UnitTests.Configuration
         {
             // Arrange — source file is a remote URI (e.g. from a registry).
             var fileSet = InMemoryTestFileSet.Create();
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
             var remoteUri = new IOUri(new IOUriScheme("https"), "management.azure.com", "/bicep/main.bicep");
 
             // Act.
@@ -525,7 +525,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("main.bicep", ""),
                 ("bicepconfig.json", """{ "experimentalFeaturesWarning": true }"""));
 
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
 
             // Act.
             var chain1 = sut.GetConfigurationChain(fileSet.GetUri("main.bicep"));
@@ -543,7 +543,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("main.bicep", ""),
                 ("bicepconfig.json", """{ "experimentalFeaturesWarning": true }"""));
 
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
 
             // Act.
             var chain1 = sut.GetConfigurationChain(fileSet.GetUri("main.bicep"));
@@ -565,7 +565,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("bicepconfig.json", """{ "extends": "./base/bicepconfig.base.json" }"""),
                 ("base/bicepconfig.base.json", """{ "experimentalFeaturesWarning": false }"""));
 
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
 
             // Load chain — should reflect base value (false).
             var chain1 = sut.GetConfigurationChain(fileSet.GetUri("main.bicep"));
@@ -595,7 +595,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("main.bicep", ""),
                 ("bicepconfig.json", """{ "extends": "./base/bicepconfig.base.json" }"""),
                 ("base/bicepconfig.base.json", """{ "experimentalFeaturesWarning": true }"""));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
             var chain1 = sut.GetConfigurationChain(fileSet.GetUri("main.bicep"));
 
             // Verify chain1 has correct content before purge.
@@ -619,7 +619,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("bicepconfig.json", """{ "experimentalFeaturesWarning": true }"""),
                 ("other/other.bicep", ""),
                 ("other/bicepconfig.json", """{ "experimentalFeaturesWarning": false }"""));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
             var chain1 = sut.GetConfigurationChain(fileSet.GetUri("main.bicep"));
 
             // Verify chain1 has correct content before purge.
@@ -640,7 +640,7 @@ namespace Bicep.Core.UnitTests.Configuration
             var fileSet = InMemoryTestFileSet.Create(
                 ("main.bicep", ""),
                 ("bicepconfig.json", """{ "experimentalFeaturesWarning": true }"""));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
             var chain1 = sut.GetConfigurationChain(fileSet.GetUri("main.bicep"));
 
             // Verify chain1 has correct content before purge.
@@ -664,7 +664,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("bicepconfig.json", """{ "extends": "./b/bicepconfig.b.json" }"""),
                 ("b/bicepconfig.b.json", """{ "extends": "../c/bicepconfig.c.json" }"""),
                 ("c/bicepconfig.c.json", """{ "experimentalFeaturesWarning": true }"""));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
             var chain1 = sut.GetConfigurationChain(fileSet.GetUri("main.bicep"));
 
             // Verify chain1 has correct content — value inherited from deepest C.
@@ -689,7 +689,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("other/other.bicep", ""),
                 ("other/bicepconfig.json", """{ "experimentalFeaturesWarning": false }"""),
                 ("shared/bicepconfig.shared.json", """{ "experimentalFeaturesWarning": true }"""));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
             var chainMain = sut.GetConfigurationChain(fileSet.GetUri("main.bicep"));
             var chainOther = sut.GetConfigurationChain(fileSet.GetUri("other/other.bicep"));
 
@@ -719,7 +719,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("main.bicep", ""),
                 ("bicepconfig.json", """{ "experimentalFeaturesWarning": true }"""),
                 ("unrelated.json", "{}"));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
             var chain = sut.GetConfigurationChain(fileSet.GetUri("main.bicep"));
 
             sut.InvalidateFile(fileSet.GetUri("unrelated.json")).Should().BeFalse();
@@ -733,7 +733,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("main.bicep", ""),
                 ("bicepconfig.json", """{ "extends": "./base/bicepconfig.base.json" }"""),
                 ("base/bicepconfig.base.json", """{ "experimentalFeaturesWarning": false }"""));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
             sut.GetConfigurationChain(fileSet.GetUri("main.bicep")).GetEffectiveConfiguration().GetDiagnostics().Should().BeEmpty();
 
             fileSet.RemoveFile("base/bicepconfig.base.json");
@@ -750,7 +750,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("src/main.bicep", ""),
                 ("src/bicepconfig.json", """{ "experimentalFeaturesWarning": false }"""),
                 ("bicepconfig.json", """{ "experimentalFeaturesWarning": true }"""));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
             sut.GetEffectiveConfiguration(fileSet.GetUri("src/main.bicep")).ConfigFileUri.Should().Be(fileSet.GetUri("src/bicepconfig.json"));
 
             // The folder is deleted and recreated without its configuration file, and only the folder is reported.
@@ -769,7 +769,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("main.bicep", ""),
                 ("bicepconfig.json", """{ "extends": "./base.json" }"""),
                 ("base.json", "{}"));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
             var chain = sut.GetConfigurationChain(fileSet.GetUri("main.bicep"));
 
             sut.InvalidateFile(fileSet.GetUri("base")).Should().BeFalse();
@@ -783,7 +783,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("main.bicep", ""),
                 ("bicepconfig.json", """{ "extends": "./base/bicepconfig.base.json" }"""),
                 ("base/bicepconfig.base.json", "not json"));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
             GetSingleDiagnostic(sut.GetConfigurationChain(fileSet.GetUri("main.bicep"))).Code.Should().Be("BCP271");
 
             fileSet.AddFile("base/bicepconfig.base.json", """{ "experimentalFeaturesWarning": false }""");
@@ -800,7 +800,7 @@ namespace Bicep.Core.UnitTests.Configuration
             var fileSet = InMemoryTestFileSet.Create(
                 ("main.bicep", ""),
                 ("bicepconfig.json", """{ "extends": "./base/bicepconfig.base.json" }"""));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
             GetSingleDiagnostic(sut.GetConfigurationChain(fileSet.GetUri("main.bicep"))).Code.Should().Be("BCP272");
 
             fileSet.AddFile("base/bicepconfig.base.json", """{ "experimentalFeaturesWarning": false }""");
@@ -817,7 +817,7 @@ namespace Bicep.Core.UnitTests.Configuration
             var fileSet = InMemoryTestFileSet.Create(
                 ("src/main.bicep", ""),
                 ("bicepconfig.json", """{ "experimentalFeaturesWarning": true }"""));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
             sut.GetEffectiveConfiguration(fileSet.GetUri("src/main.bicep")).ConfigFileUri.Should().Be(fileSet.GetUri("bicepconfig.json"));
 
             fileSet.AddFile("src/bicepconfig.json", """{ "experimentalFeaturesWarning": false }""");
@@ -843,7 +843,7 @@ namespace Bicep.Core.UnitTests.Configuration
                       }
                     }
                     """));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
 
             var chain = sut.GetConfigurationChain(fileSet.GetUri("main.bicep"));
             var alias = chain.GetEffectiveConfiguration().ModuleAliasesMock
@@ -869,7 +869,7 @@ namespace Bicep.Core.UnitTests.Configuration
                       }
                     }
                     """));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
 
             var chain = sut.GetConfigurationChain(fileSet.GetUri("main.bicep"));
             var alias = chain.GetEffectiveConfiguration().ModuleAliasesMock
@@ -905,7 +905,7 @@ namespace Bicep.Core.UnitTests.Configuration
                       }
                     }
                     """));
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
 
             var chain = sut.GetConfigurationChain(fileSet.GetUri("main.bicep"));
             var alias = chain.GetEffectiveConfiguration().ModuleAliasesMock
@@ -1058,7 +1058,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("modules/bicepconfig.json", """{ "experimentalFeaturesWarning": true }"""),
                 ("eng/bicepconfig.prod.json", """{ "experimentalFeaturesWarning": false }"""));
             var context = new ExplicitConfigurationContext();
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy, context, BicepEnvironmentSettings.Empty);
+            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy, context, BicepTestConstants.EmptyEnvironmentSettings);
 
             using (context.Enter(fileSet.GetUri("eng/bicepconfig.prod.json")))
             {
@@ -1080,7 +1080,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("main.bicep", ""),
                 ("bicepconfig.custom.json", """{ "experimentalFeaturesWarning": false }"""));
             var context = new ExplicitConfigurationContext();
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy, context, BicepEnvironmentSettings.Empty);
+            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy, context, BicepTestConstants.EmptyEnvironmentSettings);
 
             using var scope = context.Enter(fileSet.GetUri("bicepconfig.custom.json"));
             var configuration = sut.GetConfigurationChain(fileSet.GetUri("main.bicep")).GetEffectiveConfiguration();
@@ -1097,7 +1097,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("eng/bicepconfig.prod.json", """{ "extends": "./shared/bicepconfig.base.json" }"""),
                 ("eng/shared/bicepconfig.base.json", """{ "experimentalFeaturesWarning": false }"""));
             var context = new ExplicitConfigurationContext();
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy, context, BicepEnvironmentSettings.Empty);
+            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy, context, BicepTestConstants.EmptyEnvironmentSettings);
 
             using var scope = context.Enter(fileSet.GetUri("eng/bicepconfig.prod.json"));
             var chain = sut.GetConfigurationChain(fileSet.GetUri("src/main.bicep"));
@@ -1115,7 +1115,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("main.bicep", ""),
                 ("bicepconfig.json", """{ "experimentalFeaturesWarning": false }"""));
             var context = new ExplicitConfigurationContext();
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy, context, BicepEnvironmentSettings.Empty);
+            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy, context, BicepTestConstants.EmptyEnvironmentSettings);
 
             using var scope = context.Enter(fileSet.GetUri("missing.json"));
             var chain = sut.GetConfigurationChain(fileSet.GetUri("main.bicep"));
@@ -1132,7 +1132,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("bicepconfig.json", """{ "experimentalFeaturesWarning": true }"""),
                 ("bicepconfig.custom.json", """{ "experimentalFeaturesWarning": false }"""));
             var context = new ExplicitConfigurationContext();
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy, context, BicepEnvironmentSettings.Empty);
+            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy, context, BicepTestConstants.EmptyEnvironmentSettings);
 
             using (context.Enter(fileSet.GetUri("bicepconfig.custom.json")))
             {
@@ -1153,7 +1153,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("a.json", """{ "experimentalFeaturesWarning": true }"""),
                 ("b.json", """{ "experimentalFeaturesWarning": false }"""));
             var context = new ExplicitConfigurationContext();
-            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy, context, BicepEnvironmentSettings.Empty);
+            var sut = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy, context, BicepTestConstants.EmptyEnvironmentSettings);
             var bothScopesEntered = new Barrier(2);
 
             async Task<IOUri?> GetConfigFileUriInScope(string configFile)
@@ -1208,7 +1208,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("b/bicepconfig.json", """{ "extends": "../shared/bicepconfig.base.json" }"""),
                 ("shared/bicepconfig.base.json", """{ "experimentalFeaturesWarning": false }"""));
             var fileExplorer = new CountingFileExplorer(fileSet.FileExplorer);
-            var sut = new BicepConfigurationManager(fileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+            var sut = BicepTestConstants.CreateConfigurationManager(fileExplorer);
 
             sut.GetConfigurationChain(fileSet.GetUri("a/main.bicep")).GetEffectiveConfiguration().ExperimentalFeaturesWarning.Should().BeFalse();
             sut.GetConfigurationChain(fileSet.GetUri("b/main.bicep")).GetEffectiveConfiguration().ExperimentalFeaturesWarning.Should().BeFalse();
@@ -1382,7 +1382,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 fileSet.FileExplorer,
                 BicepTestConstants.TestCloudConfigurationTrustPolicy,
                 new ExplicitConfigurationContext(),
-                BicepEnvironmentSettings.FromEnvironment(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.ArtifactCacheDir, "relative/cache"))));
+                new BicepEnvironmentSettings(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.ArtifactCacheDir, "relative/cache"))));
 
             foreach (var sourceFile in new[] { "main.bicep", "other/main.bicep" })
             {

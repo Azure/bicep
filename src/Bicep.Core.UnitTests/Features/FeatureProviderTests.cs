@@ -32,9 +32,9 @@ public class FeatureProviderTests
             }
             """));
 
-        var configManager = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+        var configManager = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
         var configuration = configManager.GetEffectiveConfiguration(fileSet.GetUri("repo/main.bicep"));
-        var fpm = new FeatureProviderFactory(configManager, fileSet.FileExplorer);
+        var fpm = BicepTestConstants.CreateFeatureProviderFactory(configManager, fileSet.FileExplorer);
 
         var control = fpm.GetFeatureProvider(fileSet.GetUri("main.bicep"));
         var sut = fpm.GetFeatureProvider(fileSet.GetUri("repo/main.bicep"));
@@ -58,9 +58,9 @@ public class FeatureProviderTests
                 }
                 """));
 
-        var configManager = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+        var configManager = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
         var configuration = configManager.GetEffectiveConfiguration(fileSet.GetUri("repo/main.bicep"));
-        var fpm = new FeatureProviderFactory(configManager, fileSet.FileExplorer);
+        var fpm = BicepTestConstants.CreateFeatureProviderFactory(configManager, fileSet.FileExplorer);
 
         var control = fpm.GetFeatureProvider(fileSet.GetUri("main.bicep"));
         control.SymbolicNameCodegenEnabled.Should().BeFalse();
@@ -120,7 +120,7 @@ public class FeatureProviderTests
         var environment = (FakeEnvironment.Default with { HomeDirectory = FakeHomeDirectory })
             .WithVariables((BicepEnvironmentVariables.ArtifactCacheDir, artifactCacheDir));
 
-        return new FeatureProvider(configuration, BicepTestConstants.FileExplorer, environment, BicepEnvironmentSettings.FromEnvironment(environment));
+        return new FeatureProvider(configuration, BicepTestConstants.FileExplorer, environment, new BicepEnvironmentSettings(environment));
     }
 
     private static IOUri GetDirectoryUri(string path) => BicepTestConstants.FileExplorer.GetDirectory(IOUri.FromFilePath(path)).Uri;
