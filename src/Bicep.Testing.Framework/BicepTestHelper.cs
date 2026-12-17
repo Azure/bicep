@@ -46,32 +46,16 @@ public sealed class BicepTestHelper(IBicepClientFactory clientFactory)
         var snapshot = JsonSerializer.Deserialize(response.Snapshot, SnapshotSerializationContext.FileSerializer.Snapshot)
             ?? throw new InvalidDataException("The Bicep CLI returned a null snapshot.");
 
-        return new SnapshotResult
-        {
-            PredictedResources = [.. GetSnapshotResources(snapshot)],
-            Diagnostics = snapshot.Diagnostics,
-            Outputs = snapshot.Outputs,
-        };
+        return new SnapshotResult([.. GetSnapshotResources(snapshot)], snapshot.Diagnostics, snapshot.Outputs);
     }
 
     private static IEnumerable<SnapshotResource> GetSnapshotResources(Snapshot snapshot)
     {
         foreach (var resource in snapshot.PredictedResources)
         {
-            if (TryParseArmResourceId(resource) is { } resourceId)
-            {
-                yield return new ArmSnapshotResource
-                {
-                    Id = resourceId,
-                    Body = resource
-                };
-                continue;
-            }
-
-            yield return new SnapshotResource
-            {
-                Body = resource
-            };
+            yield return TryParseArmResourceId(resource) is { } resourceId
+                ? new ArmSnapshotResource(resource, resourceId)
+                : new SnapshotResource(resource);
         }
     }
 

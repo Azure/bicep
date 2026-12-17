@@ -1,11 +1,11 @@
 [assembly: System.Reflection.AssemblyMetadata("RepositoryUrl", "https://github.com/Azure/bicep")]
-[assembly: System.Runtime.Versioning.TargetFramework(".NETCoreApp,Version=v10.0", FrameworkDisplayName=".NET 10.0")]
+[assembly: System.Runtime.Versioning.TargetFramework(".NETStandard,Version=v2.0", FrameworkDisplayName=".NET Standard 2.0")]
 namespace Bicep.Testing.Framework
 {
     public sealed class ArmSnapshotResource : Bicep.Testing.Framework.SnapshotResource, System.IEquatable<Bicep.Testing.Framework.ArmSnapshotResource>
     {
-        public ArmSnapshotResource() { }
-        public required Azure.Deployments.Core.Definitions.Identifiers.ResourceId Id { get; init; }
+        public ArmSnapshotResource(System.Text.Json.JsonElement body, Azure.Deployments.Core.Definitions.Identifiers.ResourceId id) { }
+        public Azure.Deployments.Core.Definitions.Identifiers.ResourceId Id { get; }
         public string Name { get; }
         public string Type { get; }
     }
@@ -28,29 +28,29 @@ namespace Bicep.Testing.Framework
         public static string GetRequiredStringProperty(this Bicep.Testing.Framework.SnapshotResource resource, string pointer) { }
         public static string? GetStringProperty(this Bicep.Testing.Framework.SnapshotResource resource, string pointer) { }
     }
-    public sealed class SnapshotOptions : System.IEquatable<Bicep.Testing.Framework.SnapshotOptions>
+    public sealed class SnapshotOptions
     {
-        public SnapshotOptions() { }
-        public string? ConfigPath { get; init; }
-        public string? DeploymentName { get; init; }
-        public System.Collections.Immutable.ImmutableArray<Bicep.RpcClient.Models.GetSnapshotRequest.ExternalInputValue>? ExternalInputs { get; init; }
-        public required string FilePath { get; init; }
-        public string? Location { get; init; }
-        public string? ManagementGroupId { get; init; }
-        public string? ResourceGroup { get; init; }
-        public string? SubscriptionId { get; init; }
-        public string? TenantId { get; init; }
+        public SnapshotOptions(string filePath) { }
+        public string? ConfigPath { get; set; }
+        public string? DeploymentName { get; set; }
+        public System.Collections.Immutable.ImmutableArray<Bicep.RpcClient.Models.GetSnapshotRequest.ExternalInputValue>? ExternalInputs { get; set; }
+        public string FilePath { get; }
+        public string? Location { get; set; }
+        public string? ManagementGroupId { get; set; }
+        public string? ResourceGroup { get; set; }
+        public string? SubscriptionId { get; set; }
+        public string? TenantId { get; set; }
     }
     public class SnapshotResource : System.IEquatable<Bicep.Testing.Framework.SnapshotResource>
     {
-        public SnapshotResource() { }
-        public required System.Text.Json.JsonElement Body { get; init; }
+        public SnapshotResource(System.Text.Json.JsonElement body) { }
+        public System.Text.Json.JsonElement Body { get; }
     }
     public sealed class SnapshotResult : System.IEquatable<Bicep.Testing.Framework.SnapshotResult>
     {
-        public SnapshotResult() { }
-        public required System.Collections.Immutable.ImmutableArray<string> Diagnostics { get; init; }
-        public required System.Collections.Immutable.ImmutableDictionary<string, System.Text.Json.JsonElement> Outputs { get; init; }
-        public required System.Collections.Immutable.ImmutableArray<Bicep.Testing.Framework.SnapshotResource> PredictedResources { get; init; }
+        public SnapshotResult(System.Collections.Immutable.ImmutableArray<Bicep.Testing.Framework.SnapshotResource> predictedResources, System.Collections.Immutable.ImmutableArray<string> diagnostics, System.Collections.Immutable.ImmutableDictionary<string, System.Text.Json.JsonElement> outputs) { }
+        public System.Collections.Immutable.ImmutableArray<string> Diagnostics { get; }
+        public System.Collections.Immutable.ImmutableDictionary<string, System.Text.Json.JsonElement> Outputs { get; }
+        public System.Collections.Immutable.ImmutableArray<Bicep.Testing.Framework.SnapshotResource> PredictedResources { get; }
     }
 }
