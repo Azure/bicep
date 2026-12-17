@@ -5,23 +5,33 @@ using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Bicep.Core.Diagnostics;
+using Bicep.Core.Tracing;
+using Bicep.Core.Utils;
 using Bicep.IO.Abstraction;
+using Newtonsoft.Json.Linq;
 
 namespace Bicep.Core.Configuration;
 
 public sealed class BicepEnvironmentSettings
 {
     private readonly Lazy<ResultWithDiagnostic<ImmutableHashSet<CloudProfileTrustPair>>> trustedClouds;
+    private readonly Lazy<Result<IReadOnlyDictionary<string, JToken>, string>> parameterOverrides;
 
     public BicepEnvironmentSettings(IEnvironment environment)
     {
         // Snapshot all variables together, but only parse JSON if the caller needs it.
         var clouds = environment.GetVariable(BicepEnvironmentVariables.TrustedClouds);
+        var overrides = environment.GetVariable(BicepEnvironmentVariables.ParametersOverrides);
         this.trustedClouds = new(() => ParseTrustedClouds(clouds));
+        this.parameterOverrides = new(() => ParseParameterOverrides(overrides));
 
         ArtifactCacheDirectory = ParseArtifactCacheDirectory(environment.GetVariable(BicepEnvironmentVariables.ArtifactCacheDir));
         TrustedRegistries = [.. environment.GetVariable(BicepEnvironmentVariables.TrustedRegistries)
             ?.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? []];
+        TracingEnabled = bool.TryParse(environment.GetVariable(BicepEnvironmentVariables.TracingEnabled), out var enabled) && enabled;
+        TracingVerbosity = Enum.TryParse<TraceVerbosity>(environment.GetVariable(BicepEnvironmentVariables.TracingVerbosity), true, out var verbosity)
+            ? verbosity
+            : TraceVerbosity.Basic;
     }
 
     // Null if the variable isn't set.
@@ -30,6 +40,12 @@ public sealed class BicepEnvironmentSettings
     public ImmutableArray<string> TrustedRegistries { get; }
 
     public ResultWithDiagnostic<ImmutableHashSet<CloudProfileTrustPair>> TrustedClouds => this.trustedClouds.Value;
+
+    public Result<IReadOnlyDictionary<string, JToken>, string> ParameterOverrides => this.parameterOverrides.Value;
+
+    public bool TracingEnabled { get; }
+
+    public TraceVerbosity TracingVerbosity { get; }
 
     private static ResultWithDiagnostic<ImmutableHashSet<CloudProfileTrustPair>> ParseTrustedClouds(string? value)
     {
@@ -57,6 +73,27 @@ public sealed class BicepEnvironmentSettings
         uri is { IsAbsoluteUri: true } &&
         (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) &&
         string.IsNullOrEmpty(uri.UserInfo);
+
+    private static Result<IReadOnlyDictionary<string, JToken>, string> ParseParameterOverrides(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return new(ImmutableDictionary<string, JToken>.Empty);
+        }
+
+        try
+        {
+            var overrides = Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, JToken>>(value, new Newtonsoft.Json.JsonSerializerSettings
+            {
+                DateParseHandling = Newtonsoft.Json.DateParseHandling.None,
+            });
+            return new(overrides ?? []);
+        }
+        catch (Newtonsoft.Json.JsonException)
+        {
+            return new($"The {BicepEnvironmentVariables.ParametersOverrides} environment variable must contain a valid JSON object.");
+        }
+    }
 
     private static ResultWithDiagnostic<IOUri?> ParseArtifactCacheDirectory(string? value)
     {

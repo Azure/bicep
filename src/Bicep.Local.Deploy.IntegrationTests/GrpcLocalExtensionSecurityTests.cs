@@ -1025,7 +1025,8 @@ public class GrpcLocalExtensionSecurityTests : TestBase
                 []));
         var serviceProvider = services.Build().Construct<IServiceProvider>();
         await using var dispatcher = new LocalExtensionDispatcher(
-            serviceProvider.GetRequiredService<IBicepConfigurationManager>(), factory.Object, arm.Object);
+            serviceProvider.GetRequiredService<IBicepConfigurationManager>(), factory.Object, arm.Object,
+            serviceProvider.GetRequiredService<BicepEnvironmentSettings>().TracingVerbosity);
 
         Func<Task> deploy = async () =>
         {

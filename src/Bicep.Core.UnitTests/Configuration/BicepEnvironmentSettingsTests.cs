@@ -3,11 +3,13 @@
 
 using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
+using Bicep.Core.Tracing;
 using Bicep.IO.Abstraction;
 using Bicep.Testing.Fakes;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using Newtonsoft.Json.Linq;
 
 namespace Bicep.Core.UnitTests.Configuration;
 
@@ -28,6 +30,44 @@ public class BicepEnvironmentSettingsTests
         var settings = new BicepEnvironmentSettings(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.TrustedRegistries, value)));
 
         settings.TrustedRegistries.Should().Equal(expected);
+    }
+
+    [TestMethod]
+    [DataRow(null, null, false, TraceVerbosity.Basic)]
+    [DataRow("invalid", "invalid", false, TraceVerbosity.Basic)]
+    [DataRow("TRUE", "full", true, TraceVerbosity.Full)]
+    [DataRow("false", "Full", false, TraceVerbosity.Full)]
+    public void Tracing_MixedValues_ParsesEachSettingIndependently(string? enabled, string? verbosity, bool expectedEnabled, TraceVerbosity expectedVerbosity)
+    {
+        var settings = new BicepEnvironmentSettings(FakeEnvironment.Default.WithVariables(
+            (BicepEnvironmentVariables.TracingEnabled, enabled),
+            (BicepEnvironmentVariables.TracingVerbosity, verbosity)));
+
+        settings.TracingEnabled.Should().Be(expectedEnabled);
+        settings.TracingVerbosity.Should().Be(expectedVerbosity);
+    }
+
+    [TestMethod]
+    public void ParameterOverrides_DateAndNull_PreservesJsonTypes()
+    {
+        var settings = new BicepEnvironmentSettings(FakeEnvironment.Default.WithVariables(
+            (BicepEnvironmentVariables.ParametersOverrides, """{"date":"2026-01-01T00:00:00Z","value":null}""")));
+
+        var overrides = settings.ParameterOverrides.Unwrap();
+        overrides["date"].Type.Should().Be(JTokenType.String);
+        overrides["value"].Type.Should().Be(JTokenType.Null);
+    }
+
+    [TestMethod]
+    [DataRow("{")]
+    [DataRow("[]")]
+    [DataRow("{} {}")]
+    public void ParameterOverrides_InvalidJsonObject_ReportsVariableName(string value)
+    {
+        var settings = new BicepEnvironmentSettings(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.ParametersOverrides, value)));
+
+        settings.ParameterOverrides.IsSuccess(out _, out var error).Should().BeFalse();
+        error.Should().Contain(BicepEnvironmentVariables.ParametersOverrides);
     }
 
     [TestMethod]
@@ -55,6 +95,7 @@ public class BicepEnvironmentSettingsTests
         var values = new Dictionary<string, string>
         {
             [BicepEnvironmentVariables.TrustedClouds] = "[]",
+            [BicepEnvironmentVariables.ParametersOverrides] = """{"count":42}""",
             [BicepEnvironmentVariables.ArtifactCacheDir] = Path.GetTempPath(),
         };
         environment.Setup(x => x.GetVariable(It.IsAny<string>())).Returns((string name) => values.GetValueOrDefault(name));
@@ -64,6 +105,7 @@ public class BicepEnvironmentSettingsTests
         values[BicepEnvironmentVariables.TrustedClouds] = "invalid";
 
         settings.TrustedClouds.Unwrap().Should().BeEmpty();
+        settings.ParameterOverrides.Unwrap()["count"].Value<int>().Should().Be(42);
         settings.ArtifactCacheDirectory.Unwrap().Should().Be(IOUri.FromFilePath(Path.GetTempPath()));
     }
 

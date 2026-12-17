@@ -33,6 +33,21 @@ namespace Bicep.Cli.IntegrationTests
     public class BuildParamsCommandTests : TestBase
     {
         [TestMethod]
+        public async Task BuildParams_MalformedParameterOverrides_ReportsCommandLineError()
+        {
+            var path = FileHelper.SaveResultFile(TestContext, "main.bicepparam", "using none");
+            var settings = CreateDefaultSettings() with
+            {
+                Environment = TestEnvironment.Default.WithVariables((BicepEnvironmentVariables.ParametersOverrides, "{ not json")),
+            };
+
+            var result = await Bicep(settings, "build-params", path, "--stdout");
+
+            result.Should().Fail().And.NotHaveStdout();
+            result.Stderr.Should().Contain("The BICEP_PARAMETERS_OVERRIDES environment variable must contain a valid JSON object.");
+        }
+
+        [TestMethod]
         public async Task Build_params_with_extends_and_base_merging_succeeds_without_bicepconfig()
         {
             var baseParamsFile = FileHelper.SaveResultFile(

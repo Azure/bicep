@@ -42,12 +42,6 @@ namespace Bicep.Core.Features
 
         public bool AssertsEnabled => configuration.ExperimentalFeaturesEnabled.Assertions;
 
-        public static readonly bool TracingEnabled = ReadBooleanEnvVar(BicepEnvironmentVariables.TracingEnabled, defaultValue: false);
-
-        public static readonly TraceVerbosity TracingVerbosity = ReadEnumEnvVar(BicepEnvironmentVariables.TracingVerbosity, TraceVerbosity.Basic);
-
-        public static bool HasTracingVerbosity(TraceVerbosity verbosity) => TracingVerbosity >= verbosity;
-
         public bool WaitUntilEnabled => configuration.ExperimentalFeaturesEnabled.WaitUntil;
 
         public bool LocalDeployEnabled => configuration.ExperimentalFeaturesEnabled.LocalDeploy;
@@ -69,17 +63,5 @@ namespace Bicep.Core.Features
         public bool ArtifactAliasesAndRedirectsEnabled => configuration.ExperimentalFeaturesEnabled.ArtifactAliasesAndRedirects;
 
         public bool ConditionalFlowAnalysisEnabled => configuration.ExperimentalFeaturesEnabled.ConditionalFlowAnalysis;
-
-        private static bool ReadBooleanEnvVar(string envVar, bool defaultValue)
-            => bool.TryParse(Environment.GetEnvironmentVariable(envVar), out var value) ? value : defaultValue;
-
-        public static string ReadEnvVar(string envVar, string defaultValue)
-            => Environment.GetEnvironmentVariable(envVar) ?? defaultValue;
-
-        private static T ReadEnumEnvVar<T>(string envVar, T defaultValue) where T : struct
-        {
-            var str = Environment.GetEnvironmentVariable(envVar);
-            return Enum.TryParse<T>(str, true, out var value) ? value : defaultValue;
-        }
     }
 }
