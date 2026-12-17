@@ -320,5 +320,5 @@ Known issues are listed under [Errors and limitations](./docs/architecture.md#kn
 ## Further reading
 
 - [Architecture](./docs/architecture.md)
-- [Proposed roadmap](./docs/roadmap.md)
+- [Visual designer ideas](./docs/ideas.md)
 - [Project instructions](./.github/instructions/)

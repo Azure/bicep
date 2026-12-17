@@ -1,0 +1,90 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="452" viewBox="0 0 896 452" role="img" aria-labelledby="title desc">
+  <title id="title">Confirm an existing storage account reference</title>
+  <desc id="desc">The pending storage account is marked with a plus inside a referenced resource group. The confirmation form shows the type, API version, symbol, name, scope and destination file.</desc>
+  <defs>
+    <g id="folder"><defs><linearGradient id="ba550277-e5d9-459d-bfde-60aa3d6d8bb4" x1="9.252" y1="0.485" x2="8.842" y2="16.966" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffd400" /><stop offset="0.415" stop-color="#ffd000" /><stop offset="0.845" stop-color="#ffc301" /><stop offset="1" stop-color="#ffbd02" /></linearGradient></defs><g id="a2d6bd0e-ea40-44ec-b813-9a41f466150e"><g><path d="M17.579,3.283H9.727a.419.419,0,0,1-.233-.07L7.251,1.721a.42.42,0,0,0-.233-.071H.421A.42.42,0,0,0,0,2.07V15.93a.42.42,0,0,0,.421.42H17.579A.42.42,0,0,0,18,15.93V3.7A.42.42,0,0,0,17.579,3.283Z" fill="#dfa500" /><rect x="1.636" y="2.455" width="4.091" height="0.818" rx="0.172" fill="#fff" /><path d="M17.579,3.263H8.956a.421.421,0,0,0-.3.123L7.272,4.773a.42.42,0,0,1-.3.123H.421A.42.42,0,0,0,0,5.316V15.91a.42.42,0,0,0,.421.419H17.579A.42.42,0,0,0,18,15.91V3.683A.42.42,0,0,0,17.579,3.263Z" fill="url(#ba550277-e5d9-459d-bfde-60aa3d6d8bb4)" /></g></g></g>
+    <g id="storage"><defs><linearGradient id="ad4c4f96-09aa-4f91-ba10-5cb8ad530f74" x1="9" y1="15.83" x2="9" y2="5.79" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#b3b3b3" /><stop offset="0.26" stop-color="#c1c1c1" /><stop offset="1" stop-color="#e6e6e6" /></linearGradient></defs><path d="M.5,5.79h17a0,0,0,0,1,0,0v9.48a.57.57,0,0,1-.57.57H1.07a.57.57,0,0,1-.57-.57V5.79A0,0,0,0,1,.5,5.79Z" fill="url(#ad4c4f96-09aa-4f91-ba10-5cb8ad530f74)" /><path d="M1.07,2.17H16.93a.57.57,0,0,1,.57.57V5.79a0,0,0,0,1,0,0H.5a0,0,0,0,1,0,0V2.73A.57.57,0,0,1,1.07,2.17Z" fill="#37c2b1" /><path d="M2.81,6.89H15.18a.27.27,0,0,1,.26.27v1.4a.27.27,0,0,1-.26.27H2.81a.27.27,0,0,1-.26-.27V7.16A.27.27,0,0,1,2.81,6.89Z" fill="#fff" /><path d="M2.82,9.68H15.19a.27.27,0,0,1,.26.27v1.41a.27.27,0,0,1-.26.27H2.82a.27.27,0,0,1-.26-.27V10A.27.27,0,0,1,2.82,9.68Z" fill="#37c2b1" /><path d="M2.82,12.5H15.19a.27.27,0,0,1,.26.27v1.41a.27.27,0,0,1-.26.27H2.82a.27.27,0,0,1-.26-.27V12.77A.27.27,0,0,1,2.82,12.5Z" fill="#258277" /></g>
+    <g id="subscription"><defs><radialGradient id="a445c717-9d75-44c7-ba6b-0d8f2383e560" cx="-36.63" cy="17.12" r="11.18" gradientTransform="translate(41.88 -7.4) scale(0.94 0.94)" gradientUnits="userSpaceOnUse"><stop offset="0.27" stop-color="#ffd70f" /><stop offset="0.49" stop-color="#ffcb12" /><stop offset="0.88" stop-color="#feac19" /><stop offset="1" stop-color="#fea11b" /></radialGradient></defs><path id="e3d1e58c-f78e-4fb5-9857-0c9331da9979" d="M13.56,7.19a2.07,2.07,0,0,0,0-2.93h0L10,.69a2.06,2.06,0,0,0-2.92,0h0L3.52,4.26a2.09,2.09,0,0,0,0,2.93l3,3a.61.61,0,0,1,.17.41v5.52a.7.7,0,0,0,.2.5l1.35,1.35a.45.45,0,0,0,.66,0l1.31-1.31h0l.77-.77a.26.26,0,0,0,0-.38l-.55-.56a.29.29,0,0,1,0-.42l.55-.56a.26.26,0,0,0,0-.38L10.4,13a.28.28,0,0,1,0-.41L11,12a.26.26,0,0,0,0-.38l-.77-.78v-.28Zm-5-5.64A1.18,1.18,0,1,1,7.37,2.73,1.17,1.17,0,0,1,8.54,1.55Z" fill="url(#a445c717-9d75-44c7-ba6b-0d8f2383e560)" /><path id="a21a8f7a-61cc-4035-8449-e5c8fe4d4d5e" d="M7.62,16.21h0A.25.25,0,0,0,8,16V11.55a.27.27,0,0,0-.11-.22h0a.25.25,0,0,0-.39.22V16A.27.27,0,0,0,7.62,16.21Z" fill="#ff9300" opacity="0.75" /><rect id="ecd3189c-fb1e-4a0e-a2b6-ba2f11dda484" x="5.69" y="5.45" width="5.86" height="0.69" rx="0.32" fill="#ff9300" opacity="0.75" /><rect id="a1949a3c-4818-4bd1-b236-0d970b92fc62" x="5.69" y="6.57" width="5.86" height="0.69" rx="0.32" fill="#ff9300" opacity="0.75" /></g>
+    <g id="codicon-add"><path d="M8 1.5C8 1.22386 7.77614 1 7.5 1C7.22386 1 7 1.22386 7 1.5V7H1.5C1.22386 7 1 7.22386 1 7.5C1 7.77614 1.22386 8 1.5 8H7V13.5C7 13.7761 7.22386 14 7.5 14C7.77614 14 8 13.7761 8 13.5V8H13.5C13.7761 8 14 7.77614 14 7.5C14 7.22386 13.7761 7 13.5 7H8V1.5Z"/></g>
+    <g id="codicon-check"><path d="M13.6572 3.13573C13.8583 2.9465 14.175 2.95614 14.3643 3.15722C14.5535 3.35831 14.5438 3.675 14.3428 3.86425L5.84277 11.8642C5.64597 12.0494 5.33756 12.0446 5.14648 11.8535L1.64648 8.35351C1.45121 8.15824 1.45121 7.84174 1.64648 7.64647C1.84174 7.45121 2.15825 7.45121 2.35351 7.64647L5.50976 10.8027L13.6572 3.13573Z"/></g>
+    <style>
+      text { font: 15px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .strong { font-weight: 600 }
+      .hint { font-size: 13px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .field { fill: #fff; stroke: #b8bfca }
+      .chip { fill: #e1f0ff; stroke: #b6d9fa }
+      .blue { fill: #005b9e }
+      .line { fill: none; stroke: #515c6d; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <filter id="shadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#203451" flood-opacity=".13"/>
+    </filter>
+    <g id="down" transform="translate(-2 -4.5) scale(0.875)" fill="#4b5563"><path d="M3.14598 5.85423L7.64598 10.3542C7.84098 10.5492 8.15798 10.5492 8.35298 10.3542L12.853 5.85423C13.048 5.65923 13.048 5.34223 12.853 5.14723C12.658 4.95223 12.341 4.95223 12.146 5.14723L7.99998 9.29323L3.85398 5.14723C3.65898 4.95223 3.34198 4.95223 3.14698 5.14723C2.95198 5.34223 2.95098 5.65923 3.14598 5.85423Z"/></g>
+    <g id="remove" transform="translate(-3 -3) scale(0.875)" fill="#4b5563"><path d="M8.70701 8.00001L12.353 4.35401C12.548 4.15901 12.548 3.84201 12.353 3.64701C12.158 3.45201 11.841 3.45201 11.646 3.64701L8.00001 7.29301L4.35401 3.64701C4.15901 3.45201 3.84201 3.45201 3.64701 3.64701C3.45201 3.84201 3.45201 4.15901 3.64701 4.35401L7.29301 8.00001L3.64701 11.646C3.45201 11.841 3.45201 12.158 3.64701 12.353C3.74501 12.451 3.87301 12.499 4.00101 12.499C4.12901 12.499 4.25701 12.45 4.35501 12.353L8.00101 8.70701L11.647 12.353C11.745 12.451 11.873 12.499 12.001 12.499C12.129 12.499 12.257 12.45 12.355 12.353C12.55 12.158 12.55 11.841 12.355 11.646L8.70901 8.00001H8.70701Z"/></g>
+    <g id="group" transform="scale(1.444444)"><g><g><path d="M.5,15.08a.16.16,0,0,0,.08.14l1.16.65L3.7,17a.17.17,0,0,0,.23-.06l.66-1.12a.16.16,0,0,0-.06-.21l-2.3-1.3a.17.17,0,0,1-.08-.14V3.85a.16.16,0,0,1,.08-.14l2.3-1.3a.16.16,0,0,0,.06-.21L3.93,1.08A.17.17,0,0,0,3.7,1L1.78,2.11l-1.2.67a.16.16,0,0,0-.08.14V15.08Z" fill="#949494" /><path d="M2.14,3.77l.06-.06,2.3-1.3a.14.14,0,0,0,.06-.21L3.9,1.08A.15.15,0,0,0,3.68,1L1.75,2.11.56,2.78s-.05,0-.06.06l.9.51Z" fill="#a3a3a3" /><path d="M4.5,15.59l-2.3-1.3a.22.22,0,0,1-.07-.09l-1.62,1,.05,0,1.15.65,2,1.11a.15.15,0,0,0,.22-.06l.66-1.12A.14.14,0,0,0,4.5,15.59Z" fill="#a3a3a3" /></g><path d="M17.5,15.08a.16.16,0,0,1-.08.14l-1.16.65L14.3,17a.17.17,0,0,1-.23-.06l-.66-1.12a.16.16,0,0,1,.06-.21l2.3-1.3a.17.17,0,0,0,.08-.14V3.85a.16.16,0,0,0-.08-.14l-2.3-1.3a.16.16,0,0,1-.06-.21l.66-1.12A.17.17,0,0,1,14.3,1l1.92,1.09,1.2.67a.16.16,0,0,1,.08.14V15.08Z" fill="#949494" /><path d="M15.86,3.77l-.06-.06-2.3-1.3a.14.14,0,0,1-.06-.21l.66-1.12A.15.15,0,0,1,14.32,1l1.93,1.09,1.19.67s0,0,.06.06l-.9.51Z" fill="#a3a3a3" /><path d="M13.5,15.59l2.3-1.3a.22.22,0,0,0,.07-.09l1.62,1,0,0-1.15.65-2,1.11a.15.15,0,0,1-.22-.06l-.66-1.12A.14.14,0,0,1,13.5,15.59Z" fill="#a3a3a3" /><polygon points="14.31 5.93 14.31 12.07 8.99 15.16 8.99 9.01 14.31 5.93" fill="#32bedd" /><polygon points="14.31 5.93 9 9.02 3.68 5.93 9 2.84 14.31 5.93" fill="#9cebff" /><polygon points="8.99 9.02 8.99 15.16 3.68 12.07 3.68 5.93 8.99 9.02" fill="#50e6ff" /><polygon points="3.68 12.07 8.99 9.01 8.99 15.16 3.68 12.07" fill="#9cebff" /><polygon points="14.31 12.07 8.99 9.01 8.99 15.16 14.31 12.07" fill="#50e6ff" /></g></g>
+  </defs>
+  <rect width="896" height="452" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="452" fill="url(#dots)"/>
+  <use href="#subscription" x="20" y="18"/>
+  <text x="48" y="32" class="label">SUBSCRIPTION</text>
+  <g transform="translate(54 72)">
+    <rect width="356" height="326" rx="14" fill="#f9fafb" stroke="#858f9d" stroke-width="1.5"
+          pathLength="1334" stroke-dasharray="7.5 7" stroke-linecap="round"/>
+    <use href="#group" x="22" y="20"/>
+    <text x="62" y="29" class="strong">param: sharedGroup</text>
+    <text x="62" y="49" class="hint">This subscription</text>
+    <g transform="translate(60 82)">
+      <rect width="236" height="76" rx="8" class="field" filter="url(#shadow)"/>
+      <use href="#folder" transform="translate(20 20) scale(2)"/>
+      <text x="70" y="35" class="strong">logs</text>
+      <text x="70" y="55" class="label">MODULE</text>
+    </g>
+    <g transform="translate(96 224)">
+      <rect width="164" height="44" rx="7" fill="#e1f0ff" stroke="#0078d4" stroke-width="2"/>
+      <use href="#codicon-add" transform="translate(14 13) scale(1.125)" fill="#005b9e"/>
+      <text x="43" y="27" class="strong blue">sharedStorage</text>
+    </g>
+  </g>
+  <g transform="translate(432 18)">
+    <path d="M12 0h388q12 0 12 12v392q0 12-12 12H12q-12 0-12-12v-92l-12-12 12-12V12Q0 0 12 0z" fill="#fff" stroke="#cdd0d6" filter="url(#shadow)"/>
+    <use href="#storage" transform="translate(20 19) scale(1.333333)"/>
+    <text x="54" y="36" class="strong">storageAccounts</text>
+    <use href="#down" x="188" y="29"/>
+    <rect x="266" y="16" width="126" height="30" rx="15" class="field"/>
+    <text x="280" y="36" class="hint">2023-05-01</text>
+    <use href="#down" x="368" y="29"/>
+    <text x="20" y="77" class="hint">Symbolic name</text>
+    <rect x="20" y="86" width="372" height="36" rx="6" class="field"/>
+    <text x="32" y="109">sharedStorage</text>
+    <rect x="20" y="138" width="372" height="36" rx="7" fill="#eceef1"/>
+    <rect x="206" y="141" width="183" height="30" rx="5" class="field"/>
+    <text x="98" y="161" class="hint">New</text>
+    <use href="#codicon-check" x="254" y="148" fill="#4b5563"/>
+    <text x="277" y="161" class="strong">Existing</text>
+    <text x="20" y="195" class="hint">This file can reference an account, not deploy one.</text>
+    <text x="20" y="224" class="hint">Name</text>
+    <rect x="20" y="232" width="372" height="38" rx="6" fill="#fff" stroke="#0078d4" stroke-width="2"/>
+    <rect x="27" y="238" width="186" height="26" rx="5" class="chip"/>
+    <text x="36" y="256" class="hint blue">param: storageName</text>
+    <use href="#remove" x="193" y="247"/>
+    <text x="20" y="297" class="hint">Resource group</text>
+    <text x="392" y="297" text-anchor="end" class="hint">This subscription</text>
+    <rect x="20" y="305" width="372" height="38" rx="6" class="field"/>
+    <rect x="27" y="311" width="180" height="26" rx="5" class="chip"/>
+    <text x="36" y="329" class="hint blue">param: sharedGroup</text>
+    <use href="#remove" x="187" y="320"/>
+    <use href="#down" x="368" y="322"/>
+    <path d="M0 359h412" stroke="#dce0e5"/>
+    <text x="20" y="392" class="hint">In main.bicep</text>
+    <rect x="166" y="371" width="80" height="33" rx="5" fill="#eceef1"/>
+    <text x="206" y="393" text-anchor="middle">Cancel</text>
+    <rect x="254" y="371" width="138" height="33" rx="5" fill="#006bbe"/>
+    <text x="323" y="393" text-anchor="middle" style="fill:#fff" class="strong">Add reference</text>
+  </g>
+</svg>
