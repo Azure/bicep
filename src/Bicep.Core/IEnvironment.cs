@@ -2,7 +2,7 @@
 // Licensed under the MIT License.
 using System.Runtime.InteropServices;
 
-namespace Bicep.Core.Utils;
+namespace Bicep.Core;
 
 public interface IEnvironment
 {

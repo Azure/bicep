@@ -1,19 +1,20 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.IO.Abstraction;
 using Bicep.Testing.Fakes;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace Bicep.Core.UnitTests;
+namespace Bicep.Core.UnitTests.Configuration;
 
 [TestClass]
 public class BicepEnvironmentSettingsTests
 {
     private static BicepEnvironmentSettings CreateSettings(string? artifactCacheDir) =>
-        BicepEnvironmentSettings.FromEnvironment(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.ArtifactCacheDir, artifactCacheDir)));
+        new(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.ArtifactCacheDir, artifactCacheDir)));
 
     [TestMethod]
     public void ArtifactCacheDirectory_AbsolutePath_ReturnsDirectory()
@@ -30,13 +31,6 @@ public class BicepEnvironmentSettingsTests
     public void ArtifactCacheDirectory_NotSet_ReturnsNull(string? value)
     {
         CreateSettings(value).ArtifactCacheDirectory.IsSuccess(out var directory, out _).Should().BeTrue();
-        directory.Should().BeNull();
-    }
-
-    [TestMethod]
-    public void ArtifactCacheDirectory_EmptySettings_ReturnsNull()
-    {
-        BicepEnvironmentSettings.Empty.ArtifactCacheDirectory.IsSuccess(out var directory, out _).Should().BeTrue();
         directory.Should().BeNull();
     }
 

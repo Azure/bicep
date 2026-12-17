@@ -2,7 +2,7 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
-using System.Text.Json;
+using Bicep.Core.Configuration;
 
 namespace Bicep.Core.RegistryClients.Oci
 {

@@ -92,7 +92,7 @@ namespace Bicep.LanguageServer.Features.Custom.ModuleRestore
                     RemoteArtifactRestoreState.RestoreFailed => "Failed",
                     _ => "Unknown",
                 };
-                sbRestoreSummary.Append($"{System.Environment.NewLine}  * {module.FullyQualifiedReference}: {restoreStatus}");
+                sbRestoreSummary.Append($"{Environment.NewLine}  * {module.FullyQualifiedReference}: {restoreStatus}");
             }
 
             // refresh all compilations with a reference to this file or cached artifacts

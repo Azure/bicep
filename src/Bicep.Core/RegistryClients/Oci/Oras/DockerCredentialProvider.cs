@@ -63,7 +63,7 @@ internal sealed class ProcessDockerCredentialHelperInvoker(IEnvironment environm
             using (var writer = process.StandardInput)
             {
                 await writer.WriteAsync(registry).ConfigureAwait(false);
-                await writer.WriteAsync(System.Environment.NewLine).ConfigureAwait(false);
+                await writer.WriteAsync(Environment.NewLine).ConfigureAwait(false);
                 await writer.FlushAsync().ConfigureAwait(false);
             }
 

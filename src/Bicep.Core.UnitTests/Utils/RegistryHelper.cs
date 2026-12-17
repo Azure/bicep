@@ -139,8 +139,8 @@ public static class RegistryHelper
         ModuleToPublish module)
     {
         var fileExplorer = new FileSystemFileExplorer(fileSystem);
-        var configurationManager = new BicepConfigurationManager(fileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
-        var featureProviderFactory = new OverriddenFeatureProviderFactory(new FeatureProviderFactory(configurationManager, fileExplorer), BicepTestConstants.FeatureOverrides);
+        var configurationManager = BicepTestConstants.CreateConfigurationManager(fileExplorer);
+        var featureProviderFactory = new OverriddenFeatureProviderFactory(BicepTestConstants.CreateFeatureProviderFactory(configurationManager, fileExplorer), BicepTestConstants.FeatureOverrides);
 
         serviceBuilder = ConfigureServiceBuilder(serviceBuilder)
             .WithDisabledAnalyzersConfiguration()

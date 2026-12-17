@@ -2,7 +2,6 @@
 // Licensed under the MIT License.
 
 using Bicep.Core.Configuration;
-using Bicep.Core.Utils;
 using Bicep.IO.Abstraction;
 
 namespace Bicep.Core.Features
@@ -16,11 +15,6 @@ namespace Bicep.Core.Features
         private readonly IEnvironment environment;
 
         private readonly BicepEnvironmentSettings environmentSettings;
-
-        public FeatureProvider(IBicepConfiguration configuration, IFileExplorer fileExplorer)
-            : this(configuration, fileExplorer, new Utils.Environment(), BicepEnvironmentSettings.Empty)
-        {
-        }
 
         public FeatureProvider(IBicepConfiguration configuration, IFileExplorer fileExplorer, IEnvironment environment, BicepEnvironmentSettings environmentSettings)
         {
@@ -77,14 +71,14 @@ namespace Bicep.Core.Features
         public bool ConditionalFlowAnalysisEnabled => configuration.ExperimentalFeaturesEnabled.ConditionalFlowAnalysis;
 
         private static bool ReadBooleanEnvVar(string envVar, bool defaultValue)
-            => bool.TryParse(System.Environment.GetEnvironmentVariable(envVar), out var value) ? value : defaultValue;
+            => bool.TryParse(Environment.GetEnvironmentVariable(envVar), out var value) ? value : defaultValue;
 
         public static string ReadEnvVar(string envVar, string defaultValue)
-            => System.Environment.GetEnvironmentVariable(envVar) ?? defaultValue;
+            => Environment.GetEnvironmentVariable(envVar) ?? defaultValue;
 
         private static T ReadEnumEnvVar<T>(string envVar, T defaultValue) where T : struct
         {
-            var str = System.Environment.GetEnvironmentVariable(envVar);
+            var str = Environment.GetEnvironmentVariable(envVar);
             return Enum.TryParse<T>(str, true, out var value) ? value : defaultValue;
         }
     }

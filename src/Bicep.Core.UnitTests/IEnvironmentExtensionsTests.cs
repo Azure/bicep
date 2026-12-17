@@ -6,7 +6,7 @@ using Bicep.Testing.Fakes;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace Bicep.Core.UnitTests.Utils;
+namespace Bicep.Core.UnitTests;
 
 [TestClass]
 public class IEnvironmentExtensionsTests

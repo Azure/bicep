@@ -56,8 +56,8 @@ namespace Bicep.LangServer.UnitTests.Handlers
             this.MockFileSystem = new();
 
             var mockFileExplorer = new FileSystemFileExplorer(this.MockFileSystem);
-            var mockConfigurationManager = new BicepConfigurationManager(mockFileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
-            var featureProviderFactory = new FeatureProviderFactory(mockConfigurationManager, mockFileExplorer);
+            var mockConfigurationManager = BicepTestConstants.CreateConfigurationManager(mockFileExplorer);
+            var featureProviderFactory = BicepTestConstants.CreateFeatureProviderFactory(mockConfigurationManager, mockFileExplorer);
 
             this.CacheRootDirectory = featureProviderFactory.GetFeatureProvider(new IOUri("file", "", "/dummy.bicep")).CacheRootDirectory;
         }
