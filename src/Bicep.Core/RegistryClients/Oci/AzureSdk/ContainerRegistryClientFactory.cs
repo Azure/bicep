@@ -11,11 +11,11 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
     public class ContainerRegistryClientFactory : IContainerRegistryClientFactory
     {
         private readonly ITokenCredentialFactory credentialFactory;
-        private readonly RegistryConfiguration registryConfiguration;
+        private readonly RegistryTrustPolicy registryTrustPolicy;
 
-        public ContainerRegistryClientFactory(RegistryConfiguration registryConfiguration, ITokenCredentialFactory credentialFactory)
+        public ContainerRegistryClientFactory(RegistryTrustPolicy registryTrustPolicy, ITokenCredentialFactory credentialFactory)
         {
-            this.registryConfiguration = registryConfiguration;
+            this.registryTrustPolicy = registryTrustPolicy;
             this.credentialFactory = credentialFactory;
         }
 
@@ -68,7 +68,7 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
             // This should have been already checked to raise an informative error message,
             // but also check here to ensure it's not possible to violate this security requirement.
 
-            if (!registryConfiguration.IsRegistryTrusted(registryUri.Host))
+            if (!registryTrustPolicy.IsRegistryTrusted(registryUri.Host))
             {
                 throw new InvalidOperationException($"Registry {registryUri.Host} is not trusted. Cannot create authenticated client.");
             }

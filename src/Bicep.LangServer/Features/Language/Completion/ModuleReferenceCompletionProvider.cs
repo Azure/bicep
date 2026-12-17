@@ -36,7 +36,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
         private readonly IAzureContainerRegistriesProvider azureContainerRegistriesProvider;
         private readonly IRegistryModuleCatalog registryModuleCatalog;
         private readonly ISettingsProvider settingsProvider;
-        private readonly RegistryConfiguration registryConfiguration;
+        private readonly RegistryTrustPolicy registryTrustPolicy;
 
         private enum ModuleCompletionPriority
         {
@@ -143,12 +143,12 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             IAzureContainerRegistriesProvider azureContainerRegistriesProvider,
             IRegistryModuleCatalog registryModuleCatalog,
             ISettingsProvider settingsProvider,
-            RegistryConfiguration registryConfiguration)
+            RegistryTrustPolicy registryTrustPolicy)
         {
             this.azureContainerRegistriesProvider = azureContainerRegistriesProvider;
             this.registryModuleCatalog = registryModuleCatalog;
             this.settingsProvider = settingsProvider;
-            this.registryConfiguration = registryConfiguration;
+            this.registryTrustPolicy = registryTrustPolicy;
         }
 
         public async Task<IEnumerable<CompletionItem>> GetFilteredCompletions(BicepSourceFile sourceFile, BicepCompletionContext context, CancellationToken cancellationToken)
@@ -334,7 +334,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             }
 
             // Security: do not contact untrusted registries.
-            if (!registryConfiguration.IsRegistryTrusted(parts.ResolvedRegistry))
+            if (!registryTrustPolicy.IsRegistryTrusted(parts.ResolvedRegistry))
             {
                 return [];
             }
@@ -466,7 +466,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             }
 
             // Security: do not contact untrusted registries.
-            if (!registryConfiguration.IsRegistryTrusted(parts.ResolvedRegistry))
+            if (!registryTrustPolicy.IsRegistryTrusted(parts.ResolvedRegistry))
             {
                 return [];
             }

@@ -15,7 +15,7 @@ namespace Bicep.Core.UnitTests.AzureApi
     public class TokenCredentialFactoryTests
     {
         private static readonly Uri exampleAuthorityUri = new("https://login.microsoftonline.com");
-        private static readonly CloudConfigurationTrustPolicy cloudTrustPolicy = new();
+        private static readonly CloudTrustPolicy cloudTrustPolicy = BicepTestConstants.TestCloudTrustPolicy;
 
         [TestMethod]
         [DataRow(CredentialType.Environment, null, typeof(EnvironmentCredential))]

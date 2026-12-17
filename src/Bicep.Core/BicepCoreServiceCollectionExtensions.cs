@@ -61,17 +61,8 @@ public static class BicepCoreServiceCollectionExtensions
         services.TryAddSingleton<IRemoteArtifactRestorer, RemoteArtifactRestorer>();
         services.TryAddSingleton<IEnvironment, BicepEnvironment>();
         services.TryAddSingleton<BicepEnvironmentSettings>();
-        services.TryAddSingleton<RegistryConfiguration>(serviceProvider =>
-        {
-            var environment = serviceProvider.GetRequiredService<IEnvironment>();
-            var additionalTrustedRegistries = RegistryConfiguration.ParseTrustedRegistries(environment.GetVariable(BicepEnvironmentVariables.TrustedRegistries));
-            return new RegistryConfiguration(PermitUntrustedRegistries: false, additionalTrustedRegistries);
-        });
-        services.TryAddSingleton<CloudConfigurationTrustPolicy>(serviceProvider =>
-        {
-            var environment = serviceProvider.GetRequiredService<IEnvironment>();
-            return CloudConfigurationTrustPolicy.FromEnvironmentValue(environment.GetVariable(BicepEnvironmentVariables.TrustedClouds));
-        });
+        services.TryAddSingleton<CloudTrustPolicy>();
+        services.TryAddSingleton<RegistryTrustPolicy>();
         services.TryAddSingleton<OciArtifactRegistry>();
         services.TryAddSingleton<TemplateSpecArtifactRegistry>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRemoteArtifactRegistry, OciArtifactRegistry>(sp => sp.GetRequiredService<OciArtifactRegistry>()));

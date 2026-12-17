@@ -27,6 +27,15 @@ namespace Bicep.Testing
 {
     public class TestServices
     {
+        private const string MockRegistries =
+            "mockregistry.io,registry.contoso.io,example.com,localhost,fake,mcr.private.com," +
+            "mock-registry-one.invalid,mock-registry-two.invalid,port.invalid,ipv4.invalid,ipv4-port.invalid,ipv6.invalid,ipv6-port.invalid";
+
+        public static readonly RegistryTrustPolicy TestRegistryTrustPolicy = CreateRegistryTrustPolicy(MockRegistries);
+
+        public static RegistryTrustPolicy CreateRegistryTrustPolicy(string registries) =>
+            new(new BicepEnvironmentSettings(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.TrustedRegistries, registries))));
+
         private readonly IServiceCollection services;
         private IServiceProvider serviceProvider = null!;
         private bool dirty;
@@ -40,7 +49,7 @@ namespace Bicep.Testing
                 .AddSingleton(BicepVersionInfo.Development)
                 .AddBicepCore()
                 .AddBicepDecompiler()
-                .AddSingleton<RegistryConfiguration>(new RegistryConfiguration(PermitUntrustedRegistries: true))
+                .AddSingleton(TestRegistryTrustPolicy)
                 .AddSingleton<IActiveSourceFileSet, ActiveSourceFileSet>();
             this.dirty = true;
         }

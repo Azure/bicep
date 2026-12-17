@@ -30,18 +30,18 @@ namespace Bicep.Core.Artifacts.Registries
 {
     public sealed class OciArtifactRegistry : RemoteArtifactRegistry<OciArtifactReference>
     {
-        private readonly RegistryConfiguration registryConfiguration;
+        private readonly RegistryTrustPolicy registryTrustPolicy;
 
         private readonly IOciRegistryTransportFactory transportFactory;
 
         private readonly ILogger<OciArtifactRegistry> logger;
 
         public OciArtifactRegistry(
-            RegistryConfiguration registryConfiguration,
+            RegistryTrustPolicy registryTrustPolicy,
             IOciRegistryTransportFactory transportFactory,
             ILogger<OciArtifactRegistry> logger)
         {
-            this.registryConfiguration = registryConfiguration;
+            this.registryTrustPolicy = registryTrustPolicy;
             this.transportFactory = transportFactory;
             this.logger = logger;
         }
@@ -58,7 +58,7 @@ namespace Bicep.Core.Artifacts.Registries
         protected override Artifact? TryOpen(OciArtifactReference reference) =>
             // Security-first: an artifact from an untrusted registry is never loaded, even if it is cached. It counts as
             // not restored, so that restore runs and reports the untrusted registry (BCP446).
-            this.registryConfiguration.IsRegistryTrusted(reference.Registry) ? base.TryOpen(reference) : null;
+            this.registryTrustPolicy.IsRegistryTrusted(reference.Registry) ? base.TryOpen(reference) : null;
 
         public async Task<bool> CheckArtifactExists(OciArtifactReference reference)
         {
@@ -203,7 +203,7 @@ namespace Bicep.Core.Artifacts.Registries
                 // Block restore if the registry is not in the trusted list (BCP446).
                 // Invalid patterns in config are handled as warnings at config-load time (BCP447 via IBicepConfiguration)
                 // and are simply not included in the valid TrustedRegistries list, so they won't match here.
-                if (!registryConfiguration.IsRegistryTrusted(reference.Registry))
+                if (!registryTrustPolicy.IsRegistryTrusted(reference.Registry))
                 {
                     failures[reference] = x => x.ArtifactRestoreBlockedByRegistry(reference.Registry);
                     continue;
@@ -331,7 +331,7 @@ namespace Bicep.Core.Artifacts.Registries
             // This is the single choke point for all session-based operations (restore, publish,
             // existence checks, hover/annotations) and covers every registry,
             // preventing credentials/tokens from being sent to an attacker-controlled registry host.
-            if (!registryConfiguration.IsRegistryTrusted(reference.Registry))
+            if (!registryTrustPolicy.IsRegistryTrusted(reference.Registry))
             {
                 throw new ArtifactException(
                     $"Cannot connect to registry \"{reference.Registry}\" because it is not in the list of trusted registries. " +

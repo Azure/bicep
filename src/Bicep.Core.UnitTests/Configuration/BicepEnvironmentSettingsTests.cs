@@ -20,6 +20,19 @@ public class BicepEnvironmentSettingsTests
         new(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.ArtifactCacheDir, artifactCacheDir)));
 
     [TestMethod]
+    [DataRow(null, new string[0])]
+    [DataRow("", new string[0])]
+    [DataRow("   ", new string[0])]
+    [DataRow("contoso.example.com", new[] { "contoso.example.com" })]
+    [DataRow("a.example.com, b.example.com ; *.c.io", new[] { "a.example.com", "b.example.com", "*.c.io" })]
+    public void TrustedRegistries_DelimitedList_TrimsAndSplitsEntries(string? value, string[] expected)
+    {
+        var settings = new BicepEnvironmentSettings(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.TrustedRegistries, value)));
+
+        settings.TrustedRegistries.Should().Equal(expected);
+    }
+
+    [TestMethod]
     [DataRow(null, null, false, TraceVerbosity.Basic)]
     [DataRow("invalid", "invalid", false, TraceVerbosity.Basic)]
     [DataRow("TRUE", "full", true, TraceVerbosity.Full)]
@@ -81,6 +94,7 @@ public class BicepEnvironmentSettingsTests
         var environment = new Mock<IEnvironment>(MockBehavior.Strict);
         var values = new Dictionary<string, string>
         {
+            [BicepEnvironmentVariables.TrustedClouds] = "[]",
             [BicepEnvironmentVariables.ParametersOverrides] = """{"count":42}""",
             [BicepEnvironmentVariables.ArtifactCacheDir] = Path.GetTempPath(),
         };
@@ -88,7 +102,9 @@ public class BicepEnvironmentSettingsTests
 
         var settings = new BicepEnvironmentSettings(environment.Object);
         values.Clear();
+        values[BicepEnvironmentVariables.TrustedClouds] = "invalid";
 
+        settings.TrustedClouds.Unwrap().Should().BeEmpty();
         settings.ParameterOverrides.Unwrap()["count"].Value<int>().Should().Be(42);
         settings.ArtifactCacheDirectory.Unwrap().Should().Be(IOUri.FromFilePath(Path.GetTempPath()));
     }

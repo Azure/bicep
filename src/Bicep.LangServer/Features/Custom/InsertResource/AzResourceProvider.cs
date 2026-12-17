@@ -12,9 +12,9 @@ namespace Bicep.LanguageServer.Features.Custom.InsertResource
     public class AzResourceProvider : IAzResourceProvider
     {
         private readonly ITokenCredentialFactory credentialFactory;
-        private readonly CloudConfigurationTrustPolicy cloudTrustPolicy;
+        private readonly CloudTrustPolicy cloudTrustPolicy;
 
-        public AzResourceProvider(ITokenCredentialFactory credentialFactory, CloudConfigurationTrustPolicy cloudTrustPolicy)
+        public AzResourceProvider(ITokenCredentialFactory credentialFactory, CloudTrustPolicy cloudTrustPolicy)
         {
             this.credentialFactory = credentialFactory;
             this.cloudTrustPolicy = cloudTrustPolicy;
