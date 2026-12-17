@@ -35,7 +35,9 @@ public sealed class ExtensionArtifactCacheLayout
     /// Writes the extension's types, and this machine's binaries if the extension has binaries.
     /// </summary>
     /// <param name="reference">The extension's reference, for error messages.</param>
-    /// <exception cref="InvalidOperationException">The extension has V1 binaries but neither a V1 nor a V2 binary for this machine's OS and architecture.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The extension has V1 binaries but neither a V1 nor a V2 binary for this machine's OS and architecture.
+    /// </exception>
     public void Write(ExtensionArtifactPackage package, ArtifactReference reference)
     {
         var architecture = SupportedArchitectures.TryGetCurrent();
@@ -72,9 +74,13 @@ public sealed class ExtensionArtifactCacheLayout
     private ExtensionV2Binary? FindV2Binary(ArtifactReference reference, Func<IReadOnlySet<string>> getV2Architectures, string refreshInstruction)
     {
         var architecture = SupportedArchitectures.TryGetCurrent();
-        if (architecture is not null && this.GetV2BinaryFile(architecture) is var file && file.Exists())
+        if (architecture is not null)
         {
-            return new(file, null);
+            var file = this.GetV2BinaryFile(architecture);
+            if (file.Exists())
+            {
+                return new(file, null);
+            }
         }
 
         // A V1 binary for this machine runs as before, without reading the extension's source.
@@ -89,18 +95,30 @@ public sealed class ExtensionArtifactCacheLayout
             return null;
         }
 
+        var extension = reference.FullyQualifiedReference;
         if (architecture is null)
         {
-            return new(null, new(ExtensionBinaryError.UnsupportedPlatformCode, $"Failed to determine the system OS or architecture to execute extension \"{reference.FullyQualifiedReference}\"."));
+            return Error(
+                ExtensionBinaryError.UnsupportedPlatformCode,
+                $"Failed to determine the system OS or architecture to execute extension \"{extension}\".");
         }
 
-        // Older Bicep versions don't cache V2 binaries.
         return v2Architectures.Contains(architecture.Name)
-            ? new(null, new(ExtensionBinaryError.NotCachedCode, $"The local deploy binary of extension \"{reference.FullyQualifiedReference}\" for architecture {architecture.Name} is not in the cache. {refreshInstruction}"))
-            : new(null, new(ExtensionBinaryError.UnsupportedPlatformCode, $"The extension \"{reference.FullyQualifiedReference}\" does not support architecture {architecture.Name}."));
+            ? Error(
+                ExtensionBinaryError.NotCachedCode,
+                $"The local deploy binary of extension \"{extension}\" for architecture {architecture.Name} is not in the cache. {refreshInstruction}")
+            : Error(
+                ExtensionBinaryError.UnsupportedPlatformCode,
+                $"The extension \"{extension}\" does not support architecture {architecture.Name}.");
     }
 
-    private static ExtensionBinary? SelectBinary(ExtensionArtifactPackage package, ArtifactReference reference, SupportedArchitecture? architecture, bool hasV2Binary)
+    private static ExtensionV2Binary Error(string code, string message) => new(null, new(code, message));
+
+    private static ExtensionBinary? SelectBinary(
+        ExtensionArtifactPackage package,
+        ArtifactReference reference,
+        SupportedArchitecture? architecture,
+        bool hasV2Binary)
     {
         if (!package.Binaries.Any())
         {
@@ -112,7 +130,13 @@ public sealed class ExtensionArtifactCacheLayout
             throw new InvalidOperationException($"Failed to determine the system OS or architecture to execute extension \"{reference.FullyQualifiedReference}\".");
         }
 
-        return package.Binaries.FirstOrDefault(x => x.Architecture.Name == architecture.Name) ??
-            (hasV2Binary ? null : throw new InvalidOperationException($"The extension \"{reference.FullyQualifiedReference}\" does not support architecture {architecture.Name}."));
+        if (package.Binaries.FirstOrDefault(x => x.Architecture.Name == architecture.Name) is { } binary)
+        {
+            return binary;
+        }
+
+        return hasV2Binary
+            ? null
+            : throw new InvalidOperationException($"The extension \"{reference.FullyQualifiedReference}\" does not support architecture {architecture.Name}.");
     }
 }

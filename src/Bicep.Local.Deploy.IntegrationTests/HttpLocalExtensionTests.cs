@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Net;
 using System.Security.Cryptography;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Utils;
@@ -41,7 +42,7 @@ public class HttpLocalExtensionTests : TestBase
     public async Task Start_should_serve_v2_routes_over_mutual_tls_and_stop_the_extension_on_dispose()
     {
         var executable = CopyFixture("extension");
-        var directory = Path.GetDirectoryName(executable) ?? throw new InvalidOperationException("Missing fixture directory.");
+        var directory = Path.GetDirectoryName(executable)!;
         var token = TestContext.CancellationTokenSource.Token;
         var extension = await HttpLocalExtension.Start(IOUri.FromFilePath(executable), token);
         int processId;
@@ -55,8 +56,8 @@ public class HttpLocalExtensionTests : TestBase
             using var unsupportedContent = new StringContent("{}");
             var unsupported = () => extension.Call(new("http", "1.0.0+local", "list", "resource"), unsupportedContent, "correlation", token);
 
-            create.StatusCode.Should().Be(System.Net.HttpStatusCode.Accepted);
-            poll.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+            create.StatusCode.Should().Be(HttpStatusCode.Accepted);
+            poll.StatusCode.Should().Be(HttpStatusCode.OK);
             await unsupported.Should().ThrowAsync<InvalidOperationException>().WithMessage("Unsupported V2 extension operation.");
         }
         finally
@@ -117,7 +118,7 @@ public class HttpLocalExtensionTests : TestBase
 
     private static async Task<int> WaitForProcessId(string executable, CancellationToken cancellationToken)
     {
-        var path = Path.Combine(Path.GetDirectoryName(executable) ?? throw new InvalidOperationException("Missing fixture directory."), "pid");
+        var path = Path.Combine(Path.GetDirectoryName(executable)!, "pid");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(30));
         while (!File.Exists(path))
@@ -131,7 +132,7 @@ public class HttpLocalExtensionTests : TestBase
 
     private static void DeleteFixtureKey(string executable)
     {
-        var path = Path.Combine(Path.GetDirectoryName(executable) ?? throw new InvalidOperationException("Missing fixture directory."), "keyname");
+        var path = Path.Combine(Path.GetDirectoryName(executable)!, "keyname");
         if (OperatingSystem.IsWindows() && File.Exists(path))
         {
             using var key = CngKey.Open(File.ReadAllText(path));

@@ -64,7 +64,8 @@ return 0;
 
 static async Task Serve(X509Certificate2 certificate, byte[]? clientCertificate, string directory)
 {
-    var port = int.Parse(Environment.GetEnvironmentVariable("EXTENSION_PORT") ?? throw new InvalidOperationException("EXTENSION_PORT is not set."), CultureInfo.InvariantCulture);
+    var portText = Environment.GetEnvironmentVariable("EXTENSION_PORT") ?? throw new InvalidOperationException("EXTENSION_PORT is not set.");
+    var port = int.Parse(portText, CultureInfo.InvariantCulture);
     var extension = new FixtureExtension(directory);
     var listener = new TcpListener(IPAddress.Loopback, port);
     listener.Start();
@@ -75,12 +76,12 @@ static async Task Serve(X509Certificate2 certificate, byte[]? clientCertificate,
     }
 }
 
-// Loads the server identity the same way the managed SDK does.
 static X509Certificate2 LoadLaunchCertificate(byte[] serverBytes, byte[] keyName)
 {
     if (keyName.Length == 0)
     {
-        return X509CertificateLoader.LoadPkcs12(serverBytes, null, OperatingSystem.IsLinux() ? X509KeyStorageFlags.EphemeralKeySet : X509KeyStorageFlags.DefaultKeySet);
+        var flags = OperatingSystem.IsLinux() ? X509KeyStorageFlags.EphemeralKeySet : X509KeyStorageFlags.DefaultKeySet;
+        return X509CertificateLoader.LoadPkcs12(serverBytes, null, flags);
     }
 
     if (!OperatingSystem.IsWindows())
@@ -142,14 +143,14 @@ internal sealed class FixtureExtension(string directory)
                 {
                     var (status, body) = this.Handle(request);
                     var payload = Encoding.UTF8.GetBytes(body);
-                    var head = $"HTTP/1.1 {status} {(status == 200 ? "OK" : status == 202 ? "Accepted" : "Not Found")}\r\nContent-Type: application/json\r\nContent-Length: {payload.Length}\r\n\r\n";
+                    var reason = status switch { 200 => "OK", 202 => "Accepted", _ => "Not Found" };
+                    var head = $"HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {payload.Length}\r\n\r\n";
                     await tls.WriteAsync(Encoding.ASCII.GetBytes(head));
                     await tls.WriteAsync(payload);
                 }
             }
             catch (Exception exception) when (exception is AuthenticationException or IOException)
             {
-                // Rejected handshakes and closed connections end this connection only.
             }
             catch (Exception exception)
             {

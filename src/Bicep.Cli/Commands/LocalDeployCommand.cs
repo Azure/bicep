@@ -64,7 +64,13 @@ public class LocalDeployCommand(
         return success ? 0 : 1;
     }
 
-    private async Task ProcessDeployment(Compilation compilation, string templateString, string parametersString, DeploymentOutputFormat outputFormat, Action<DeploymentWrapperView> onUpdate, CancellationToken cancellationToken)
+    private async Task ProcessDeployment(
+        Compilation compilation,
+        string templateString,
+        string parametersString,
+        DeploymentOutputFormat outputFormat,
+        Action<DeploymentWrapperView> onUpdate,
+        CancellationToken cancellationToken)
     {
         try
         {

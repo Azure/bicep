@@ -14,12 +14,19 @@ namespace Bicep.Local.Deploy.Extensibility;
 
 internal sealed class HttpLocalExtension(Process process, HttpClient client, LocalExtensionAuthentication authentication) : IAsyncDisposable
 {
+    private const string UnauthenticatedPeerReason =
+        "The HTTPS peer could not be authenticated. Run the deployment again in case another process took the extension's port. " +
+        "If it fails again, the extension was built with an SDK that doesn't support authenticated launches; it must be rebuilt with a current SDK.";
+
+    private int disposed;
+
     public static async Task<HttpLocalExtension> Start(IOUri binaryUri, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(30));
 
+        // The port is released before the extension binds it. If another process takes it first, the TLS handshake fails.
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
@@ -52,10 +59,15 @@ internal sealed class HttpLocalExtension(Process process, HttpClient client, Loc
                 AllowAutoRedirect = false,
                 UseProxy = false,
                 UseCookies = false,
-                ServerCertificateCustomValidationCallback = (_, certificate, _, _) => LocalExtensionAuthentication.MatchesCertificate(certificate, authentication.ServerCertificate),
+                ServerCertificateCustomValidationCallback = (_, certificate, _, _) =>
+                    LocalExtensionAuthentication.MatchesCertificate(certificate, authentication.ServerCertificate),
             };
-            // Operations can run longer than HttpClient's default timeout; the deployment's cancellation token bounds them instead.
-            client = new HttpClient(handler) { BaseAddress = new Uri($"https://127.0.0.1:{port}/"), Timeout = Timeout.InfiniteTimeSpan };
+            // The deployment's cancellation token bounds operations, as for V1 extensions.
+            client = new HttpClient(handler)
+            {
+                BaseAddress = new Uri($"https://127.0.0.1:{port}/"),
+                Timeout = Timeout.InfiniteTimeSpan,
+            };
             handler.ClientCertificates.Add(authentication.ClientCertificate);
 
             started = process.Start();
@@ -80,8 +92,7 @@ internal sealed class HttpLocalExtension(Process process, HttpClient client, Loc
             var reason = exception switch
             {
                 OperationCanceledException => "The startup deadline elapsed.",
-                HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } =>
-                    "The HTTPS peer could not be authenticated. Bicep requires an authenticated extension host. If this extension was built with an older SDK, ask its author to upgrade to an extension SDK that supports authenticated launches, rebuild and republish the extension. Then update your extension reference and restore it.",
+                HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } => UnauthenticatedPeerReason,
                 Win32Exception => "The extension executable could not be launched.",
                 _ => "The extension did not become ready.",
             };
@@ -114,7 +125,8 @@ internal sealed class HttpLocalExtension(Process process, HttpClient client, Loc
                 response.EnsureSuccessStatusCode();
                 return;
             }
-            catch (HttpRequestException exception) when (exception.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionRefused })
+            catch (HttpRequestException exception)
+                when (exception.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionRefused })
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
             }
@@ -123,7 +135,11 @@ internal sealed class HttpLocalExtension(Process process, HttpClient client, Loc
         throw new InvalidOperationException($"The extension exited with code {process.ExitCode}.");
     }
 
-    public async Task<HttpResponseMessage> Call(LocalDeploymentEngineHost.ExtensionInfo extension, HttpContent content, string correlationRequestId, CancellationToken cancellationToken)
+    public async Task<HttpResponseMessage> Call(
+        LocalDeploymentEngineHost.ExtensionInfo extension,
+        HttpContent content,
+        string correlationRequestId,
+        CancellationToken cancellationToken)
     {
         var route = (extension.Route, extension.Method) switch
         {
@@ -153,7 +169,13 @@ internal sealed class HttpLocalExtension(Process process, HttpClient client, Loc
         }
     }
 
-    public async ValueTask DisposeAsync() => await Cleanup(process, true, client, authentication);
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref this.disposed, 1) == 0)
+        {
+            await Cleanup(process, true, client, authentication);
+        }
+    }
 
     private static async Task Cleanup(Process process, bool started, HttpClient? client, LocalExtensionAuthentication? authentication)
     {

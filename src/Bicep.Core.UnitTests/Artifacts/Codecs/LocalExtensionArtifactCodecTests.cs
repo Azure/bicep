@@ -26,7 +26,7 @@ namespace Bicep.Core.UnitTests.Artifacts.Codecs
             var decoded = LocalExtensionArtifactCodec.Decode(encoded);
 
             decoded.Types.ToString().Should().Be("types");
-            decoded.Binaries.Should().BeEmpty("older Bicep versions must not treat a V2 binary as a gRPC binary");
+            decoded.Binaries.Should().BeEmpty();
             decoded.V2Binaries.Select(binary => (binary.Architecture, binary.Data.ToString())).Should().Equal((architecture, "binary"));
         }
 

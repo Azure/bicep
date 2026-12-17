@@ -2,7 +2,9 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Formats.Tar;
+using System.Globalization;
 using System.IO.Abstractions.TestingHelpers;
 using System.IO.Compression;
 using System.IO.Pipes;
@@ -149,9 +151,16 @@ public class LocalDeployCommandTests : TestBase
         using (var gzip = new GZipStream(file, CompressionMode.Compress))
         using (var archive = new TarWriter(gzip))
         {
-            archive.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "types.tgz") { DataStream = package.Types.ToStream() });
-            archive.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, $"{architecture}.bin") { DataStream = BinaryData.FromString("V1 fixture").ToStream() });
-            archive.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, $"{architecture}.v2.bin") { DataStream = BinaryData.FromString("Invalid V2 executable").ToStream() });
+            (string Name, BinaryData Data)[] entries =
+            [
+                ("types.tgz", package.Types),
+                ($"{architecture}.bin", BinaryData.FromString("V1 fixture")),
+                ($"{architecture}.v2.bin", BinaryData.FromString("Invalid V2 executable")),
+            ];
+            foreach (var (name, data) in entries)
+            {
+                archive.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, name) { DataStream = data.ToStream() });
+            }
         }
 
         await File.WriteAllTextAsync(Path.Combine(directory, "bicepconfig.json"), """{"experimentalFeaturesEnabled":{"localDeploy":true}}""");
@@ -203,7 +212,7 @@ public class LocalDeployCommandTests : TestBase
 
         // The archive carries only the fixture's app host, so place its framework-dependent files beside the cached executable.
         var typesPath = Directory.EnumerateFiles(cacheRoot.Uri.GetFilePath(), "types.tgz", SearchOption.AllDirectories).Single();
-        var cacheDirectory = Path.GetDirectoryName(typesPath) ?? throw new InvalidOperationException("Missing cache directory.");
+        var cacheDirectory = Path.GetDirectoryName(typesPath)!;
         foreach (var file in new[] { $"{fixtureName}.dll", $"{fixtureName}.runtimeconfig.json", $"{fixtureName}.deps.json" })
         {
             File.Copy(Path.Combine(AppContext.BaseDirectory, file), Path.Combine(cacheDirectory, file));
@@ -222,21 +231,8 @@ public class LocalDeployCommandTests : TestBase
         requests.Should().Contain(line => line.StartsWith("POST /1.2.3/resource/createOrUpdate x-ms-client-request-id=True", StringComparison.Ordinal));
         requests.Count(line => line.StartsWith("POST /1.2.3/longRunningOperation/get", StringComparison.Ordinal)).Should().BeGreaterThanOrEqualTo(2);
         var processIdText = await File.ReadAllTextAsync(Path.Combine(cacheDirectory, "pid"));
-        var processId = int.Parse(processIdText, System.Globalization.CultureInfo.InvariantCulture);
-        IsRunning(processId).Should().BeFalse("the CLI stops the extension when the deployment ends");
-    }
-
-    private static bool IsRunning(int processId)
-    {
-        try
-        {
-            using var process = System.Diagnostics.Process.GetProcessById(processId);
-            return !process.HasExited;
-        }
-        catch (ArgumentException)
-        {
-            return false;
-        }
+        var processId = int.Parse(processIdText, CultureInfo.InvariantCulture);
+        IsRunning(processId).Should().BeFalse();
     }
 
     [TestMethod]
@@ -278,7 +274,7 @@ public class LocalDeployCommandTests : TestBase
         build.Should().Succeed();
 
         var typesPath = Directory.EnumerateFiles(cacheRoot.Uri.GetFilePath(), "types.tgz", SearchOption.AllDirectories).Single();
-        var cacheDirectory = Path.GetDirectoryName(typesPath) ?? throw new InvalidOperationException("Missing cache directory.");
+        var cacheDirectory = Path.GetDirectoryName(typesPath)!;
         // A CLI running on the other platform extracted its executable into this shared cache.
         await File.WriteAllBytesAsync(Path.Combine(cacheDirectory, $"extension.v2.{other.Name}.bin"), binary.ToArray());
 
@@ -294,27 +290,33 @@ public class LocalDeployCommandTests : TestBase
         }
         else
         {
-            result.Should().Succeed("the binary for another platform must not be launched; output: {0}", result.Stdout);
+            result.Should().Succeed("output: {0}", result.Stdout);
             result.Stdout.Should().Contain("compiled with cached types");
         }
     }
 
     [TestMethod]
-    [DataRow("v2-current")]
-    [DataRow("v2-other")]
-    [DataRow("v1")]
-    public async Task Local_deploy_with_conflicting_extension_artifacts_should_report_duplicate_identity_before_launch(string second)
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    public async Task Local_deploy_with_conflicting_extension_artifacts_should_report_duplicate_identity_before_launch(
+        bool secondIsV1,
+        bool secondForOtherPlatform)
     {
         var directory = Directory.CreateDirectory(FileHelper.GetUniqueTestOutputPath(TestContext)).FullName;
         var package = GetMockLocalDeployPackage() with { BinaryLayerVersion = ExtensionBinaryLayerVersion.V2 };
         var architecture = package.Binaries.Single().Architecture;
         foreach (var name in new[] { "first", "second" })
         {
-            var binaryArchitecture = name == "second" && second == "v2-other"
+            var isSecond = name == "second";
+            var binaryArchitecture = isSecond && secondForOtherPlatform
                 ? SupportedArchitectures.All.First(other => other.Name != architecture.Name)
                 : architecture;
-            var layerVersion = name == "second" && second == "v1" ? ExtensionBinaryLayerVersion.V1 : ExtensionBinaryLayerVersion.V2;
-            var archive = await LocalExtensionArtifactCodec.Encode(package with { BinaryLayerVersion = layerVersion, Binaries = [new(binaryArchitecture, BinaryData.FromString(name))] });
+            var archive = await LocalExtensionArtifactCodec.Encode(package with
+            {
+                BinaryLayerVersion = isSecond && secondIsV1 ? ExtensionBinaryLayerVersion.V1 : ExtensionBinaryLayerVersion.V2,
+                Binaries = [new(binaryArchitecture, BinaryData.FromString(name))],
+            });
             await File.WriteAllBytesAsync(Path.Combine(directory, $"{name}.tgz"), archive.ToArray());
         }
 
@@ -628,5 +630,18 @@ public class LocalDeployCommandTests : TestBase
         ╰───────────────────────┴──────────┴───────────────────────────────────────────╯
 
         """);
+    }
+
+    private static bool IsRunning(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            return !process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 }

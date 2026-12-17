@@ -17,6 +17,8 @@ public static class OciExtensionArtifactCodec
 
     public static OciArtifactPayload Encode(ExtensionArtifactPackage package)
     {
+        ExtensionArtifactPackage.ThrowIfDecodedV2Binaries(package);
+
         // V2 binaries don't implement the gRPC protocol, so they must not be advertised for local deploy.
         OciExtensionV1Config config = package.Binaries.Any() && package.BinaryLayerVersion == ExtensionBinaryLayerVersion.V1
             ? new(localDeployEnabled: true, supportedArchitectures: [.. package.Binaries.Select(x => x.Architecture.Name)])
@@ -89,7 +91,6 @@ public static class OciExtensionArtifactCodec
             }
         }
 
-        // V2 binaries aren't advertised in the config, so the layers themselves say which architectures they support.
         var v2Binaries = ImmutableArray.CreateBuilder<ExtensionBinary>();
         foreach (var architecture in SupportedArchitectures.All)
         {

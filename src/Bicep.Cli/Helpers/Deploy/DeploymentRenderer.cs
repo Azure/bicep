@@ -91,6 +91,7 @@ public partial class DeploymentRenderer(IAnsiConsole console)
                     Outputs: view.Deployment?.Outputs,
                     Error: view.Error);
 
+                // Written straight to the output so the console doesn't wrap long values at its width, which would break the JSON.
                 await console.Profile.Out.Writer.WriteAsync(output.ToFormattedString().AsMemory(), cancellationToken);
                 break;
             default:

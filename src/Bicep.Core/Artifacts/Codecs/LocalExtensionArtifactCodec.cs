@@ -17,6 +17,8 @@ public static class LocalExtensionArtifactCodec
 {
     public static async Task<BinaryData> Encode(ExtensionArtifactPackage package)
     {
+        ExtensionArtifactPackage.ThrowIfDecodedV2Binaries(package);
+
         var v1Binaries = package.BinaryLayerVersion == ExtensionBinaryLayerVersion.V1 ? package.Binaries : [];
         var v2Binaries = package.BinaryLayerVersion == ExtensionBinaryLayerVersion.V2 ? package.Binaries : [];
 

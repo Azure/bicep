@@ -66,11 +66,19 @@ public class LocalExtensionDispatcher : IAsyncDisposable
         CancellationToken cancellationToken)
     {
         var key = new ExtensionKey(extensionInfo.ExtensionName, extensionInfo.ExtensionVersion);
-        var response = registeredV2Extensions.TryGetValue(key, out var v2)
-            ? await v2.Call(extensionInfo, content, correlationRequestId, cancellationToken)
-            : unavailableV2Extensions.TryGetValue(key, out var error)
-                ? await GetHttpResponseMessageAsync(new(null, new(new(error.Code, error.Message))), cancellationToken)
-                : await CallExtension(extensionInfo.Method, RegisteredExtensions[key], content, cancellationToken);
+        HttpResponseMessage response;
+        if (registeredV2Extensions.TryGetValue(key, out var v2Extension))
+        {
+            response = await v2Extension.Call(extensionInfo, content, correlationRequestId, cancellationToken);
+        }
+        else if (unavailableV2Extensions.TryGetValue(key, out var error))
+        {
+            response = await GetHttpResponseMessageAsync(new(null, new(new(error.Code, error.Message))), cancellationToken);
+        }
+        else
+        {
+            response = await CallExtension(extensionInfo.Method, RegisteredExtensions[key], content, cancellationToken);
+        }
 
         // DeploymentEngine performs header validation and expects these two to always be set.
         response.Headers.Remove("Location");
@@ -201,20 +209,21 @@ public class LocalExtensionDispatcher : IAsyncDisposable
         var artifacts = GetExtensionArtifacts(compilation).ToArray();
         var v2Keys = artifacts.Where(x => x.artifact.V2Binary is not null).Select(x => x.key).ToHashSet();
 
-        // Every artifact of an identity that involves V2 must select the same executable or the same error, so nothing starts on a conflict.
-        var v2Selections = new List<(ExtensionKey Key, ExtensionV2Binary Selection)>();
+        // An extension referenced more than once (for example by tag and by digest) must resolve to the same V2 binary
+        // or the same error everywhere. Check that before starting anything.
+        var v2Selections = new List<(ExtensionKey key, ExtensionV2Binary selection)>();
         foreach (var group in artifacts.Where(x => v2Keys.Contains(x.key)).DistinctBy(x => x.artifact.Types.Uri).GroupBy(x => x.key))
         {
             var selections = group.Select(x => x.artifact.V2Binary ?? new(x.artifact.Binary, null)).ToArray();
 
-            // A stale cache entry can't be compared with the others; its remedy resolves the identity either way.
+            // If any reference is missing its cached binary, report that and skip the conflict check; restoring again fixes it either way.
             if (selections.FirstOrDefault(x => x.Error?.Code == ExtensionBinaryError.NotCachedCode) is { } stale)
             {
                 v2Selections.Add((group.Key, stale));
                 continue;
             }
 
-            if (selections.Any(x => x.File is { } file && !IsV2(group, file)) ||
+            if (selections.Any(x => x.File is { } file && !IsV2BinaryOf(group, file)) ||
                 selections.Skip(1).Any(x => !IsSameSelection(selections[0], x)))
             {
                 throw new InvalidOperationException($"Conflicting local extension artifacts for '{group.Key.Name}@{group.Key.Version}'.");
@@ -245,15 +254,15 @@ public class LocalExtensionDispatcher : IAsyncDisposable
         }
     }
 
-    // A V1 binary selected for an identity that also has V2 artifacts is a conflict, not a fallback.
-    private static bool IsV2(IEnumerable<(ExtensionKey key, ExtensionArtifact artifact)> group, IFileHandle file) =>
+    // Selecting a V1 binary for an extension that also has V2 artifacts is a conflict; V2 never falls back to V1.
+    private static bool IsV2BinaryOf(IEnumerable<(ExtensionKey key, ExtensionArtifact artifact)> group, IFileHandle file) =>
         group.Any(x => x.artifact.V2Binary?.File is { } v2 && v2.Uri.Equals(file.Uri));
 
     private static bool IsSameSelection(ExtensionV2Binary first, ExtensionV2Binary other)
     {
         if (first.Error is not null || other.Error is not null)
         {
-            // Messages name the reference, which differs between a tag and a digest of the same artifact.
+            // Compare codes only: the message includes the reference, which differs between a tag and a digest.
             return first.Error?.Code == other.Error?.Code;
         }
 

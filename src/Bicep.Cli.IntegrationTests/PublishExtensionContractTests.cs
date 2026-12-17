@@ -4,6 +4,7 @@
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Text.Json;
+using Bicep.Cli.UnitTests;
 using Bicep.Cli.UnitTests.Assertions;
 using Bicep.Core.Artifacts.Codecs;
 using Bicep.Core.Artifacts.Packages;
@@ -173,13 +174,15 @@ public class PublishExtensionContractTests : TestBase
         var cacheRoot = FileHelper.GetCacheRootDirectory(TestContext);
         var (settings, _) = CreateRegistrySettings(cacheRoot);
         var indexPath = SaveTestExtensionIndex();
-        var architecture = SupportedArchitectures.TryGetCurrent() ?? throw new InvalidOperationException("Unsupported test platform.");
+        var architecture = CurrentArchitecture;
         var binaryPath = FileHelper.SaveResultFile(TestContext, "current.bin", "current binary");
         var bicepPath = FileHelper.SaveResultFile(TestContext, "main.bicep", $"extension '{(localArchive ? "./extension.tgz" : Target)}'\n");
-        var target = localArchive ? Path.Combine(Path.GetDirectoryName(bicepPath) ?? throw new InvalidOperationException("Missing test directory."), "extension.tgz") : Target;
+        var target = localArchive ? Path.Combine(Path.GetDirectoryName(bicepPath)!, "extension.tgz") : Target;
 
-        var publishResult = await Bicep(settings, "publish-extension", indexPath, "--contract", contract, $"--bin-{architecture.Name}", binaryPath, "--target", target);
+        var publishResult = await Bicep(
+            settings, "publish-extension", indexPath, "--contract", contract, $"--bin-{architecture.Name}", binaryPath, "--target", target);
         publishResult.Should().Succeed();
+
         var buildResult = await Bicep(settings, "build", bicepPath);
 
         buildResult.Should().Succeed();
@@ -198,8 +201,8 @@ public class PublishExtensionContractTests : TestBase
     {
         var cacheRoot = FileHelper.GetCacheRootDirectory(TestContext);
         var (settings, blobClient) = CreateRegistrySettings(cacheRoot);
-        var current = SupportedArchitectures.TryGetCurrent() ?? throw new InvalidOperationException("Unsupported test platform.");
-        var other = SupportedArchitectures.All.First(x => x.Name != current.Name);
+        var current = CurrentArchitecture;
+        var other = OtherArchitecture;
         var v1 = currentArchitectureIsV2 ? other : current;
         var v2 = currentArchitectureIsV2 ? current : other;
         var bicepPath = FileHelper.SaveResultFile(TestContext, "main.bicep", $"extension '{(localArchive ? "./extension.tgz" : Target)}'\n");
@@ -209,7 +212,7 @@ public class PublishExtensionContractTests : TestBase
         if (localArchive)
         {
             WriteArchive(
-                Path.Combine(Path.GetDirectoryName(bicepPath) ?? throw new InvalidOperationException("Missing test directory."), "extension.tgz"),
+                Path.Combine(Path.GetDirectoryName(bicepPath)!, "extension.tgz"),
                 ($"{v1.Name}.bin", v1Binary),
                 ($"{v2.Name}.v2.bin", v2Binary));
         }
@@ -221,6 +224,7 @@ public class PublishExtensionContractTests : TestBase
         var build = await Bicep(settings, "build", bicepPath);
 
         build.Should().Succeed();
+
         var expectedBinary = currentArchitectureIsV2 ? $"extension.v2.{current.Name}.bin" : "extension.bin";
         var restored = Directory.EnumerateFiles(cacheRoot.Uri.GetFilePath(), "extension*.bin", SearchOption.AllDirectories).ToArray();
         restored.Select(Path.GetFileName).Should().Equal(expectedBinary);
@@ -235,22 +239,20 @@ public class PublishExtensionContractTests : TestBase
     {
         var cacheRoot = FileHelper.GetCacheRootDirectory(TestContext);
         var (settings, _) = CreateRegistrySettings(cacheRoot);
-        var current = SupportedArchitectures.TryGetCurrent() ?? throw new InvalidOperationException("Unsupported test platform.");
+        var current = CurrentArchitecture;
         var index = SaveTestExtensionIndex();
         var binary = FileHelper.SaveResultFile(TestContext, "v2.bin", "v2 executable");
         var parameters = await SaveLocalDeployFiles(UseStorageAccount(localArchive ? "./extension.tgz" : Target));
-        var directory = Path.GetDirectoryName(parameters) ?? throw new InvalidOperationException("Missing test directory.");
-        var publish = await Bicep(settings, "publish-extension", index, "--contract", "v2", $"--bin-{current.Name}", binary, "--target", localArchive ? Path.Combine(directory, "extension.tgz") : Target);
+        var directory = Path.GetDirectoryName(parameters)!;
+        var target = localArchive ? Path.Combine(directory, "extension.tgz") : Target;
+        var publish = await Bicep(settings, "publish-extension", index, "--contract", "v2", $"--bin-{current.Name}", binary, "--target", target);
         publish.Should().Succeed();
+
         var build = await Bicep(settings, "build", Path.Combine(directory, "main.bicep"));
         build.Should().Succeed();
 
-        // An older Bicep version that ignores V2 binaries leaves only the types in the cache entry.
         var types = Directory.EnumerateFiles(cacheRoot.Uri.GetFilePath(), "types.tgz", SearchOption.AllDirectories).Single();
-        foreach (var file in Directory.EnumerateFiles(Path.GetDirectoryName(types) ?? throw new InvalidOperationException("Missing cache directory."), "extension*"))
-        {
-            File.Delete(file);
-        }
+        DeleteCachedBinaries(types);
 
         var deployment = await Bicep(settings, "local-deploy", parameters, "--format", "json");
 
@@ -263,64 +265,43 @@ public class PublishExtensionContractTests : TestBase
     }
 
     [TestMethod]
-    [DataRow("types-only", "")]
-    [DataRow("v1", "V1 launch fixture reached.")]
-    [DataRow("v2-current", "Failed to start V2 extension")]
-    [DataRow("v2-other", "UnsupportedExtensionPlatform:")]
-    [DataRow("v2-stale", "ExtensionBinaryNotCached:")]
-    public async Task Local_deploy_should_accept_the_same_extension_referenced_by_tag_and_digest(string binaries, string expectedError)
+    public async Task Local_deploy_should_start_nothing_for_a_types_only_extension_referenced_by_tag_and_digest()
     {
-        var cacheRoot = FileHelper.GetCacheRootDirectory(TestContext);
-        var (settings, registry) = CreateRegistrySettings(cacheRoot);
-        var current = SupportedArchitectures.TryGetCurrent() ?? throw new InvalidOperationException("Unsupported test platform.");
-        var other = SupportedArchitectures.All.First(x => x.Name != current.Name);
-        var index = SaveTestExtensionIndex();
-        var binary = FileHelper.SaveResultFile(TestContext, "extension.bin", "not an executable");
-        string[] binaryArgs = binaries switch
-        {
-            "v1" => [$"--bin-{current.Name}", binary],
-            "v2-current" or "v2-stale" => ["--contract", "v2", $"--bin-{current.Name}", binary],
-            "v2-other" => ["--contract", "v2", $"--bin-{other.Name}", binary],
-            _ => [],
-        };
-        var publish = await Bicep(settings, ["publish-extension", index, .. binaryArgs, "--target", Target]);
-        publish.Should().Succeed();
-        var byDigest = $"br:{Registry}/{RepositoryPath}@{registry.ManifestTags[Version]}";
-        // Errors surface only when a resource uses the extension; the other cases resolve at startup.
-        var bicep = binaries is "v2-other" or "v2-stale"
-            ? UseStorageAccount(Target).Replace($"extension '{Target}'", $"extension '{Target}' as byTag").Replace("'Microsoft.Storage", "'byTag:Microsoft.Storage")
-            : $"targetScope = 'local'\nextension '{Target}' as byTag";
-        var parameters = await SaveLocalDeployFiles($"{bicep}\nextension '{byDigest}' as byDigest\n");
-        if (binaries == "v2-stale")
-        {
-            var build = await Bicep(settings, "build", Path.Combine(Path.GetDirectoryName(parameters) ?? throw new InvalidOperationException("Missing test directory."), "main.bicep"));
-            build.Should().Succeed();
+        var deployment = await DeployByTagAndDigest(contract: null, binaryArchitecture: null);
 
-            // An older Bicep version restored the digest reference and left out the V2 binary.
-            var types = Directory.EnumerateFiles(cacheRoot.Uri.GetFilePath(), "types.tgz", SearchOption.AllDirectories).Single(x => x.Contains("sha256", StringComparison.Ordinal));
-            foreach (var file in Directory.EnumerateFiles(Path.GetDirectoryName(types) ?? throw new InvalidOperationException("Missing cache directory."), "extension*"))
-            {
-                File.Delete(file);
-            }
-        }
-        var factory = StrictMock.Of<ILocalExtensionFactory>();
-        factory.Setup(x => x.Start(It.IsAny<IOUri>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("V1 launch fixture reached."));
+        deployment.Should().Succeed();
+    }
 
-        string[] restoreArgs = binaries == "v2-stale" ? ["--no-restore"] : [];
-        var deployment = await Bicep(settings, services => services.AddSingleton(factory.Object),
-            TestContext.CancellationTokenSource.Token, ["local-deploy", parameters, .. restoreArgs, "--format", "json"]);
+    [TestMethod]
+    public async Task Local_deploy_should_start_a_v1_extension_referenced_by_tag_and_digest_once()
+    {
+        var deployment = await DeployByTagAndDigest("v1", CurrentArchitecture);
 
-        deployment.Stdout.Should().NotContain("Conflicting local extension artifacts");
-        if (expectedError.Length == 0)
-        {
-            deployment.Should().Succeed("output: {0}", deployment.Stdout);
-        }
-        else
-        {
-            deployment.Stdout.Should().NotBeEmpty("stderr: {0}", deployment.Stderr);
-            using var output = JsonDocument.Parse(deployment.Stdout);
-            output.RootElement.GetProperty("error").GetString().Should().Contain(expectedError);
-        }
+        GetJsonError(deployment).Should().Contain("V1 launch fixture reached.");
+    }
+
+    [TestMethod]
+    public async Task Local_deploy_should_start_a_v2_extension_referenced_by_tag_and_digest_once()
+    {
+        var deployment = await DeployByTagAndDigest("v2", CurrentArchitecture);
+
+        GetJsonError(deployment).Should().Contain("Failed to start V2 extension");
+    }
+
+    [TestMethod]
+    public async Task Local_deploy_should_report_an_unsupported_platform_for_an_extension_referenced_by_tag_and_digest()
+    {
+        var deployment = await DeployByTagAndDigest("v2", OtherArchitecture, useResource: true);
+
+        GetJsonError(deployment).Should().StartWith("UnsupportedExtensionPlatform:");
+    }
+
+    [TestMethod]
+    public async Task Local_deploy_should_report_a_stale_digest_entry_instead_of_a_conflict()
+    {
+        var deployment = await DeployByTagAndDigest("v2", CurrentArchitecture, useResource: true, staleDigestEntry: true);
+
+        GetJsonError(deployment).Should().StartWith("ExtensionBinaryNotCached:");
     }
 
     [TestMethod]
@@ -328,13 +309,14 @@ public class PublishExtensionContractTests : TestBase
     {
         var cacheRoot = FileHelper.GetCacheRootDirectory(TestContext);
         var (settings, _) = CreateRegistrySettings(cacheRoot);
-        var current = SupportedArchitectures.TryGetCurrent() ?? throw new InvalidOperationException("Unsupported test platform.");
-        var other = SupportedArchitectures.All.First(x => x.Name != current.Name);
+        var current = CurrentArchitecture;
+        var other = OtherArchitecture;
         var index = SaveTestExtensionIndex();
         var binary = FileHelper.SaveResultFile(TestContext, "v2.bin", "other v2 executable");
         var parameters = await SaveLocalDeployFiles(UseStorageAccount(Target));
         var publish = await Bicep(settings, "publish-extension", index, "--contract", "v2", $"--bin-{other.Name}", binary, "--target", Target);
         publish.Should().Succeed();
+
         var factory = StrictMock.Of<ILocalExtensionFactory>();
 
         var deployment = await Bicep(settings, services => services.AddSingleton(factory.Object),
@@ -351,14 +333,16 @@ public class PublishExtensionContractTests : TestBase
     {
         var cacheRoot = FileHelper.GetCacheRootDirectory(TestContext);
         var (settings, _) = CreateRegistrySettings(cacheRoot);
-        var current = SupportedArchitectures.TryGetCurrent() ?? throw new InvalidOperationException("Unsupported test platform.");
+        var current = CurrentArchitecture;
         var index = SaveTestExtensionIndex();
         var binary = FileHelper.SaveResultFile(TestContext, "v1.bin", "published v1 executable");
         var publish = await Bicep(settings, "publish-extension", index, $"--bin-{current.Name}", binary, "--target", Target);
         publish.Should().Succeed();
+
         var parameters = await SaveLocalDeployFiles($"targetScope = 'local'\nextension '{Target}'\n");
-        var build = await Bicep(settings, "build", Path.Combine(Path.GetDirectoryName(parameters) ?? throw new InvalidOperationException("Missing test directory."), "main.bicep"));
+        var build = await Bicep(settings, "build", Path.ChangeExtension(parameters, ".bicep"));
         build.Should().Succeed();
+
         var cached = Directory.EnumerateFiles(cacheRoot.Uri.GetFilePath(), "extension.bin", SearchOption.AllDirectories).Single();
         await File.WriteAllTextAsync(cached, "locally replaced v1 executable");
         var factory = StrictMock.Of<ILocalExtensionFactory>();
@@ -371,7 +355,7 @@ public class PublishExtensionContractTests : TestBase
             TestContext.CancellationTokenSource.Token, ["local-deploy", parameters, "--no-restore", "--format", "json"]);
 
         deployment.Stdout.Should().Contain("V1 launch fixture reached.");
-        launched.Should().Be("locally replaced v1 executable", "V1-only extensions keep using the cached binary as-is");
+        launched.Should().Be("locally replaced v1 executable");
     }
 
     [TestMethod]
@@ -379,26 +363,92 @@ public class PublishExtensionContractTests : TestBase
     {
         var cacheRoot = FileHelper.GetCacheRootDirectory(TestContext);
         var (settings, _) = CreateRegistrySettings(cacheRoot);
-        var current = SupportedArchitectures.TryGetCurrent() ?? throw new InvalidOperationException("Unsupported test platform.");
+        var current = CurrentArchitecture;
         var index = SaveTestExtensionIndex();
         var binary = FileHelper.SaveResultFile(TestContext, "v1.bin", "published v1 executable");
         var publish = await Bicep(settings, "publish-extension", index, $"--bin-{current.Name}", binary, "--target", Target);
         publish.Should().Succeed();
+
         var parameters = await SaveLocalDeployFiles($"targetScope = 'local'\nextension '{Target}'\n");
-        var build = await Bicep(settings, "build", Path.Combine(Path.GetDirectoryName(parameters) ?? throw new InvalidOperationException("Missing test directory."), "main.bicep"));
+        var build = await Bicep(settings, "build", Path.ChangeExtension(parameters, ".bicep"));
         build.Should().Succeed();
+
         File.Delete(Directory.EnumerateFiles(cacheRoot.Uri.GetFilePath(), "extension.bin", SearchOption.AllDirectories).Single());
 
         var deployment = await Bicep(settings, services => services.AddSingleton(StrictMock.Of<ILocalExtensionFactory>().Object),
             TestContext.CancellationTokenSource.Token, ["local-deploy", parameters, "--no-restore", "--format", "json"]);
 
-        deployment.Should().Succeed("V1-only extensions without a cached binary start nothing, as before; output: {0}", deployment.Stdout);
+        deployment.Should().Succeed("output: {0}", deployment.Stdout);
     }
 
-    private static string UseStorageAccount(string extensionReference) => $$"""
+    private static SupportedArchitecture CurrentArchitecture =>
+        SupportedArchitectures.TryGetCurrent() ?? throw new InvalidOperationException("Unsupported test platform.");
+
+    private static SupportedArchitecture OtherArchitecture =>
+        SupportedArchitectures.All.First(x => x.Name != CurrentArchitecture.Name);
+
+    /// <summary>
+    /// Publishes the extension, references it by tag and by digest, and runs local deploy with a V1 launcher that throws.
+    /// The deployment must never report the two references as conflicting.
+    /// </summary>
+    private async Task<CliResult> DeployByTagAndDigest(
+        string? contract,
+        SupportedArchitecture? binaryArchitecture,
+        bool useResource = false,
+        bool staleDigestEntry = false)
+    {
+        var cacheRoot = FileHelper.GetCacheRootDirectory(TestContext);
+        var (settings, registry) = CreateRegistrySettings(cacheRoot);
+        var index = SaveTestExtensionIndex();
+        var binary = FileHelper.SaveResultFile(TestContext, "extension.bin", "not an executable");
+        string[] binaryArgs = binaryArchitecture is null ? [] : ["--contract", contract!, $"--bin-{binaryArchitecture.Name}", binary];
+        var publish = await Bicep(settings, ["publish-extension", index, .. binaryArgs, "--target", Target]);
+        publish.Should().Succeed();
+
+        var byDigest = $"br:{Registry}/{RepositoryPath}@{registry.ManifestTags[Version]}";
+        var bicep = useResource ? UseStorageAccount(Target, alias: "byTag") : $"targetScope = 'local'\nextension '{Target}' as byTag";
+        var parameters = await SaveLocalDeployFiles($"{bicep}\nextension '{byDigest}' as byDigest\n");
+        if (staleDigestEntry)
+        {
+            var build = await Bicep(settings, "build", Path.ChangeExtension(parameters, ".bicep"));
+            build.Should().Succeed();
+            var digestEntry = Directory.EnumerateFiles(cacheRoot.Uri.GetFilePath(), "types.tgz", SearchOption.AllDirectories)
+                .Single(x => x.Contains("sha256", StringComparison.Ordinal));
+            DeleteCachedBinaries(digestEntry);
+        }
+
+        var factory = StrictMock.Of<ILocalExtensionFactory>();
+        factory.Setup(x => x.Start(It.IsAny<IOUri>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("V1 launch fixture reached."));
+        string[] restoreArgs = staleDigestEntry ? ["--no-restore"] : [];
+
+        var deployment = await Bicep(settings, services => services.AddSingleton(factory.Object),
+            TestContext.CancellationTokenSource.Token, ["local-deploy", parameters, .. restoreArgs, "--format", "json"]);
+
+        deployment.Stdout.Should().NotContain("Conflicting local extension artifacts");
+        return deployment;
+    }
+
+    private static string? GetJsonError(CliResult deployment)
+    {
+        deployment.Should().Fail();
+        using var output = JsonDocument.Parse(deployment.Stdout);
+        return output.RootElement.GetProperty("error").GetString();
+    }
+
+    // Simulates an entry restored by an older Bicep version, which doesn't cache V2 binaries.
+    private static void DeleteCachedBinaries(string typesFile)
+    {
+        foreach (var file in Directory.EnumerateFiles(Path.GetDirectoryName(typesFile)!, "extension*"))
+        {
+            File.Delete(file);
+        }
+    }
+
+    private static string UseStorageAccount(string extensionReference, string? alias = null) => $$"""
         targetScope = 'local'
-        extension '{{extensionReference}}'
-        resource account 'Microsoft.Storage/storageAccounts@2022-05-01' = {
+        extension '{{extensionReference}}'{{(alias is null ? "" : $" as {alias}")}}
+        resource account '{{(alias is null ? "" : $"{alias}:")}}Microsoft.Storage/storageAccounts@2022-05-01' = {
           name: 'account'
           location: 'westus'
           kind: 'StorageV2'
@@ -416,7 +466,11 @@ public class PublishExtensionContractTests : TestBase
         return parameters;
     }
 
-    private async Task PublishMixedExtension(InvocationSettings settings, FakeRegistryBlobClient blobClient, (SupportedArchitecture Architecture, BinaryData Data) v1, (SupportedArchitecture Architecture, BinaryData Data) v2)
+    private async Task PublishMixedExtension(
+        InvocationSettings settings,
+        FakeRegistryBlobClient blobClient,
+        (SupportedArchitecture Architecture, BinaryData Data) v1,
+        (SupportedArchitecture Architecture, BinaryData Data) v2)
     {
         var indexPath = SaveTestExtensionIndex();
         var v1Path = FileHelper.SaveResultFile(TestContext, "v1.bin", v1.Data.ToString());
@@ -424,14 +478,16 @@ public class PublishExtensionContractTests : TestBase
         var publishV1 = await Bicep(settings, "publish-extension", indexPath, $"--bin-{v1.Architecture.Name}", v1Path, "--target", Target);
         publishV1.Should().Succeed();
         var manifestV1 = GetManifest(blobClient);
-        var publishV2 = await Bicep(settings, "publish-extension", indexPath, "--contract", "v2", $"--bin-{v2.Architecture.Name}", v2Path, "--target", Target, "--force");
+        var publishV2 = await Bicep(
+            settings, "publish-extension", indexPath, "--contract", "v2", $"--bin-{v2.Architecture.Name}", v2Path, "--target", Target, "--force");
         publishV2.Should().Succeed();
         var manifestV2 = GetManifest(blobClient);
 
         // One artifact may carry both protocols; Bicep can't publish one directly, so combine the two manifests.
         var mixed = new OciManifest(manifestV1.SchemaVersion, manifestV1.MediaType, manifestV1.ArtifactType, manifestV1.Config,
             manifestV1.Layers.Add(manifestV2.Layers[1]), manifestV1.Annotations);
-        await blobClient.SetManifestAsync(BinaryData.FromBytes(JsonSerializer.SerializeToUtf8Bytes(mixed, OciManifestSerializationContext.Default.OciManifest)), Version);
+        var mixedManifest = JsonSerializer.SerializeToUtf8Bytes(mixed, OciManifestSerializationContext.Default.OciManifest);
+        await blobClient.SetManifestAsync(BinaryData.FromBytes(mixedManifest), Version);
     }
 
     private static void WriteArchive(string path, params (string Name, BinaryData Data)[] binaries)
