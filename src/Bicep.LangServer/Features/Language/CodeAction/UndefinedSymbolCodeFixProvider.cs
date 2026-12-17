@@ -71,12 +71,27 @@ public class UndefinedSymbolCodeFixProvider(IReadOnlyList<IDiagnostic> overlappi
                 ?? NullIfErrorOrAny(semanticModel.GetTypeInfo(variableAccess))
                 ?? contextInferredType;
 
-            var parameterTypeString = TryGetModuleResourceDerivedType(semanticModel, variableAccess)
-                ?? TryGetResourceInputTypeString(semanticModel, variableAccess)
-                ?? TryGetUserDefinedTypeName(semanticModel, variableAccess, declaredAssignment)
+            var resourceDerivedType = TryGetModuleResourceDerivedType(semanticModel, variableAccess)
+                ?? TryGetResourceInputTypeString(semanticModel, variableAccess);
+            var userDefinedTypeName = resourceDerivedType is null
+                ? TryGetUserDefinedTypeName(semanticModel, variableAccess, declaredAssignment)
+                : null;
+            var parameterTypeString = resourceDerivedType
+                ?? userDefinedTypeName
                 ?? StringifyType(effectiveType);
 
-            results.AddRange(CreateQuickFixes(semanticModel, prettyPrintContext, parentStatement, name, parameterTypeString, effectiveType));
+            var isSecureParameter = userDefinedTypeName is null && IsSecureAttachable(effectiveType);
+            var isInsideParameterDefaultValue = IsInsideParameterDefaultValue(semanticModel, variableAccess);
+
+            results.AddRange(CreateQuickFixes(
+                semanticModel,
+                prettyPrintContext,
+                parentStatement,
+                name,
+                parameterTypeString,
+                effectiveType,
+                isSecureParameter,
+                isInsideParameterDefaultValue));
         }
 
         return results;
@@ -88,24 +103,61 @@ public class UndefinedSymbolCodeFixProvider(IReadOnlyList<IDiagnostic> overlappi
         StatementSyntax parentStatement,
         string name,
         string parameterTypeString,
-        TypeSymbol? effectiveType)
+        TypeSymbol? effectiveType,
+        bool isSecureParameter,
+        bool isInsideParameterDefaultValue)
     {
         if (semanticModel.SourceFile is BicepFile)
         {
+            SyntaxBase[]? leadingNodes = isSecureParameter
+                ? [SyntaxFactory.CreateDecorator(LanguageConstants.ParameterSecurePropertyName), SyntaxFactory.NewlineToken]
+                : null;
+
             yield return CreateDeclarationFix(
                 semanticModel.SourceFile,
                 prettyPrintContext,
                 parentStatement,
                 $"Create parameter '{name}'",
-                SyntaxFactory.CreateParameterDeclaration(name, new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier(parameterTypeString))));
+                SyntaxFactory.CreateParameterDeclaration(
+                    name,
+                    new TypeVariableAccessSyntax(SyntaxFactory.CreateIdentifier(parameterTypeString)),
+                    leadingNodes: leadingNodes));
         }
 
-        yield return CreateDeclarationFix(
-            semanticModel.SourceFile,
-            prettyPrintContext,
-            parentStatement,
-            $"Create variable '{name}'",
-            SyntaxFactory.CreateVariableDeclaration(name, GetDefaultInitializer(effectiveType, [])));
+        if (!isInsideParameterDefaultValue)
+        {
+            yield return CreateDeclarationFix(
+                semanticModel.SourceFile,
+                prettyPrintContext,
+                parentStatement,
+                $"Create variable '{name}'",
+                SyntaxFactory.CreateVariableDeclaration(name, GetDefaultInitializer(effectiveType, [])));
+        }
+    }
+
+    private static bool IsSecureAttachable(TypeSymbol? type)
+    {
+        if (type is null)
+        {
+            return false;
+        }
+
+        var nonNullable = TypeHelper.TryRemoveNullability(type) ?? type;
+        return nonNullable.ValidationFlags.HasFlag(TypeSymbolValidationFlags.IsSecure)
+            && TypeHelper.TryGetArmPrimitiveType(nonNullable) is StringType or ObjectType;
+    }
+
+    private static bool IsInsideParameterDefaultValue(SemanticModel semanticModel, SyntaxBase node)
+    {
+        for (var current = semanticModel.Binder.GetParent(node); current is not null; current = semanticModel.Binder.GetParent(current))
+        {
+            if (current is ParameterDefaultValueSyntax)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static CodeFix CreateDeclarationFix(
@@ -180,6 +232,8 @@ public class UndefinedSymbolCodeFixProvider(IReadOnlyList<IDiagnostic> overlappi
                 StringType => SyntaxFactory.CreateStringLiteral(string.Empty),
                 ArrayType => SyntaxFactory.CreateArray([]),
                 ObjectType obj => RequiredPropertiesSyntaxBuilder.Build(obj, (prop, _) => GetDefaultInitializer(prop.TypeReference.Type, visited)),
+                DiscriminatedObjectType disc when disc.UnionMembersByKey.OrderBy(kvp => kvp.Key, StringComparer.Ordinal).FirstOrDefault().Value is { } member =>
+                    GetDefaultInitializer(member, visited),
                 DiscriminatedObjectType disc => RequiredPropertiesSyntaxBuilder.Build(disc, () => SyntaxFactory.CreateStringLiteral(string.Empty)),
                 UnionType union when union.Members.FirstOrDefault(m => m.Type is not NullType)?.Type is { } member => GetDefaultInitializer(member, visited),
                 UnionType => SyntaxFactory.CreateNullLiteral(),
@@ -303,11 +357,11 @@ public class UndefinedSymbolCodeFixProvider(IReadOnlyList<IDiagnostic> overlappi
             BinaryOperationSyntax binary => binary.Operator switch
             {
                 BinaryOperator.LogicalAnd or BinaryOperator.LogicalOr => LanguageConstants.Bool,
-                BinaryOperator.Add or BinaryOperator.Subtract or BinaryOperator.Multiply or BinaryOperator.Divide or BinaryOperator.Modulo
-                    or BinaryOperator.LessThan or BinaryOperator.LessThanOrEqual or BinaryOperator.GreaterThan or BinaryOperator.GreaterThanOrEqual => LanguageConstants.Int,
+                BinaryOperator.Add or BinaryOperator.Subtract or BinaryOperator.Multiply or BinaryOperator.Divide or BinaryOperator.Modulo => LanguageConstants.Int,
+                BinaryOperator.LessThan or BinaryOperator.LessThanOrEqual or BinaryOperator.GreaterThan or BinaryOperator.GreaterThanOrEqual =>
+                    GetOtherOperandPrimitiveType(semanticModel, binary, unwrapped) is (StringType or IntegerType) and var primitive ? primitive : null,
                 BinaryOperator.Equals or BinaryOperator.NotEquals or BinaryOperator.EqualsInsensitive or BinaryOperator.NotEqualsInsensitive =>
-                    TypeHelper.TryGetArmPrimitiveType(semanticModel.GetTypeInfo(ReferenceEquals(binary.LeftExpression, unwrapped) ? binary.RightExpression : binary.LeftExpression))
-                        is (StringType or IntegerType or BooleanType) and var primitive ? primitive : null,
+                    GetOtherOperandPrimitiveType(semanticModel, binary, unwrapped) is (StringType or IntegerType or BooleanType) and var primitive ? primitive : null,
                 _ => null,
             },
             UnaryOperationSyntax { Operator: UnaryOperator.Not } => LanguageConstants.Bool,
@@ -325,4 +379,8 @@ public class UndefinedSymbolCodeFixProvider(IReadOnlyList<IDiagnostic> overlappi
             _ => NullIfErrorOrAny(semanticModel.GetDeclaredType(unwrapped)),
         };
     }
+
+    private static TypeSymbol? GetOtherOperandPrimitiveType(SemanticModel semanticModel, BinaryOperationSyntax binary, SyntaxBase currentOperand) =>
+        TypeHelper.TryGetArmPrimitiveType(
+            semanticModel.GetTypeInfo(ReferenceEquals(binary.LeftExpression, currentOperand) ? binary.RightExpression : binary.LeftExpression));
 }

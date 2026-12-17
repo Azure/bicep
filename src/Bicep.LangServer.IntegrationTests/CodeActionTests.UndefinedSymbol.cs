@@ -466,12 +466,13 @@ public partial class CodeActionTests : CodeActionTestBase
         type Shape = { kind: 'circle', radius: int } | { kind: 'square', side: int }
 
         var myShape = {
-          kind: ''
+          kind: 'circle'
+          radius: 0
         }
 
         output s Shape = myShape
         """,
-        DisplayName = "Discriminated object type -> var initializer with discriminator")]
+        DisplayName = "Discriminated object type -> var initializer with discriminator and required properties")]
     [DataRow(
         "output tier ('Hot' || 'Cool') = |myTier",
         "Create variable 'myTier'",
@@ -576,6 +577,67 @@ public partial class CodeActionTests : CodeActionTestBase
         output out string = missingVar
         """,
         DisplayName = "Existing var above -> inserts new var immediately after")]
+    [DataRow(
+        "output cmp bool = 'a' < |other",
+        "Create parameter 'other'",
+        """
+        param other string
+
+        output cmp bool = 'a' < other
+        """,
+        DisplayName = "String comparison (<) -> string param")]
+    [DataRow(
+        "output cmp bool = |other >= 10",
+        "Create parameter 'other'",
+        """
+        param other int
+
+        output cmp bool = other >= 10
+        """,
+        DisplayName = "Integer comparison (>=) -> int param")]
+    [DataRow(
+        """
+        type Config = {
+          @secure()
+          apiKey: string
+        }
+
+        var cfg Config = {
+          apiKey: |myKey
+        }
+        """,
+        "Create parameter 'myKey'",
+        """
+        type Config = {
+          @secure()
+          apiKey: string
+        }
+
+        @secure()
+        param myKey string
+
+        var cfg Config = {
+          apiKey: myKey
+        }
+        """,
+        DisplayName = "Secure object property -> @secure() param")]
+    [DataRow(
+        """
+        @secure()
+        type SecretString = string
+
+        var s SecretString = |mySecret
+        """,
+        "Create parameter 'mySecret'",
+        """
+        @secure()
+        type SecretString = string
+
+        param mySecret SecretString
+
+        var s SecretString = mySecret
+        """,
+        DisplayName = "Secure type alias -> preserves alias without duplicate @secure()")]
     public async Task UndefinedSymbolQuickFixShouldGenerateExpectedDeclaration(string inputWithCursor, string expectedTitle, string expectedOutput)
     {
         var server = await ServerWithNamespaceProvider.GetAsync();
@@ -703,6 +765,48 @@ public partial class CodeActionTests : CodeActionTestBase
         "missingName",
         "param missingName string",
         DisplayName = "Nested object in module params -> infers nested property type")]
+    [DataRow(
+        """
+        @secure()
+        param secret string
+        """,
+        """
+        module storage 'mod.bicep' = {
+          name: 'myModule'
+          params: { secret: mySecret }
+        }
+        """,
+        "mySecret",
+        "@secure()\nparam mySecret string",
+        DisplayName = "Module @secure() string param -> generates @secure() param")]
+    [DataRow(
+        """
+        @secure()
+        param secretObj object
+        """,
+        """
+        module storage 'mod.bicep' = {
+          name: 'myModule'
+          params: { secretObj: mySecretObj }
+        }
+        """,
+        "mySecretObj",
+        "@secure()\nparam mySecretObj object",
+        DisplayName = "Module @secure() object param -> generates @secure() param")]
+    [DataRow(
+        """
+        @secure()
+        param secret string?
+        """,
+        """
+        module storage 'mod.bicep' = {
+          name: 'myModule'
+          params: { secret: mySecret }
+        }
+        """,
+        "mySecret",
+        "@secure()\nparam mySecret string",
+        DisplayName = "Module nullable @secure() string param -> generates @secure() param")]
     public async Task UndefinedSymbolInModuleParamsShouldInferExpectedParameterType(string moduleContents, string mainContents, string missingName, string expectedDeclarationSubstring)
     {
         var (codeActions, file) = await GetCodeActionsForMultiFileUndefinedSymbol(
@@ -738,6 +842,19 @@ public partial class CodeActionTests : CodeActionTestBase
         var action = codeActions.Single(x => x.Title == "Create parameter 'missingCfg'");
         var result = LspRefactoringHelper.ApplyCodeAction(file, action).Text;
         result.Should().Contain("param missingCfg SharedConfig");
+    }
+
+    [TestMethod]
+    [DataRow("param p string = |defaultVal", "defaultVal", DisplayName = "Direct parameter default value")]
+    [DataRow("param p string = '${|defaultVal}'", "defaultVal", DisplayName = "Interpolated expression in parameter default value")]
+    public async Task UndefinedSymbolInParameterDefaultValueShouldNotOfferCreateVariable(string inputWithCursor, string missingName)
+    {
+        var server = await ServerWithNamespaceProvider.GetAsync();
+        var (actions, _) = await GetCodeActionsForSyntaxTest(inputWithCursor, server: server);
+
+        var titles = actions.Select(a => a.Title).ToList();
+        titles.Should().Contain($"Create parameter '{missingName}'");
+        titles.Should().NotContain($"Create variable '{missingName}'");
     }
 
     [TestMethod]
