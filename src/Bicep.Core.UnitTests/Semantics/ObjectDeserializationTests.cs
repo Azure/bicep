@@ -228,6 +228,54 @@ namespace Bicep.Core.UnitTests.Semantics
             Assert.AreEqual("10.0.0.0/17", (string?)jToken!["source"]);
             Assert.AreEqual("10.0.0.0/17", (string?)jToken["alias"]);
         }
+
+        [TestMethod]
+        [DataRow(31, true)]
+        [DataRow(32, false)]
+        public void YAML_collection_alias_respects_expanded_depth(int enclosingDepth, bool expectedSuccess)
+        {
+            var source = new string('[', 32) + "value" + new string(']', 32);
+            var copy = new string('[', enclosingDepth) + "*source" + new string(']', enclosingDepth);
+            var yaml = $"source: &source {source}\ncopy: {copy}";
+
+            var result = new YamlObjectParser().TryExtractFromObject(yaml, null, [new TextSpan(0, 0)]);
+
+            Assert.AreEqual(expectedSuccess, result.IsSuccess(out var token, out var diagnostic));
+            if (expectedSuccess)
+            {
+                var copiedSource = token!["copy"]!;
+                for (var i = 0; i < enclosingDepth; i++)
+                {
+                    copiedSource = copiedSource[0]!;
+                }
+
+                Assert.IsTrue(JToken.DeepEquals(token["source"], copiedSource));
+            }
+            else
+            {
+                Assert.AreEqual("BCP474", diagnostic!.Code);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(524271, true)]
+        [DataRow(524272, false)]
+        public void YAML_scalar_aliases_share_an_expansion_budget(int scalarLength, bool expectedSuccess)
+        {
+            var value = new string('x', scalarLength);
+            var yaml = $"source: &a {value}\ncopies: [*a, *a]";
+            var result = new YamlObjectParser().TryExtractFromObject(yaml, null, [new TextSpan(0, 0)]);
+
+            Assert.AreEqual(expectedSuccess, result.IsSuccess(out var token, out var diagnostic));
+            if (expectedSuccess)
+            {
+                Assert.AreEqual(value, (string?)token!["copies"]![1]);
+            }
+            else
+            {
+                Assert.AreEqual("BCP474", diagnostic!.Code);
+            }
+        }
     }
 
 }

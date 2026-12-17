@@ -1626,6 +1626,10 @@ namespace Bicep.Core.Diagnostics
                 "BCP467",
                 "Unable to parse literal YAML value. Multi-document YAML (documents separated by \"---\") is not supported; provide a single YAML document.");
 
+            public Diagnostic YamlAliasExpansionLimitExceeded() => CoreError(
+                "BCP474",
+                "YAML alias expansion exceeds the allowed size or nesting depth. Reduce the size or nesting of the referenced anchors.");
+
             public Diagnostic RuntimeValueNotAllowedInFunctionDeclaration(string? accessedSymbolName, IEnumerable<string>? accessiblePropertyNames, IEnumerable<string>? variableDependencyChain)
             {
                 var variableDependencyChainClause = BuildVariableDependencyChainClause(variableDependencyChain);

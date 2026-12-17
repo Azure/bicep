@@ -46,6 +46,8 @@ Bicep has a built-in linting framework, allowing Bicep's semantic analysis check
 
 Bicep also performs additional ad-hoc analysis in the emit limitation calculator [EmitLimitationCalculator.cs](../src/Bicep.Core/Emit/EmitLimitationCalculator.cs). This allows for raising diagnostics about and blocking code patterns which we know will result in an invalid template, or have service-side limitations against them.
 
+`loadYamlContent` checks YAML aliases before loading the document model or applying a path filter. [YamlObjectParser.cs](../src/Bicep.Core/Semantics/YamlObjectParser.cs) limits the cumulative size of copied nodes and text, as well as the nesting depth after expansion. Aliases within those limits still work; exceeding either limit reports `BCP474`.
+
 ### Emitter
 
 The template emitter [TemplateEmitter.cs](../src/Bicep.Core/Emit/TemplateEmitter.cs) collects all of the information provided by the previous stages of the pipeline, and uses it to generate an ARM JSON Template, which can then be submitted to the Azure Deployments service. If any error diagnostic has been raised by a previous stage in the pipeline, then emitting a template will be blocked, as it will be unable to accurately generate a semantically valid JSON Template.
