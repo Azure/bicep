@@ -61,7 +61,7 @@ namespace Bicep.Core.UnitTests
 
         public static readonly CloudTrustPolicy TestCloudTrustPolicy = new(EmptyEnvironmentSettings);
 
-        public static readonly IRegistryTrustPolicy TestRegistryTrustPolicy = new PermissiveRegistryTrustPolicy();
+        public static readonly RegistryTrustPolicy TestRegistryTrustPolicy = TestServices.TestRegistryTrustPolicy;
 
         public static readonly RegistryTrustPolicy BuiltInRegistryTrustPolicy = new(EmptyEnvironmentSettings);
 

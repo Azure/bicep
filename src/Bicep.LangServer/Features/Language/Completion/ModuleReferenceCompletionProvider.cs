@@ -36,7 +36,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
         private readonly IAzureContainerRegistriesProvider azureContainerRegistriesProvider;
         private readonly IRegistryModuleCatalog registryModuleCatalog;
         private readonly ISettingsProvider settingsProvider;
-        private readonly IRegistryTrustPolicy registryTrustPolicy;
+        private readonly RegistryTrustPolicy registryTrustPolicy;
 
         private enum ModuleCompletionPriority
         {
@@ -143,7 +143,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             IAzureContainerRegistriesProvider azureContainerRegistriesProvider,
             IRegistryModuleCatalog registryModuleCatalog,
             ISettingsProvider settingsProvider,
-            IRegistryTrustPolicy registryTrustPolicy)
+            RegistryTrustPolicy registryTrustPolicy)
         {
             this.azureContainerRegistriesProvider = azureContainerRegistriesProvider;
             this.registryModuleCatalog = registryModuleCatalog;

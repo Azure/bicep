@@ -26,7 +26,7 @@ namespace Bicep.LangServer.UnitTests
     {
         private static readonly MockRepository Repository = new(MockBehavior.Strict);
 
-        public static BicepCompilationManager CreateCompilationManager(DocumentUri documentUri, string fileContents, bool upsertCompilation = false, IActiveSourceFileSet? workspace = null, IBicepConfigurationManager? configurationManager = null, IRegistryTrustPolicy? registryTrustPolicy = null)
+        public static BicepCompilationManager CreateCompilationManager(DocumentUri documentUri, string fileContents, bool upsertCompilation = false, IActiveSourceFileSet? workspace = null, IBicepConfigurationManager? configurationManager = null, RegistryTrustPolicy? registryTrustPolicy = null)
         {
             workspace ??= new ActiveSourceFileSet();
             PublishDiagnosticsParams? receivedParams = null;
@@ -43,7 +43,7 @@ namespace Bicep.LangServer.UnitTests
             return bicepCompilationManager;
         }
 
-        public static BicepCompilationManager CreateCompilationManager(ILanguageServerFacade server, IActiveSourceFileSet workspace, IBicepConfigurationManager configurationManager, IRegistryTrustPolicy registryTrustPolicy)
+        public static BicepCompilationManager CreateCompilationManager(ILanguageServerFacade server, IActiveSourceFileSet workspace, IBicepConfigurationManager configurationManager, RegistryTrustPolicy registryTrustPolicy)
         {
             var helper = ServiceBuilder.Create(services => services
                 .AddSingleton<ILanguageServerFacade>(server)

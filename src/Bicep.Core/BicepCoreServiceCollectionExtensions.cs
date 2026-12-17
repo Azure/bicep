@@ -62,7 +62,7 @@ public static class BicepCoreServiceCollectionExtensions
         services.TryAddSingleton<IEnvironment, BicepEnvironment>();
         services.TryAddSingleton<BicepEnvironmentSettings>();
         services.TryAddSingleton<CloudTrustPolicy>();
-        services.TryAddSingleton<IRegistryTrustPolicy, RegistryTrustPolicy>();
+        services.TryAddSingleton<RegistryTrustPolicy>();
         services.TryAddSingleton<OciArtifactRegistry>();
         services.TryAddSingleton<TemplateSpecArtifactRegistry>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRemoteArtifactRegistry, OciArtifactRegistry>(sp => sp.GetRequiredService<OciArtifactRegistry>()));

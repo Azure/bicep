@@ -3,6 +3,7 @@
 
 using Bicep.Core.Configuration;
 using Bicep.Core.RegistryClients.Oci;
+using Bicep.Testing;
 using Bicep.Testing.Fakes;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,16 +21,13 @@ namespace Bicep.Core.UnitTests.RegistryClients.Oci
                 .AddSingleton(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.TrustedRegistries, "a.example.com; *.contoso.io")))
                 .AddBicepCore()
                 .BuildServiceProvider();
-            var policy = services.GetRequiredService<IRegistryTrustPolicy>();
+            var policy = services.GetRequiredService<RegistryTrustPolicy>();
 
             policy.IsRegistryTrusted("mcr.microsoft.com").Should().BeTrue();
             policy.IsRegistryTrusted("a.example.com").Should().BeTrue();
             policy.IsRegistryTrusted("b.contoso.io").Should().BeTrue();
             policy.IsRegistryTrusted("b.example.com").Should().BeFalse();
         }
-
-        private static RegistryTrustPolicy CreatePolicy(string registries) =>
-            new(new BicepEnvironmentSettings(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.TrustedRegistries, registries))));
 
         [TestMethod]
         [DataRow("contoso.azurecr.io")]
@@ -119,7 +117,7 @@ namespace Bicep.Core.UnitTests.RegistryClients.Oci
         [DataRow("CONTOSO.EXAMPLE.COM")]           // case-insensitive
         public void IsRegistryTrusted_UserSuppliedExactMatch_ReturnsTrue(string hostname)
         {
-            var config = CreatePolicy("contoso.example.com");
+            var config = TestServices.CreateRegistryTrustPolicy("contoso.example.com");
             config.IsRegistryTrusted(hostname).Should().BeTrue();
         }
 
@@ -128,7 +126,7 @@ namespace Bicep.Core.UnitTests.RegistryClients.Oci
         [DataRow("a.b.contoso.io")]
         public void IsRegistryTrusted_UserSuppliedWildcard_ReturnsTrue(string hostname)
         {
-            var config = CreatePolicy("*.contoso.io");
+            var config = TestServices.CreateRegistryTrustPolicy("*.contoso.io");
             config.IsRegistryTrusted(hostname).Should().BeTrue();
         }
 
@@ -137,7 +135,7 @@ namespace Bicep.Core.UnitTests.RegistryClients.Oci
         [DataRow("contoso.io")]                    // wildcard requires a subdomain label
         public void IsRegistryTrusted_UserSuppliedList_DoesNotTrustOtherHosts(string hostname)
         {
-            var config = CreatePolicy("*.contoso.io");
+            var config = TestServices.CreateRegistryTrustPolicy("*.contoso.io");
             config.IsRegistryTrusted(hostname).Should().BeFalse();
         }
     }

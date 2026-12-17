@@ -20,7 +20,7 @@ using OrasRepositoryClient = OrasProject.Oras.Registry.Remote.Repository;
 namespace Bicep.Core.RegistryClients.Oci.Oras;
 
 public class OrasOciRegistryTransport(
-    IRegistryTrustPolicy registryTrustPolicy,
+    RegistryTrustPolicy registryTrustPolicy,
     DockerCredentialProvider dockerCredentialProvider,
     ITokenCredentialFactory tokenCredentialFactory,
     IHttpClientFactory httpClientFactory) : IOciRegistryTransport

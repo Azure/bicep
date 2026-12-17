@@ -54,7 +54,7 @@ namespace Bicep.LangServer.IntegrationTests
                     .WithServices(services => services
                         .AddSingleton(mockRestoreScheduler.Object)
                         .AddSingleton(BicepVersionInfo.Development)
-                        .AddSingleton<IRegistryTrustPolicy>(BicepTestConstants.TestRegistryTrustPolicy))
+                        .AddSingleton<RegistryTrustPolicy>(BicepTestConstants.TestRegistryTrustPolicy))
                     .WithServices(services => onRegisterServices?.Invoke(services)));
             var _ = server.RunAsync(CancellationToken.None); // do not wait on this async method, or you'll be waiting a long time!
 

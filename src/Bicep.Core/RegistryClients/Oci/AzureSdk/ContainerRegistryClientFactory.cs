@@ -11,9 +11,9 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
     public class ContainerRegistryClientFactory : IContainerRegistryClientFactory
     {
         private readonly ITokenCredentialFactory credentialFactory;
-        private readonly IRegistryTrustPolicy registryTrustPolicy;
+        private readonly RegistryTrustPolicy registryTrustPolicy;
 
-        public ContainerRegistryClientFactory(IRegistryTrustPolicy registryTrustPolicy, ITokenCredentialFactory credentialFactory)
+        public ContainerRegistryClientFactory(RegistryTrustPolicy registryTrustPolicy, ITokenCredentialFactory credentialFactory)
         {
             this.registryTrustPolicy = registryTrustPolicy;
             this.credentialFactory = credentialFactory;

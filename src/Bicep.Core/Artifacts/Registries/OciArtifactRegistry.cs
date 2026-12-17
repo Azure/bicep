@@ -30,14 +30,14 @@ namespace Bicep.Core.Artifacts.Registries
 {
     public sealed class OciArtifactRegistry : RemoteArtifactRegistry<OciArtifactReference>
     {
-        private readonly IRegistryTrustPolicy registryTrustPolicy;
+        private readonly RegistryTrustPolicy registryTrustPolicy;
 
         private readonly IOciRegistryTransportFactory transportFactory;
 
         private readonly ILogger<OciArtifactRegistry> logger;
 
         public OciArtifactRegistry(
-            IRegistryTrustPolicy registryTrustPolicy,
+            RegistryTrustPolicy registryTrustPolicy,
             IOciRegistryTransportFactory transportFactory,
             ILogger<OciArtifactRegistry> logger)
         {

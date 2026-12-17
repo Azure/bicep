@@ -6,7 +6,7 @@ using Bicep.Core.Configuration;
 
 namespace Bicep.Core.RegistryClients.Oci
 {
-    public sealed class RegistryTrustPolicy(BicepEnvironmentSettings settings) : IRegistryTrustPolicy
+    public sealed class RegistryTrustPolicy(BicepEnvironmentSettings settings)
     {
         /// <summary>
         /// Built-in trusted registries. Hardcoded — users cannot remove these.

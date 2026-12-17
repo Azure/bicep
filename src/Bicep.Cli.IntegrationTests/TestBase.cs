@@ -54,7 +54,7 @@ namespace Bicep.Cli.IntegrationTests
             public ITemplateSpecClientFactory TemplateSpecClientFactory { get; init; }
             public IEnvironment? Environment { get; init; }
             public IBrmIndexHttpClient ModuleMetadataClient { get; init; }
-            public IRegistryTrustPolicy RegistryTrustPolicy { get; init; }
+            public RegistryTrustPolicy RegistryTrustPolicy { get; init; }
 
             public InvocationSettings(
                 FeatureProviderOverrides? FeatureOverrides = null,
@@ -62,7 +62,7 @@ namespace Bicep.Cli.IntegrationTests
                 ITemplateSpecClientFactory? TemplateSpecClientFactory = null,
                 IEnvironment? Environment = null,
                 IBrmIndexHttpClient? ModuleMetadataClient = null,
-                IRegistryTrustPolicy? registryTrustPolicy = null)
+                RegistryTrustPolicy? registryTrustPolicy = null)
             {
                 this.FeatureOverrides = FeatureOverrides;
                 this.ClientFactory = ClientFactory ?? Repository.Create<IContainerRegistryClientFactory>().Object;

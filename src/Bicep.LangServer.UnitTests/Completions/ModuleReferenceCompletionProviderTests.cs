@@ -1001,7 +1001,7 @@ namespace Bicep.LangServer.UnitTests.Completions
         private (BicepCompletionContext, BicepSourceFile) GetBicepCompletionContext(
             string inputWithCursors,
             string? bicepConfigFileContents = null,
-            IRegistryTrustPolicy? registryTrustPolicy = null)
+            RegistryTrustPolicy? registryTrustPolicy = null)
         {
             var documentUri = DocumentUri.FromFileSystemPath("/path/to/main.bicep");
             var (bicepFileContents, cursors) = ParserHelper.GetFileWithCursors(inputWithCursors, '|');
