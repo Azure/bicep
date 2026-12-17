@@ -46,7 +46,7 @@ Bicep has a built-in linting framework, allowing Bicep's semantic analysis check
 
 Bicep also performs additional ad-hoc analysis in the emit limitation calculator [EmitLimitationCalculator.cs](../src/Bicep.Core/Emit/EmitLimitationCalculator.cs). This allows for raising diagnostics about and blocking code patterns which we know will result in an invalid template, or have service-side limitations against them.
 
-`loadYamlContent` checks YAML aliases before loading the document model or applying a path filter. [YamlObjectParser.cs](../src/Bicep.Core/Semantics/YamlObjectParser.cs) limits the cumulative size of copied nodes and text, as well as the nesting depth after expansion. Aliases within those limits still work; exceeding either limit reports `BCP474`.
+`loadYamlContent` checks YAML aliases before applying a path filter. [YamlObjectParser.cs](../src/Bicep.Core/Semantics/YamlObjectParser.cs) reports `BCP474` if aliases copy more than 1,048,576 scalar characters. SharpYaml limits alias expansion to 65,536 nodes and collection nesting to 64 levels. Exceeding either SharpYaml limit reports `BCP340`.
 
 ### Emitter
 

@@ -1628,7 +1628,7 @@ namespace Bicep.Core.Diagnostics
 
             public Diagnostic YamlAliasExpansionLimitExceeded() => CoreError(
                 "BCP474",
-                "YAML alias expansion exceeds the allowed size or nesting depth. Reduce the size or nesting of the referenced anchors.");
+                "YAML aliases copy more than the allowed number of characters. Reduce the size or number of referenced values.");
 
             public Diagnostic RuntimeValueNotAllowedInFunctionDeclaration(string? accessedSymbolName, IEnumerable<string>? accessiblePropertyNames, IEnumerable<string>? variableDependencyChain)
             {

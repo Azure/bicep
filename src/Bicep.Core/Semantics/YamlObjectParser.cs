@@ -6,20 +6,21 @@ using Bicep.Core.Text;
 using Newtonsoft.Json.Linq;
 using SharpYaml;
 using SharpYaml.Events;
+using SharpYaml.Serialization;
 
 namespace Bicep.Core.Semantics;
 
 public class YamlObjectParser : ObjectParser
 {
-    // Bicep's pre-scan budget for all alias copies, including nested copies. It charges for both nodes and
-    // text (scalar values, anchor names, and tags), so copying a large scalar costs more than copying a short one.
-    private const int MaxEstimatedExpandedYamlSize = 1024 * 1024;
+    // SharpYaml counts copied nodes, not the length of their scalar values.
+    private const int MaxCopiedScalarCharacters = 1024 * 1024;
 
-    // SharpYaml's separate limit on nodes copied during deserialization. It does not account for text length.
-    private const int MaxYamlAliasExpansionNodeCount = 65_536;
-
-    // Maximum nesting of mappings and sequences, both in the source and after alias expansion.
-    private const int MaxYamlNestingDepth = 64;
+    private static readonly YamlSerializerOptions SerializerOptions = new()
+    {
+        MaxAliasExpansion = 65_536,
+        MaxDepth = 64,
+        ReferenceHandling = YamlReferenceHandling.None,
+    };
 
     protected override ResultWithDiagnostic<JToken> ExtractTokenFromObject(string fileContent, IPositionable positionable)
     {
@@ -30,12 +31,7 @@ public class YamlObjectParser : ObjectParser
                 return new(diagnostic);
             }
 
-            var deserialized = YamlSerializer.Deserialize<object>(fileContent, new YamlSerializerOptions
-            {
-                MaxAliasExpansion = MaxYamlAliasExpansionNodeCount,
-                MaxDepth = MaxYamlNestingDepth,
-                ReferenceHandling = YamlReferenceHandling.None,
-            });
+            var deserialized = YamlSerializer.Deserialize<object>(fileContent, SerializerOptions);
 
             return deserialized is { } ? new(JToken.FromObject(deserialized)) : new(UnparsableYaml());
         }
@@ -49,68 +45,40 @@ public class YamlObjectParser : ObjectParser
 
     private static Diagnostic? ValidateAliasExpansion(string fileContent, IPositionable positionable)
     {
-        // Check expanded size before the deserializer replays alias events into copied nodes.
-        var parser = Parser.CreateParser(new StringReader(fileContent), MaxYamlNestingDepth);
-        var anchors = new Dictionary<string, (long Cost, int Depth)>(StringComparer.Ordinal);
-        var collections = new Stack<(string? Anchor, long Cost, int Depth)>();
-        long remainingCost = MaxEstimatedExpandedYamlSize;
+        // YamlReader expands aliases and skips document boundaries. Count the original text and documents first.
+        var parser = Parser.CreateParser(new StringReader(fileContent), SerializerOptions.MaxDepth);
+        long remainingCharacters = MaxCopiedScalarCharacters;
+        var hasAliases = false;
         var documentCount = 0;
 
         while (parser.MoveNext())
         {
             switch (parser.Current)
             {
-                case DocumentStart:
-                    if (++documentCount > 1)
-                    {
-                        return DiagnosticBuilder.ForPosition(positionable).MultiDocumentYamlNotSupported();
-                    }
-
-                    anchors.Clear();
-                    break;
-                case NodeEvent node when node is MappingStart or SequenceStart:
-                    collections.Push((node.Anchor, GetNodeCost(node), 1));
-                    break;
-                case MappingEnd or SequenceEnd:
-                    var collection = collections.Pop();
-                    CompleteNode(collection.Anchor, collection.Cost, collection.Depth);
-                    break;
+                case DocumentStart when ++documentCount > 1:
+                    return DiagnosticBuilder.ForPosition(positionable).MultiDocumentYamlNotSupported();
                 case Scalar scalar:
-                    CompleteNode(scalar.Anchor, GetNodeCost(scalar) + scalar.Value.Length, 0);
+                    remainingCharacters += scalar.Value.Length;
                     break;
-                case AnchorAlias alias:
-                    if (!anchors.TryGetValue(alias.Value, out var target))
-                    {
-                        return DiagnosticBuilder.ForPosition(positionable).UnparsableYamlType();
-                    }
-
-                    remainingCost -= target.Cost;
-                    if (remainingCost < 0 || collections.Count + target.Depth > MaxYamlNestingDepth)
-                    {
-                        return DiagnosticBuilder.ForPosition(positionable).YamlAliasExpansionLimitExceeded();
-                    }
-
-                    CompleteNode(null, target.Cost, target.Depth);
+                case AnchorAlias:
+                    hasAliases = true;
                     break;
+            }
+        }
+
+        if (hasAliases)
+        {
+            var reader = YamlReader.Create(fileContent, SerializerOptions);
+            while (reader.Read())
+            {
+                remainingCharacters -= reader.ScalarValueSpan.Length;
+                if (remainingCharacters < 0)
+                {
+                    return DiagnosticBuilder.ForPosition(positionable).YamlAliasExpansionLimitExceeded();
+                }
             }
         }
 
         return null;
-
-        void CompleteNode(string? anchor, long cost, int depth)
-        {
-            if (!string.IsNullOrEmpty(anchor))
-            {
-                anchors[anchor] = (cost, depth);
-            }
-
-            if (collections.TryPop(out var parent))
-            {
-                collections.Push((parent.Anchor, parent.Cost + cost, Math.Max(parent.Depth, depth + 1)));
-            }
-        }
-
-        // Charge for both structure and text, including empty nodes and metadata copied with a subtree.
-        static long GetNodeCost(NodeEvent node) => 16L + (node.Anchor?.Length ?? 0) + (node.Tag?.Length ?? 0);
     }
 }

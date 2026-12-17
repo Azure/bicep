@@ -230,6 +230,30 @@ namespace Bicep.Core.UnitTests.Semantics
         }
 
         [TestMethod]
+        public void YAML_nested_aliases_copy_mapping_and_scalar_values()
+        {
+            var yaml = """
+                name: &name example
+                group: &group { name: *name }
+                copies: [*group, *group]
+                """;
+
+            var result = new YamlObjectParser().TryExtractFromObject(yaml, null, [new TextSpan(0, 0)]);
+            Assert.IsTrue(result.IsSuccess(out var token));
+            Assert.IsTrue(JToken.DeepEquals(JArray.Parse("""[{"name":"example"},{"name":"example"}]"""), token["copies"]));
+        }
+
+        [TestMethod]
+        [DataRow("missing: *unknown")]
+        [DataRow("recursive: &group [*group]")]
+        public void YAML_invalid_aliases_return_parse_diagnostic(string yaml)
+        {
+            var result = new YamlObjectParser().TryExtractFromObject(yaml, null, [new TextSpan(0, 0)]);
+            Assert.IsFalse(result.IsSuccess(out _, out var diagnostic));
+            Assert.AreEqual("BCP340", diagnostic!.Code);
+        }
+
+        [TestMethod]
         [DataRow(31, true)]
         [DataRow(32, false)]
         public void YAML_collection_alias_respects_expanded_depth(int enclosingDepth, bool expectedSuccess)
@@ -253,13 +277,13 @@ namespace Bicep.Core.UnitTests.Semantics
             }
             else
             {
-                Assert.AreEqual("BCP474", diagnostic!.Code);
+                Assert.AreEqual("BCP340", diagnostic!.Code);
             }
         }
 
         [TestMethod]
-        [DataRow(524271, true)]
-        [DataRow(524272, false)]
+        [DataRow(512 * 1024, true)]
+        [DataRow(512 * 1024 + 1, false)]
         public void YAML_scalar_aliases_share_an_expansion_budget(int scalarLength, bool expectedSuccess)
         {
             var value = new string('x', scalarLength);
