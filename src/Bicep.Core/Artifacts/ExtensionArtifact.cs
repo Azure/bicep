@@ -32,7 +32,7 @@ public sealed class ExtensionArtifact : Artifact
     private readonly Lazy<ExtensionV2Binary?> lazyV2Binary;
 
     /// <param name="binary">This machine's binary, if the extension has one. It is only looked up when local deploy asks for it.</param>
-    /// <param name="v2Binary">This machine's V2 binary or the reason it can't be run, if the extension has V2 binaries. It is only looked up when local deploy asks for it.</param>
+    /// <param name="v2Binary">This machine's V2 binary or the reason it can't be run, or <see langword="null"/> if local deploy should use the V1 binary or the extension has no V2 binaries. It is only looked up when local deploy asks for it.</param>
     public ExtensionArtifact(ArtifactReference reference, IFileHandle types, Lazy<IFileHandle?> binary, Lazy<ExtensionV2Binary?>? v2Binary = null)
         : base(reference)
     {
@@ -49,7 +49,7 @@ public sealed class ExtensionArtifact : Artifact
     public IFileHandle? Binary => this.lazyBinary.Value;
 
     /// <summary>
-    /// This machine's V2 (HTTP) binary or the reason it can't be run, or <see langword="null"/> if the extension has no V2 binaries.
+    /// This machine's V2 (HTTP) binary or the reason it can't be run, or <see langword="null"/> if local deploy should use the V1 binary or the extension has no V2 binaries.
     /// </summary>
     public ExtensionV2Binary? V2Binary => this.lazyV2Binary.Value;
 }

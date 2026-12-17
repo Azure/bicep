@@ -86,22 +86,23 @@ public static class LocalExtensionArtifactCodec
     }
 
     /// <summary>
-    /// Checks for V2 binary entries that <see cref="Decode"/> would return, without reading the binaries.
+    /// Lists the architectures of the V2 binaries that <see cref="Decode"/> would return, without reading the binaries.
     /// </summary>
-    public static bool HasV2Binaries(Stream archive)
+    public static IReadOnlySet<string> GetV2Architectures(Stream archive)
     {
         using var gzipStream = new GZipStream(archive, CompressionMode.Decompress);
         using var tarReader = new TarReader(gzipStream);
 
+        var architectures = new HashSet<string>();
         while (tarReader.GetNextEntry() is { } entry)
         {
-            if (SupportedArchitectures.All.Any(architecture => entry.Name == $"{architecture.Name}.v2.bin"))
+            if (SupportedArchitectures.All.FirstOrDefault(architecture => entry.Name == $"{architecture.Name}.v2.bin") is { } match)
             {
-                return true;
+                architectures.Add(match.Name);
             }
         }
 
-        return false;
+        return architectures;
     }
 
     private static async Task AddFileToTar(TarWriter tarWriter, string archivePath, BinaryData binaryData)

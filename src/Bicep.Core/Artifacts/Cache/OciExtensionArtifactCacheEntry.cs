@@ -27,17 +27,20 @@ namespace Bicep.Core.Artifacts.Cache
         protected override IFileHandle ContentFile => this.TypesTgzFile;
 
         public override ExtensionArtifact Open(ArtifactReference reference) =>
-            this.layout.Open(reference, this.HasV2Binaries, "Run \"bicep restore --force\" on the referencing file to restore it again.");
+            this.layout.Open(reference, this.GetV2Architectures, "Run \"bicep restore --force\" on the referencing file to restore it again.");
 
-        private bool HasV2Binaries()
+        private IReadOnlySet<string> GetV2Architectures()
         {
             if (!this.ManifestFile.TryReadBinaryData().IsSuccess(out var data) || OciManifest.FromBinaryData(data) is not { } manifest)
             {
-                return false;
+                return new HashSet<string>();
             }
 
-            return SupportedArchitectures.All.Any(architecture => manifest.Layers.Any(layer =>
-                layer.MediaType.Equals(BicepMediaTypes.GetExtensionArtifactLayerV2Binary(architecture), StringComparison.OrdinalIgnoreCase)));
+            return SupportedArchitectures.All
+                .Where(architecture => manifest.Layers.Any(layer =>
+                    layer.MediaType.Equals(BicepMediaTypes.GetExtensionArtifactLayerV2Binary(architecture), StringComparison.OrdinalIgnoreCase)))
+                .Select(architecture => architecture.Name)
+                .ToHashSet();
         }
 
         /// <summary>

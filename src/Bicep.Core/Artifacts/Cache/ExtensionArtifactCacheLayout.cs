@@ -11,9 +11,8 @@ namespace Bicep.Core.Artifacts.Cache;
 
 /// <summary>
 /// The layout of an extension in its cache entry, shared by OCI and local extension entries: <c>types.tgz</c> and, if the
-/// extension has a binary for this machine, <c>extension.bin</c>. An extension with V2 (HTTP) binaries also gets
-/// <c>extension.v2.platforms</c>, listing the architectures it supports, and <c>extension.v2.&lt;architecture&gt;.bin</c>
-/// for this machine.
+/// extension has a binary for this machine, <c>extension.bin</c>. An extension with a V2 (HTTP) binary for this machine
+/// also gets <c>extension.v2.&lt;architecture&gt;.bin</c>.
 /// </summary>
 public sealed class ExtensionArtifactCacheLayout
 {
@@ -29,8 +28,6 @@ public sealed class ExtensionArtifactCacheLayout
     public IFileHandle TypesTgzFile { get; }
 
     public IFileHandle BinaryFile { get; }
-
-    private IFileHandle V2PlatformsFile => this.directory.GetFile("extension.v2.platforms");
 
     private IFileHandle GetV2BinaryFile(SupportedArchitecture architecture) => this.directory.GetFile($"extension.v2.{architecture.Name}.bin");
 
@@ -51,16 +48,11 @@ public sealed class ExtensionArtifactCacheLayout
             this.BinaryFile.MakeExecutable();
         }
 
-        if (!package.V2Binaries.IsEmpty)
+        if (v2Binary is not null && architecture is not null)
         {
-            if (v2Binary is not null && architecture is not null)
-            {
-                var file = this.GetV2BinaryFile(architecture);
-                file.Write(v2Binary.Data);
-                file.MakeExecutable();
-            }
-
-            this.V2PlatformsFile.WriteAllText(string.Join('\n', package.V2Binaries.Select(x => x.Architecture.Name)));
+            var file = this.GetV2BinaryFile(architecture);
+            file.Write(v2Binary.Data);
+            file.MakeExecutable();
         }
 
         // types.tgz is written last: a local extension's entry is complete once it exists.
@@ -68,45 +60,43 @@ public sealed class ExtensionArtifactCacheLayout
     }
 
     /// <param name="reference">The reference the extension was restored or loaded from.</param>
-    /// <param name="hasUncachedV2Binaries">Whether the extension has V2 binaries that an older Bicep version left out of the entry.</param>
+    /// <param name="getV2Architectures">The architectures the extension has V2 binaries for, read from its source.</param>
     /// <param name="refreshInstruction">How the user refreshes the entry.</param>
-    public ExtensionArtifact Open(ArtifactReference reference, Func<bool> hasUncachedV2Binaries, string refreshInstruction) =>
+    public ExtensionArtifact Open(ArtifactReference reference, Func<IReadOnlySet<string>> getV2Architectures, string refreshInstruction) =>
         new(
             reference,
             this.TypesTgzFile,
             new(() => this.BinaryFile.Exists() ? this.BinaryFile : null),
-            new(() => this.FindV2Binary(reference, hasUncachedV2Binaries, refreshInstruction)));
+            new(() => this.FindV2Binary(reference, getV2Architectures, refreshInstruction)));
 
-    private ExtensionV2Binary? FindV2Binary(ArtifactReference reference, Func<bool> hasUncachedV2Binaries, string refreshInstruction)
+    private ExtensionV2Binary? FindV2Binary(ArtifactReference reference, Func<IReadOnlySet<string>> getV2Architectures, string refreshInstruction)
     {
-        if (!this.V2PlatformsFile.Exists())
-        {
-            // Older Bicep versions ignore V2 binaries. Only check for them when there is nothing else to run.
-            return !this.BinaryFile.Exists() && hasUncachedV2Binaries()
-                ? new(null, new(ExtensionBinaryError.NotCachedCode, $"The extension \"{reference.FullyQualifiedReference}\" was cached by an older version of Bicep without its local deploy binary. {refreshInstruction}"))
-                : null;
-        }
-
-        if (SupportedArchitectures.TryGetCurrent() is not { } architecture)
-        {
-            return new(null, new(ExtensionBinaryError.UnsupportedPlatformCode, $"Failed to determine the system OS or architecture to execute extension \"{reference.FullyQualifiedReference}\"."));
-        }
-
-        var file = this.GetV2BinaryFile(architecture);
-        if (file.Exists())
+        var architecture = SupportedArchitectures.TryGetCurrent();
+        if (architecture is not null && this.GetV2BinaryFile(architecture) is var file && file.Exists())
         {
             return new(file, null);
         }
 
-        if (this.V2PlatformsFile.ReadAllText().Split('\n').Contains(architecture.Name))
+        // A V1 binary for this machine runs as before, without reading the extension's source.
+        if (this.BinaryFile.Exists())
         {
-            // The entry was written on another machine that shares this cache.
-            return new(null, new(ExtensionBinaryError.NotCachedCode, $"The local deploy binary of extension \"{reference.FullyQualifiedReference}\" for architecture {architecture.Name} is missing from the cache. {refreshInstruction}"));
+            return null;
         }
 
-        // A V1 binary for this machine is still usable.
-        return this.BinaryFile.Exists()
-            ? null
+        var v2Architectures = getV2Architectures();
+        if (v2Architectures.Count == 0)
+        {
+            return null;
+        }
+
+        if (architecture is null)
+        {
+            return new(null, new(ExtensionBinaryError.UnsupportedPlatformCode, $"Failed to determine the system OS or architecture to execute extension \"{reference.FullyQualifiedReference}\"."));
+        }
+
+        // Older Bicep versions don't cache V2 binaries.
+        return v2Architectures.Contains(architecture.Name)
+            ? new(null, new(ExtensionBinaryError.NotCachedCode, $"The local deploy binary of extension \"{reference.FullyQualifiedReference}\" for architecture {architecture.Name} is not in the cache. {refreshInstruction}"))
             : new(null, new(ExtensionBinaryError.UnsupportedPlatformCode, $"The extension \"{reference.FullyQualifiedReference}\" does not support architecture {architecture.Name}."));
     }
 

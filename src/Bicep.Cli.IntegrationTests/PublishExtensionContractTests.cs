@@ -229,11 +229,9 @@ public class PublishExtensionContractTests : TestBase
     }
 
     [TestMethod]
-    [DataRow(false, false)]
-    [DataRow(true, false)]
-    [DataRow(false, true)]
-    [DataRow(true, true)]
-    public async Task Local_deploy_should_report_a_v2_extension_cached_without_its_binary(bool localArchive, bool keepPlatformList)
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Local_deploy_should_report_a_v2_extension_cached_without_its_binary(bool localArchive)
     {
         var cacheRoot = FileHelper.GetCacheRootDirectory(TestContext);
         var (settings, _) = CreateRegistrySettings(cacheRoot);
@@ -247,11 +245,9 @@ public class PublishExtensionContractTests : TestBase
         var build = await Bicep(settings, "build", Path.Combine(directory, "main.bicep"));
         build.Should().Succeed();
 
-        // An older Bicep version that ignores V2 binaries leaves only the types in the cache entry. A CLI on another
-        // machine sharing the cache writes the platform list but not this machine's binary.
+        // An older Bicep version that ignores V2 binaries leaves only the types in the cache entry.
         var types = Directory.EnumerateFiles(cacheRoot.Uri.GetFilePath(), "types.tgz", SearchOption.AllDirectories).Single();
-        var pattern = keepPlatformList ? "extension.v2.*.bin" : "extension*";
-        foreach (var file in Directory.EnumerateFiles(Path.GetDirectoryName(types) ?? throw new InvalidOperationException("Missing cache directory."), pattern))
+        foreach (var file in Directory.EnumerateFiles(Path.GetDirectoryName(types) ?? throw new InvalidOperationException("Missing cache directory."), "extension*"))
         {
             File.Delete(file);
         }
@@ -262,7 +258,7 @@ public class PublishExtensionContractTests : TestBase
         using var output = JsonDocument.Parse(deployment.Stdout);
         output.RootElement.GetProperty("error").GetString().Should()
             .StartWith("ExtensionBinaryNotCached:")
-            .And.Contain(keepPlatformList ? "is missing from the cache" : "cached by an older version of Bicep")
+            .And.Contain($"for architecture {current.Name} is not in the cache")
             .And.Contain(localArchive ? "Delete" : "restore --force");
     }
 

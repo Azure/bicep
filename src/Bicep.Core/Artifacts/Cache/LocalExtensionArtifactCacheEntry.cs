@@ -33,13 +33,13 @@ namespace Bicep.Core.Artifacts.Cache
             this.layout.Open(
                 reference,
                 // Re-read the package only when local deploy asks, so the entry doesn't keep it in memory.
-                () => reference is LocalArtifactReference { File: var file } && HasV2Binaries(file),
+                () => reference is LocalArtifactReference { File: var file } ? GetV2Architectures(file) : new HashSet<string>(),
                 $"Delete \"{this.CacheDirectory.Uri.GetFilePath()}\" and run the deployment again.");
 
-        private static bool HasV2Binaries(IFileHandle file)
+        private static IReadOnlySet<string> GetV2Architectures(IFileHandle file)
         {
             using var stream = file.OpenRead();
-            return LocalExtensionArtifactCodec.HasV2Binaries(stream);
+            return LocalExtensionArtifactCodec.GetV2Architectures(stream);
         }
 
         /// <summary>

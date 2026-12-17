@@ -45,14 +45,15 @@ namespace Bicep.Core.UnitTests.Artifacts.Codecs
         [DataRow("win-x64.v2.bin", true)]
         [DataRow("future-arch.v2.bin", false)]
         [DataRow("win-x64.bin", false)]
-        public void HasV2Binaries_MatchesOnlyEntriesThatDecodeReturns(string entryName, bool expected)
+        public void GetV2Architectures_MatchesOnlyEntriesThatDecodeReturns(string entryName, bool expected)
         {
             var archive = CreateArchive(("types.tgz", "types"), (entryName, "binary"));
 
-            var hasV2Binaries = LocalExtensionArtifactCodec.HasV2Binaries(archive.ToStream());
+            var architectures = LocalExtensionArtifactCodec.GetV2Architectures(archive.ToStream());
 
-            hasV2Binaries.Should().Be(expected);
-            LocalExtensionArtifactCodec.Decode(archive).V2Binaries.IsEmpty.Should().Be(!expected);
+            string[] expectedArchitectures = expected ? ["win-x64"] : [];
+            architectures.Should().BeEquivalentTo(expectedArchitectures);
+            LocalExtensionArtifactCodec.Decode(archive).V2Binaries.Select(binary => binary.Architecture.Name).Should().BeEquivalentTo(architectures);
         }
 
         private static BinaryData CreateArchive(params (string Name, string Contents)[] entries)
