@@ -29,11 +29,13 @@ namespace Bicep.Local.Deploy.Extensibility;
 public class LocalExtensionDispatcherFactory(
     IBicepConfigurationManager configurationManager,
     ILocalExtensionFactory localExtensionFactory,
-    IArmDeploymentProvider armDeploymentProvider)
+    IArmDeploymentProvider armDeploymentProvider,
+    BicepEnvironmentSettings environmentSettings)
 {
     public LocalExtensionDispatcher Create()
         => new(
             configurationManager,
             localExtensionFactory,
-            armDeploymentProvider);
+            armDeploymentProvider,
+            environmentSettings.TracingVerbosity);
 }
