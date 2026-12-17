@@ -18,9 +18,8 @@ public class BicepTestHelperTests
     public async Task Snapshot_forwards_inputs_and_preserves_resources_outputs_and_diagnostics()
     {
         using var cts = new CancellationTokenSource();
-        var options = new SnapshotOptions
+        var options = new SnapshotOptions(Path.Combine("infra", "main.bicepparam"))
         {
-            FilePath = Path.Combine("infra", "main.bicepparam"),
             TenantId = "tenant",
             ManagementGroupId = "management-group",
             SubscriptionId = "subscription",
@@ -110,7 +109,7 @@ public class BicepTestHelperTests
             """);
         var session = CreateHelper(client);
 
-        var snapshot = await session.GetSnapshot(new(), new() { FilePath = "main.bicepparam" });
+        var snapshot = await session.GetSnapshot(new(), new("main.bicepparam"));
         var resource = snapshot.PredictedResources.Single();
 
         resource.GetRequiredStringProperty("/id").Should().Be("[resourceId('Microsoft.Storage/storageAccounts', 'storage')]");
@@ -126,13 +125,15 @@ public class BicepTestHelperTests
     [DataRow("not json")]
     [DataRow("""{"predictedResources":[],"diagnostics":[],"outputs":null}""")]
     [DataRow("""{"predictedResources":[],"diagnostics":[]}""")]
+    [DataRow("""{"predictedResources":[],"outputs":{}}""")]
+    [DataRow("""{"diagnostics":[],"outputs":{}}""")]
     [DataRow("""{"predictedResources":[],"diagnostics":null,"outputs":{}}""")]
     public async Task Malformed_snapshots_fail_instead_of_returning_empty_results(string json)
     {
         var client = CreateClient(json);
         var session = CreateHelper(client);
 
-        var act = () => session.GetSnapshot(new(), new() { FilePath = "main.bicepparam" });
+        var act = () => session.GetSnapshot(new(), new("main.bicepparam"));
 
         await act.Should().ThrowAsync<JsonException>();
         client.Verify(x => x.Dispose(), Times.Once);
@@ -144,7 +145,7 @@ public class BicepTestHelperTests
         var client = CreateClient("null");
         var session = CreateHelper(client);
 
-        var act = () => session.GetSnapshot(new(), new() { FilePath = "main.bicepparam" });
+        var act = () => session.GetSnapshot(new(), new("main.bicepparam"));
 
         await act.Should().ThrowAsync<InvalidDataException>().WithMessage("*null snapshot*");
         client.Verify(x => x.Dispose(), Times.Once);
@@ -161,7 +162,7 @@ public class BicepTestHelperTests
             .ThrowsAsync(new OperationCanceledException(cts.Token));
         client.Setup(x => x.Dispose());
         var session = CreateHelper(client);
-        var act = () => session.GetSnapshot(new(), new() { FilePath = "main.bicepparam" }, cts.Token);
+        var act = () => session.GetSnapshot(new(), new("main.bicepparam"), cts.Token);
 
         (await act.Should().ThrowAsync<IOException>()).Which.Should().BeSameAs(failure);
         await cts.CancelAsync();
@@ -183,8 +184,8 @@ public class BicepTestHelperTests
         var session = new BicepTestHelper(factory.Object);
 
         var snapshots = await Task.WhenAll(
-            session.GetSnapshot(firstConfiguration, new() { FilePath = "main.bicepparam" }, cts.Token),
-            session.GetSnapshot(secondConfiguration, new() { FilePath = "main.bicepparam" }, cts.Token));
+            session.GetSnapshot(firstConfiguration, new("main.bicepparam"), cts.Token),
+            session.GetSnapshot(secondConfiguration, new("main.bicepparam"), cts.Token));
 
         snapshots[0].Outputs["version"].GetString().Should().Be("first");
         snapshots[1].Outputs["version"].GetString().Should().Be("second");
@@ -204,7 +205,7 @@ public class BicepTestHelperTests
             .ThrowsAsync(failure)
             .ThrowsAsync(new OperationCanceledException(cts.Token));
         var session = new BicepTestHelper(factory.Object);
-        var act = () => session.GetSnapshot(new(), new() { FilePath = "main.bicepparam" }, cts.Token);
+        var act = () => session.GetSnapshot(new(), new("main.bicepparam"), cts.Token);
 
         (await act.Should().ThrowAsync<IOException>()).Which.Should().BeSameAs(failure);
         await cts.CancelAsync();
@@ -223,7 +224,7 @@ public class BicepTestHelperTests
         var client = CreateClient($$$"""{"predictedResources":[{{{json}}}],"diagnostics":[],"outputs":{}}""");
         var session = CreateHelper(client);
 
-        var snapshot = await session.GetSnapshot(new(), new() { FilePath = "main.bicepparam" });
+        var snapshot = await session.GetSnapshot(new(), new("main.bicepparam"));
 
         var resource = snapshot.PredictedResources.Should().ContainSingle().Subject;
         resource.Should().BeOfType<SnapshotResource>();

@@ -39,12 +39,12 @@ public static class SnapshotExtensions
             return result;
         }
 
-        if (!pointer.StartsWith('/'))
+        if (pointer[0] != '/')
         {
             throw new ArgumentException("A JSON Pointer must be empty or start with '/'.", nameof(pointer));
         }
 
-        var segments = pointer[1..].Split('/');
+        var segments = pointer.Substring(1).Split('/');
         foreach (var encoded in segments)
         {
             for (var index = 0; index < encoded.Length; index++)
