@@ -42,6 +42,36 @@ public class OciExtensionArtifactCodecTests
     }
 
     [TestMethod]
+    public void Decode_ReturnsV2BinariesSeparately()
+    {
+        var architecture = SupportedArchitectures.All[0];
+        var package = new ExtensionArtifactPackage(BinaryData.FromString("types"), [new(architecture, BinaryData.FromString("v2"))])
+        {
+            BinaryLayerVersion = ExtensionBinaryLayerVersion.V2,
+        };
+
+        var decoded = OciExtensionArtifactCodec.Decode(OciModuleArtifactCodecTests.AsPulled(OciExtensionArtifactCodec.Encode(package)));
+
+        decoded.Binaries.Should().BeEmpty();
+        decoded.V2Binaries.Select(binary => (binary.Architecture, binary.Data.ToString())).Should().Equal((architecture, "v2"));
+    }
+
+    [TestMethod]
+    public async Task Encode_RejectsADecodedPackageWithV2Binaries()
+    {
+        var package = new ExtensionArtifactPackage(BinaryData.FromString("types"), [])
+        {
+            V2Binaries = [new(SupportedArchitectures.All[0], BinaryData.FromString("v2"))],
+        };
+
+        var encodeOci = () => OciExtensionArtifactCodec.Encode(package);
+        var encodeLocal = () => LocalExtensionArtifactCodec.Encode(package);
+
+        encodeOci.Should().Throw<ArgumentException>().WithMessage("*V2Binaries*");
+        await encodeLocal.Should().ThrowAsync<ArgumentException>().WithMessage("*V2Binaries*");
+    }
+
+    [TestMethod]
     public void Decode_RejectsAModule()
     {
         var payload = OciModuleArtifactCodec.Encode(new(BinaryData.FromString("{}"), null, null));

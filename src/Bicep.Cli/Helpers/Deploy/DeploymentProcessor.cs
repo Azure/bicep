@@ -17,6 +17,7 @@ using Azure.ResourceManager.Resources.Models;
 using Bicep.Cli.Arguments;
 using Bicep.Cli.Helpers.WhatIf;
 using Bicep.Core;
+using Bicep.Core.Artifacts;
 using Bicep.Core.AzureApi;
 using Bicep.Core.Configuration;
 using Bicep.Core.Emit;
@@ -523,6 +524,24 @@ public class DeploymentProcessor(IArmClientProvider armClientProvider) : IDeploy
             State: deploymentState,
             Error: GetError(deployment),
             Outputs: GetOutputs(deployment));
+    }
+
+    /// <summary>
+    /// Finds the error from an extension whose V2 binary can't run on this machine, so JSON output can report it.
+    /// Other operation errors are reported as they were before.
+    /// </summary>
+    public static string? GetLocalExtensionError(LocalDeploymentResult result)
+    {
+        foreach (var (_, operation) in FlattenOperations(result, string.Empty))
+        {
+            var error = operation.Properties.StatusMessage?.TryFromJToken<ErrorResponseMessage>()?.Error;
+            if (error is { Code: ExtensionBinaryError.UnsupportedPlatformCode or ExtensionBinaryError.NotCachedCode })
+            {
+                return FormatError(error);
+            }
+        }
+
+        return null;
     }
 
     private static IEnumerable<(string prefix, DeploymentOperationDefinition operation)> FlattenOperations(LocalDeploymentResult result, string prefix)
