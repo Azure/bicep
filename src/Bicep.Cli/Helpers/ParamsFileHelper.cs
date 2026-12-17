@@ -32,7 +32,7 @@ public static class ParamsFileHelper
         _ => throw new InvalidOperationException($"Cannot parse JSON object. Unsupported token: {token.Type}")
     };
 
-    public static BicepParamFile ApplyParameterOverrides(ISourceFileFactory sourceFileFactory, BicepParamFile sourceFile, Dictionary<string, JToken> parameters)
+    public static BicepParamFile ApplyParameterOverrides(ISourceFileFactory sourceFileFactory, BicepParamFile sourceFile, IReadOnlyDictionary<string, JToken> parameters)
     {
         var replacedParameters = new HashSet<string>();
 

@@ -6,7 +6,6 @@ using System.Diagnostics;
 using System.Diagnostics.Tracing;
 using System.Globalization;
 using Azure.Core.Diagnostics;
-using Bicep.Core.Features;
 
 namespace Bicep.Core.Tracing
 {

@@ -18,6 +18,7 @@ using Bicep.Core.AzureApi;
 using Bicep.Core.Configuration;
 using Bicep.Core.Extensions;
 using Bicep.Core.Semantics;
+using Bicep.Core.Tracing;
 using Bicep.Core.TypeSystem.Types;
 using Bicep.IO.Abstraction;
 using Bicep.Local.Deploy.Azure;
@@ -43,10 +44,11 @@ public class LocalExtensionDispatcher : IAsyncDisposable
     public LocalExtensionDispatcher(
         IBicepConfigurationManager configurationManager,
         ILocalExtensionFactory localExtensionFactory,
-        IArmDeploymentProvider armDeploymentProvider)
+        IArmDeploymentProvider armDeploymentProvider,
+        TraceVerbosity tracingVerbosity)
     {
         var services = new ServiceCollection()
-            .RegisterLocalDeployServices(this)
+            .RegisterLocalDeployServices(this, tracingVerbosity)
             .BuildServiceProvider();
 
         this.localExtensionFactory = localExtensionFactory;
