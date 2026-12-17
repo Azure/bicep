@@ -1,7 +1,10 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using System.IO.Abstractions.TestingHelpers;
 using System.Security.Cryptography;
+using Bicep.Core.Artifacts;
+using Bicep.Core.Artifacts.Cache;
 using Bicep.Core.Artifacts.Codecs;
 using Bicep.Core.Artifacts.Packages;
 using Bicep.Core.Diagnostics;
@@ -9,6 +12,7 @@ using Bicep.Core.Extensions;
 using Bicep.Core.Features;
 using Bicep.Core.Samples;
 using Bicep.IO.Abstraction;
+using Bicep.IO.FileSystem;
 using Bicep.Testing;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -116,6 +120,83 @@ public class ArtifactCacheLayoutTests
             $"br/mockregistry.io/test$module1/sha256#{digestHex}/main.json",
             $"br/mockregistry.io/test$module1/sha256#{digestHex}/manifest",
             $"br/mockregistry.io/test$module1/sha256#{digestHex}/metadata");
+    }
+
+    [TestMethod]
+    [DataRow("ts")]
+    [DataRow("lock")]
+    [DataRow("main.json")]
+    public async Task Cache_writes_reject_reparse_points(string component)
+    {
+        var fileSystem = new MockFileSystem();
+        var explorer = new FileSystemFileExplorer(fileSystem);
+        var cacheRoot = explorer.GetDirectory(IOUri.FromFilePath(fileSystem.Path.GetFullPath("/cache")));
+        var entry = new TemplateSpecArtifactCacheEntry("subscription", "group", "name", "version", cacheRoot);
+
+        IIOHandle handle = component == "ts"
+            ? cacheRoot.GetDirectory(component).EnsureExists()
+            : entry.CacheDirectory.GetFile(component).EnsureExists();
+        var path = fileSystem.Path.TrimEndingDirectorySeparator(handle.Uri.GetFilePath());
+        fileSystem.File.SetAttributes(path, fileSystem.File.GetAttributes(path) | FileAttributes.ReparsePoint);
+
+        Func<Task> write = () => entry.WriteAsync(TemplateSpecContent);
+        await write.Should().ThrowAsync<ArtifactException>().WithMessage("*must not be a symbolic link or reparse point*");
+        if (component == "main.json")
+        {
+            entry.MainTemplateSpecFile.ReadAllText().Should().BeEmpty();
+        }
+        else
+        {
+            entry.MainTemplateSpecFile.Exists().Should().BeFalse();
+        }
+    }
+
+    [TestMethod]
+    public async Task Cache_writes_allow_a_linked_cache_root()
+    {
+        var fileSystem = new MockFileSystem();
+        var cacheRoot = new FileSystemFileExplorer(fileSystem).GetDirectory(IOUri.FromFilePath(fileSystem.Path.GetFullPath("/cache"))).EnsureExists();
+        var path = fileSystem.Path.TrimEndingDirectorySeparator(cacheRoot.Uri.GetFilePath());
+        fileSystem.File.SetAttributes(path, fileSystem.File.GetAttributes(path) | FileAttributes.ReparsePoint);
+        var entry = new TemplateSpecArtifactCacheEntry("subscription", "group", "name", "version", cacheRoot);
+
+        await entry.WriteAsync(TemplateSpecContent);
+
+        entry.MainTemplateSpecFile.ReadAllText().Should().Be(TemplateSpecContent);
+    }
+
+    [TestMethod]
+    public async Task Cache_writes_do_not_follow_physical_symbolic_links()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(root);
+        try
+        {
+            var target = Path.Combine(root, "target.txt");
+            File.WriteAllText(target, "original");
+            var explorer = new FileSystemFileExplorer(new System.IO.Abstractions.FileSystem());
+            var cacheRoot = explorer.GetDirectory(IOUri.FromFilePath(Path.Combine(root, "cache")));
+            var entry = new TemplateSpecArtifactCacheEntry("subscription", "group", "name", "version", cacheRoot);
+            var link = entry.MainTemplateSpecFile.Uri.GetFilePath();
+            Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+            try
+            {
+                File.CreateSymbolicLink(link, target);
+            }
+            catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows())
+            {
+                Assert.Inconclusive("Creating symbolic links requires Developer Mode or elevated privileges on Windows.");
+            }
+
+            Func<Task> write = () => entry.WriteAsync(TemplateSpecContent);
+
+            await write.Should().ThrowAsync<ArtifactException>();
+            File.ReadAllText(target).Should().Be("original");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     private TestCompiler CreateCompiler() => TestCompiler

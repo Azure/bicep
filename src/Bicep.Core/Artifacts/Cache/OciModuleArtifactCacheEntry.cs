@@ -3,7 +3,6 @@
 
 using Bicep.Core.Artifacts.Packages;
 using Bicep.Core.Artifacts.References;
-using Bicep.Core.Extensions;
 using Bicep.Core.RegistryClients.Oci;
 using Bicep.IO.Abstraction;
 
@@ -29,11 +28,11 @@ namespace Bicep.Core.Artifacts.Cache
         /// </summary>
         public Task WriteAsync(ModuleArtifactPackage package, OciArtifactPayload payload) => this.WriteAsync(payload, () =>
         {
-            this.MainTemplateFile.Write(package.Template);
+            WriteCacheFile(this.MainTemplateFile, stream => stream.Write(package.Template.ToMemory().Span));
 
             if (package.Sources is { } sources)
             {
-                this.SourceTgzFile.Write(sources);
+                WriteCacheFile(this.SourceTgzFile, stream => stream.Write(sources.ToMemory().Span));
             }
         });
     }

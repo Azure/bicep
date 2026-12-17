@@ -26,9 +26,7 @@ namespace Bicep.Core.Features
 
         public IDirectoryHandle CacheRootDirectory => this.fileExplorer.GetDirectory(
             this.environmentSettings.ArtifactCacheDirectory.TryUnwrap() ??
-            IOUri.FromFilePath(this.environment.ExpandPath(string.IsNullOrWhiteSpace(this.configuration.CacheRootDirectory)
-                ? "~/.bicep"
-                : this.configuration.CacheRootDirectory)));
+            IOUri.FromFilePath(this.environment.ExpandPath("~/.bicep")));
 
         public bool OciEnabled => this.configuration.ExperimentalFeaturesEnabled.OciEnabled;
 

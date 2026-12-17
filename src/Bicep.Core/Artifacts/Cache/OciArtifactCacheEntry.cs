@@ -2,7 +2,6 @@
 // Licensed under the MIT License.
 
 using Bicep.Core.Artifacts.References;
-using Bicep.Core.Extensions;
 using Bicep.Core.RegistryClients.Oci;
 using Bicep.IO.Abstraction;
 
@@ -14,7 +13,7 @@ namespace Bicep.Core.Artifacts.Cache
     public abstract class OciArtifactCacheEntry : ArtifactCacheEntry
     {
         public OciArtifactCacheEntry(IOciArtifactAddressComponents address, IDirectoryHandle rootCacheDirectory)
-            : base(ResolveCacheDirectory(address, rootCacheDirectory))
+            : base(ResolveCacheDirectory(address, rootCacheDirectory), rootCacheDirectory)
         {
         }
 
@@ -28,7 +27,7 @@ namespace Bicep.Core.Artifacts.Cache
         protected abstract IFileHandle ContentFile { get; }
 
         // The manifest and the metadata are written first and last, so all three files exist only once the entry is complete.
-        public override bool IsComplete => this.ContentFile.Exists() && this.ManifestFile.Exists() && this.MetadataFile.Exists();
+        public override bool IsComplete => IsCacheFilePresent(this.ContentFile) && IsCacheFilePresent(this.ManifestFile) && IsCacheFilePresent(this.MetadataFile);
 
         /// <summary>
         /// Writes a pulled artifact into the cache, unless another compilation already has.
@@ -41,7 +40,7 @@ namespace Bicep.Core.Artifacts.Cache
         protected Task WriteAsync(OciArtifactPayload payload, Action writeContent) => this.WriteAsync(() =>
         {
             // Write the original manifest bytes rather than a serialized manifest object, so that the manifest hash matches.
-            this.ManifestFile.Write(payload.ManifestData);
+            WriteCacheFile(this.ManifestFile, stream => stream.Write(payload.ManifestData.ToMemory().Span));
 
             writeContent();
 
@@ -50,7 +49,7 @@ namespace Bicep.Core.Artifacts.Cache
             OciSerialization.Serialize(metadataStream, metadata);
             metadataStream.Position = 0;
 
-            this.MetadataFile.Write(metadataStream);
+            WriteCacheFile(this.MetadataFile, metadataStream.CopyTo);
         });
 
         private static IDirectoryHandle ResolveCacheDirectory(IOciArtifactAddressComponents address, IDirectoryHandle rootCacheDirectory)

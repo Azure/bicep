@@ -72,7 +72,7 @@ public class FeatureProviderTests
 
     [TestMethod]
     [DataRow(true, true, "env")]
-    [DataRow(false, true, "config")]
+    [DataRow(false, true, "default")]
     [DataRow(true, false, "env")]
     [DataRow(false, false, "default")]
     public void CacheRootDirectory_EnvironmentVariableAndConfigValue_UsesExpectedPrecedence(bool environmentVariableSet, bool configValueSet, string expected)
@@ -86,31 +86,32 @@ public class FeatureProviderTests
         var expectedPath = expected switch
         {
             "env" => environmentPath,
-            "config" => configPath,
             _ => $"{FakeHomeDirectory}/.bicep",
         };
         sut.CacheRootDirectory.Uri.Should().Be(GetDirectoryUri(expectedPath));
     }
 
     [TestMethod]
-    public void CacheRootDirectory_InvalidEnvironmentVariable_UsesConfigValue()
+    public void CacheRootDirectory_InvalidEnvironmentVariable_UsesDefault()
     {
         var configPath = Path.Combine(Path.GetTempPath(), "config-cache");
         var configuration = BicepTestConstants.BuiltInConfiguration.With(cacheRootDirectory: configPath);
 
         var sut = CreateFeatureProvider(configuration, "relative/cache");
 
-        sut.CacheRootDirectory.Uri.Should().Be(GetDirectoryUri(configPath));
+        sut.CacheRootDirectory.Uri.Should().Be(GetDirectoryUri($"{FakeHomeDirectory}/.bicep"));
     }
 
     [TestMethod]
-    public void CacheRootDirectory_ConfigValueWithLeadingTilde_ExpandsToHomeDirectory()
+    public void CacheRootDirectory_WorkspaceConfigDoesNotOverrideDefault()
     {
-        var configuration = BicepTestConstants.BuiltInConfiguration.With(cacheRootDirectory: "~/config-cache");
+        var files = InMemoryTestFileSet.Create(("repo/bicepconfig.json", """{ "cacheRootDirectory": "~/config-cache" }"""));
+        var configuration = BicepTestConstants.CreateConfigurationManager(files.FileExplorer)
+            .GetEffectiveConfiguration(files.GetUri("repo/main.bicep"));
 
         var sut = CreateFeatureProvider(configuration, artifactCacheDir: null);
 
-        sut.CacheRootDirectory.Uri.Should().Be(GetDirectoryUri($"{FakeHomeDirectory}/config-cache"));
+        sut.CacheRootDirectory.Uri.Should().Be(GetDirectoryUri($"{FakeHomeDirectory}/.bicep"));
     }
 
     private static readonly string FakeHomeDirectory = Path.Combine(Path.GetTempPath(), "fake-home");

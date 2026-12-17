@@ -219,7 +219,7 @@ public class BicepConfigurationManager : IBicepConfigurationManager
                 warnings.Add(new(file.Uri, ConfigDiagnosticBuilder.DeprecatedBicepConfigSetting(
                     BicepConfiguration.CacheRootDirectoryKey,
                     file.Uri,
-                    $"Set the {BicepEnvironmentVariables.ArtifactCacheDir} environment variable instead.")));
+                    $"This setting is ignored. Set the {BicepEnvironmentVariables.ArtifactCacheDir} environment variable instead.")));
             }
         }
 

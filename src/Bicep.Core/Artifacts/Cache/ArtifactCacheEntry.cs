@@ -22,9 +22,12 @@ namespace Bicep.Core.Artifacts.Cache
 
         private static readonly TimeSpan LockContentionRetryInterval = TimeSpan.FromMilliseconds(300);
 
-        protected ArtifactCacheEntry(IDirectoryHandle cacheDirectory)
+        private readonly IDirectoryHandle rootCacheDirectory;
+
+        protected ArtifactCacheEntry(IDirectoryHandle cacheDirectory, IDirectoryHandle rootCacheDirectory)
         {
             this.CacheDirectory = cacheDirectory;
+            this.rootCacheDirectory = rootCacheDirectory;
         }
 
         public IDirectoryHandle CacheDirectory { get; }
@@ -48,6 +51,9 @@ namespace Bicep.Core.Artifacts.Cache
         /// <exception cref="ArtifactException">The entry could not be deleted.</exception>
         public async Task DeleteAsync()
         {
+            this.ValidateCachePath();
+            ValidateNotLinked(this.LockFile);
+
             var stopwatch = Stopwatch.StartNew();
 
             while (stopwatch.Elapsed < LockContentionTimeout)
@@ -84,6 +90,44 @@ namespace Bicep.Core.Artifacts.Cache
         }
 
         protected IFileHandle GetFile(string fileName) => this.CacheDirectory.GetFile(fileName);
+
+        protected static bool IsCacheFilePresent(IFileHandle file) => file.Exists() && !file.IsReparsePoint();
+
+        internal static void WriteCacheFile(IFileHandle file, Action<Stream> write, bool executable = false)
+        {
+            ValidateNotLinked(file);
+            file.WriteAtomically(write, executable);
+        }
+
+        private static void ValidateNotLinked(IIOHandle handle)
+        {
+            if (handle.IsReparsePoint())
+            {
+                throw new ArtifactException($"The artifact cache path \"{handle.Uri}\" must not be a symbolic link or reparse point.");
+            }
+        }
+
+        private void ValidateCachePath()
+        {
+            // The root is chosen by the user or defaults to the home directory; only paths below it are checked.
+            var path = new Stack<IDirectoryHandle>();
+            for (IDirectoryHandle? directory = this.CacheDirectory; directory is not null; directory = directory.GetParent())
+            {
+                if (directory.Uri == this.rootCacheDirectory.Uri)
+                {
+                    foreach (var component in path)
+                    {
+                        ValidateNotLinked(component);
+                    }
+
+                    return;
+                }
+
+                path.Push(directory);
+            }
+
+            throw new ArtifactException($"The artifact cache entry \"{this.CacheDirectory.Uri}\" is outside the configured cache root.");
+        }
 
         /// <summary>
         /// Writes the entry under the cache lock, unless another compilation, possibly in another process, already completed it.
@@ -130,6 +174,8 @@ namespace Bicep.Core.Artifacts.Cache
 
         private void EnsureCacheDirectoryExists()
         {
+            this.ValidateCachePath();
+
             try
             {
                 // Creating the directory doesn't require the lock.
@@ -143,6 +189,9 @@ namespace Bicep.Core.Artifacts.Cache
 
         private bool TryWriteUnderLock(Action writeContent)
         {
+            this.ValidateCachePath();
+            ValidateNotLinked(this.LockFile);
+
             // Disposing the lock releases it even if the completeness check or the write throws.
             using var @lock = this.LockFile.TryLock();
 

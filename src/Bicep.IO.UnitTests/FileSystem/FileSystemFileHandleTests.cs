@@ -79,5 +79,36 @@ namespace Bicep.IO.UnitTests.FileSystem
 
             return new FileSystemFileHandle(fileSystem, IOUri.FromFilePath(path));
         }
+
+        [TestMethod]
+        public void WriteAtomically_ReplacesExistingFile()
+        {
+            var fileSystem = new MockFileSystem();
+            fileSystem.AddFile("/dir/file.txt", "original content");
+            var handle = CreateFileSystemFileHandle(fileSystem, "/dir/file.txt");
+
+            handle.WriteAtomically(stream => stream.Write("new"u8));
+
+            handle.ReadAllText().Should().Be("new");
+            handle.GetParent().EnumerateFiles().Should().ContainSingle();
+        }
+
+        [TestMethod]
+        public void WriteAtomically_FailedWriteLeavesExistingFileUnchanged()
+        {
+            var fileSystem = new MockFileSystem();
+            fileSystem.AddFile("/dir/file.txt", "original content");
+            var handle = CreateFileSystemFileHandle(fileSystem, "/dir/file.txt");
+
+            Action write = () => handle.WriteAtomically(stream =>
+            {
+                stream.Write("partial"u8);
+                throw new IOException("Write failed.");
+            });
+
+            write.Should().Throw<IOException>().WithMessage("Write failed.");
+            handle.ReadAllText().Should().Be("original content");
+            handle.GetParent().EnumerateFiles().Should().ContainSingle();
+        }
     }
 }

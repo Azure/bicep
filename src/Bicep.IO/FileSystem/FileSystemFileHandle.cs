@@ -43,6 +43,34 @@ namespace Bicep.IO.FileSystem
             return this.FileSystem.FileStream.New(this.FilePath, FileMode.Create, FileAccess.Write, FileShare.None);
         }
 
+        public void WriteAtomically(Action<Stream> write, bool executable = false)
+        {
+            var parent = this.GetParent().EnsureExists();
+            var temporary = parent.GetFile($".{Guid.NewGuid():N}.tmp");
+            var temporaryPath = temporary.Uri.GetFilePath();
+            var stream = this.FileSystem.FileStream.New(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+
+            try
+            {
+                using (stream)
+                {
+                    write(stream);
+                }
+
+                if (executable)
+                {
+                    temporary.MakeExecutable();
+                }
+
+                this.FileSystem.File.Move(temporaryPath, this.FilePath, overwrite: true);
+            }
+            catch
+            {
+                temporary.Delete();
+                throw;
+            }
+        }
+
         public string ReadAllText() => this.FileSystem.File.ReadAllText(this.FilePath);
 
         public Task<string> ReadAllTextAsync(CancellationToken cancellationToken = default) =>

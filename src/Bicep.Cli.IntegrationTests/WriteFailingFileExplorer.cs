@@ -44,6 +44,8 @@ internal sealed class WriteFailingFileExplorer(
 
         public Stream OpenWrite() => throw exception;
 
+        public void WriteAtomically(Action<Stream> write, bool executable = false) => throw exception;
+
         public void WriteAllText(string text) => throw exception;
 
         public Task WriteAllTextAsync(string text, CancellationToken cancellationToken = default) =>

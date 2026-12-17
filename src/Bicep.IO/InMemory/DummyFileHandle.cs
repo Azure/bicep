@@ -35,6 +35,8 @@ namespace Bicep.IO.InMemory
 
         public Stream OpenWrite() => throw new UnreachableException();
 
+        public void WriteAtomically(Action<Stream> write, bool executable = false) => throw new UnreachableException();
+
         public string ReadAllText() => throw new UnreachableException();
 
         public Task<string> ReadAllTextAsync(CancellationToken cancellationToken = default) => throw new UnreachableException();

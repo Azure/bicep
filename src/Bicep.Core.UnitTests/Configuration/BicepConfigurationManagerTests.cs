@@ -1367,7 +1367,7 @@ namespace Bicep.Core.UnitTests.Configuration
             {
                 var fileUri = fileSet.GetUri(file);
                 chain.EnumerateDiagnosticsPerFile().Single(entry => entry.Key.Equals(fileUri)).Value.Should().ContainSingle().Which.Message.Should().Be(
-                    $"The \"cacheRootDirectory\" property in the Bicep configuration file \"{fileUri}\" is deprecated. Set the BICEP_ARTIFACT_CACHE_DIR environment variable instead.");
+                    $"The \"cacheRootDirectory\" property in the Bicep configuration file \"{fileUri}\" is deprecated. This setting is ignored. Set the BICEP_ARTIFACT_CACHE_DIR environment variable instead.");
             }
         }
 

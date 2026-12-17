@@ -20,6 +20,9 @@ namespace Bicep.IO.Abstraction
 
         Stream OpenWrite();
 
+        /// <summary>Writes a complete replacement before publishing it at this path.</summary>
+        void WriteAtomically(Action<Stream> write, bool executable = false);
+
         string ReadAllText();
 
         Task<string> ReadAllTextAsync(CancellationToken cancellationToken = default);

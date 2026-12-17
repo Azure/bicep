@@ -4,7 +4,6 @@
 using Bicep.Core.Artifacts.Codecs;
 using Bicep.Core.Artifacts.Packages;
 using Bicep.Core.Artifacts.References;
-using Bicep.Core.Extensions;
 using Bicep.IO.Abstraction;
 
 namespace Bicep.Core.Artifacts.Cache;
@@ -35,12 +34,11 @@ public sealed class ExtensionArtifactCacheLayout
         // Pick the binary before writing anything, so that an unsupported machine leaves no extension files behind.
         if (SelectBinary(package, reference) is { } binary)
         {
-            this.BinaryFile.Write(binary.Data);
-            this.BinaryFile.MakeExecutable();
+            ArtifactCacheEntry.WriteCacheFile(this.BinaryFile, stream => stream.Write(binary.Data.ToMemory().Span), executable: true);
         }
 
         // types.tgz is written last: a local extension's entry is complete once it exists.
-        this.TypesTgzFile.Write(package.Types);
+        ArtifactCacheEntry.WriteCacheFile(this.TypesTgzFile, stream => stream.Write(package.Types.ToMemory().Span));
     }
 
     /// <param name="reference">The reference the extension was restored or loaded from.</param>

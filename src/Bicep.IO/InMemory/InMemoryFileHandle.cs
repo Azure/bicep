@@ -48,6 +48,19 @@ namespace Bicep.IO.InMemory
 
         public Stream OpenWrite() => new InMemoryFileStream(data => this.FileStore.WriteFile(this, data));
 
+        public void WriteAtomically(Action<Stream> write, bool executable = false)
+        {
+            using var stream = new MemoryStream();
+            write(stream);
+
+            if (executable)
+            {
+                this.MakeExecutable();
+            }
+
+            this.FileStore.WriteFile(this, BinaryData.FromBytes(stream.ToArray()));
+        }
+
         public Stream OpenAsyncWrite() => this.OpenWrite();
 
         public string ReadAllText() => this.FileStore.ReadFile(this).ToString();

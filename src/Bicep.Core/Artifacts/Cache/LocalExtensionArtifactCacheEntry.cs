@@ -17,7 +17,7 @@ namespace Bicep.Core.Artifacts.Cache
 
         /// <param name="packageData">The encoded package, whose digest names the entry.</param>
         public LocalExtensionArtifactCacheEntry(BinaryData packageData, IDirectoryHandle rootCacheDirectory)
-            : base(ResolveCacheDirectory(packageData, rootCacheDirectory))
+            : base(ResolveCacheDirectory(packageData, rootCacheDirectory), rootCacheDirectory)
         {
             this.layout = new(this.CacheDirectory);
         }
@@ -26,7 +26,7 @@ namespace Bicep.Core.Artifacts.Cache
 
         public IFileHandle BinaryFile => this.layout.BinaryFile;
 
-        public override bool IsComplete => this.TypesTgzFile.Exists();
+        public override bool IsComplete => IsCacheFilePresent(this.TypesTgzFile) && !this.BinaryFile.IsReparsePoint();
 
         public override ExtensionArtifact Open(ArtifactReference reference) => this.layout.Open(reference);
 
