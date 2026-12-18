@@ -22,6 +22,8 @@ public static class DependencyHumanFormatter
     {
         var artifactRows = new List<OutdatedRow>();
         var cliRows = new List<OutdatedRow>();
+        var checkedCount = 0;
+        var unsupportedCount = 0;
 
         foreach (var dependency in result.Dependencies)
         {
@@ -44,8 +46,19 @@ public static class DependencyHumanFormatter
 
             foreach (var occurrence in dependency.Occurrences)
             {
-                if (!string.Equals(occurrence.Status, DependencyOccurrenceStatus.Checked, StringComparison.Ordinal) ||
-                    occurrence.Version is not { } currentVersion ||
+                switch (occurrence.Status)
+                {
+                    case DependencyOccurrenceStatus.Checked:
+                        checkedCount++;
+                        break;
+                    case DependencyOccurrenceStatus.Unsupported:
+                        unsupportedCount++;
+                        continue;
+                    default:
+                        continue;
+                }
+
+                if (occurrence.Version is not { } currentVersion ||
                     !StrictSemVersionHelper.TryParse(currentVersion, out var currentSemVer))
                 {
                     continue;
@@ -73,7 +86,9 @@ public static class DependencyHumanFormatter
         {
             if (result.Errors.IsEmpty)
             {
-                console.WriteLine("No newer versions found.");
+                console.WriteLine(checkedCount == 0 && unsupportedCount > 0
+                    ? $"No checkable dependencies found ({unsupportedCount} unsupported; run with --format json for details)."
+                    : "No newer versions found.");
             }
 
             return;

@@ -209,6 +209,25 @@ public class DependencyCommandTests : TestBase
     }
 
     [TestMethod]
+    public async Task Outdated_HumanFormat_WhenOnlyUnsupported_ReportsOccurrenceCount()
+    {
+        var root = FileHelper.SaveResultFiles(TestContext, [
+            new("main.bicep", """
+                module first 'br:example.azurecr.io/app:latest' = { name: 'first' }
+                module second 'br:example.azurecr.io/app:latest' = { name: 'second' }
+                """),
+        ]);
+        var artifactProvider = CreateArtifactProvider(new Dictionary<string, ImmutableArray<ArtifactVersionInfo>>());
+
+        var result = await Bicep(
+            services => RegisterMockProviders(services, artifactProvider.Object, CreateCliProvider([]).Object),
+            "dependency", "outdated", Path.Combine(root, "main.bicep"));
+
+        result.ExitCode.Should().Be(0);
+        result.Stdout.Trim().Should().Be("No checkable dependencies found (2 unsupported; run with --format json for details).");
+    }
+
+    [TestMethod]
     public async Task Outdated_HumanFormat_WhenAllUpToDate_PrintsNoNewerVersionsFound()
     {
         var root = FileHelper.SaveResultFiles(
