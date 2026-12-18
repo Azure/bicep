@@ -66,7 +66,7 @@ namespace Bicep.Cli.IntegrationTests
         [TestMethod]
         public async Task Publish_InvalidInputFile_ShouldProduceExpectedError()
         {
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), BicepTestConstants.ClientFactory, BicepTestConstants.TemplateSpecClientFactory);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), BicepTestConstants.ClientFactory, BicepTestConstants.TemplateSpecClientFactory);
             var (output, error, result) = await Bicep(settings, "publish", "WrongFile.bicep", "--target", "br:example.azurecr.io/hello/there:v1");
 
             result.Should().Be(1);
@@ -79,7 +79,7 @@ namespace Bicep.Cli.IntegrationTests
         [DataRow("file:test.bicep")]
         public async Task Publish_LocalTarget_ShouldProduceExpectedError(string target)
         {
-            var settings = new InvocationSettings(new(TestContext, ArtifactAliasesAndRedirectsEnabled: true));
+            var settings = new InvocationSettings(new(ArtifactAliasesAndRedirectsEnabled: true));
             var (output, error, result) = await Bicep(settings, "publish", "WrongFile.bicep", "--target", target);
 
             result.Should().Be(1);
@@ -95,7 +95,7 @@ namespace Bicep.Cli.IntegrationTests
             var clientFactory = CreateMockRegistryClient(new RepoDescriptor("example.com", "modules/hello", ["v1"]));
             var testClient = (FakeRegistryBlobClient)clientFactory.CreateAuthenticatedBlobClient(BicepTestConstants.BuiltInConfiguration.Cloud, new Uri("https://example.com"), "modules/hello");
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true, ArtifactAliasesAndRedirectsEnabled: true), clientFactory, BicepTestConstants.TemplateSpecClientFactory);
+            var settings = new InvocationSettings(new(RegistryEnabled: true, ArtifactAliasesAndRedirectsEnabled: true), clientFactory, BicepTestConstants.TemplateSpecClientFactory);
             var (output, error, result) = await Bicep(settings, "publish", bicepPath, "--target", "oci:example.com/modules/hello:v1");
 
             result.Should().Be(0);
@@ -130,7 +130,7 @@ namespace Bicep.Cli.IntegrationTests
             var clientFactory = CreateMockRegistryClient(new RepoDescriptor("example.com", "modules/hello", ["v1"]));
             var testClient = (FakeRegistryBlobClient)clientFactory.CreateAuthenticatedBlobClient(BicepTestConstants.BuiltInConfiguration.Cloud, new Uri("https://example.com"), "modules/hello");
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory, BicepTestConstants.TemplateSpecClientFactory);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory, BicepTestConstants.TemplateSpecClientFactory);
             var (output, error, result) = await Bicep(settings, "publish", bicepPath, "--target", "br/plain:hello:v1");
 
             result.Should().Be(0);
@@ -152,7 +152,7 @@ namespace Bicep.Cli.IntegrationTests
             var clientFactory = CreateMockRegistryClient(new RepoDescriptor("example.com", "modules/hello", ["v1"]));
             var testClient = (FakeRegistryBlobClient)clientFactory.CreateAuthenticatedBlobClient(BicepTestConstants.BuiltInConfiguration.Cloud, new Uri("https://example.com"), "modules/hello");
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory, BicepTestConstants.TemplateSpecClientFactory);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory, BicepTestConstants.TemplateSpecClientFactory);
             var (output, error, result) = await Bicep(settings, "publish", bicepPath, "--target", target);
 
             result.Should().Be(1);
@@ -163,7 +163,7 @@ namespace Bicep.Cli.IntegrationTests
         [TestMethod]
         public async Task Publish_OciDigestTarget_ShouldProduceExpectedError()
         {
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), BicepTestConstants.ClientFactory, BicepTestConstants.TemplateSpecClientFactory);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), BicepTestConstants.ClientFactory, BicepTestConstants.TemplateSpecClientFactory);
             var (output, error, result) = await Bicep(settings, "publish", "WrongFile.bicep", "--target", "br:example.com/test@sha256:80f63ced0b80b63874c808a321f472755a3c9e93987d1fa0a51e13c65e4a52b9");
 
             result.Should().Be(1);
@@ -174,7 +174,7 @@ namespace Bicep.Cli.IntegrationTests
         [TestMethod]
         public async Task Publish_WithMissingDocumentationUri_ShouldProduceExpectedError()
         {
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), BicepTestConstants.ClientFactory, BicepTestConstants.TemplateSpecClientFactory);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), BicepTestConstants.ClientFactory, BicepTestConstants.TemplateSpecClientFactory);
             var bicepPath = FileHelper.SaveResultFile(TestContext, "input.bicep", @"output myOutput string = 'hello!'");
             var (output, error, result) = await Bicep(settings, "publish", bicepPath, "--target", "br:example.azurecr.io/hello/there:v1", "--documentation-uri");
 
@@ -186,7 +186,7 @@ namespace Bicep.Cli.IntegrationTests
         [TestMethod]
         public async Task Publish_WithDocumentationUriSpecifiedMoreThanOnce_ShouldProduceExpectedError()
         {
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), BicepTestConstants.ClientFactory, BicepTestConstants.TemplateSpecClientFactory);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), BicepTestConstants.ClientFactory, BicepTestConstants.TemplateSpecClientFactory);
             var bicepPath = FileHelper.SaveResultFile(TestContext, "input.bicep", @"output myOutput string = 'hello!'");
             var (output, error, result) = await Bicep(settings, "publish", bicepPath, "--target", "br:example.azurecr.io/hello/there:v1", "--documentation-uri", "https://example.com", "--documentation-uri", "https://example.com");
 
@@ -198,7 +198,7 @@ namespace Bicep.Cli.IntegrationTests
         [TestMethod]
         public async Task Publish_WithInvalidDocumentUri_ShouldProduceExpectedError()
         {
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), BicepTestConstants.ClientFactory, BicepTestConstants.TemplateSpecClientFactory);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), BicepTestConstants.ClientFactory, BicepTestConstants.TemplateSpecClientFactory);
             var bicepPath = FileHelper.SaveResultFile(TestContext, "input.bicep", @"output myOutput string = 'hello!'");
             var (output, error, result) = await Bicep(settings, "publish", bicepPath, "--target", "br:example.azurecr.io/hello/there:v1", "--documentation-uri", "invalid_uri");
 
@@ -244,7 +244,7 @@ namespace Bicep.Cli.IntegrationTests
             // mock client factory caches the clients
             var testClient = (FakeRegistryBlobClient)clientFactory.CreateAuthenticatedBlobClient(BicepTestConstants.BuiltInConfiguration.Cloud, registryUri, repository);
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory, templateSpecClientFactory);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory, templateSpecClientFactory);
 
             List<string> requiredArgs = new() { "publish", bicepFilePath, "--target", $"br:{registryStr}/{repository}:v1" };
 
@@ -343,7 +343,7 @@ namespace Bicep.Cli.IntegrationTests
             // mock client factory caches the clients
             var testClient = (FakeRegistryBlobClient)clientFactory.CreateAuthenticatedBlobClient(BicepTestConstants.BuiltInConfiguration.Cloud, registryUri, repository);
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory, templateSpecClientFactory);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory, templateSpecClientFactory);
 
             var (output, error, result) = await Bicep(settings, "publish", compiledFilePath, "--target", $"br:{registryStr}/{repository}:v1");
             result.Should().Be(0);
@@ -397,7 +397,7 @@ namespace Bicep.Cli.IntegrationTests
             // mock client factory caches the clients
             var testClient = (FakeRegistryBlobClient)clientFactory.CreateAuthenticatedBlobClient(BicepTestConstants.BuiltInConfiguration.Cloud, registryUri, repository);
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory, templateSpecClientFactory);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory, templateSpecClientFactory);
 
             var args = new List<string> { "publish", compiledFilePath, "--target", $"br:{registryStr}/{repository}:v1", "--with-source" };
             var (output, error, result) = await Bicep(settings, [.. args]);
@@ -428,7 +428,7 @@ namespace Bicep.Cli.IntegrationTests
 
             var templateSpecClientFactory = StrictMock.Of<ITemplateSpecClientFactory>();
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory.Object, templateSpecClientFactory.Object);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory.Object, templateSpecClientFactory.Object);
             var (output, error, result) = await Bicep(settings, "publish", compiledFilePath, "--target", "br:fake/fake:v1");
             using (new AssertionScope())
             {
@@ -460,7 +460,7 @@ namespace Bicep.Cli.IntegrationTests
 
             var templateSpecClientFactory = StrictMock.Of<ITemplateSpecClientFactory>();
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory.Object, templateSpecClientFactory.Object);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory.Object, templateSpecClientFactory.Object);
             var (output, error, result) = await Bicep(settings, "publish", compiledFilePath, "--target", "br:fake/fake:v1");
             using (new AssertionScope())
             {
@@ -480,7 +480,7 @@ namespace Bicep.Cli.IntegrationTests
             // Restore external extensions before checking that invalid source cannot be published.
             var artifactManager = await CreateDefaultExternalArtifactManager();
             await dataSet.PublishAllDataSetArtifacts(artifactManager);
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true)).WithArtifactManager(artifactManager, TestContext);
+            var settings = new InvocationSettings(new(RegistryEnabled: true)).WithArtifactManager(artifactManager, TestContext);
 
             var diagnostics = await GetAllDiagnostics(bicepFilePath, settings.ClientFactory, settings.TemplateSpecClientFactory);
 

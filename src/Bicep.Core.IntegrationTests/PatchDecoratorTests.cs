@@ -18,7 +18,7 @@ public class PatchDecoratorTests
     public TestContext TestContext { get; set; } = null!;
 
     private ServiceBuilder GetServices(bool patchEnabled = true) =>
-        new ServiceBuilder().WithFeatureOverrides(new FeatureProviderOverrides(TestContext, PatchEnabled: patchEnabled));
+        new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(PatchEnabled: patchEnabled));
 
     [TestMethod]
     public void Patch_Decorator_Should_Compile_Successfully()

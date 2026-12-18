@@ -46,7 +46,7 @@ public class InliningTests
     {
 
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext, SymbolicNameCodegenEnabled: true)),
+            new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(SymbolicNameCodegenEnabled: true)),
             """
             resource sa 'Microsoft.Storage/storageAccounts@2025-01-01' = {
               name: 'foo'
@@ -126,7 +126,7 @@ public class InliningTests
     public void Existing_resources_with_existing_resource_parents_with_runtime_names_should_be_inlined()
     {
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext, SymbolicNameCodegenEnabled: true, ResourceInfoCodegenEnabled: true)),
+            new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(SymbolicNameCodegenEnabled: true, ResourceInfoCodegenEnabled: true)),
             """
             resource sa 'Microsoft.Storage/storageAccounts@2025-01-01' = {
               name: 'foo'
@@ -166,7 +166,7 @@ public class InliningTests
     public void Existing_resources_with_existing_resource_scopes_with_runtime_names_should_be_inlined()
     {
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext, SymbolicNameCodegenEnabled: true, ResourceInfoCodegenEnabled: true)),
+            new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(SymbolicNameCodegenEnabled: true, ResourceInfoCodegenEnabled: true)),
             """
             resource sa 'Microsoft.Storage/storageAccounts@2025-01-01' = {
               name: 'foo'
@@ -202,7 +202,7 @@ public class InliningTests
     public void Access_to_non_resourceInfo_properties_of_existing_resources_with_existing_resource_scopes_with_runtime_names_should_be_blocked()
     {
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext, SymbolicNameCodegenEnabled: true, ResourceInfoCodegenEnabled: true)),
+            new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(SymbolicNameCodegenEnabled: true, ResourceInfoCodegenEnabled: true)),
             """
             resource sa 'Microsoft.Storage/storageAccounts@2025-01-01' = {
               name: 'foo'

@@ -1,18 +1,15 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-using System.IO.Abstractions.TestingHelpers;
 using Azure;
-using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Semantics.Namespaces;
-using Bicep.Core.TypeSystem.Providers;
 using Bicep.Core.UnitTests;
-using Bicep.Core.UnitTests.Assertions;
-using Bicep.Core.UnitTests.Mock;
 using Bicep.Core.UnitTests.RegistryClients.Oci.AzureSdk;
 using Bicep.Core.UnitTests.Utils;
-using Bicep.Testing.Extensions;
+using Bicep.Testing;
+using Bicep.Testing.Assertions.Json;
+using Bicep.Testing.Mocks;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
@@ -22,7 +19,7 @@ namespace Bicep.Core.IntegrationTests
 {
 
     [TestClass]
-    public class AzTypesViaRegistryTests : TestBase
+    public class AzTypesViaRegistryTests
     {
         private static readonly string EmptyIndexJson = """
 {
@@ -38,21 +35,7 @@ namespace Bicep.Core.IntegrationTests
 """;
 
 
-        private async Task<ServiceBuilder> GetServices()
-        {
-            var indexJson = FileHelper.SaveResultFile(TestContext, "types/index.json", EmptyIndexJson);
-
-            var cacheRoot = FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
-            var services = new ServiceBuilder()
-                .WithFeatureOverrides(new(CacheRootDirectory: cacheRoot))
-                .WithContainerRegistryClientFactory(RegistryHelper.CreateOciClientForAzExtension());
-
-            await RegistryHelper.PublishAzExtension(services.Build(), indexJson);
-
-            return services;
-        }
-
-        private async Task<ServiceBuilder> ServicesWithTestExtensionArtifact(ArtifactRegistryAddress artifactRegistryAddress, BinaryData artifactPayload)
+        private static async Task<TestCompiler> CreateCompilerWithExtension(ArtifactRegistryAddress artifactRegistryAddress, BinaryData artifactPayload)
         {
             var clientFactory = RegistryHelper.CreateMockRegistryClient(artifactRegistryAddress.ClientDescriptor());
             var blobClient = clientFactory.CreateAnonymousBlobClient(BicepTestConstants.BuiltInConfiguration.Cloud, artifactRegistryAddress.RegistryUri, artifactRegistryAddress.RepositoryPath);
@@ -62,37 +45,27 @@ namespace Bicep.Core.IntegrationTests
             var manifest = BicepTestConstants.GetBicepExtensionManifest(blobResult.Value, configResult.Value);
             await blobClient.SetManifestAsync(manifest, artifactRegistryAddress.ExtensionVersion);
 
-            var cacheRoot = FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
-
-            return new ServiceBuilder()
-                .WithFeatureOverrides(new(CacheRootDirectory: cacheRoot))
-                .WithContainerRegistryClientFactory(clientFactory);
+            return TestCompiler.ForMockFileSystemCompilation()
+                .ConfigureServices(services => services.AddContainerRegistryClientFactory(clientFactory));
         }
 
         [TestMethod]
         public async Task Bicep_module_artifact_specified_in_extension_declaration_syntax_yields_diagnostic()
         {
             // ARRANGE
-            var fsMock = new MockFileSystem();
             var testArtifact = new ArtifactRegistryAddress(LanguageConstants.BicepPublicMcrRegistry, "bicep/extensions/az", "0.2.661");
-            var clientFactory = RegistryHelper.CreateMockRegistryClient(new RepoDescriptor(testArtifact.RegistryAddress, testArtifact.RepositoryPath, ["v1"]));
-            var services = new ServiceBuilder()
-                .WithFileSystem(fsMock)
-                .WithContainerRegistryClientFactory(clientFactory);
-
-            await RegistryHelper.PublishModuleToRegistryAsync(
-                new ServiceBuilder(),
-                clientFactory,
-                fsMock,
-                new(testArtifact.ToSpecificationString(':'), BicepSource: "", WithSource: false, DocumentationUri: "mydocs.org/abc"));
+            var artifacts = new TestExternalArtifactManager();
+            await artifacts.PublishRegistryModule(testArtifact.ToSpecificationString(':'), "", documentationUri: "mydocs.org/abc");
+            var compiler = TestCompiler.ForInMemoryCompilation()
+                .ConfigureServices(services => services.AddExternalArtifactManager(artifacts));
 
             // ACT
-            var result = await CompilationHelper.RestoreAndCompile(services, @$"
+            var result = await compiler.Compile(@$"
             extension '{testArtifact.ToSpecificationString(':')}'
             ");
 
             // ASSERT
-            result.Should().NotGenerateATemplate();
+            result.Template.Should().BeNull();
             result.Should().HaveDiagnostics(
                 new[] {
                 ("BCP192", DiagnosticLevel.Error, """Unable to restore the artifact with reference "br:mcr.microsoft.com/bicep/extensions/az:0.2.661": The OCI artifact is not a valid Bicep artifact. Expected an extension, but the artifact is a module."""),
@@ -108,15 +81,15 @@ namespace Bicep.Core.IntegrationTests
             // ARRANGE
             var testArtifactAddress = new ArtifactRegistryAddress("biceptestdf.azurecr.io", "bicep/extensions/az", "0.0.0-corruptpng");
 
-            var services = await ServicesWithTestExtensionArtifact(testArtifactAddress, payload);
+            var compiler = await CreateCompilerWithExtension(testArtifactAddress, payload);
 
             // ACT
-            var result = await CompilationHelper.RestoreAndCompile(services, @$"
+            var result = await compiler.Compile(@$"
             extension '{testArtifactAddress.ToSpecificationString(':')}'
             ");
 
             // ASSERT
-            result.Should().NotGenerateATemplate();
+            result.Template.Should().BeNull();
             result.Should().HaveDiagnostics([
                 ("BCP396", DiagnosticLevel.Error, """The referenced extension types artifact has been published with malformed content.""")
             ]);
@@ -150,16 +123,16 @@ namespace Bicep.Core.IntegrationTests
                     artifactRegistryAddress.RegistryAddress, artifactRegistryAddress.RepositoryPath, ["tag"]),
                 mockBlobClient.Object);
 
-            var services = new ServiceBuilder()
-                .WithContainerRegistryClientFactory(containerRegistryFactoryBuilder.Build());
+            var compiler = TestCompiler.ForInMemoryCompilation()
+                .ConfigureServices(services => services.AddContainerRegistryClientFactory(containerRegistryFactoryBuilder.Build()));
 
             // ACT
-            var result = await CompilationHelper.RestoreAndCompile(services, @$"
+            var result = await compiler.Compile(@$"
             extension '{artifactRegistryAddress.ToSpecificationString(':')}'
             ");
 
             // ASSERT
-            result.Should().NotGenerateATemplate();
+            result.Template.Should().BeNull();
             result.Should().HaveDiagnostics(expectedDiagnostics);
         }
 
@@ -233,27 +206,27 @@ namespace Bicep.Core.IntegrationTests
         [TestMethod]
         public async Task External_Az_namespace_can_be_loaded_from_configuration()
         {
-            var services = await GetServices();
+            var address = new ArtifactRegistryAddress(LanguageConstants.BicepPublicMcrRegistry, "bicep/extensions/az", BicepTestConstants.BuiltinAzExtensionVersion);
+            var compiler = await CreateCompilerWithExtension(address, ExtensionResourceTypeHelper.GetTypesTgzBytesFromFiles(("index.json", EmptyIndexJson)));
             // Built-In Config contains the following entry:
             // {
             //   "implicitExtensions": ["az"]
             // }
-            services = services.WithConfigurationPatch(c => c.WithExtensions($$"""
+            compiler.WithConfiguration(TestConfigurationBuilder.Create().WithExtensions($$"""
             {
-                "az": "br:{{LanguageConstants.BicepPublicMcrRegistry}}/bicep/extensions/az:{{BicepTestConstants.BuiltinAzExtensionVersion}}"
+                "az": "{{address.ToSpecificationString(':')}}"
             }
-            """));
-            var result = await CompilationHelper.RestoreAndCompile(services, ("main.bicep", @$"
+            """).Build());
+            var result = await compiler.Compile(("main.bicep", @"
             extension az
             "));
 
-            result.Should().GenerateATemplate();
+            result.Template.Should().NotBeNull();
         }
 
         [TestMethod]
         public async Task BuiltIn_Az_namespace_can_be_loaded_from_configuration()
         {
-            var services = await GetServices();
             // Built-In Config contains the following entries:
             // {
             //   "extensions": {
@@ -261,11 +234,11 @@ namespace Bicep.Core.IntegrationTests
             //   },
             //   "implicitExtensions": ["az"]
             // }
-            var result = await CompilationHelper.RestoreAndCompile(services, ("main.bicep", @$"
+            var result = await TestCompiler.ForInMemoryCompilation().Compile(("main.bicep", @"
             extension az
             "));
 
-            result.Should().GenerateATemplate();
+            result.Template.Should().NotBeNull();
         }
 
         [TestMethod]
@@ -276,20 +249,19 @@ namespace Bicep.Core.IntegrationTests
                 "fake.azurecr.io",
                 "fake/path/az",
                 "1.0.0-fake");
-            var services = await ServicesWithTestExtensionArtifact(
+            var compiler = await CreateCompilerWithExtension(
                 artifactRegistryAddress,
                 ExtensionResourceTypeHelper.GetTypesTgzBytesFromFiles(("index.json", EmptyIndexJson)));
-            services = services.WithConfigurationPatch(c => c.WithExtensions($$"""
+            compiler.WithConfiguration(TestConfigurationBuilder.Create().WithExtensions($$"""
             {
                 "az": "{{artifactRegistryAddress.ToSpecificationString(':')}}"
             }
-            """));
+            """).Build());
             //ACT
-            var result = await CompilationHelper.RestoreAndCompile(services, ("main.bicep", @$"
+            var result = await compiler.Compile(("main.bicep", @"
             extension az
             "));
             //ASSERT
-            result.Should().GenerateATemplate();
             result.Template.Should().NotBeNull();
             result.Template.Should().HaveValueAtPath("$.imports.az.version", AzNamespaceType.Settings.TemplateExtensionVersion);
         }

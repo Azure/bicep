@@ -131,7 +131,7 @@ public class OciRegistryTransportFactoryTests
 
     private static OciArtifactReference CreateReference(string registry, bool useOrasSdk)
     {
-        var context = new OciArtifactContext(BicepTestConstants.BuiltInConfiguration.Cloud, BicepTestConstants.Features.CacheRootDirectory, useOrasSdk);
+        var context = new OciArtifactContext(BicepTestConstants.BuiltInConfiguration.Cloud, BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap(), useOrasSdk);
         return new OciArtifactReference(context, ArtifactType.Module, registry, "modules/foo", "v1", digest: null);
     }
 

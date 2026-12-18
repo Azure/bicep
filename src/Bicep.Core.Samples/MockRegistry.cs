@@ -26,7 +26,7 @@ public static class MockRegistry
     );
 
     public static async Task<TestExternalArtifactManager> CreateDefaultExternalArtifactManager(TestContext testContext)
-        => await CreateDefaultExternalArtifactManager(new FeatureProviderOverrides(testContext));
+        => await CreateDefaultExternalArtifactManager(new FeatureProviderOverrides());
 
     public static IEnumerable<TestExternalArtifactManager.RegistryModulePublishArguments> CreateDefaultMockModules()
     {
@@ -86,7 +86,7 @@ public static class MockRegistry
             referenceStr = referenceStr[3..];
         }
 
-        if (!TemplateSpecArtifactReference.TryParse(TemplateSpecArtifactContext.Create(BicepTestConstants.DummyBicepFile.LoadConfiguration(), BicepTestConstants.DummyBicepFile.LoadFeatures()), null, referenceStr).IsSuccess(out var specReference, out var errorBuilder))
+        if (!TemplateSpecArtifactReference.TryParse(TemplateSpecArtifactContext.Create(BicepTestConstants.DummyBicepFile.LoadConfiguration(), BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap()), null, referenceStr).IsSuccess(out var specReference, out var errorBuilder))
         {
             diagnostic = errorBuilder(DiagnosticBuilder.ForDocumentStart());
 

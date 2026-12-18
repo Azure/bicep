@@ -61,8 +61,8 @@ namespace Bicep.Cli.IntegrationTests
         public async Task Build_Valid_SingleFile_WithTemplateSpecReference_ShouldSucceed(DataSet dataSet)
         {
             var outputDirectory = dataSet.SaveFilesToTestDirectory(TestContext);
-            var features = new FeatureProviderOverrides(TestContext);
-            FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
+            var features = new FeatureProviderOverrides();
+            DefaultCacheDirectory.EnsureExists();
 
             var artifactManager = new TestExternalArtifactManager(TestCompiler.ForMockFileSystemCompilation().WithFeatureOverrides<FeatureProviderOverrides, OverriddenFeatureProviderFactory>(features));
             await dataSet.PublishAllDataSetArtifacts(artifactManager, publishSource: true);
@@ -83,8 +83,8 @@ namespace Bicep.Cli.IntegrationTests
             {
                 // ensure something got restored
 
-                settings.FeatureOverrides!.CacheRootDirectory!.Exists().Should().BeTrue();
-                Directory.EnumerateFiles(settings.FeatureOverrides.CacheRootDirectory!.Uri.GetFilePath(), "*.json", SearchOption.AllDirectories).Should().NotBeEmpty();
+                DefaultCacheDirectory.Exists().Should().BeTrue();
+                Directory.EnumerateFiles(DefaultCacheDirectory.Uri.GetFilePath(), "*.json", SearchOption.AllDirectories).Should().NotBeEmpty();
             }
 
             var compiledFilePath = Path.Combine(outputDirectory, DataSet.TestFileMainCompiled);
@@ -107,8 +107,8 @@ namespace Bicep.Cli.IntegrationTests
         public async Task Build_Valid_SingleFile_WithTemplateSpecReference_ToStdOut_ShouldSucceed(DataSet dataSet)
         {
             var outputDirectory = dataSet.SaveFilesToTestDirectory(TestContext);
-            var features = new FeatureProviderOverrides(TestContext);
-            FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
+            var features = new FeatureProviderOverrides();
+            DefaultCacheDirectory.EnsureExists();
 
             var artifactManager = new TestExternalArtifactManager(TestCompiler.ForMockFileSystemCompilation().WithFeatureOverrides<FeatureProviderOverrides, OverriddenFeatureProviderFactory>(features));
             await dataSet.PublishAllDataSetArtifacts(artifactManager, publishSource: true);
@@ -129,7 +129,7 @@ namespace Bicep.Cli.IntegrationTests
 
             if (dataSet.HasExternalModules)
             {
-                CachedModules.GetCachedModules(BicepTestConstants.FileSystem, settings.FeatureOverrides!.CacheRootDirectory!).Should().HaveCountGreaterThan(0)
+                CachedModules.GetCachedModules(BicepTestConstants.FileSystem, DefaultCacheDirectory).Should().HaveCountGreaterThan(0)
                     .And.AllSatisfy(m => m.Should().HaveSource());
             }
 
@@ -151,8 +151,8 @@ namespace Bicep.Cli.IntegrationTests
         {
             var outputDirectory = dataSet.SaveFilesToTestDirectory(TestContext);
 
-            var features = new FeatureProviderOverrides(TestContext);
-            FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
+            var features = new FeatureProviderOverrides();
+            DefaultCacheDirectory.EnsureExists();
 
             var artifactManager = new TestExternalArtifactManager(TestCompiler.ForMockFileSystemCompilation().WithFeatureOverrides<FeatureProviderOverrides, OverriddenFeatureProviderFactory>(features));
             await dataSet.PublishAllDataSetArtifacts(artifactManager, publishSource: true);
@@ -205,7 +205,7 @@ namespace Bicep.Cli.IntegrationTests
 
             var templateSpecClientFactory = BicepTestConstants.TemplateSpecClientFactory;
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory.Object, BicepTestConstants.TemplateSpecClientFactory);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory.Object, BicepTestConstants.TemplateSpecClientFactory);
 
             var tempDirectory = FileHelper.GetUniqueTestOutputPath(TestContext);
             Directory.CreateDirectory(tempDirectory);

@@ -2133,6 +2133,14 @@ namespace Bicep.Core.Diagnostics
             public Diagnostic InvalidArtifactCacheDirEnvironmentVariable(string value) => CoreError(
                 "BCP469",
                 $"The {BicepEnvironmentVariables.ArtifactCacheDir} environment variable value \"{value}\" is not valid. Set it to an absolute path.");
+
+            public Diagnostic RemovedBicepConfigSetting(string propertyPath, IOUri configFileUri, string guidance) => CoreWarning(
+                "BCP476",
+                $"The \"{propertyPath}\" property in the Bicep configuration file \"{configFileUri}\" is no longer supported and is ignored. {guidance}");
+
+            public Diagnostic UnableToDetermineArtifactCacheDirectory() => CoreError(
+                "BCP477",
+                $"Unable to determine the default artifact cache directory because the user profile directory could not be resolved. Set the {BicepEnvironmentVariables.ArtifactCacheDir} environment variable to an absolute path.");
         }
 
         public static DiagnosticBuilderInternal ForPosition(TextSpan span)

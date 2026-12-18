@@ -31,7 +31,7 @@ namespace Bicep.LangServer.IntegrationTests
             using var helper = await LanguageServerHelper.StartServer(
                 this.TestContext,
                 options => options.OnPublishDiagnostics(diagnosticsListener.AddMessage),
-                services => services.WithNamespaceProvider(BuiltInTestTypes.Create()).WithFeatureOverrides(new(TestContext)));
+                services => services.WithNamespaceProvider(BuiltInTestTypes.Create()).WithArtifactCache(TestContext));
             var client = helper.Client;
 
             var outputDirectory = FileHelper.SaveEmbeddedResourcesWithPathPrefix(

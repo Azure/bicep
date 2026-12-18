@@ -146,10 +146,10 @@ public class LocalDeployCommandTests : TestBase
         var services = await ExtensionTestHelper.GetServiceBuilderWithPublishedExtension(GetMockLocalDeployPackage(), new(LocalDeployEnabled: true));
         var clientFactory = services.Build().Construct<IContainerRegistryClientFactory>();
 
-        var cacheDirectory = FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
+        var cacheDirectory = DefaultCacheDirectory.EnsureExists();
 
         var result = await Bicep(
-            new InvocationSettings(ClientFactory: clientFactory, FeatureOverrides: new(CacheRootDirectory: cacheDirectory)),
+            new InvocationSettings(ClientFactory: clientFactory, Environment: CreateDefaultEnvironment()),
             services => RegisterExtensionMocks(services, GetExtensionMock()),
             TestContext.CancellationTokenSource.Token,
             ["local-deploy", baselineFolder.EntryFile.OutputFilePath]);
@@ -195,10 +195,10 @@ public class LocalDeployCommandTests : TestBase
         var services = await ExtensionTestHelper.GetServiceBuilderWithPublishedExtension(GetMockLocalDeployPackage(), new(LocalDeployEnabled: true));
         var clientFactory = services.Build().Construct<IContainerRegistryClientFactory>();
 
-        var cacheDirectory = FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
+        var cacheDirectory = DefaultCacheDirectory.EnsureExists();
 
         var result = await Bicep(
-            new InvocationSettings(ClientFactory: clientFactory, FeatureOverrides: new(CacheRootDirectory: cacheDirectory)),
+            new InvocationSettings(ClientFactory: clientFactory, Environment: CreateDefaultEnvironment()),
             services => RegisterExtensionMocks(services, GetFailingExtensionMock()),
             TestContext.CancellationTokenSource.Token,
             ["local-deploy", baselineFolder.EntryFile.OutputFilePath]);
@@ -226,10 +226,10 @@ public class LocalDeployCommandTests : TestBase
         var services = await ExtensionTestHelper.GetServiceBuilderWithPublishedExtension(GetMockLocalDeployPackage(), new(LocalDeployEnabled: true));
         var clientFactory = services.Build().Construct<IContainerRegistryClientFactory>();
 
-        var cacheDirectory = FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
+        var cacheDirectory = DefaultCacheDirectory.EnsureExists();
 
         var result = await Bicep(
-            new InvocationSettings(ClientFactory: clientFactory, FeatureOverrides: new(CacheRootDirectory: cacheDirectory)),
+            new InvocationSettings(ClientFactory: clientFactory, Environment: CreateDefaultEnvironment()),
             services => RegisterExtensionMocks(services, GetExtensionMock()),
             TestContext.CancellationTokenSource.Token,
             ["local-deploy", baselineFolder.EntryFile.OutputFilePath, "--format", "json"]);
@@ -325,10 +325,10 @@ public class LocalDeployCommandTests : TestBase
         var services = await ExtensionTestHelper.GetServiceBuilderWithPublishedExtension(GetMockLocalDeployPackage(), new(LocalDeployEnabled: true));
         var clientFactory = services.Build().Construct<IContainerRegistryClientFactory>();
 
-        var cacheDirectory = FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
+        var cacheDirectory = DefaultCacheDirectory.EnsureExists();
 
         var result = await Bicep(
-            new InvocationSettings(ClientFactory: clientFactory, FeatureOverrides: new(CacheRootDirectory: cacheDirectory)),
+            new InvocationSettings(ClientFactory: clientFactory, Environment: CreateDefaultEnvironment()),
             services => RegisterExtensionMocks(services, extensionMock.Object, deploymentProviderMock.Object),
             TestContext.CancellationTokenSource.Token,
             ["local-deploy", baselineFolder.EntryFile.OutputFilePath]);
@@ -360,10 +360,10 @@ public class LocalDeployCommandTests : TestBase
         var services = await ExtensionTestHelper.GetServiceBuilderWithPublishedExtension(GetMockLocalDeployPackage(), new(LocalDeployEnabled: true));
         var clientFactory = services.Build().Construct<IContainerRegistryClientFactory>();
 
-        var cacheDirectory = FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
+        var cacheDirectory = DefaultCacheDirectory.EnsureExists();
 
         var result = await Bicep(
-            new InvocationSettings(ClientFactory: clientFactory, FeatureOverrides: new(CacheRootDirectory: cacheDirectory)),
+            new InvocationSettings(ClientFactory: clientFactory, Environment: CreateDefaultEnvironment()),
             services => RegisterExtensionMocks(services, GetExtensionMock()),
             TestContext.CancellationTokenSource.Token,
             ["local-deploy", baselineFolder.EntryFile.OutputFilePath]);
@@ -391,10 +391,10 @@ public class LocalDeployCommandTests : TestBase
         var services = await ExtensionTestHelper.GetServiceBuilderWithPublishedExtension(GetMockLocalDeployPackage(), new(LocalDeployEnabled: true));
         var clientFactory = services.Build().Construct<IContainerRegistryClientFactory>();
 
-        var cacheDirectory = FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
+        var cacheDirectory = DefaultCacheDirectory.EnsureExists();
 
         var result = await Bicep(
-            new InvocationSettings(ClientFactory: clientFactory, FeatureOverrides: new(CacheRootDirectory: cacheDirectory)),
+            new InvocationSettings(ClientFactory: clientFactory, Environment: CreateDefaultEnvironment()),
             services => RegisterExtensionMocks(services, GetFailingExtensionMock()),
             TestContext.CancellationTokenSource.Token,
             ["local-deploy", baselineFolder.EntryFile.OutputFilePath]);

@@ -162,13 +162,13 @@ public class BicepConfigurationManager : IBicepConfigurationManager
 
         var fileUris = resolution.Files.Select(file => file.Uri).ToImmutableArray();
 
+        // Warnings that don't change the configuration are reported however loading ends.
+        var warnings = GetSettingWarnings(resolution.Files);
         if (resolution.Error is { } chainError)
         {
-            return GetBuiltInChain(fileUris, [chainError]);
+            return GetBuiltInChain(fileUris, [chainError, .. warnings]);
         }
 
-        // Warnings that don't change the configuration are reported however loading ends.
-        var warnings = GetDeprecatedSettingWarnings(resolution.Files);
         var merged = ConfigurationMerger.Merge(BicepConfiguration.BuiltInConfigurationElement, resolution.Files);
 
         IBicepConfiguration configuration;
@@ -206,18 +206,17 @@ public class BicepConfigurationManager : IBicepConfigurationManager
         return CreateChain(configuration, fileUris, warnings);
     }
 
-    private static ImmutableArray<ConfigurationDiagnostic> GetDeprecatedSettingWarnings(ImmutableArray<ConfigurationFile> files)
+    private static ImmutableArray<ConfigurationDiagnostic> GetSettingWarnings(ImmutableArray<ConfigurationFile> files)
     {
-        // Every file that sets a deprecated setting is reported, not only the one whose value wins, so that every copy gets removed.
+        // Report every declaring file, including inherited settings.
         var warnings = ImmutableArray.CreateBuilder<ConfigurationDiagnostic>();
 
         foreach (var file in files)
         {
-            if (file.Root.TryGetProperty(BicepConfiguration.CacheRootDirectoryKey, out var cacheRootDirectory) &&
-                cacheRootDirectory.ValueKind != JsonValueKind.Null)
+            if (file.Root.TryGetProperty("cacheRootDirectory", out _))
             {
-                warnings.Add(new(file.Uri, ConfigDiagnosticBuilder.DeprecatedBicepConfigSetting(
-                    BicepConfiguration.CacheRootDirectoryKey,
+                warnings.Add(new(file.Uri, ConfigDiagnosticBuilder.RemovedBicepConfigSetting(
+                    "cacheRootDirectory",
                     file.Uri,
                     $"Set the {BicepEnvironmentVariables.ArtifactCacheDir} environment variable instead.")));
             }

@@ -66,6 +66,13 @@ public static class IServiceCollectionExtensions
     public static IServiceCollection WithEnvironmentVariables(this IServiceCollection services, params (string key, string? value)[] variables)
         => WithEnvironment(services, TestEnvironment.Default.WithVariables(variables));
 
+    public static IServiceCollection WithArtifactCache(this IServiceCollection services, IDirectoryHandle directory)
+        => WithEnvironment(services, Bicep.Testing.Fakes.FakeEnvironment.Default.WithVariables(
+            (BicepEnvironmentVariables.ArtifactCacheDir, directory.Uri.GetFilePath())));
+
+    public static IServiceCollection WithArtifactCache(this IServiceCollection services, Microsoft.VisualStudio.TestTools.UnitTesting.TestContext testContext)
+        => services.WithArtifactCache(FileHelper.GetCacheRootDirectory(testContext));
+
     public static IServiceCollection WithBicepVersion(this IServiceCollection services, string version, string? commitRef = null)
         => Register(services, BicepVersionInfo.Development with { Version = version, CommitRef = commitRef });
 
