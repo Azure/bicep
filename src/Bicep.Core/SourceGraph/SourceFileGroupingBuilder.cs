@@ -27,6 +27,7 @@ namespace Bicep.Core.SourceGraph
         private readonly IRemoteArtifactRestorer restorer;
         private readonly IActiveSourceFileLookup workspace;
         private readonly ISourceFileFactory sourceFileFactory;
+        private readonly BicepEnvironmentSettings environmentSettings;
 
         private readonly Dictionary<IOUri, ResultWithDiagnosticBuilder<ISourceFile>> fileResultByUri;
         private readonly Dictionary<IArtifactReferenceSyntax, ArtifactDependency> artifactLookup;
@@ -39,6 +40,7 @@ namespace Bicep.Core.SourceGraph
             IRemoteArtifactRestorer restorer,
             IActiveSourceFileLookup workspace,
             ISourceFileFactory sourceFileFactory,
+            BicepEnvironmentSettings environmentSettings,
             bool forceModulesRestore = false)
         {
             this.fileExplorer = fileExplorer;
@@ -46,6 +48,7 @@ namespace Bicep.Core.SourceGraph
             this.restorer = restorer;
             this.workspace = workspace;
             this.sourceFileFactory = sourceFileFactory;
+            this.environmentSettings = environmentSettings;
             this.artifactLookup = [];
             this.implicitExtensions = [];
             this.fileResultByUri = [];
@@ -58,6 +61,7 @@ namespace Bicep.Core.SourceGraph
             IRemoteArtifactRestorer restorer,
             IActiveSourceFileLookup workspace,
             ISourceFileFactory sourceFileFactory,
+            BicepEnvironmentSettings environmentSettings,
             SourceFileGrouping current,
             bool forceArtifactRestore = false)
         {
@@ -66,22 +70,23 @@ namespace Bicep.Core.SourceGraph
             this.restorer = restorer;
             this.workspace = workspace;
             this.sourceFileFactory = sourceFileFactory;
+            this.environmentSettings = environmentSettings;
             this.artifactLookup = current.ArtifactLookup.Where(x => x.Value is ArtifactDependency.Loaded).ToDictionary();
             this.implicitExtensions = current.ImplicitExtensions.ToDictionary(x => x.Key, x => x.Value.ToHashSet());
             this.fileResultByUri = current.SourceFileLookup.ToDictionary();
             this.forceRestore = forceArtifactRestore;
         }
 
-        public static SourceFileGrouping Build(IFileExplorer fileExplorer, ArtifactDependencyResolver dependencyResolver, IRemoteArtifactRestorer restorer, IActiveSourceFileLookup workspace, ISourceFileFactory sourceFileFactory, IOUri entryFileUri, bool forceModulesRestore = false)
+        public static SourceFileGrouping Build(IFileExplorer fileExplorer, ArtifactDependencyResolver dependencyResolver, IRemoteArtifactRestorer restorer, IActiveSourceFileLookup workspace, ISourceFileFactory sourceFileFactory, BicepEnvironmentSettings environmentSettings, IOUri entryFileUri, bool forceModulesRestore = false)
         {
-            var builder = new SourceFileGroupingBuilder(fileExplorer, dependencyResolver, restorer, workspace, sourceFileFactory, forceModulesRestore);
+            var builder = new SourceFileGroupingBuilder(fileExplorer, dependencyResolver, restorer, workspace, sourceFileFactory, environmentSettings, forceModulesRestore);
 
             return builder.Build(entryFileUri);
         }
 
-        public static SourceFileGrouping Rebuild(IFileExplorer fileExplorer, ArtifactDependencyResolver dependencyResolver, IRemoteArtifactRestorer restorer, IActiveSourceFileLookup workspace, ISourceFileFactory sourceFileFactory, SourceFileGrouping current)
+        public static SourceFileGrouping Rebuild(IFileExplorer fileExplorer, ArtifactDependencyResolver dependencyResolver, IRemoteArtifactRestorer restorer, IActiveSourceFileLookup workspace, ISourceFileFactory sourceFileFactory, BicepEnvironmentSettings environmentSettings, SourceFileGrouping current)
         {
-            var builder = new SourceFileGroupingBuilder(fileExplorer, dependencyResolver, restorer, workspace, sourceFileFactory, current);
+            var builder = new SourceFileGroupingBuilder(fileExplorer, dependencyResolver, restorer, workspace, sourceFileFactory, environmentSettings, current);
 
             var sourceFilesRequiringRestore = new HashSet<ISourceFile>();
             foreach (var (syntax, dependency) in current.ArtifactLookup.Where(x => SourceFileGrouping.ShouldRestore(x.Value)))
@@ -282,7 +287,7 @@ namespace Bicep.Core.SourceGraph
         private ArtifactDependency GetArtifactDependency(BicepSourceFile referencingFile, IArtifactReferenceSyntax? referenceSyntax, ArtifactReference artifactReference) => artifactReference switch
         {
             // Local files are loaded directly; they are never restored.
-            LocalArtifactReference local => LocalArtifactLoader.TryOpen(local, referencingFile.LoadFeatures().CacheRootDirectory).IsSuccess(out var artifact, out var errorBuilder)
+            LocalArtifactReference local => LocalArtifactLoader.TryOpen(local, this.environmentSettings.ArtifactCacheDirectory).IsSuccess(out var artifact, out var errorBuilder)
                 ? new ArtifactDependency.Loaded(referencingFile, referenceSyntax, artifact)
                 : new ArtifactDependency.Failed(referencingFile, referenceSyntax, local, errorBuilder),
             RemoteArtifactReference remote => restorer.GetRestoreState(remote) switch

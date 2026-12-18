@@ -19,7 +19,6 @@ using Bicep.IO.FileSystem;
 using Bicep.Local.Deploy.Azure;
 using Bicep.Local.Deploy.Extensibility;
 using Microsoft.Extensions.DependencyInjection;
-using Environment = Bicep.Core.Utils.Environment;
 using LocalFileSystem = System.IO.Abstractions.FileSystem;
 
 namespace Bicep.Cli.Helpers;

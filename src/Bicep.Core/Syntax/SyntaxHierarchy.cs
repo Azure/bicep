@@ -34,6 +34,9 @@ namespace Bicep.Core.Syntax
             return parent;
         }
 
+        public bool TryGetParent(SyntaxBase node, out SyntaxBase? parent)
+            => this.parentMap.TryGetValue(node, out parent);
+
         public bool IsDescendant(SyntaxBase node, SyntaxBase potentialAncestor)
         {
             var current = node;

@@ -76,7 +76,7 @@ public class ExtensionsConfigurationTests
             }
             """));
 
-        var configManager = new BicepConfigurationManager(fileSet.FileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
+        var configManager = BicepTestConstants.CreateConfigurationManager(fileSet.FileExplorer);
         var config = configManager.GetEffectiveConfiguration(fileSet.GetUri("main.bicep"));
 
         config.GetDiagnostics().Should().BeEmpty();

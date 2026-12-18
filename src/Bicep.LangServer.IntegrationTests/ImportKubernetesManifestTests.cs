@@ -33,7 +33,7 @@ namespace Bicep.LangServer.IntegrationTests
             using var helper = await LanguageServerHelper.StartServer(
                 this.TestContext,
                 options => { },
-                services => services.WithFeatureOverrides(new(TestContext)));
+                services => services.WithArtifactCache(TestContext));
             var client = helper.Client;
 
             var response = await client.SendRequest(new ImportKubernetesManifestRequest(yamlFile.OutputFilePath), default);

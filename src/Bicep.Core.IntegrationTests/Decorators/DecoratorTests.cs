@@ -346,7 +346,7 @@ resource sqlServer 'Microsoft.Sql/servers@2021-11-01' = {
         public void Constant_decorator_arguments_must_be_block_expressions()
         {
             var result = CompilationHelper.Compile(
-                new ServiceBuilder().WithFeatureOverrides(new(TestContext, UserDefinedConstraintsEnabled: true)),
+                new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(UserDefinedConstraintsEnabled: true)),
                 """
                 param env 'dev'|'prod'
 

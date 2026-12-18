@@ -8,6 +8,7 @@ using System.Text.Json;
 using Azure.Core;
 using Bicep.Cli.Arguments;
 using Bicep.Cli.Constants;
+using Bicep.Core;
 using Bicep.Core.Artifacts;
 using Bicep.Core.Artifacts.Codecs;
 using Bicep.Core.Artifacts.Packages;

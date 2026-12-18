@@ -18,7 +18,7 @@ using Bicep.Cli.Logging;
 using Bicep.Cli.Services;
 using Bicep.Core;
 using Bicep.Core.Emit;
-using Bicep.Core.Features;
+using Bicep.Core.Configuration;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Tracing;
 using Bicep.Core.Utils;
@@ -63,19 +63,20 @@ namespace Bicep.Cli
 
                 Console.OutputEncoding = TemplateEmitter.UTF8EncodingWithoutBom;
 
-                if (FeatureProvider.TracingEnabled)
-                {
-                    Trace.Listeners.Add(new TextWriterTraceListener(Console.Error));
-                }
-
-                using var azureEventSourceListener = FeatureProvider.TracingEnabled
-                    ? (IDisposable?)AzureEventSourceListenerFactory.Create(FeatureProvider.TracingVerbosity)
-                    : null;
-
                 var program = new Program(new(
                     Input: new(Console.In, Console.IsInputRedirected),
                     Output: new(Console.Out, Console.IsOutputRedirected),
                     Error: new(Console.Error, Console.IsErrorRedirected)));
+
+                var settings = program.services.GetRequiredService<BicepEnvironmentSettings>();
+                if (settings.TracingEnabled)
+                {
+                    Trace.Listeners.Add(new TextWriterTraceListener(Console.Error));
+                }
+
+                using var azureEventSourceListener = settings.TracingEnabled
+                    ? (IDisposable?)AzureEventSourceListenerFactory.Create(settings.TracingVerbosity)
+                    : null;
 
                 return await program.RunAsync(args, cancellationToken);
             });
@@ -83,7 +84,8 @@ namespace Bicep.Cli
         public async Task<int> RunAsync(string[] args, CancellationToken cancellationToken)
         {
             var environment = services.GetRequiredService<IEnvironment>();
-            Trace.WriteLine($"Bicep version: {environment.GetVersionString()}, OS: {environment.CurrentPlatform?.ToString() ?? "unknown"}, Architecture: {environment.CurrentArchitecture}, CLI arguments: \"{string.Join(' ', args)}\"");
+            var bicepVersion = services.GetRequiredService<BicepVersionInfo>();
+            Trace.WriteLine($"Bicep version: {bicepVersion}, OS: {environment.CurrentPlatform?.ToString() ?? "unknown"}, Architecture: {environment.CurrentArchitecture}, CLI arguments: \"{string.Join(' ', args)}\"");
 
             var rootCommand = BuildCommandLine();
             var invocationConfig = new InvocationConfiguration
@@ -125,12 +127,11 @@ namespace Bicep.Cli
 
             rootCommand.SetAction(async (ParseResult pr, CancellationToken ct) =>
             {
-                var environment = services.GetRequiredService<IEnvironment>();
                 var unmatched = pr.UnmatchedTokens;
 
                 if (pr.GetValue(versionOption))
                 {
-                    CliInfoPrinter.PrintVersion(io, environment);
+                    CliInfoPrinter.PrintVersion(io, services.GetRequiredService<BicepVersionInfo>());
                     return 0;
                 }
 

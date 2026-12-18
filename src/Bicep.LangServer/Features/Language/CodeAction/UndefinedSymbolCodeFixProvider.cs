@@ -6,7 +6,7 @@ using Bicep.Core.CodeAction;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;
 using Bicep.Core.Parsing;
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.PrettyPrint;
 using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
@@ -38,7 +38,7 @@ public class UndefinedSymbolCodeFixProvider(IReadOnlyList<IDiagnostic> overlappi
 
         var results = new List<CodeFix>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var prettyPrintContext = PrettyPrinterV2Context.From(semanticModel);
+        var prettyPrintContext = PrettyPrinterContext.From(semanticModel);
 
         foreach (var diagnostic in undefinedDiagnostics)
         {
@@ -99,7 +99,7 @@ public class UndefinedSymbolCodeFixProvider(IReadOnlyList<IDiagnostic> overlappi
 
     private static IEnumerable<CodeFix> CreateQuickFixes(
         SemanticModel semanticModel,
-        PrettyPrinterV2Context prettyPrintContext,
+        PrettyPrinterContext prettyPrintContext,
         StatementSyntax parentStatement,
         string name,
         string parameterTypeString,
@@ -162,7 +162,7 @@ public class UndefinedSymbolCodeFixProvider(IReadOnlyList<IDiagnostic> overlappi
 
     private static CodeFix CreateDeclarationFix(
         BicepSourceFile sourceFile,
-        PrettyPrinterV2Context prettyPrintContext,
+        PrettyPrinterContext prettyPrintContext,
         StatementSyntax parentStatement,
         string title,
         StatementSyntax declarationSyntax)
@@ -179,13 +179,13 @@ public class UndefinedSymbolCodeFixProvider(IReadOnlyList<IDiagnostic> overlappi
 
     private static string FormatDeclaration(
         StatementSyntax declarationSyntax,
-        PrettyPrinterV2Context prettyPrintContext,
+        PrettyPrinterContext prettyPrintContext,
         bool insertNewlineBefore,
         bool insertNewlineAfter)
     {
-        var rawText = PrettyPrinterV2.Print(declarationSyntax, prettyPrintContext);
+        var rawText = PrettyPrinter.Print(declarationSyntax, prettyPrintContext);
         var reparsed = new Parser(rawText).Program();
-        var declarationText = PrettyPrinterV2.Print(reparsed, prettyPrintContext).TrimEnd() + prettyPrintContext.Newline;
+        var declarationText = PrettyPrinter.Print(reparsed, prettyPrintContext).TrimEnd() + prettyPrintContext.Newline;
 
         if (insertNewlineBefore)
         {

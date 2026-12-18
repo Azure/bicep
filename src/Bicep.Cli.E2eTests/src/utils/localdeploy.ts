@@ -60,7 +60,7 @@ const supportedConfigurations: ExtensionConfiguration[] = [
 export function platformSupportsLocalDeploy() {
   const cliDotnetRid = process.env.BICEP_CLI_DOTNET_RID;
 
-  // We don't have an easy way of running this test for linux-musl-x64 RID, so skip for now.
+  // We don't have an easy way of running this test for the linux-musl RIDs, so skip for now.
   return !cliDotnetRid || supportedConfigurations.map((x) => x.dotnetRid).includes(cliDotnetRid);
 }
 

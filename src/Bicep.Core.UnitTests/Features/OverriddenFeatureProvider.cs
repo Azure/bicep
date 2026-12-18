@@ -17,9 +17,6 @@ public class OverriddenFeatureProvider : IFeatureProvider
         this.overrides = overrides;
     }
 
-    public string AssemblyVersion => overrides.AssemblyVersion ?? features.AssemblyVersion;
-
-    public IDirectoryHandle CacheRootDirectory => overrides.CacheRootDirectory ?? features.CacheRootDirectory;
 
     public bool OciEnabled => overrides.OciEnabled ?? features.OciEnabled;
 
@@ -28,8 +25,6 @@ public class OverriddenFeatureProvider : IFeatureProvider
     public bool ResourceTypedParamsAndOutputsEnabled => overrides.ResourceTypedParamsAndOutputsEnabled ?? features.ResourceTypedParamsAndOutputsEnabled;
 
     public bool SourceMappingEnabled => overrides.SourceMappingEnabled ?? features.SourceMappingEnabled;
-
-    public bool LegacyFormatterEnabled => overrides.LegacyFormatterEnabled ?? features.LegacyFormatterEnabled;
 
     public bool TestFrameworkEnabled => overrides.TestFrameworkEnabled ?? features.TestFrameworkEnabled;
 

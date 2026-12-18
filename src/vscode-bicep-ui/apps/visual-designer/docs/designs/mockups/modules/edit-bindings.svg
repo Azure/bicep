@@ -1,0 +1,72 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="476" viewBox="0 0 896 476" role="img" aria-labelledby="title desc">
+  <title id="title">Repair a missing argument and override the region for one call</title>
+  <desc id="desc">The network call needs a string addressPrefix. The combined draft adds a caller parameter reference and changes location to the literal eastus. Only main.bicep is edited.</desc>
+  <defs>
+    <g id="codicon-arrow-left"><path d="M13.5 8.00023H3.70701L7.85301 3.85423C8.04801 3.65923 8.04801 3.34223 7.85301 3.14723C7.65801 2.95223 7.34101 2.95223 7.14601 3.14723L2.14601 8.14723C1.95101 8.34223 1.95101 8.65923 2.14601 8.85423L7.14601 13.8542C7.24401 13.9522 7.37201 14.0002 7.50001 14.0002C7.62801 14.0002 7.75601 13.9512 7.85401 13.8542C8.04901 13.6592 8.04901 13.3422 7.85401 13.1472L3.70801 9.00123H13.501C13.777 9.00123 14.001 8.77723 14.001 8.50123C14.001 8.22523 13.777 8.00123 13.501 8.00123L13.5 8.00023Z"/></g>
+    <style>
+      text { font: 15px "Segoe UI", sans-serif; fill: #e4e4e7 }
+      .bold { font-weight: 600 }
+      .hint { font-size: 13px; fill: #b3b7c0 }
+      .link { fill: #82c3ff }
+      .error { fill: #ffabab }
+      .code { font: 14px Consolas, monospace }
+    </style>
+    <g id="panel">
+      <rect width="400" height="440" rx="12" fill="#262626" stroke="#474747"/>
+      <text x="380" y="32" class="hint" text-anchor="end">main.bicep</text>
+      <path d="M0 50h400M0 382h400" stroke="#474747"/>
+    </g>
+  </defs>
+  <rect width="896" height="476" rx="12" fill="#1a1a1a"/>
+  <g transform="translate(24 18)">
+    <use href="#panel"/>
+    <text x="20" y="32" class="bold">Module call &#183; network</text>
+    <text x="20" y="86" class="bold">Arguments</text>
+    <text x="380" y="86" text-anchor="end" class="hint error">1 missing</text>
+    <text x="20" y="123">location</text>
+    <rect x="20" y="134" width="360" height="38" rx="6" fill="#1a1a1a" stroke="#555"/>
+    <rect x="26" y="140" width="140" height="26" rx="5" fill="#224566" stroke="#426b91"/>
+    <text x="36" y="158" class="hint link">param: location</text>
+    <text x="350" y="158" class="link" style="font-style:italic">fx</text>
+    <text x="20" y="209">addressPrefix</text>
+    <text x="380" y="209" text-anchor="end" class="hint">Required string</text>
+    <rect x="20" y="220" width="360" height="38" rx="6" fill="#1a1a1a" stroke="#ff9090" stroke-width="1.5"/>
+    <text x="34" y="244" class="hint">Enter a value or choose an expression</text>
+    <text x="350" y="244" class="link" style="font-style:italic">fx</text>
+    <text x="20" y="281" class="hint error">This module requires an address prefix.</text>
+    <text x="20" y="323">tags</text>
+    <text x="20" y="349" class="hint">Using module default</text>
+    <text x="380" y="343" text-anchor="end" class="link">Override</text>
+    <text x="20" y="417" class="link">Go to Source</text>
+  </g>
+  <g transform="translate(472 18)">
+    <use href="#panel"/>
+    <use href="#codicon-arrow-left" transform="translate(21 17) scale(1.25)" fill="#a1a1aa"/>
+    <text x="54" y="32" class="bold">Review 2 changes</text>
+    <text x="20" y="86" class="bold">network.params.addressPrefix</text>
+    <text x="380" y="86" text-anchor="end" class="hint link">Revert</text>
+    <rect x="1" y="102" width="398" height="36" fill="#1c3d2a"/>
+    <rect x="1" y="102" width="33" height="36" fill="#245436"/>
+    <text x="17" y="125" class="code" text-anchor="middle" style="fill:#a5e9bb">+</text>
+    <text x="48" y="125" class="code" style="fill:#a5e9bb">addressPrefix: addressPrefix</text>
+    <text x="20" y="185" class="bold">network.params.location</text>
+    <text x="380" y="185" text-anchor="end" class="hint link">Revert</text>
+    <rect x="1" y="201" width="398" height="36" fill="#492929"/>
+    <rect x="1" y="237" width="398" height="36" fill="#1c3d2a"/>
+    <rect x="1" y="201" width="33" height="36" fill="#633333"/>
+    <rect x="1" y="237" width="33" height="36" fill="#245436"/>
+    <text x="17" y="224" class="code" text-anchor="middle" style="fill:#ffb6b6">-</text>
+    <text x="17" y="260" class="code" text-anchor="middle" style="fill:#a5e9bb">+</text>
+    <text x="48" y="224" class="code">location: <tspan fill="#ffb6b6" font-weight="600">location</tspan></text>
+    <text x="48" y="260" class="code">location: <tspan fill="#a5e9bb" font-weight="600">'eastus'</tspan></text>
+    <text x="20" y="321" class="bold">Only this call changes.</text>
+    <text x="20" y="346" class="hint">The definition in network.bicep stays unchanged.</text>
+    <text x="20" y="417" class="hint">One undo step</text>
+    <rect x="192" y="394" width="84" height="34" rx="5" fill="#404040"/>
+    <text x="234" y="416" text-anchor="middle">Discard</text>
+    <rect x="284" y="394" width="96" height="34" rx="5" fill="#82c3ff"/>
+    <text x="332" y="416" text-anchor="middle" class="bold" style="fill:#102538">Apply all</text>
+  </g>
+</svg>

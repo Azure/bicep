@@ -1080,7 +1080,7 @@ param myParam string
     [TestMethod]
     public void Resource_derived_type_should_compile_successfully()
     {
-        var result = CompilationHelper.Compile(new UnitTests.ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+        var result = CompilationHelper.Compile(new UnitTests.ServiceBuilder().WithArtifactCache(TestContext),
             """
             type myType = resourceInput<'Microsoft.Storage/storageAccounts@2022-09-01'>.name
             """);
@@ -1102,7 +1102,7 @@ param myParam string
     [TestMethod]
     public void Resource_derived_type_should_compile_successfully_with_namespace_qualified_syntax()
     {
-        var result = CompilationHelper.Compile(new UnitTests.ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+        var result = CompilationHelper.Compile(new UnitTests.ServiceBuilder().WithArtifactCache(TestContext),
             """
             var resource = 'foo'
             type myType = sys.resourceInput<'Microsoft.Storage/storageAccounts@2022-09-01'>.name
@@ -1125,7 +1125,7 @@ param myParam string
     [TestMethod]
     public void Param_with_resource_derived_type_can_be_loaded()
     {
-        var result = CompilationHelper.Compile(new UnitTests.ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+        var result = CompilationHelper.Compile(new UnitTests.ServiceBuilder().WithArtifactCache(TestContext),
             ("main.bicep", """
                 param location string = resourceGroup().location
 
@@ -1178,7 +1178,7 @@ param myParam string
     [TestMethod]
     public void Param_with_resource_derived_type_property_can_be_loaded()
     {
-        var result = CompilationHelper.Compile(new UnitTests.ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+        var result = CompilationHelper.Compile(new UnitTests.ServiceBuilder().WithArtifactCache(TestContext),
             ("main.bicep", """
                 @minLength(2)
                 param saName string
@@ -1234,7 +1234,7 @@ param myParam string
     [TestMethod]
     public void Output_with_resource_derived_type_can_be_loaded()
     {
-        var result = CompilationHelper.Compile(new UnitTests.ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+        var result = CompilationHelper.Compile(new UnitTests.ServiceBuilder().WithArtifactCache(TestContext),
             ("main.bicep", """
                 module mod 'mod.json' = {
                     name: 'mod'
@@ -1412,7 +1412,7 @@ param myParam string
     public void Type_property_access_can_be_used_on_resource_derived_types()
     {
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+            new ServiceBuilder().WithArtifactCache(TestContext),
             ("main.bicep", """
                 type storageAccountName = resourceInput<'Microsoft.Storage/storageAccounts@2022-09-01'>.name
                 """));
@@ -1433,7 +1433,7 @@ param myParam string
     [TestMethod]
     public void Type_property_access_resolves_refs_and_traverses_imports()
     {
-        var result = CompilationHelper.Compile(new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+        var result = CompilationHelper.Compile(new ServiceBuilder().WithArtifactCache(TestContext),
             ("types.bicep", """
                 @export()
                 type myObject = {
@@ -1479,7 +1479,7 @@ param myParam string
     [TestMethod]
     public void Sealed_decorator_is_blocked_on_resource_derived_types_reached_through_imports()
     {
-        var result = CompilationHelper.Compile(new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+        var result = CompilationHelper.Compile(new ServiceBuilder().WithArtifactCache(TestContext),
             ("types.bicep", """
                 @export()
                 type saProperties = resourceInput<'Microsoft.Storage/storageAccounts@2022-09-01'>.properties
@@ -1677,7 +1677,7 @@ param myParam string
     public void Type_additional_properties_access_can_be_used_on_resource_derived_types()
     {
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+            new ServiceBuilder().WithArtifactCache(TestContext),
             ("main.bicep", """
                 type tag = resourceInput<'Microsoft.Resources/tags@2022-09-01'>.properties.tags.*
                 """));
@@ -1698,7 +1698,7 @@ param myParam string
     [TestMethod]
     public void Type_additional_properties_access_resolves_refs_and_traverses_imports()
     {
-        var result = CompilationHelper.Compile(new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+        var result = CompilationHelper.Compile(new ServiceBuilder().WithArtifactCache(TestContext),
             ("types.bicep", """
                 type tagsDict = {
                   *: resourceInput<'Microsoft.Resources/tags@2022-09-01'>.properties.tags
@@ -1787,7 +1787,7 @@ param myParam string
     public void Type_element_access_can_be_used_on_resource_derived_types()
     {
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+            new ServiceBuilder().WithArtifactCache(TestContext),
             ("main.bicep", """
                 type storageAccountName = resourceInput<'Microsoft.KeyVault/vaults@2022-07-01'>.properties.accessPolicies[*]
                 """));
@@ -1808,7 +1808,7 @@ param myParam string
     [TestMethod]
     public void Type_element_access_resolves_refs_and_traverses_imports()
     {
-        var result = CompilationHelper.Compile(new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+        var result = CompilationHelper.Compile(new ServiceBuilder().WithArtifactCache(TestContext),
             ("types.bicep", """
                 @export()
                 type accessPolicy = resourceInput<'Microsoft.KeyVault/vaults@2022-07-01'>.properties.accessPolicies[*]
@@ -1861,7 +1861,7 @@ param myParam string
     [TestMethod]
     public void Using_a_complete_resource_body_as_a_type_should_not_throw_exception()
     {
-        var result = CompilationHelper.Compile(new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+        var result = CompilationHelper.Compile(new ServiceBuilder().WithArtifactCache(TestContext),
             ("main.bicep", """
                 param subnets resourceInput<'Microsoft.Network/virtualNetworks/subnets@2023-09-01'>[]
                 """));
@@ -1876,7 +1876,7 @@ param myParam string
     [TestMethod]
     public void Resource_derived_type_nullability_should_be_preserved_when_loading_from_ARM_JSON()
     {
-        var result = CompilationHelper.Compile(new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+        var result = CompilationHelper.Compile(new ServiceBuilder().WithArtifactCache(TestContext),
             ("main.bicep", """
                 module mod 'mod.json' = {
                     name: 'mod'
@@ -1909,7 +1909,7 @@ param myParam string
     public void Issue_14869()
     {
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+            new ServiceBuilder().WithArtifactCache(TestContext),
             ("main.bicep", """
                 param container resourceInput<'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15'>.properties.resource.indexingPolicy
 
@@ -1941,7 +1941,7 @@ param myParam string
     public void Parameterized_types_should_require_parameterization()
     {
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+            new ServiceBuilder().WithArtifactCache(TestContext),
             """type t = resourceInput""");
 
         result.ExcludingLinterDiagnostics().Should().HaveDiagnostics([
@@ -1953,7 +1953,7 @@ param myParam string
     public void Resource_input_type_should_raise_no_diagnostic_when_resource_writeOnly_property_accessed()
     {
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+            new ServiceBuilder().WithArtifactCache(TestContext),
             """
                 param orderProperties resourceInput<'Microsoft.Capacity/reservationOrders@2022-11-01'>.properties
 
@@ -1994,7 +1994,7 @@ param myParam string
     public void Assignment_to_readOnly_property_diagnostic_should_not_be_raised_when_resourceInput_typed_param_is_assigned_to_resource_input()
     {
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+            new ServiceBuilder().WithArtifactCache(TestContext),
             """
                 param siteProperties resourceInput<'Microsoft.Web/sites@2022-09-01'>.properties
 
@@ -2012,7 +2012,7 @@ param myParam string
     public void Assignment_to_readOnly_property_diagnostic_should_not_be_raised_when_resource_output_is_assigned_to_resourceOutput_typed_target()
     {
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+            new ServiceBuilder().WithArtifactCache(TestContext),
             """
                 param siteProperties resourceInput<'Microsoft.Web/sites@2022-09-01'>.properties
 
@@ -2032,7 +2032,7 @@ param myParam string
     public void Assignment_to_readOnly_property_diagnostic_should_be_raised_when_resource_output_is_assigned_to_resourceInput_typed_target()
     {
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+            new ServiceBuilder().WithArtifactCache(TestContext),
             """
                 param siteProperties resourceInput<'Microsoft.Web/sites@2022-09-01'>.properties
 
@@ -2059,7 +2059,7 @@ param myParam string
     public void Parameterized_type_recursion_raises_diagnostic(string template)
     {
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+            new ServiceBuilder().WithArtifactCache(TestContext),
             template);
 
         result.Should().HaveDiagnostics(new[]
@@ -2084,7 +2084,7 @@ param myParam string
         string pathToAnyTypeNode)
     {
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+            new ServiceBuilder().WithArtifactCache(TestContext),
             template);
 
         result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
@@ -2201,7 +2201,7 @@ param myParam string
     public void User_defined_validator_can_be_attached_to_a_parameter_statement()
     {
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext, UserDefinedConstraintsEnabled: true)),
+            new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(UserDefinedConstraintsEnabled: true)),
             """
             @validate(x => startsWith(x, 'foo'), 'Should have started with \'foo\'')
             param foo string
@@ -2217,7 +2217,7 @@ param myParam string
     public void User_defined_validator_checks_lambda_type_against_declared_type()
     {
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext, UserDefinedConstraintsEnabled: true)),
+            new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(UserDefinedConstraintsEnabled: true)),
             """
             @validate(x => startsWith(x, 'foo'))
             param foo int
@@ -2233,7 +2233,7 @@ param myParam string
     public void User_defined_validator_disallows_runtime_expressions()
     {
         var result = CompilationHelper.Compile(
-            new ServiceBuilder().WithFeatureOverrides(new(TestContext, UserDefinedConstraintsEnabled: true)),
+            new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(UserDefinedConstraintsEnabled: true)),
             """
             resource sa 'Microsoft.Storage/storageAccounts@2025-01-01' existing = {
               name: 'acct'

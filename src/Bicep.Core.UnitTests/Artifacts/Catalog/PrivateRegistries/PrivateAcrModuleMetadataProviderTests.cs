@@ -264,8 +264,8 @@ namespace Bicep.Core.UnitTests.Artifacts.Catalog.PrivateRegistries
                 .WithContainerRegistryClientFactory(clientFactory);
 
             var fileExplorer = new FileSystemFileExplorer(fileSystem);
-            var configurationManager = new BicepConfigurationManager(fileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
-            var featureProviderFactory = new OverriddenFeatureProviderFactory(new FeatureProviderFactory(configurationManager, fileExplorer), BicepTestConstants.FeatureOverrides);
+            var configurationManager = BicepTestConstants.CreateConfigurationManager(fileExplorer);
+            var featureProviderFactory = new OverriddenFeatureProviderFactory(BicepTestConstants.CreateFeatureProviderFactory(configurationManager, fileExplorer), BicepTestConstants.FeatureOverrides);
 
             await RegistryHelper.PublishExtensionToRegistryAsync(services.Build(), "br:registry.contoso.io/test/repo1:v1", new BinaryData(""));
             await RegistryHelper.PublishExtensionToRegistryAsync(services.Build(), "br:registry.contoso.io/test/repo1:v2", new BinaryData(""));
@@ -301,8 +301,8 @@ namespace Bicep.Core.UnitTests.Artifacts.Catalog.PrivateRegistries
                 .WithContainerRegistryClientFactory(clientFactory);
 
             var fileExplorer = new FileSystemFileExplorer(fileSystem);
-            var configurationManager = new BicepConfigurationManager(fileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
-            var featureProviderFactory = new OverriddenFeatureProviderFactory(new FeatureProviderFactory(configurationManager, fileExplorer), BicepTestConstants.FeatureOverrides);
+            var configurationManager = BicepTestConstants.CreateConfigurationManager(fileExplorer);
+            var featureProviderFactory = new OverriddenFeatureProviderFactory(BicepTestConstants.CreateFeatureProviderFactory(configurationManager, fileExplorer), BicepTestConstants.FeatureOverrides);
 
             // Only v2 is a module
             await RegistryHelper.PublishExtensionToRegistryAsync(services.Build(), "br:registry.contoso.io/test/repo1:v1", new BinaryData(""));

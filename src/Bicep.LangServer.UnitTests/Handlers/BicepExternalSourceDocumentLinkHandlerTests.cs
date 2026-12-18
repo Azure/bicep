@@ -56,10 +56,7 @@ namespace Bicep.LangServer.UnitTests.Handlers
             this.MockFileSystem = new();
 
             var mockFileExplorer = new FileSystemFileExplorer(this.MockFileSystem);
-            var mockConfigurationManager = new BicepConfigurationManager(mockFileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
-            var featureProviderFactory = new FeatureProviderFactory(mockConfigurationManager, mockFileExplorer);
-
-            this.CacheRootDirectory = featureProviderFactory.GetFeatureProvider(new IOUri("file", "", "/dummy.bicep")).CacheRootDirectory;
+            this.CacheRootDirectory = mockFileExplorer.GetDirectory(BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap().Uri);
         }
 
         private void ResetModuleCache()
@@ -72,9 +69,7 @@ namespace Bicep.LangServer.UnitTests.Handlers
             return new ServiceBuilder()
                 .WithContainerRegistryClientFactory(clientFactory)
                 .WithFileSystem(MockFileSystem)
-                .WithFeatureProviderFactory(
-                    BicepTestConstants.CreateFeatureProviderFactory(new FeatureProviderOverrides(CacheRootDirectory: CacheRootDirectory))
-                )
+                .WithArtifactCache(CacheRootDirectory)
                 .WithTemplateSpecClientFactory(BicepTestConstants.TemplateSpecClientFactory)
                 ;
         }

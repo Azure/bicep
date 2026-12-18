@@ -29,15 +29,13 @@ namespace Bicep.Core.Configuration
 
         IBicepAnalyzersConfiguration Analyzers { get; }
 
-        IBicepFormattingConfiguration Formatting { get; }
+        FormattingConfiguration Formatting { get; }
 
         IBicepDocumentationConfiguration Documentation { get; }
 
         IBicepCompilerConfiguration Compiler { get; }
 
         ExperimentalFeaturesEnabled ExperimentalFeaturesEnabled { get; }
-
-        string? CacheRootDirectory { get; }
 
         bool ExperimentalFeaturesWarning { get; }
 

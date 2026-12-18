@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 using System.IO.Pipelines;
+using Bicep.Core;
 using Bicep.Core.Configuration;
 using Bicep.Core.RegistryClients.Oci;
 using Bicep.Core.Tracing;
@@ -52,6 +53,7 @@ namespace Bicep.LangServer.IntegrationTests
                     .WithOutput(clientPipe.Writer)
                     .WithServices(services => services
                         .AddSingleton(mockRestoreScheduler.Object)
+                        .AddSingleton(BicepVersionInfo.Development)
                         .AddSingleton<RegistryConfiguration>(BicepTestConstants.TestRegistryConfiguration))
                     .WithServices(services => onRegisterServices?.Invoke(services)));
             var _ = server.RunAsync(CancellationToken.None); // do not wait on this async method, or you'll be waiting a long time!

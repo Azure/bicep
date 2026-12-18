@@ -1,8 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using Bicep.Core.Configuration;
 using Bicep.Core.Parsing;
-using Bicep.Core.PrettyPrintV2;
 using Bicep.Core.Semantics;
 using Bicep.Core.Syntax;
 using Bicep.Core.Text;
@@ -80,7 +80,7 @@ public class DecoratorCodeFixProvider : ICodeFixProvider
 
     public static CodeReplacement CreateCodeReplacement(SemanticModel model, DecorableSyntax syntax, DecoratorSyntax decorator)
     {
-        var formatting = model.Configuration.Formatting.Data;
+        var formatting = model.Configuration.Formatting;
         var newline = formatting.NewlineKind.ToEscapeSequence();
         var position = syntax.Span.Position;
         var (_, character) = TextCoordinateConverter.GetPosition(model.SourceFile.LineStarts, position);

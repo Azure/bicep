@@ -348,6 +348,29 @@ name: 'Premium_LRS'
         }
 
         [TestMethod]
+        public async Task FullTemplate_ParameterValueInsteadOfType_ShouldGiveActionableError()
+        {
+            const string json = """
+                {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "contentVersion": "1.0.0.0",
+                  "parameters": {
+                    "name": {
+                      "value": "string"
+                    }
+                  },
+                  "resources": []
+                }
+                """;
+
+            await TestDecompileForPaste(
+                json,
+                expectedPasteType: PasteType.FullTemplate,
+                expectedBicep: null,
+                expectedErrorMessage: "[5:11]: Parameter 'name' is missing the required 'type' property. ARM template parameters must declare a type, for example \"type\": \"string\".");
+        }
+
+        [TestMethod]
         public async Task FullTemplate_ButMissingParameter_ShouldGiveError()
         {
             const string json = @"

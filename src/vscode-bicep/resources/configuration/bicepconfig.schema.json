@@ -1082,11 +1082,6 @@
         }
       }
     },
-    "cacheRootDirectory": {
-      "type": "string",
-      "description": "Deprecated. Set the BICEP_ARTIFACT_CACHE_DIR environment variable to an absolute path instead, which takes precedence over this setting. The directory in which Bicep caches artifacts restored from registries.",
-      "deprecated": true
-    },
     "experimentalFeaturesWarning": {
       "type": "boolean",
       "description": "Controls whether the Bicep CLI displays a warning when experimental features are used. Defaults to true."
@@ -1122,7 +1117,8 @@
         },
         "legacyFormatter": {
           "type": "boolean",
-          "description": "Enables code formatting using the legacy formatter. See https://aka.ms/bicep/experimental-features#legacyformatter"
+          "description": "Accepted for compatibility. This setting has no effect because the legacy formatter has been removed.",
+          "deprecated": true
         },
         "testFramework": {
           "type": "boolean",

@@ -1,0 +1,95 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="600" viewBox="0 0 896 600" role="img" aria-labelledby="title desc">
+  <title id="title">Browse or search a large VM schema</title>
+  <desc id="desc">The left inspector is scrolled to the OS disk and two data disks. The right inspector searches all properties for storageAccountType. The pending OS disk size change remains in the footer in both views.</desc>
+  <defs>
+    <g id="vm"><defs><linearGradient id="f34d9569-2bd0-4002-8f16-3d01d8106cb5" x1="8.88" y1="12.21" x2="8.88" y2="0.21" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0078d4" /><stop offset="0.82" stop-color="#5ea0ef" /></linearGradient><linearGradient id="bdb45a0b-eb58-4970-a60a-fb2ce314f866" x1="8.88" y1="16.84" x2="8.88" y2="12.21" gradientUnits="userSpaceOnUse"><stop offset="0.15" stop-color="#ccc" /><stop offset="1" stop-color="#707070" /></linearGradient></defs><rect x="-0.12" y="0.21" width="18" height="12" rx="0.6" fill="url(#f34d9569-2bd0-4002-8f16-3d01d8106cb5)" /><polygon points="11.88 4.46 11.88 7.95 8.88 9.71 8.88 6.21 11.88 4.46" fill="#50e6ff" /><polygon points="11.88 4.46 8.88 6.22 5.88 4.46 8.88 2.71 11.88 4.46" fill="#c3f1ff" /><polygon points="8.88 6.22 8.88 9.71 5.88 7.95 5.88 4.46 8.88 6.22" fill="#9cebff" /><polygon points="5.88 7.95 8.88 6.21 8.88 9.71 5.88 7.95" fill="#c3f1ff" /><polygon points="11.88 7.95 8.88 6.21 8.88 9.71 11.88 7.95" fill="#9cebff" /><path d="M12.49,15.84c-1.78-.28-1.85-1.56-1.85-3.63H7.11c0,2.07-.06,3.35-1.84,3.63a1,1,0,0,0-.89,1h9A1,1,0,0,0,12.49,15.84Z" fill="url(#bdb45a0b-eb58-4970-a60a-fb2ce314f866)" /></g>
+    <g id="codicon-go-to-file"><path fill-rule="evenodd" clip-rule="evenodd" d="M8.58594 1.00098C8.98394 1.00098 9.36646 1.15943 9.64746 1.44043L12.5605 4.35352C12.8415 4.63552 13.001 5.01704 13.001 5.41504V13.001C13.001 14.106 12.106 15.001 11.001 15.001H5.00098C3.89599 15.001 3.00098 14.106 3.00098 13.001V6.00098H4.00098V13.001C4.00098 13.553 4.44899 14.001 5.00098 14.001H11.001C11.553 14.001 12.001 13.553 12.001 13.001V6.00098H9.50098C8.67299 6.00096 8.00098 5.32897 8.00098 4.50098V2.00098C7.99198 1.97699 7.98265 1.9527 7.97266 1.92871C7.89674 1.74704 7.78717 1.5812 7.64746 1.44238L7.20605 1.00098H8.58594ZM9 4.5C9 4.776 9.224 5 9.5 5H11.793L9 2.20703V4.5Z"/><path d="M4.5 0C4.63299 0 4.75952 0.0534683 4.85352 0.147461L6.85352 2.14746C6.90042 2.19336 6.93789 2.24775 6.96289 2.30859C6.98789 2.36959 7.00097 2.43498 7.00098 2.50098C7.00098 2.56698 6.98789 2.63236 6.96289 2.69336C6.93789 2.75323 6.90043 2.80956 6.85352 2.85547L4.85352 4.85547C4.75956 4.94917 4.63278 5.00195 4.5 5.00195C4.36722 5.00195 4.24044 4.94917 4.14648 4.85547C4.05248 4.76147 3.99902 4.63398 3.99902 4.50098C3.99903 4.36799 4.05249 4.24146 4.14648 4.14746L5.29297 3.00098H2.5C2.10201 3.00098 1.72045 3.15944 1.43945 3.44043C1.15846 3.72242 1.00001 4.10298 1 4.50098V5.50098C1 5.63398 0.947516 5.76147 0.853516 5.85547C0.759563 5.94817 0.632774 6.00098 0.5 6.00098C0.367225 6.00098 0.240437 5.94917 0.146484 5.85547C0.0534844 5.76147 0 5.63398 0 5.50098V4.50098C6.17892e-06 3.83799 0.263427 3.20239 0.732422 2.7334C1.20142 2.26441 1.83701 2.00098 2.5 2.00098H5.29297L4.14648 0.855469C4.05248 0.761469 3.99902 0.633977 3.99902 0.500977C3.99903 0.367985 4.05249 0.241455 4.14648 0.147461C4.24048 0.0534683 4.36701 0 4.5 0Z"/></g>
+    <g id="codicon-close"><path d="M8.70701 8.00001L12.353 4.35401C12.548 4.15901 12.548 3.84201 12.353 3.64701C12.158 3.45201 11.841 3.45201 11.646 3.64701L8.00001 7.29301L4.35401 3.64701C4.15901 3.45201 3.84201 3.45201 3.64701 3.64701C3.45201 3.84201 3.45201 4.15901 3.64701 4.35401L7.29301 8.00001L3.64701 11.646C3.45201 11.841 3.45201 12.158 3.64701 12.353C3.74501 12.451 3.87301 12.499 4.00101 12.499C4.12901 12.499 4.25701 12.45 4.35501 12.353L8.00101 8.70701L11.647 12.353C11.745 12.451 11.873 12.499 12.001 12.499C12.129 12.499 12.257 12.45 12.355 12.353C12.55 12.158 12.55 11.841 12.355 11.646L8.70901 8.00001H8.70701Z"/></g>
+    <g id="codicon-search"><path d="M10.0195 10.7266C9.06578 11.5217 7.83875 12 6.5 12C3.46243 12 1 9.53757 1 6.5C1 3.46243 3.46243 1 6.5 1C9.53757 1 12 3.46243 12 6.5C12 7.83875 11.5217 9.06578 10.7266 10.0195L13.8535 13.1464C14.0488 13.3417 14.0488 13.6583 13.8535 13.8536C13.6583 14.0488 13.3417 14.0488 13.1464 13.8536L10.0195 10.7266ZM11 6.5C11 4.01472 8.98528 2 6.5 2C4.01472 2 2 4.01472 2 6.5C2 8.98528 4.01472 11 6.5 11C8.98528 11 11 8.98528 11 6.5Z"/></g>
+    <style>
+      text { font: 15px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .strong { font-weight: 600 }
+      .hint { font-size: 13px; fill: #515c6d }
+      .blue { fill: #005b9e }
+      .line { fill: none; stroke: #515c6d; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+      .field { fill: #fff; stroke: #b8bfca }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <g id="down" transform="translate(-2 -4.5) scale(0.875)" fill="#4b5563"><path d="M3.14598 5.85423L7.64598 10.3542C7.84098 10.5492 8.15798 10.5492 8.35298 10.3542L12.853 5.85423C13.048 5.65923 13.048 5.34223 12.853 5.14723C12.658 4.95223 12.341 4.95223 12.146 5.14723L7.99998 9.29323L3.85398 5.14723C3.65898 4.95223 3.34198 4.95223 3.14698 5.14723C2.95198 5.34223 2.95098 5.65923 3.14598 5.85423Z"/></g>
+    <g id="right" transform="translate(-4.5 -2) scale(0.875)" fill="#4b5563"><path d="M6.14601 3.14579C5.95101 3.34079 5.95101 3.65779 6.14601 3.85279L10.292 7.99879L6.14601 12.1448C5.95101 12.3398 5.95101 12.6568 6.14601 12.8518C6.34101 13.0468 6.65801 13.0468 6.85301 12.8518L11.353 8.35179C11.548 8.15679 11.548 7.83979 11.353 7.64478L6.85301 3.14479C6.65801 2.94979 6.34101 2.95079 6.14601 3.14579Z"/></g>
+    <g id="panel">
+      <rect width="400" height="564" rx="12" fill="#fff" stroke="#cdd0d6"/>
+      <use href="#vm" transform="translate(20 16) scale(1.777778)"/>
+      <text x="65" y="30" class="strong">webVm</text>
+      <text x="65" y="49" class="hint">virtualMachines</text>
+      <use href="#codicon-go-to-file" x="321" y="23" fill="#4b5563"/>
+    <use href="#codicon-close" x="366" y="23" fill="#4b5563"/>
+      <rect x="20" y="65" width="360" height="36" rx="6" class="field"/>
+      <use href="#codicon-search" x="33" y="75" fill="#4b5563"/>
+      <path d="M0 502h400" stroke="#cdd0d6"/>
+      <text x="20" y="538" class="blue">Review 1 change</text>
+      <rect x="204" y="516" width="84" height="34" rx="5" fill="#eceef1"/>
+      <text x="246" y="538" text-anchor="middle">Discard</text>
+      <rect x="296" y="516" width="84" height="34" rx="5" fill="#006bbe"/>
+      <text x="338" y="538" text-anchor="middle" class="strong" style="fill:#fff">Apply</text>
+    </g>
+  </defs>
+  <rect width="896" height="600" rx="12" fill="#f4f5f7"/>
+  <rect width="896" height="600" fill="url(#dots)"/>
+  <path d="M448 0v600" stroke="#d4d6db"/>
+  <g transform="translate(24 18)">
+    <use href="#panel"/>
+    <text x="60" y="88" class="hint">Search all properties</text>
+    <text x="20" y="131" class="strong blue">Configured</text>
+    <text x="130" y="131" class="hint">All</text>
+    <path d="M0 144h400" stroke="#dce0e5"/>
+    <path d="M20 144h78" stroke="#0078d4" stroke-width="2"/>
+    <rect x="392" y="247" width="4" height="99" rx="2" fill="#a9b2be"/>
+    <use href="#down" x="20" y="168"/>
+    <text x="42" y="176" class="strong">Storage profile</text>
+    <text x="380" y="176" class="hint blue" text-anchor="end">1 change</text>
+    <text x="20" y="210" class="hint">OS disk size</text>
+    <text x="380" y="210" class="hint blue" text-anchor="end">Was 128 GiB</text>
+    <rect x="20" y="220" width="360" height="36" rx="6" fill="#fff" stroke="#0078d4" stroke-width="1.5"/>
+    <text x="32" y="243">256</text>
+    <text x="366" y="243" class="hint" text-anchor="end">GiB</text>
+    <text x="20" y="286">Managed disk</text>
+    <text x="354" y="286" class="hint" text-anchor="end">Premium_LRS</text>
+    <use href="#right" x="370" y="276"/>
+    <path d="M20 304h360M20 406h360" stroke="#e1e5eb"/>
+    <text x="20" y="333" class="strong">Data disks</text>
+    <text x="380" y="333" class="hint blue" text-anchor="end">+ Add disk</text>
+    <text x="20" y="362">dataDisk01</text>
+    <text x="20" y="384" class="hint">LUN 0 &#183; 256 GiB &#183; StandardSSD_LRS</text>
+    <use href="#right" x="370" y="367"/>
+    <text x="20" y="437">dataDisk02</text>
+    <text x="20" y="459" class="hint">LUN 1 &#183; 512 GiB</text>
+    <use href="#right" x="370" y="442"/>
+    <path d="M20 479h360" stroke="#e1e5eb"/>
+  </g>
+  <g transform="translate(472 18)">
+    <use href="#panel"/>
+    <rect x="20" y="65" width="360" height="36" rx="6" fill="none" stroke="#0078d4" stroke-width="1.5"/>
+    <text x="60" y="88">storageAccountType</text>
+    <use href="#codicon-close" x="351" y="75" fill="#4b5563"/>
+    <text x="20" y="131" class="hint">3 matches across all properties</text>
+    <path d="M0 144h400" stroke="#dce0e5"/>
+    <text x="20" y="176" class="strong">Configured</text>
+    <rect x="12" y="190" width="376" height="78" rx="7" fill="#edf6ff" stroke="#0078d4"/>
+    <text x="24" y="219" class="strong">storageAccountType</text>
+    <text x="376" y="219" class="hint" text-anchor="end">Premium_LRS</text>
+    <text x="24" y="246" class="hint">Storage profile &#8250; OS disk &#8250; Managed disk</text>
+    <text x="24" y="304" class="strong">storageAccountType</text>
+    <text x="376" y="304" class="hint" text-anchor="end">StandardSSD_LRS</text>
+    <text x="24" y="331" class="hint">Storage profile &#8250; dataDisk01 (LUN 0) &#8250; Managed disk</text>
+    <path d="M20 359h360" stroke="#dce0e5"/>
+    <text x="20" y="391" class="strong">Not configured</text>
+    <text x="24" y="430" class="strong">storageAccountType</text>
+    <text x="376" y="430" class="blue" text-anchor="end">+ Add</text>
+    <text x="24" y="457" class="hint">Storage profile &#8250; dataDisk02 (LUN 1) &#8250; Managed disk</text>
+  </g>
+</svg>

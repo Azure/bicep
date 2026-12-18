@@ -3,7 +3,12 @@
 
 import type { Box } from "@/lib/math";
 
-import { useGetPanZoomDimensions, useGetPanZoomTransform, usePanZoomControl } from "@vscode-bicep-ui/components";
+import {
+  useGetPanZoomCommandRevision,
+  useGetPanZoomDimensions,
+  useGetPanZoomTransform,
+  usePanZoomControl,
+} from "@vscode-bicep-ui/components";
 import { useAtomCallback } from "jotai/utils";
 import { animate } from "motion";
 import { useCallback, useEffect, useRef } from "react";
@@ -37,6 +42,7 @@ function transformsEqual(a: CameraTransform, b: CameraTransform): boolean {
 export function useFitViewToBounds() {
   const getPanZoomDimensions = useGetPanZoomDimensions();
   const getPanZoomTransform = useGetPanZoomTransform();
+  const getPanZoomCommandRevision = useGetPanZoomCommandRevision();
   const { transform } = usePanZoomControl();
   const followRef = useRef<ReturnType<typeof animate> | null>(null);
 
@@ -81,11 +87,14 @@ export function useFitViewToBounds() {
       const startCenterX = (viewportCenterX - start.x) / start.scale;
       const startCenterY = (viewportCenterY - start.y) / start.scale;
       let applied: CameraTransform = start;
+      let appliedRevision = getPanZoomCommandRevision();
 
       followRef.current = animate(0, 1, {
         ...NODE_MOVE_TRANSITION,
         onUpdate: (progress) => {
-          if (!transformsEqual(getPanZoomTransform(), applied)) {
+          // A gesture moves the camera at once; a zoom button or another fit starts an animation that would move it
+          // only from its next frame, and that this frame's transform would cancel.
+          if (!transformsEqual(getPanZoomTransform(), applied) || getPanZoomCommandRevision() !== appliedRevision) {
             // The user, or another fit, moved the camera.
             followRef.current?.stop();
             return;
@@ -102,10 +111,11 @@ export function useFitViewToBounds() {
             scale: nextScale,
           };
           transform(applied.x, applied.y, applied.scale, false);
+          appliedRevision = getPanZoomCommandRevision();
         },
       });
     },
-    [getPanZoomDimensions, getPanZoomTransform, transform],
+    [getPanZoomCommandRevision, getPanZoomDimensions, getPanZoomTransform, transform],
   );
 }
 

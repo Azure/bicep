@@ -28,7 +28,7 @@ public sealed class BicepDeploymentTools(
     [McpServerTool(Title = "Get deployment snapshot", Destructive = false, Idempotent = true, OpenWorld = true, ReadOnly = true, UseStructuredContent = true)]
     [Description("""
     Creates a deployment snapshot from a Bicep parameters file (.bicepparam) by compiling it and pre-expanding the resulting ARM template.
-    The snapshot contains the predicted resources (as they would appear in a deployment) and any diagnostics produced during preflight.
+    The snapshot contains the predicted resources (as they would appear in a deployment), predicted outputs, and any diagnostics produced during preflight.
 
     Use this tool to:
     - Preview what resources a deployment would create without running a deployment
@@ -36,11 +36,12 @@ public sealed class BicepDeploymentTools(
     - Troubleshoot why a deployment would produce unexpected resource IDs, names, or locations
     - Inspect preflight diagnostics produced by template expansion
 
-    This tool can also be used to perform a semantic diff between two Bicep implementations:
+    This tool can also provide regression evidence when comparing two Bicep implementations:
     - Generate a snapshot for each version (using the same parameter values and metadata)
-    - Compare the resulting predicted resources and diagnostics to verify both produce the same deployment outcome
+    - Compare the resulting predicted resources, outputs, and diagnostics to identify differences for those inputs
 
     This is especially useful for automated refactoring, where text-level diffs are noisy but the intended deployment result should remain unchanged.
+    Inspect diagnostics and unresolved expressions as well. Matching snapshots do not guarantee equivalent behavior for other inputs or successful deployment to Azure.
 
     The file path must be absolute and must point to a .bicepparam file.
     The optional tenant/subscription/resource group/location/deployment name values are used as deployment metadata during snapshot generation.

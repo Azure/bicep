@@ -33,19 +33,17 @@ using Bicep.IO.FileSystem;
 using Bicep.IO.InMemory;
 using Bicep.Testing;
 using Bicep.Testing.Extensions;
+using Bicep.Testing.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.WindowsAzure.ResourceStack.Common.Extensions;
 using Moq;
 using OnDiskFileSystem = System.IO.Abstractions.FileSystem;
-using TestEnvironment = Bicep.Core.UnitTests.Utils.TestEnvironment;
 
 namespace Bicep.Core.UnitTests
 {
     public static class BicepTestConstants
     {
-        public const string DevAssemblyFileVersion = "dev";
-
         public const string BicepRegistryFolderName = "br";
 
         public const string GeneratorTemplateHashPath = "metadata._generator.templateHash";
@@ -56,9 +54,15 @@ namespace Bicep.Core.UnitTests
 
         public static readonly FeatureProviderOverrides FeatureOverrides = new();
 
+        public static readonly IEnvironment EmptyEnvironment = FakeEnvironment.Default;
+
+        public static readonly BicepEnvironmentSettings EmptyEnvironmentSettings = new(EmptyEnvironment, FileExplorer);
+
+        public static readonly CloudConfigurationTrustPolicy TestCloudConfigurationTrustPolicy = new();
+
         public static readonly BicepConfigurationManager ConfigurationManager = CreateFilesystemConfigurationManager();
 
-        public static readonly IFeatureProviderFactory FeatureProviderFactory = new OverriddenFeatureProviderFactory(new FeatureProviderFactory(ConfigurationManager, FileExplorer), FeatureOverrides);
+        public static readonly IFeatureProviderFactory FeatureProviderFactory = new OverriddenFeatureProviderFactory(CreateFeatureProviderFactory(ConfigurationManager, FileExplorer), FeatureOverrides);
 
         public static readonly IAuxiliaryFileCache AuxiliaryFileCache = new AuxiliaryFileCache();
 
@@ -66,7 +70,7 @@ namespace Bicep.Core.UnitTests
 
         // Without registries: source files only resolve auxiliary files through it, which are always local.
         public static readonly ArtifactDependencyResolver DependencyResolver = ArtifactDependencyResolver.Create(
-            new ArtifactReferenceFactory([], ConfigurationManager, FeatureProviderFactory, new RemoteArtifactContextFactory(ConfigurationManager, FeatureProviderFactory), LocalPathResolver),
+            new ArtifactReferenceFactory([], ConfigurationManager, FeatureProviderFactory, new RemoteArtifactContextFactory(ConfigurationManager, FeatureProviderFactory, BicepTestConstants.EmptyEnvironmentSettings), LocalPathResolver),
             FileExplorer,
             ConfigurationManager);
 
@@ -89,20 +93,20 @@ namespace Bicep.Core.UnitTests
 
         public static readonly IBicepConfigurationManager BuiltInOnlyConfigurationManager = BuiltInConfiguration.WithStaticConfiguration();
 
-        public static readonly IFeatureProvider Features = new OverriddenFeatureProvider(new FeatureProvider(BuiltInConfiguration, FileExplorer), FeatureOverrides);
+        public static readonly IFeatureProvider Features = new OverriddenFeatureProvider(new FeatureProvider(BuiltInConfiguration), FeatureOverrides);
 
-        public static readonly OciArtifactContext OciArtifactContext = OciArtifactContext.Create(BuiltInConfiguration, Features);
+        public static readonly OciArtifactContext OciArtifactContext = OciArtifactContext.Create(BuiltInConfiguration, Features, BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap());
 
         public static IArtifactReferenceFactory CreateArtifactReferenceFactory(IBicepConfiguration configuration)
         {
             var configurationManager = configuration.WithStaticConfiguration();
-            var featureProviderFactory = new OverriddenFeatureProviderFactory(new FeatureProviderFactory(configurationManager, FileExplorer), FeatureOverrides);
+            var featureProviderFactory = new OverriddenFeatureProviderFactory(CreateFeatureProviderFactory(configurationManager, FileExplorer), FeatureOverrides);
 
             return new ArtifactReferenceFactory(
                 CreateRegistries(),
                 configurationManager,
                 featureProviderFactory,
-                new RemoteArtifactContextFactory(configurationManager, featureProviderFactory),
+                new RemoteArtifactContextFactory(configurationManager, featureProviderFactory, BicepTestConstants.EmptyEnvironmentSettings),
                 new LocalPathResolver(FileExplorer, configurationManager, featureProviderFactory));
         }
 
@@ -123,8 +127,6 @@ namespace Bicep.Core.UnitTests
 
         public static readonly RegistryConfiguration TestRegistryConfiguration = new(PermitUntrustedRegistries: true);
 
-        public static readonly CloudConfigurationTrustPolicy TestCloudConfigurationTrustPolicy = new();
-
         public static readonly NamespaceResolver DefaultNamespaceResolver = NamespaceResolver.Create([
             new("az", AzNamespaceType.Create("az", ResourceScope.ResourceGroup, AzResourceTypeProvider, BicepSourceFileKind.BicepFile), null),
             new("sys", SystemNamespaceType.Create("sys", Features, BicepSourceFileKind.BicepFile), null),
@@ -132,8 +134,6 @@ namespace Bicep.Core.UnitTests
 
         // By default turns off only problematic analyzers
         public static readonly LinterAnalyzer LinterAnalyzer = new(EmptyServiceProvider);
-
-        public static readonly IEnvironment EmptyEnvironment = TestEnvironment.Default;
 
         public static IBicepConfiguration GetConfiguration(string contents)
             => BicepConfiguration.Bind(BicepConfiguration.BuiltInConfigurationElement.Merge(JsonElementFactory.CreateElement(contents)));
@@ -178,11 +178,17 @@ namespace Bicep.Core.UnitTests
         public static BicepConfigurationManager CreateFilesystemConfigurationManager()
         {
             var fileExplorer = new FileSystemFileExplorer(new OnDiskFileSystem());
-            return new BicepConfigurationManager(fileExplorer, TestCloudConfigurationTrustPolicy);
+            return CreateConfigurationManager(fileExplorer);
         }
 
+        public static BicepConfigurationManager CreateConfigurationManager(IFileExplorer fileExplorer, CloudConfigurationTrustPolicy? trustPolicy = null)
+            => new(fileExplorer, trustPolicy ?? TestCloudConfigurationTrustPolicy, new ExplicitConfigurationContext(), EmptyEnvironmentSettings);
+
+        public static FeatureProviderFactory CreateFeatureProviderFactory(IBicepConfigurationManager configurationManager, IFileExplorer fileExplorer)
+            => new(configurationManager);
+
         public static IFeatureProviderFactory CreateFeatureProviderFactory(FeatureProviderOverrides featureOverrides, IBicepConfigurationManager? configurationManager = null)
-            => new OverriddenFeatureProviderFactory(new FeatureProviderFactory(configurationManager ?? CreateFilesystemConfigurationManager(), FileExplorer), featureOverrides);
+            => new OverriddenFeatureProviderFactory(CreateFeatureProviderFactory(configurationManager ?? CreateFilesystemConfigurationManager(), FileExplorer), featureOverrides);
 
         public static BinaryData GetBicepExtensionManifest(UploadRegistryBlobResult layer, UploadRegistryBlobResult config) =>
             BinaryData.FromString($$"""
@@ -212,7 +218,7 @@ namespace Bicep.Core.UnitTests
         public static BicepFile CreateDummyBicepFile(IBicepConfiguration? configuration = null, FeatureProviderOverrides? featureOverrides = null)
         {
             var configurationManager = (configuration ?? BicepConfiguration.BuiltIn).WithStaticConfiguration();
-            var featureProviderFactory = new OverriddenFeatureProviderFactory(new FeatureProviderFactory(configurationManager, FileExplorer), featureOverrides ?? FeatureOverrides);
+            var featureProviderFactory = new OverriddenFeatureProviderFactory(CreateFeatureProviderFactory(configurationManager, FileExplorer), featureOverrides ?? FeatureOverrides);
 
             return CreateDummyBicepFile(configurationManager, featureProviderFactory);
         }

@@ -585,7 +585,8 @@ using 'main.bicep'
         await using LocalExtensionDispatcher extensionDispatcher = new(
             serviceProvider.GetRequiredService<IBicepConfigurationManager>(),
             mockExtensionFactory.Object,
-            StrictMock.Of<IArmDeploymentProvider>().Object);
+            StrictMock.Of<IArmDeploymentProvider>().Object,
+            serviceProvider.GetRequiredService<BicepEnvironmentSettings>().TracingVerbosity);
 
         await extensionDispatcher.InitializeExtensions(result.Compilation);
 

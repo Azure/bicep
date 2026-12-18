@@ -1,8 +1,11 @@
 # Azure.Bicep.Testing.Framework
 
 Test evaluated Bicep resources and outputs without deploying to Azure. This small
-.NET 10 library wraps the Bicep CLI's snapshot JSON-RPC operation and works with
+.NET Standard 2.0 library wraps the Bicep CLI's snapshot JSON-RPC operation and works with
 MSTest, xUnit, NUnit, and other .NET assertion and test libraries.
+
+For .NET Framework projects, use .NET Framework 4.7.2 or later and C# 9 or
+later to initialize the RPC client's configuration properties.
 
 > **Experimental and not officially supported.** This package is maintained in the
 > Bicep repository, but provides no support SLA or compatibility guarantees.
@@ -72,9 +75,9 @@ public class InfrastructureTests
         {
             BicepVersion = "0.49.2",
         };
-        var snapshot = await helper.GetSnapshot(configuration, new SnapshotOptions
+        var filePath = Path.Combine(AppContext.BaseDirectory, "infra", "main.bicepparam");
+        var snapshot = await helper.GetSnapshot(configuration, new SnapshotOptions(filePath)
         {
-            FilePath = Path.Combine(AppContext.BaseDirectory, "infra", "main.bicepparam"),
             SubscriptionId = "00000000-0000-0000-0000-000000000001",
             ResourceGroup = "test-rg",
             Location = "eastus",
@@ -109,10 +112,7 @@ var helper = new BicepTestHelper(factory);
 var snapshot = await helper.GetSnapshot(new BicepClientConfiguration
 {
     ExistingCliPath = Path.GetFullPath("tools/bicep.exe"),
-}, new SnapshotOptions
-{
-    FilePath = Path.GetFullPath("infra/main.bicepparam"),
-});
+}, new SnapshotOptions("infra/main.bicepparam"));
 ```
 
 Use the platform-appropriate executable path. The configuration also supports

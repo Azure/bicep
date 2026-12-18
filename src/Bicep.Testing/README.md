@@ -35,8 +35,10 @@ using Bicep.Testing.Assertions.Json;
 | Validate and compare printed Bicep text | `BeValidBicepText(...)` |
 | Assert JSON tokens | `Bicep.Testing.Assertions.Json` |
 | Create strict Moq mocks | `Bicep.Testing.Mocks.StrictMock` |
-| Override the reported compiler assembly version | `TestFeatureProviderFactory.WithAssemblyVersion(...)` |
+| Override the reported compiler version | `services.AddSingleton(BicepVersionInfo.Development)` |
 | Decompile templates or parameters | `TestDecompiler` |
+
+Use `ForMockFileSystemCompilation()` for tests that read binary inputs or cached artifacts, such as extension `.tgz` packages. The current in-memory file explorer round-trips stream reads through UTF-8 text, which does not preserve arbitrary binary data.
 
 ## Compiler Recipes
 
@@ -177,12 +179,7 @@ Use `ReplaceSingleton` when overriding an existing registration. Use `AddSinglet
 For a focused assembly-version override, decorate the normal feature provider factory instead of replacing the entire feature set:
 
 ```csharp
-services
-    .AddSingleton<FeatureProviderFactory>()
-    .AddSingleton<IFeatureProviderFactory>(provider =>
-        TestFeatureProviderFactory.WithAssemblyVersion(
-            provider.GetRequiredService<FeatureProviderFactory>(),
-            "dev"));
+services.AddSingleton(BicepVersionInfo.Development);
 ```
 
 ## Namespace And Naming Conventions

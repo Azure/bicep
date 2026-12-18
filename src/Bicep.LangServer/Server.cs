@@ -4,9 +4,10 @@
 using System.Diagnostics;
 using System.Net;
 using System.ServiceProcess;
+using Bicep.Core;
 using Bicep.Core.Artifacts.Catalog;
 using Bicep.Core.Artifacts.Catalog.Brm;
-using Bicep.Core.Features;
+using Bicep.Core.Configuration;
 using Bicep.Core.Tracing;
 using Bicep.Core.Utils;
 using Bicep.LanguageServer.Features.Custom.Build;
@@ -51,10 +52,9 @@ namespace Bicep.LanguageServer
     public class Server : IDisposable
     {
         private readonly OmnisharpLanguageServer server;
-        private readonly IEnvironment environment;
+
         public Server(BicepLangServerOptions bicepLangServerOptions, Action<LanguageServerOptions> onOptionsFunc)
         {
-            environment = new Core.Utils.Environment();
             server = OmnisharpLanguageServer.PreInit(options =>
             {
                 options
@@ -121,15 +121,18 @@ namespace Bicep.LanguageServer
         {
             await server.Initialize(cancellationToken);
 
-            server.LogInfo($"Bicep version: {environment.GetVersionString()}, OS: {environment.CurrentPlatform?.ToString() ?? "unknown"}, Architecture: {environment.CurrentArchitecture}");
-            server.LogInfo($"Running on processId {System.Environment.ProcessId}");
+            var bicepVersion = server.GetRequiredService<BicepVersionInfo>();
+            var environment = server.GetRequiredService<IEnvironment>();
+            server.LogInfo($"Bicep version: {bicepVersion}, OS: {environment.CurrentPlatform?.ToString() ?? "unknown"}, Architecture: {environment.CurrentArchitecture}");
+            server.LogInfo($"Running on processId {Environment.ProcessId}");
 
-            if (FeatureProvider.TracingEnabled)
+            var settings = server.GetRequiredService<BicepEnvironmentSettings>();
+            if (settings.TracingEnabled)
             {
                 Trace.Listeners.Add(new ServerLogTraceListener(server));
             }
 
-            using (FeatureProvider.TracingEnabled ? AzureEventSourceListenerFactory.Create(FeatureProvider.TracingVerbosity) : null)
+            using (settings.TracingEnabled ? AzureEventSourceListenerFactory.Create(settings.TracingVerbosity) : null)
             {
                 var scheduler = server.GetRequiredService<IModuleRestoreScheduler>();
                 scheduler.Start();

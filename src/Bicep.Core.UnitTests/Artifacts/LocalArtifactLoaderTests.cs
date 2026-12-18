@@ -94,7 +94,7 @@ public class LocalArtifactLoaderTests
         ExtensionBinary[] binaries = SupportedArchitectures.TryGetCurrent() is { } current ? [new(current, binary)] : [];
         var reference = await this.CreateExtensionReference("ext.tgz", new(Types, [.. binaries]));
 
-        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => LocalArtifactLoader.TryOpen(reference, cacheRoot))));
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => LocalArtifactLoader.TryOpen(reference, new(cacheRoot)))));
 
         var typesFiles = results.Select(result => result.Unwrap().Should().BeOfType<ExtensionArtifact>().Subject.Types).ToArray();
         typesFiles.Select(x => x.Uri).Distinct().Should().ContainSingle();
@@ -122,7 +122,7 @@ public class LocalArtifactLoaderTests
     {
         var reference = new LocalArtifactReference(ArtifactType.Extension, this.GetFile("missing.tgz"), "./missing.tgz");
 
-        LocalArtifactLoader.TryOpen(reference, this.GetCacheRoot()).IsSuccess().Should().BeFalse();
+        LocalArtifactLoader.TryOpen(reference, new(this.GetCacheRoot())).IsSuccess().Should().BeFalse();
     }
 
     private static SupportedArchitecture GetCurrentArchitecture() =>
@@ -130,7 +130,7 @@ public class LocalArtifactLoaderTests
 
     private static Artifact Load(LocalArtifactReference reference, IDirectoryHandle cacheRoot)
     {
-        LocalArtifactLoader.TryOpen(reference, cacheRoot).IsSuccess(out var artifact, out var errorBuilder)
+        LocalArtifactLoader.TryOpen(reference, new(cacheRoot)).IsSuccess(out var artifact, out var errorBuilder)
             .Should().BeTrue(errorBuilder?.Invoke(DiagnosticBuilder.ForDocumentStart()).Message);
 
         return artifact!;
@@ -141,7 +141,7 @@ public class LocalArtifactLoaderTests
 
     private static Diagnostic LoadError(LocalArtifactReference reference, IDirectoryHandle cacheRoot)
     {
-        LocalArtifactLoader.TryOpen(reference, cacheRoot).IsSuccess(out _, out var errorBuilder).Should().BeFalse();
+        LocalArtifactLoader.TryOpen(reference, new(cacheRoot)).IsSuccess(out _, out var errorBuilder).Should().BeFalse();
 
         return errorBuilder!(DiagnosticBuilder.ForDocumentStart());
     }

@@ -1,7 +1,6 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 using Bicep.Core.PrettyPrint;
-using Bicep.Core.PrettyPrintV2;
 using Bicep.LanguageServer.Compilation;
 using Bicep.LanguageServer.Extensions;
 using Bicep.LanguageServer.Features.Language.DocumentSymbol;
@@ -32,31 +31,8 @@ namespace Bicep.LanguageServer.Features.Language.DocumentFormatting
                 return Task.FromResult<TextEditContainer?>(null);
             }
 
-
-            var lexingErrorLookup = context.Compilation.SourceFileGrouping.EntryPoint.LexingErrorLookup;
-            var parsingErrorLookup = context.Compilation.SourceFileGrouping.EntryPoint.ParsingErrorLookup;
-            var printerOptions = context.Compilation.GetEntrypointSemanticModel().Configuration.Formatting.Data;
-            var features = context.Compilation.GetEntrypointSemanticModel().Features;
-
-            if (features.LegacyFormatterEnabled)
-            {
-                var legacyOptions = PrettyPrintOptions.FromV2Options(printerOptions);
-                var legacyOutput = PrettyPrinter.PrintProgram(context.ProgramSyntax, legacyOptions, lexingErrorLookup, parsingErrorLookup);
-
-                if (legacyOutput is null)
-                {
-                    return Task.FromResult<TextEditContainer?>(null);
-                }
-
-                return Task.FromResult<TextEditContainer?>(new TextEditContainer(new TextEdit
-                {
-                    Range = context.ProgramSyntax.Span.ToRange(context.LineStarts),
-                    NewText = legacyOutput,
-                }));
-            }
-
-            var printerContext = PrettyPrinterV2Context.Create(printerOptions, lexingErrorLookup, parsingErrorLookup);
-            var output = PrettyPrinterV2.Print(context.ProgramSyntax, printerContext);
+            var printerContext = PrettyPrinterContext.From(context.Compilation.GetEntrypointSemanticModel());
+            var output = PrettyPrinter.Print(context.ProgramSyntax, printerContext);
 
             return Task.FromResult<TextEditContainer?>(new TextEditContainer(new TextEdit
             {

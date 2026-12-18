@@ -404,7 +404,7 @@ resource resourceA 'My.Rp/myResource@2020-01-01' = {
         [TestMethod]
         public void Existing_resource_with_symbolic_names_enabled_includes_scope_properties()
         {
-            var services = new ServiceBuilder().WithFeatureOverrides(new(this.TestContext, SymbolicNameCodegenEnabled: true));
+            var services = new ServiceBuilder().WithArtifactCache(this.TestContext).WithFeatureOverrides(new(SymbolicNameCodegenEnabled: true));
             var (template, diagnostics, _) = CompilationHelper.Compile(services, @"
 targetScope = 'subscription'
 

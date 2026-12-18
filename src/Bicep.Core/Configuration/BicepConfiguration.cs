@@ -32,8 +32,6 @@ namespace Bicep.Core.Configuration
 
         public const string AnalyzersKey = "analyzers";
 
-        public const string CacheRootDirectoryKey = "cacheRootDirectory";
-
         public const string ExperimentalFeaturesWarningKey = "experimentalFeaturesWarning";
 
         public const string ExperimentalFeaturesEnabledKey = "experimentalFeaturesEnabled";
@@ -72,11 +70,10 @@ namespace Bicep.Core.Configuration
             IBicepExtensionsConfiguration extensions,
             IBicepImplicitExtensionsConfiguration implicitExtensions,
             IBicepAnalyzersConfiguration analyzers,
-            IBicepFormattingConfiguration formatting,
+            FormattingConfiguration formatting,
             IBicepDocumentationConfiguration documentation,
             IBicepCompilerConfiguration compiler,
             ExperimentalFeaturesEnabled experimentalFeaturesEnabled,
-            string? cacheRootDirectory,
             bool experimentalFeaturesWarning,
             IOUri? configFileUri,
             IEnumerable<IDiagnostic>? diagnostics)
@@ -92,7 +89,6 @@ namespace Bicep.Core.Configuration
             Documentation = documentation;
             Compiler = compiler;
             ExperimentalFeaturesEnabled = experimentalFeaturesEnabled;
-            CacheRootDirectory = cacheRootDirectory;
             ExperimentalFeaturesWarning = experimentalFeaturesWarning;
             ConfigFileUri = configFileUri;
             Diagnostics = diagnostics?.ToImmutableArray() ?? [];
@@ -123,9 +119,6 @@ namespace Bicep.Core.Configuration
             var analyzers = BindSection(element, AnalyzersKey, x => x.ValueKind == JsonValueKind.Object
                 ? new AnalyzersConfiguration(x)
                 : throw new ConfigurationException($"The \"{AnalyzersKey}\" property has an invalid value."));
-            var cacheRootDirectory = element.TryGetProperty(CacheRootDirectoryKey, out _)
-                ? BindSection(element, CacheRootDirectoryKey, x => x.GetString())
-                : null;
             var experimentalFeaturesWarning = element.TryGetProperty(ExperimentalFeaturesWarningKey, out _) &&
                 BindSection(element, ExperimentalFeaturesWarningKey, x => x.GetBoolean());
             var experimentalFeaturesEnabled = BindSection(element, ExperimentalFeaturesEnabledKey, ExperimentalFeaturesEnabled.Bind);
@@ -152,7 +145,6 @@ namespace Bicep.Core.Configuration
                 documentation: documentation,
                 compiler: compiler,
                 experimentalFeaturesEnabled: experimentalFeaturesEnabled,
-                cacheRootDirectory: cacheRootDirectory,
                 experimentalFeaturesWarning: experimentalFeaturesWarning,
                 configFileUri: configFileUri,
                 diagnostics: null);
@@ -203,15 +195,13 @@ namespace Bicep.Core.Configuration
 
         public IBicepAnalyzersConfiguration Analyzers { get; }
 
-        public IBicepFormattingConfiguration Formatting { get; }
+        public FormattingConfiguration Formatting { get; }
 
         public IBicepDocumentationConfiguration Documentation { get; }
 
         public IBicepCompilerConfiguration Compiler { get; }
 
         public ExperimentalFeaturesEnabled ExperimentalFeaturesEnabled { get; }
-
-        public string? CacheRootDirectory { get; }
 
         public bool ExperimentalFeaturesWarning { get; }
 

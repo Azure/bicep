@@ -2,6 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Azure.Bicep.Testing.Framework</AssemblyName>
     <RootNamespace>Bicep.Testing.Framework</RootNamespace>
+    <TargetFramework>netstandard2.0</TargetFramework>
     <EnableNuget>true</EnableNuget>
     <PackageTags>Testing;Snapshots;ResourceManager;ARM</PackageTags>
     <Description>
