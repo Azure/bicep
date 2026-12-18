@@ -26,9 +26,9 @@ public class YamlObjectParser : ObjectParser
     {
         try
         {
-            if (ValidateAliasExpansion(fileContent, positionable) is { } diagnostic)
+            if (ValidateAliasExpansion(fileContent, allowMultipleDocuments: false) is { } diagnostic)
             {
-                return new(diagnostic);
+                return new(diagnostic(DiagnosticBuilder.ForPosition(positionable)));
             }
 
             var deserialized = YamlSerializer.Deserialize<object>(fileContent, SerializerOptions);
@@ -43,7 +43,7 @@ public class YamlObjectParser : ObjectParser
         Diagnostic UnparsableYaml() => DiagnosticBuilder.ForPosition(positionable).UnparsableYamlType();
     }
 
-    private static Diagnostic? ValidateAliasExpansion(string fileContent, IPositionable positionable)
+    public static DiagnosticBuilder.DiagnosticBuilderDelegate? ValidateAliasExpansion(string fileContent, bool allowMultipleDocuments)
     {
         // YamlReader expands aliases and skips document boundaries. Count the original text and documents first.
         var parser = Parser.CreateParser(new StringReader(fileContent), SerializerOptions.MaxDepth);
@@ -55,8 +55,8 @@ public class YamlObjectParser : ObjectParser
         {
             switch (parser.Current)
             {
-                case DocumentStart when ++documentCount > 1:
-                    return DiagnosticBuilder.ForPosition(positionable).MultiDocumentYamlNotSupported();
+                case DocumentStart when !allowMultipleDocuments && ++documentCount > 1:
+                    return builder => builder.MultiDocumentYamlNotSupported();
                 case Scalar scalar:
                     remainingCharacters += scalar.Value.Length;
                     break;
@@ -74,7 +74,7 @@ public class YamlObjectParser : ObjectParser
                 remainingCharacters -= reader.ScalarValueSpan.Length;
                 if (remainingCharacters < 0)
                 {
-                    return DiagnosticBuilder.ForPosition(positionable).YamlAliasExpansionLimitExceeded();
+                    return builder => builder.YamlAliasExpansionLimitExceeded();
                 }
             }
         }
