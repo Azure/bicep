@@ -104,6 +104,71 @@ namespace Bicep.Cli.IntegrationTests
             testClient.ManifestTags.Should().ContainKey("v1");
         }
 
+        [TestMethod]
+        public async Task Publish_DependencyRedirectedWithRuleOff_ShouldFailWithoutPublishing()
+        {
+            var bicepPath = FileHelper.SaveResultFile(TestContext, "input.bicep", """
+                module dep 'oci:example.com/modules/dep:v1' = { name: 'dep' }
+                output myOutput string = 'hello!'
+                """);
+            var directory = Path.GetDirectoryName(bicepPath);
+            FileHelper.SaveResultFile(TestContext, "bicepconfig.json", """
+                {
+                  "artifacts": { "redirects": { "oci:example.com/modules/dep:{tag}": "./local/dep.bicep" } },
+                  "analyzers": { "core": { "rules": { "artifact-redirect": { "level": "off" } } } }
+                }
+                """, directory);
+            FileHelper.SaveResultFile(TestContext, "dep.bicep", "output local string = 'local'", Path.Combine(directory!, "local"));
+
+            var clientFactory = CreateMockRegistryClient(new RepoDescriptor("example.com", "modules/hello", ["v1"]));
+            var testClient = (FakeRegistryBlobClient)clientFactory.CreateAuthenticatedBlobClient(BicepTestConstants.BuiltInConfiguration.Cloud, new Uri("https://example.com"), "modules/hello");
+
+            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true, ArtifactAliasesAndRedirectsEnabled: true), clientFactory, BicepTestConstants.TemplateSpecClientFactory);
+            var (output, error, result) = await Bicep(settings, "publish", bicepPath, "--target", "br:example.com/modules/hello:v1");
+
+            result.Should().Be(1);
+            output.Should().BeEmpty();
+            error.Should().Contain("because \"artifacts.redirects\" replaced 1 reference(s) with local files:");
+            error.Should().Contain("Remove the redirects, or use \"--config\" to publish with a configuration that doesn't declare any.");
+            error.Should().Contain("\"oci:example.com/modules/dep:v1\" -> ");
+            error.Should().Contain("(\"oci:example.com/modules/dep:{tag}\" in ");
+            testClient.ManifestTags.Should().BeEmpty();
+        }
+
+        [TestMethod]
+        public async Task Publish_ConfigWithoutRedirects_ShouldPublishWithoutRedirectedContent()
+        {
+            // bicepconfig.json, which the editor discovers, adds a redirect to a shared base configuration; publishing with
+            // the base configuration loads the real file.
+            var bicepPath = FileHelper.SaveResultFile(TestContext, "input.bicep", "output notice string = loadTextContent('assets::notice.txt')");
+            var directory = Path.GetDirectoryName(bicepPath)!;
+            var basePath = FileHelper.SaveResultFile(TestContext, "bicepconfig.base.json", """
+                { "artifacts": { "aliases": { "assets": { "type": "file", "path": "./assets" } } } }
+                """, directory);
+            FileHelper.SaveResultFile(TestContext, "bicepconfig.json", """
+                {
+                  "extends": "./bicepconfig.base.json",
+                  "artifacts": { "redirects": { "assets::notice.txt": "./local/notice.txt" } }
+                }
+                """, directory);
+            FileHelper.SaveResultFile(TestContext, "notice.txt", "published", Path.Combine(directory, "assets"));
+            FileHelper.SaveResultFile(TestContext, "notice.txt", "local", Path.Combine(directory, "local"));
+
+            var clientFactory = CreateMockRegistryClient(new RepoDescriptor("example.com", "modules/hello", ["v1"]));
+            var testClient = (FakeRegistryBlobClient)clientFactory.CreateAuthenticatedBlobClient(BicepTestConstants.BuiltInConfiguration.Cloud, new Uri("https://example.com"), "modules/hello");
+            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true, ArtifactAliasesAndRedirectsEnabled: true), clientFactory, BicepTestConstants.TemplateSpecClientFactory);
+
+            var (_, redirectedError, redirectedResult) = await Bicep(settings, "publish", bicepPath, "--target", "br:example.com/modules/hello:v1");
+            redirectedResult.Should().Be(1);
+            redirectedError.Should().Contain("\"assets::notice.txt\" -> ");
+
+            var (output, error, result) = await Bicep(settings, "publish", bicepPath, "--target", "br:example.com/modules/hello:v1", "--config", basePath);
+            result.Should().Be(0);
+            output.Should().BeEmpty();
+            AssertNoErrors(error);
+            testClient.ManifestTags.Should().ContainKey("v1");
+        }
+
         private const string AliasedPublishTargetConfig = """
             {
               "moduleAliases": {

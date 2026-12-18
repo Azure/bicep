@@ -249,7 +249,7 @@ namespace Bicep.LangServer.UnitTests.Configuration
                 BicepCompilationManagerHelper.CreateEmptyCompilationProvider(configurationManager),
                 workspace,
                 BicepCompilationManagerHelper.CreateMockScheduler().Object,
-                new SourceFileFactory(configurationManager, BicepTestConstants.FeatureProviderFactory, BicepTestConstants.AuxiliaryFileCache, BicepTestConstants.FileExplorer, BicepTestConstants.DependencyResolver, BicepTestConstants.LocalPathResolver),
+                new SourceFileFactory(configurationManager, BicepTestConstants.FeatureProviderFactory, BicepTestConstants.AuxiliaryFileCache, BicepTestConstants.FileExplorer, BicepTestConstants.ReferenceResolver, BicepTestConstants.LocalPathResolver),
                 BicepTestConstants.AuxiliaryFileCache);
 
             var lifecycleManager = new BicepConfigLifecycleManager(
@@ -316,7 +316,7 @@ namespace Bicep.LangServer.UnitTests.Configuration
             var fileExplorer = new FileSystemFileExplorer(mockFileSystem);
             var bicepConfigManager = BicepTestConstants.CreateConfigurationManager(fileExplorer);
             var configurationManager = bicepConfigManager;
-            var sourceFileFactory = new SourceFileFactory(configurationManager, BicepTestConstants.FeatureProviderFactory, BicepTestConstants.AuxiliaryFileCache, BicepTestConstants.FileExplorer, BicepTestConstants.DependencyResolver, BicepTestConstants.LocalPathResolver);
+            var sourceFileFactory = new SourceFileFactory(configurationManager, BicepTestConstants.FeatureProviderFactory, BicepTestConstants.AuxiliaryFileCache, BicepTestConstants.FileExplorer, BicepTestConstants.ReferenceResolver, BicepTestConstants.LocalPathResolver);
             var bicepCompilationManager = new BicepCompilationManager(
                 server,
                 BicepCompilationManagerHelper.CreateEmptyCompilationProvider(configurationManager),
