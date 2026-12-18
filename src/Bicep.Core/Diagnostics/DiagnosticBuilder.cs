@@ -1622,10 +1622,6 @@ namespace Bicep.Core.Diagnostics
                 "BCP340",
                 $"Unable to parse literal YAML value. Please ensure that it is well-formed.");
 
-            public Diagnostic MultiDocumentYamlNotSupported() => CoreError(
-                "BCP467",
-                "Unable to parse literal YAML value. Multi-document YAML (documents separated by \"---\") is not supported; provide a single YAML document.");
-
             public Diagnostic RuntimeValueNotAllowedInFunctionDeclaration(string? accessedSymbolName, IEnumerable<string>? accessiblePropertyNames, IEnumerable<string>? variableDependencyChain)
             {
                 var variableDependencyChainClause = BuildVariableDependencyChainClause(variableDependencyChain);
@@ -2126,6 +2122,10 @@ namespace Bicep.Core.Diagnostics
                 "BCP466",
                 $"The reference \"{reference}\" names a registry artifact, so a load function can't read it. Use a relative path, a \"{ArtifactSchemes.File}:\" path, or a file alias.");
 
+            public Diagnostic MultiDocumentYamlNotSupported() => CoreError(
+                "BCP467",
+                "Unable to parse literal YAML value. Multi-document YAML (documents separated by \"---\") is not supported; provide a single YAML document.");
+
             public Diagnostic DeprecatedBicepConfigSetting(string propertyPath, IOUri configFileUri, string guidance) => CoreWarning(
                 "BCP468",
                 $"The \"{propertyPath}\" property in the Bicep configuration file \"{configFileUri}\" is deprecated. {guidance}");
@@ -2133,6 +2133,10 @@ namespace Bicep.Core.Diagnostics
             public Diagnostic InvalidArtifactCacheDirEnvironmentVariable(string value) => CoreError(
                 "BCP469",
                 $"The {BicepEnvironmentVariables.ArtifactCacheDir} environment variable value \"{value}\" is not valid. Set it to an absolute path.");
+
+            public Diagnostic YamlAliasExpansionLimitExceeded() => CoreError(
+                "BCP474",
+                "YAML aliases copy more than the allowed number of characters. Reduce the size or number of referenced values.");
 
             public Diagnostic RemovedBicepConfigSetting(string propertyPath, IOUri configFileUri, string guidance) => CoreWarning(
                 "BCP476",
