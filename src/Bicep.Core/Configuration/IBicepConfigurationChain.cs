@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using System.Collections.Immutable;
 using Bicep.Core.Diagnostics;
 
 namespace Bicep.Core.Configuration;
@@ -16,6 +17,11 @@ public interface IBicepConfigurationChain
     /// with leaf settings winning over base settings. Its diagnostics include every diagnostic for the chain.
     /// </summary>
     IBicepConfiguration GetEffectiveConfiguration();
+
+    /// <summary>
+    /// Every diagnostic for the chain, with the file and configuration property path (when known) each belongs to.
+    /// </summary>
+    ImmutableArray<ConfigurationDiagnostic> Diagnostics { get; }
 
     /// <summary>
     /// Returns the diagnostics for each configuration file in the chain, keyed by the file they belong to.
