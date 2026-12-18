@@ -28,8 +28,8 @@ namespace Bicep.Core.UnitTests.Utils
 {
     public static class OciRegistryHelper
     {
-        public static OciArtifactReference CreateModuleReferenceMock(BicepSourceFile referencingFile, string registry, string repository, string? digest, string? tag)
-            => new(OciArtifactContext.Create(referencingFile.LoadConfiguration(), referencingFile.LoadFeatures()), ArtifactType.Module, registry, repository, tag, digest);
+        public static OciArtifactReference CreateModuleReferenceMock(BicepSourceFile referencingFile, string registry, string repository, string? digest, string? tag, IDirectoryHandle? cacheRoot = null)
+            => new(OciArtifactContext.Create(referencingFile.LoadConfiguration(), referencingFile.LoadFeatures(), cacheRoot ?? BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap()), ArtifactType.Module, registry, repository, tag, digest);
 
         public static OciArtifactReference ParseModuleReference(string moduleId /* with or without br: */, Uri? parentModuleUri = null)
         {
@@ -37,7 +37,7 @@ namespace Bicep.Core.UnitTests.Utils
             {
                 moduleId = body;
             }
-            OciArtifactReference.TryParse(OciArtifactContext.Create(BicepTestConstants.DummyBicepFile.LoadConfiguration(), BicepTestConstants.DummyBicepFile.LoadFeatures()), ArtifactType.Module, null, ArtifactSchemes.Br, moduleId).IsSuccess(out var moduleReference).Should().BeTrue();
+            OciArtifactReference.TryParse(OciArtifactContext.Create(BicepTestConstants.DummyBicepFile.LoadConfiguration(), BicepTestConstants.DummyBicepFile.LoadFeatures(), BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap()), ArtifactType.Module, null, ArtifactSchemes.Br, moduleId).IsSuccess(out var moduleReference).Should().BeTrue();
             return moduleReference!;
         }
 

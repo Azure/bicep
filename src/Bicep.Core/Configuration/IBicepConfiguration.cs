@@ -37,8 +37,6 @@ namespace Bicep.Core.Configuration
 
         ExperimentalFeaturesEnabled ExperimentalFeaturesEnabled { get; }
 
-        string? CacheRootDirectory { get; }
-
         bool ExperimentalFeaturesWarning { get; }
 
         /// <summary>

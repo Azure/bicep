@@ -278,7 +278,7 @@ namespace Bicep.Core.UnitTests.Artifacts.Restore
         private class MockModuleReference : RemoteArtifactReference
         {
             public MockModuleReference(BicepSourceFile referencingFile, string reference)
-                : base(TemplateSpecArtifactContext.Create(referencingFile.LoadConfiguration(), referencingFile.LoadFeatures()), ArtifactType.Module)
+                : base(TemplateSpecArtifactContext.Create(referencingFile.LoadConfiguration(), BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap()), ArtifactType.Module)
             {
                 this.Reference = reference;
             }

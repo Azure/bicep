@@ -200,7 +200,7 @@ namespace Bicep.LangServer.IntegrationTests.Registry
         private class MockArtifactRef : RemoteArtifactReference
         {
             public MockArtifactRef(BicepSourceFile referencingFile, string value)
-                : base(TemplateSpecArtifactContext.Create(referencingFile.LoadConfiguration(), referencingFile.LoadFeatures()), ArtifactType.Module)
+                : base(TemplateSpecArtifactContext.Create(referencingFile.LoadConfiguration(), BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap()), ArtifactType.Module)
             {
                 this.Value = value;
             }

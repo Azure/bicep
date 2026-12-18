@@ -14,21 +14,20 @@ public sealed class BicepEnvironmentSettings
 {
     private readonly Lazy<Result<IReadOnlyDictionary<string, JToken>, string>> parameterOverrides;
 
-    public BicepEnvironmentSettings(IEnvironment environment)
+    public BicepEnvironmentSettings(IEnvironment environment, IFileExplorer fileExplorer)
     {
         // Snapshot all variables together, but only parse JSON if the caller needs it.
         var overrides = environment.GetVariable(BicepEnvironmentVariables.ParametersOverrides);
         this.parameterOverrides = new(() => ParseParameterOverrides(overrides));
 
-        ArtifactCacheDirectory = ParseArtifactCacheDirectory(environment.GetVariable(BicepEnvironmentVariables.ArtifactCacheDir));
+        ArtifactCacheDirectory = ParseArtifactCacheDirectory(environment, fileExplorer);
         TracingEnabled = bool.TryParse(environment.GetVariable(BicepEnvironmentVariables.TracingEnabled), out var enabled) && enabled;
         TracingVerbosity = Enum.TryParse<TraceVerbosity>(environment.GetVariable(BicepEnvironmentVariables.TracingVerbosity), true, out var verbosity)
             ? verbosity
             : TraceVerbosity.Basic;
     }
 
-    // Null if the variable isn't set.
-    public ResultWithDiagnostic<IOUri?> ArtifactCacheDirectory { get; }
+    public ResultWithDiagnostic<IDirectoryHandle> ArtifactCacheDirectory { get; }
 
     public Result<IReadOnlyDictionary<string, JToken>, string> ParameterOverrides => this.parameterOverrides.Value;
 
@@ -57,20 +56,23 @@ public sealed class BicepEnvironmentSettings
         }
     }
 
-    private static ResultWithDiagnostic<IOUri?> ParseArtifactCacheDirectory(string? value)
+    private static ResultWithDiagnostic<IDirectoryHandle> ParseArtifactCacheDirectory(IEnvironment environment, IFileExplorer fileExplorer)
     {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return new((IOUri?)null);
-        }
-
+        var value = environment.GetVariable(BicepEnvironmentVariables.ArtifactCacheDir);
         try
         {
-            return IOUri.FromFilePath(value);
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return new(fileExplorer.GetDirectory(IOUri.FromFilePath(environment.HomeDirectory)).GetDirectory(".bicep"));
+            }
+
+            return new(fileExplorer.GetDirectory(IOUri.FromFilePath(value)));
         }
         catch (Exception exception) when (exception is IOException or UriFormatException)
         {
-            return new(DiagnosticBuilder.ForDocumentStart().InvalidArtifactCacheDirEnvironmentVariable(value));
+            return new(string.IsNullOrWhiteSpace(value)
+                ? DiagnosticBuilder.ForDocumentStart().UnableToDetermineArtifactCacheDirectory()
+                : DiagnosticBuilder.ForDocumentStart().InvalidArtifactCacheDirEnvironmentVariable(value));
         }
     }
 }

@@ -4,6 +4,7 @@
 using Bicep.Cli.UnitTests;
 using Bicep.Core;
 using Bicep.Core.Artifacts.Catalog.Brm;
+using Bicep.Core.Configuration;
 using Bicep.Core.Extensions;
 using Bicep.Core.FileSystem;
 using Bicep.Core.RegistryClients.Oci;
@@ -16,7 +17,9 @@ using Bicep.Core.UnitTests.Features;
 using Bicep.Core.UnitTests.Mock.Artifacts.Catalog.Brm;
 using Bicep.Core.UnitTests.Utils;
 using Bicep.Core.Utils;
+using Bicep.IO.Abstraction;
 using Bicep.Testing;
+using Bicep.Testing.Fakes;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -28,11 +31,16 @@ namespace Bicep.Cli.IntegrationTests
 {
     public abstract class TestBase : Bicep.Core.UnitTests.TestBase
     {
-        private static BicepCompiler CreateCompiler(IContainerRegistryClientFactory clientFactory, ITemplateSpecClientFactory templateSpecClientFactory, IBrmIndexHttpClient? moduleMetadataClient)
+        private IDirectoryHandle? cacheRoot;
+
+        protected IDirectoryHandle DefaultCacheDirectory => this.cacheRoot ??= FileHelper.GetCacheRootDirectory(TestContext);
+
+        private BicepCompiler CreateCompiler(IContainerRegistryClientFactory clientFactory, ITemplateSpecClientFactory templateSpecClientFactory, IBrmIndexHttpClient? moduleMetadataClient)
             => ServiceBuilder.Create(
                 services =>
                 {
                     services
+                        .WithArtifactCache(DefaultCacheDirectory)
                         .AddSingleton(clientFactory)
                         .AddSingleton(templateSpecClientFactory);
 
@@ -75,27 +83,27 @@ namespace Bicep.Cli.IntegrationTests
             public InvocationSettings WithArtifactManager(TestExternalArtifactManager artifactManager, TestContext testContext) =>
                 this with
                 {
-                    FeatureOverrides = (this.FeatureOverrides ?? new(testContext)) with { RegistryEnabled = true },
+                    FeatureOverrides = (this.FeatureOverrides ?? new()) with { RegistryEnabled = true },
                     ClientFactory = artifactManager.ContainerRegistryClientFactory,
                     TemplateSpecClientFactory = artifactManager.TemplateSpecClientFactory
                 };
         }
 
-        protected static Task<CliResult> Bicep(InvocationSettings settings, Action<IServiceCollection>? registerAction, CancellationToken cancellationToken, params string?[] args /*null args are ignored*/)
+        protected Task<CliResult> Bicep(InvocationSettings settings, Action<IServiceCollection>? registerAction, CancellationToken cancellationToken, params string?[] args /*null args are ignored*/)
             => BicepInternal(settings, registerAction, null, cancellationToken, args);
 
-        protected static Task<CliResult> Bicep(params string[] args) => Bicep(InvocationSettings.Default, args);
+        protected Task<CliResult> Bicep(params string[] args) => Bicep(InvocationSettings.Default, args);
 
-        protected static Task<CliResult> Bicep(Action<IServiceCollection> registerAction, params string[] args)
+        protected Task<CliResult> Bicep(Action<IServiceCollection> registerAction, params string[] args)
             => Bicep(InvocationSettings.Default, registerAction, CancellationToken.None, args);
 
-        protected static Task<CliResult> Bicep(Action<IServiceCollection> registerAction, CancellationToken cancellationToken, params string[] args)
+        protected Task<CliResult> Bicep(Action<IServiceCollection> registerAction, CancellationToken cancellationToken, params string[] args)
             => Bicep(InvocationSettings.Default, registerAction, cancellationToken, args);
 
-        protected static Task<CliResult> Bicep(InvocationSettings settings, params string?[] args /*null args are ignored*/)
+        protected Task<CliResult> Bicep(InvocationSettings settings, params string?[] args /*null args are ignored*/)
             => Bicep(settings, null, CancellationToken.None, args);
 
-        protected static Task<CliResult> Bicep(
+        protected Task<CliResult> Bicep(
             Func<TextWriter, TextWriter, IOContext> ioContextFactory, params string[] args)
             => BicepInternal(InvocationSettings.Default, null, ioContextFactory, CancellationToken.None, args);
 
@@ -107,7 +115,7 @@ namespace Bicep.Cli.IntegrationTests
             }
         }
 
-        protected static async Task<IEnumerable<string>> GetAllDiagnostics(string bicepFilePath, IContainerRegistryClientFactory clientFactory, ITemplateSpecClientFactory templateSpecClientFactory, IBrmIndexHttpClient? moduleMetadataClient = null)
+        protected async Task<IEnumerable<string>> GetAllDiagnostics(string bicepFilePath, IContainerRegistryClientFactory clientFactory, ITemplateSpecClientFactory templateSpecClientFactory, IBrmIndexHttpClient? moduleMetadataClient = null)
         {
             var compilation = await CreateCompiler(clientFactory, templateSpecClientFactory, moduleMetadataClient).CreateCompilation(PathHelper.FilePathToFileUrl(bicepFilePath).ToIOUri());
 
@@ -154,22 +162,23 @@ namespace Bicep.Cli.IntegrationTests
                 Environment = CreateDefaultEnvironment()
             };
 
-        protected FeatureProviderOverrides CreateDefaultFeatureProviderOverrides() => new(TestContext);
+        protected FeatureProviderOverrides CreateDefaultFeatureProviderOverrides() => new();
 
         protected async Task<TestExternalArtifactManager> CreateDefaultExternalArtifactManager()
         {
-            FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
+            DefaultCacheDirectory.EnsureExists();
 
             return await MockRegistry.CreateDefaultExternalArtifactManager(TestContext);
         }
 
-        protected static IEnvironment CreateDefaultEnvironment() => TestEnvironment.Default.WithVariables(
+        protected IEnvironment CreateDefaultEnvironment() => FakeEnvironment.Default.WithVariables(
+            (BicepEnvironmentVariables.ArtifactCacheDir, DefaultCacheDirectory.Uri.GetFilePath()),
             ("stringEnvVariableName", "test"),
             ("intEnvVariableName", "100"),
             ("boolEnvironmentVariable", "true")
         );
 
-        private static Task<CliResult> BicepInternal(
+        private Task<CliResult> BicepInternal(
             InvocationSettings settings,
             Action<IServiceCollection>? registerAction,
             Func<TextWriter, TextWriter, IOContext>? ioContextFactory,
@@ -192,7 +201,7 @@ namespace Bicep.Cli.IntegrationTests
 
                         services
                             .AddSingleton(BicepVersionInfo.Development)
-                            .AddSingletonIfNotNull(settings.Environment ?? BicepTestConstants.EmptyEnvironment)
+                            .AddSingletonIfNotNull(settings.Environment ?? CreateDefaultEnvironment())
                             .AddSingletonIfNotNull(settings.ClientFactory)
                             .AddSingletonIfNotNull(settings.TemplateSpecClientFactory)
                             .AddSingleton(settings.RegistryConfiguration)

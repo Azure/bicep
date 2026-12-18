@@ -270,7 +270,7 @@ namespace Bicep.Core.UnitTests.Artifacts.References
             }
 
             var bicepFile = BicepTestConstants.CreateDummyBicepFile(configuration);
-            return OciArtifactReference.TryParse(OciArtifactContext.Create(bicepFile.LoadConfiguration(), bicepFile.LoadFeatures()), ArtifactType.Module, aliasName, ArtifactSchemes.Br, value);
+            return OciArtifactReference.TryParse(OciArtifactContext.Create(bicepFile.LoadConfiguration(), bicepFile.LoadFeatures(), BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap()), ArtifactType.Module, aliasName, ArtifactSchemes.Br, value);
         }
 
         private static IEnumerable<object[]> GetValidCases()

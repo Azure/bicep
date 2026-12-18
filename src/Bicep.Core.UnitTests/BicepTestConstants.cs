@@ -56,7 +56,7 @@ namespace Bicep.Core.UnitTests
 
         public static readonly IEnvironment EmptyEnvironment = FakeEnvironment.Default;
 
-        public static readonly BicepEnvironmentSettings EmptyEnvironmentSettings = new(EmptyEnvironment);
+        public static readonly BicepEnvironmentSettings EmptyEnvironmentSettings = new(EmptyEnvironment, FileExplorer);
 
         public static readonly CloudConfigurationTrustPolicy TestCloudConfigurationTrustPolicy = new();
 
@@ -70,7 +70,7 @@ namespace Bicep.Core.UnitTests
 
         // Without registries: source files only resolve auxiliary files through it, which are always local.
         public static readonly ArtifactDependencyResolver DependencyResolver = ArtifactDependencyResolver.Create(
-            new ArtifactReferenceFactory([], ConfigurationManager, FeatureProviderFactory, new RemoteArtifactContextFactory(ConfigurationManager, FeatureProviderFactory), LocalPathResolver),
+            new ArtifactReferenceFactory([], ConfigurationManager, FeatureProviderFactory, new RemoteArtifactContextFactory(ConfigurationManager, FeatureProviderFactory, BicepTestConstants.EmptyEnvironmentSettings), LocalPathResolver),
             FileExplorer,
             ConfigurationManager);
 
@@ -93,9 +93,9 @@ namespace Bicep.Core.UnitTests
 
         public static readonly IBicepConfigurationManager BuiltInOnlyConfigurationManager = BuiltInConfiguration.WithStaticConfiguration();
 
-        public static readonly IFeatureProvider Features = new OverriddenFeatureProvider(new FeatureProvider(BuiltInConfiguration, FileExplorer, EmptyEnvironment, EmptyEnvironmentSettings), FeatureOverrides);
+        public static readonly IFeatureProvider Features = new OverriddenFeatureProvider(new FeatureProvider(BuiltInConfiguration), FeatureOverrides);
 
-        public static readonly OciArtifactContext OciArtifactContext = OciArtifactContext.Create(BuiltInConfiguration, Features);
+        public static readonly OciArtifactContext OciArtifactContext = OciArtifactContext.Create(BuiltInConfiguration, Features, BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap());
 
         public static IArtifactReferenceFactory CreateArtifactReferenceFactory(IBicepConfiguration configuration)
         {
@@ -106,7 +106,7 @@ namespace Bicep.Core.UnitTests
                 CreateRegistries(),
                 configurationManager,
                 featureProviderFactory,
-                new RemoteArtifactContextFactory(configurationManager, featureProviderFactory),
+                new RemoteArtifactContextFactory(configurationManager, featureProviderFactory, BicepTestConstants.EmptyEnvironmentSettings),
                 new LocalPathResolver(FileExplorer, configurationManager, featureProviderFactory));
         }
 
@@ -185,7 +185,7 @@ namespace Bicep.Core.UnitTests
             => new(fileExplorer, trustPolicy ?? TestCloudConfigurationTrustPolicy, new ExplicitConfigurationContext(), EmptyEnvironmentSettings);
 
         public static FeatureProviderFactory CreateFeatureProviderFactory(IBicepConfigurationManager configurationManager, IFileExplorer fileExplorer)
-            => new(configurationManager, fileExplorer, EmptyEnvironment, EmptyEnvironmentSettings);
+            => new(configurationManager);
 
         public static IFeatureProviderFactory CreateFeatureProviderFactory(FeatureProviderOverrides featureOverrides, IBicepConfigurationManager? configurationManager = null)
             => new OverriddenFeatureProviderFactory(CreateFeatureProviderFactory(configurationManager ?? CreateFilesystemConfigurationManager(), FileExplorer), featureOverrides);

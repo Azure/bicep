@@ -2913,7 +2913,7 @@ output contentVersion string = deployment().properties.template.contentVersion
     [TestMethod]
     public void Test_Issue6044()
     {
-        var services = new ServiceBuilder().WithFeatureOverrides(new(TestContext, SymbolicNameCodegenEnabled: true));
+        var services = new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(SymbolicNameCodegenEnabled: true));
 
         var result = CompilationHelper.Compile(services, @"
 var adminUsername = 'cooluser'
@@ -5882,7 +5882,7 @@ param foo2 string[]
     {
         var result = CompilationHelper.Compile(
             Services
-                .WithFeatureOverrides(new(TestContext))
+                .WithArtifactCache(TestContext)
                 .WithConfigurationPatch(x => x.WithAnalyzersConfiguration(((AnalyzersConfiguration)x.Analyzers).SetValue("core.rules.use-recent-api-versions.level", "error"))),
             ("main.bicep", """
                 extension kubernetes with {

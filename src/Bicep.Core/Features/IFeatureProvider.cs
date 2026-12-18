@@ -1,14 +1,10 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-using Bicep.IO.Abstraction;
-
 namespace Bicep.Core.Features;
 
 public interface IFeatureProvider
 {
-    IDirectoryHandle CacheRootDirectory { get; }
-
     bool OciEnabled { get; }
 
     bool SymbolicNameCodegenEnabled { get; }

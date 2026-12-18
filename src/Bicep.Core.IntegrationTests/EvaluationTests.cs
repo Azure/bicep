@@ -1159,7 +1159,7 @@ output properties object = {
     [TestMethod]
     public void Assertions_are_evaluated_correctly()
     {
-        var services = new ServiceBuilder().WithFeatureOverrides(new(TestContext, AssertsEnabled: true));
+        var services = new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(AssertsEnabled: true));
         var bicepFile = @"
 param accountName string
 param environment string

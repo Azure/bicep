@@ -7,6 +7,7 @@ using Bicep.Core;
 using Bicep.Core.Artifacts;
 using Bicep.Core.Artifacts.References;
 using Bicep.Core.Artifacts.Restore;
+using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Emit;
 using Bicep.Core.Extensions;
@@ -48,7 +49,7 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
     /// dependencies of a contained node can cross a container's boundary.
     /// </para>
     /// </summary>
-    public sealed class VisualGraphBuilder(BicepCompiler compiler, IRemoteArtifactRestorer restorer)
+    public sealed class VisualGraphBuilder(BicepCompiler compiler, IRemoteArtifactRestorer restorer, BicepEnvironmentSettings environmentSettings)
     {
         /// <summary>A Bicep file whose declarations become nodes under <paramref name="ParentId"/>.</summary>
         /// <param name="Archive">Where the file is in a registry module's published source; null for a file in the compilation.</param>
@@ -83,7 +84,7 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
             public sealed record Unrestored(OciArtifactReference RegistryReference) : ModuleExpansion;
 
             /// <summary>A registry module whose source could not be loaded. See <see cref="GraphNodeSourceStatus.Error"/>.</summary>
-            public sealed record Failed(OciArtifactReference RegistryReference, string? Error) : ModuleExpansion;
+            public sealed record Failed(OciArtifactReference? RegistryReference, string? Error) : ModuleExpansion;
         }
 
         /// <summary>
@@ -300,7 +301,12 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
 
             if (address is not null)
             {
-                var registryReference = new OciArtifactReference(OciArtifactContext.Create(entryFile.LoadConfiguration(), entryFile.LoadFeatures()), ArtifactType.Module, address);
+                if (!environmentSettings.ArtifactCacheDirectory.IsSuccess(out var cacheDirectory, out var diagnostic))
+                {
+                    return new ModuleExpansion.Failed(null, diagnostic.Message) { IsRemote = true };
+                }
+
+                var registryReference = new OciArtifactReference(OciArtifactContext.Create(entryFile.LoadConfiguration(), entryFile.LoadFeatures(), cacheDirectory), ArtifactType.Module, address);
 
                 return this.GetRegistryModuleExpansion(registryReference, nodeId, file) with { IsRemote = true };
             }

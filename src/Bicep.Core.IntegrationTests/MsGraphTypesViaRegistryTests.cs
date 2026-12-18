@@ -40,7 +40,7 @@ namespace Bicep.Core.IntegrationTests
             var cacheRoot = FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
 
             return new ServiceBuilder()
-                .WithFeatureOverrides(new(CacheRootDirectory: cacheRoot))
+                .WithArtifactCache(cacheRoot)
                 .WithContainerRegistryClientFactory(clientFactory);
         }
 

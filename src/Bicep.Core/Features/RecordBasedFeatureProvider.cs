@@ -2,7 +2,6 @@
 // Licensed under the MIT License.
 
 using Bicep.Core.Configuration;
-using Bicep.IO.Abstraction;
 
 namespace Bicep.Core.Features
 {
@@ -10,7 +9,6 @@ namespace Bicep.Core.Features
     {
         public static IFeatureProvider AllDisabled { get; } = new RecordBasedFeatureProvider(ExperimentalFeaturesEnabled.AllDisabled);
 
-        public IDirectoryHandle CacheRootDirectory => throw new NotImplementedException();
         public bool OciEnabled => features.OciEnabled;
         public bool SymbolicNameCodegenEnabled => features.SymbolicNameCodegen;
         public bool ResourceTypedParamsAndOutputsEnabled => features.ResourceTypedParamsAndOutputs;

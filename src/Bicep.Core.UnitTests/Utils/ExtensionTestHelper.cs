@@ -38,7 +38,7 @@ public static class ExtensionTestHelper
 
     public static async Task<ServiceBuilder> GetServiceBuilderWithPublishedExtension(ExtensionArtifactPackage package, string target, FeatureProviderOverrides features, IFileSystem? fileSystem = null)
     {
-        var reference = OciArtifactReference.TryParse(OciArtifactContext.Create(BicepTestConstants.DummyBicepFile.LoadConfiguration(), BicepTestConstants.DummyBicepFile.LoadFeatures()), ArtifactType.Module, null, ArtifactSchemes.Br, target).Unwrap();
+        var reference = OciArtifactReference.TryParse(OciArtifactContext.Create(BicepTestConstants.DummyBicepFile.LoadConfiguration(), BicepTestConstants.DummyBicepFile.LoadFeatures(), BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap()), ArtifactType.Module, null, ArtifactSchemes.Br, target).Unwrap();
 
         fileSystem ??= new MockFileSystem();
         var services = GetServiceBuilder(fileSystem, reference.Registry, reference.Repository, features);
@@ -64,7 +64,7 @@ public static class ExtensionTestHelper
             extensionMocks.Select(ext => new RepoDescriptor(ext.Registry, ext.RepoPath, ext.Tags)).ToArray());
 
         services = services
-            .WithFeaturesOverridden(f => f with { CacheRootDirectory = ExtensionTestHelper.GetCacheRootDirectory(testContext) })
+            .WithArtifactCache(GetCacheRootDirectory(testContext))
             .WithContainerRegistryClientFactory(clientFactory);
 
         foreach (var ext in extensionMocks)
@@ -81,7 +81,7 @@ public static class ExtensionTestHelper
         var indexJsonV10 = FileHelper.SaveResultFile(testContext, "types/index-v1.0.json", BicepTestConstants.GetMsGraphIndexJson(BicepTestConstants.MsGraphVersionV10));
 
         services = services
-            .WithFeaturesOverridden(f => f with { CacheRootDirectory = GetCacheRootDirectory(testContext) })
+            .WithArtifactCache(GetCacheRootDirectory(testContext))
             .WithContainerRegistryClientFactory(RegistryHelper.CreateOciClientForMsGraphExtension());
 
         await RegistryHelper.PublishMsGraphExtension(services.Build(), indexJsonBeta, "beta", BicepTestConstants.MsGraphVersionBeta);

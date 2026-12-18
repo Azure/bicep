@@ -38,6 +38,8 @@ using Bicep.Testing.Assertions.Json;
 | Override the reported compiler version | `services.AddSingleton(BicepVersionInfo.Development)` |
 | Decompile templates or parameters | `TestDecompiler` |
 
+Use `ForMockFileSystemCompilation()` for tests that read binary inputs or cached artifacts, such as extension `.tgz` packages. The current in-memory file explorer round-trips stream reads through UTF-8 text, which does not preserve arbitrary binary data.
+
 ## Compiler Recipes
 
 ### Single file without restore

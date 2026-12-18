@@ -6,6 +6,16 @@ namespace Bicep.Core.Utils;
 
 public static class ResultExtensions
 {
+    public static ResultWithDiagnosticBuilder<T> WithDiagnosticBuilder<T>(this ResultWithDiagnostic<T> result)
+        => result.IsSuccess(out var success, out var error)
+            ? new(success)
+            : new(builder => new Diagnostic(builder.TextSpan, error.Level, error.Source, error.Code, error.Message)
+            {
+                Uri = error.Uri,
+                Styling = error.Styling,
+                Fixes = [.. error.Fixes],
+            });
+
     public static Result<TOutput, TError> Transform<TInput, TError, TOutput>(this Result<TInput, TError> result, Func<TInput, TOutput> transformFunc)
         => result.IsSuccess(out var success, out var error) ? new(transformFunc(success)) : new(error);
 

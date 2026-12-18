@@ -21,13 +21,13 @@ namespace Bicep.Core.IntegrationTests
     [TestClass]
     public class ParameterTests
     {
-        private ServiceBuilder ServicesWithResourceTyped => new ServiceBuilder().WithFeatureOverrides(new(TestContext, ResourceTypedParamsAndOutputsEnabled: true));
+        private ServiceBuilder ServicesWithResourceTyped => new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(ResourceTypedParamsAndOutputsEnabled: true));
 
         [NotNull]
         public TestContext? TestContext { get; set; }
 
         private ServiceBuilder ServicesWithExtensions => new ServiceBuilder()
-            .WithFeatureOverrides(new(TestContext, ResourceTypedParamsAndOutputsEnabled: true))
+            .WithArtifactCache(TestContext).WithFeatureOverrides(new(ResourceTypedParamsAndOutputsEnabled: true))
             .WithConfigurationPatch(c => c.WithExtensions("""
             {
               "az": "builtin:",

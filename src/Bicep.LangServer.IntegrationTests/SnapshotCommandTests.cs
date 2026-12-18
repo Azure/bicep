@@ -30,7 +30,7 @@ namespace Bicep.LangServer.IntegrationTests
             using var helper = await LanguageServerHelper.StartServer(
                 this.TestContext,
                 options => options.OnPublishDiagnostics(diagnosticsListener.AddMessage),
-                services => services.WithFeatureOverrides(new(TestContext)));
+                services => services.WithArtifactCache(TestContext));
             var client = helper.Client;
 
             var outputPath = FileHelper.GetUniqueTestOutputPath(TestContext);

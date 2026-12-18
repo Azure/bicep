@@ -40,7 +40,7 @@ public class PublishExtensionCommandTests : TestBase
         var fakeBlobClient = (FakeRegistryBlobClient)clientFactory.CreateAuthenticatedBlobClient(BicepTestConstants.BuiltInConfiguration.Cloud, registryUri, repository);
 
         var indexPath = Path.Combine(outputDirectory, "index.json");
-        var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory, BicepTestConstants.TemplateSpecClientFactory);
+        var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory, BicepTestConstants.TemplateSpecClientFactory);
 
         List<string> requiredArgs = new() { "publish-extension", indexPath, "--target", $"br:{registryStr}/{repository}:{version}" };
 
@@ -150,7 +150,7 @@ resource fooRes 'fooType@v1' = {
     {
         // A file: target is a reference to a local file, not a path to write to.
         const string target = "file:extension.tgz";
-        var settings = new InvocationSettings(new(TestContext, ArtifactAliasesAndRedirectsEnabled: true));
+        var settings = new InvocationSettings(new(ArtifactAliasesAndRedirectsEnabled: true));
         var result = await Bicep(settings, "publish-extension", "index.json", "--target", target);
         result.Should().Fail().And.HaveStderrMatch($"*The specified extension target \"{target}\" is not supported.*");
     }
@@ -169,7 +169,7 @@ resource fooRes 'fooType@v1' = {
 
         var clientFactory = RegistryHelper.CreateMockRegistryClient(new RepoDescriptor(registryStr, repository, ["tag"]));
         var fakeBlobClient = (FakeRegistryBlobClient)clientFactory.CreateAuthenticatedBlobClient(BicepTestConstants.BuiltInConfiguration.Cloud, new Uri($"https://{registryStr}"), repository);
-        var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true, ArtifactAliasesAndRedirectsEnabled: true), clientFactory, BicepTestConstants.TemplateSpecClientFactory);
+        var settings = new InvocationSettings(new(RegistryEnabled: true, ArtifactAliasesAndRedirectsEnabled: true), clientFactory, BicepTestConstants.TemplateSpecClientFactory);
 
         var result = await Bicep(settings, "publish-extension", Path.Combine(outputDirectory, "index.json"), "--target", $"oci:{registryStr}/{repository}:{version}");
 
@@ -335,7 +335,7 @@ resource fooRes 'fooType@v1' = {
         var clientFactory = RegistryHelper.CreateMockRegistryClient(new RepoDescriptor(registryStr, repository, ["tag"]));
         var fakeBlobClient = (FakeRegistryBlobClient)clientFactory.CreateAuthenticatedBlobClient(BicepTestConstants.BuiltInConfiguration.Cloud, registryUri, repository);
 
-        var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory, BicepTestConstants.TemplateSpecClientFactory);
+        var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory, BicepTestConstants.TemplateSpecClientFactory);
 
         var result = await Bicep(settings, "publish-extension", indexPath, "--target", $"br:{registryStr}/{repository}:{version}");
 

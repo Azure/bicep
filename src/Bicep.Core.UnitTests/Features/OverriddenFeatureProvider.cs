@@ -17,7 +17,6 @@ public class OverriddenFeatureProvider : IFeatureProvider
         this.overrides = overrides;
     }
 
-    public IDirectoryHandle CacheRootDirectory => overrides.CacheRootDirectory ?? features.CacheRootDirectory;
 
     public bool OciEnabled => overrides.OciEnabled ?? features.OciEnabled;
 

@@ -1082,11 +1082,6 @@
         }
       }
     },
-    "cacheRootDirectory": {
-      "type": "string",
-      "description": "Deprecated. Set the BICEP_ARTIFACT_CACHE_DIR environment variable to an absolute path instead, which takes precedence over this setting. The directory in which Bicep caches artifacts restored from registries.",
-      "deprecated": true
-    },
     "experimentalFeaturesWarning": {
       "type": "boolean",
       "description": "Controls whether the Bicep CLI displays a warning when experimental features are used. Defaults to true."

@@ -19,10 +19,8 @@ namespace Bicep.Core.UnitTests.Diagnostics.LinterRuleTests
     [TestClass]
     public class StacksExtensibilityCompatibilityRuleTests : LinterRuleTestsBase
     {
-        private static readonly IOUri MainUri = TestFileUri.FromInMemoryPath("main.bicep");
-        private static readonly IOUri ParamsUri = TestFileUri.FromInMemoryPath("main.bicepparam");
-
-        public TestContext TestContext { get; set; } = null!;
+        private static readonly IOUri MainUri = TestFileUri.FromMockFileSystemPath("main.bicep");
+        private static readonly IOUri ParamsUri = TestFileUri.FromMockFileSystemPath("main.bicepparam");
 
         [TestMethod]
         [DataRow(
@@ -152,9 +150,9 @@ namespace Bicep.Core.UnitTests.Diagnostics.LinterRuleTests
                 """;
 
             var compiler = TestCompiler
-                .ForInMemoryCompilation()
+                .ForMockFileSystemCompilation()
                 .WithFeatureOverrides<FeatureProviderOverrides, OverriddenFeatureProviderFactory>(
-                    new(TestContext, ModuleExtensionConfigsEnabled: true));
+                    new(ModuleExtensionConfigsEnabled: true));
             if (ruleLevel is { } level)
             {
                 compiler = compiler.WithConfiguration(TestConfigurationBuilder.Create().WithAnalyzer(StacksExtensibilityCompatibilityRule.Code, level).Build());
