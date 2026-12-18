@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
+using System.Text;
 using Bicep.Core.Configuration;
 using Bicep.Core.Dependencies;
 using Bicep.Core.UnitTests.Mock;
@@ -19,6 +20,47 @@ namespace Bicep.Core.UnitTests.Dependencies;
 public class DependencyUpdateServiceTests
 {
     private static readonly IOUri RepoRoot = IOUri.FromFilePath("/repo/");
+
+    public TestContext TestContext { get; set; } = null!;
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task UpdateAsync_PreservesUtf8BomChoiceForSourceAndConfig(bool withBom)
+    {
+        const string source = "module app 'br:contoso.azurecr.io/modules/app:1.0.0' = { name: 'app' }";
+        const string config = """{ "bicep": { "version": "0.33.1" } }""";
+        var encoding = new UTF8Encoding(withBom);
+        var root = FileHelper.GetUniqueTestOutputPath(TestContext);
+        var mainPath = FileHelper.SaveResultFile(TestContext, "main.bicep", source, root, encoding);
+        var configPath = FileHelper.SaveResultFile(TestContext, "bicepconfig.json", config, root, encoding);
+        var artifactProvider = CreateArtifactProvider(new Dictionary<string, ImmutableArray<ArtifactVersionInfo>>
+        {
+            ["contoso.azurecr.io/modules/app"] = [new("1.1.0")],
+        });
+        var service = new ServiceBuilder()
+            .WithFileExplorer(BicepTestConstants.FileExplorer)
+            .WithRegistration(s =>
+            {
+                s.AddSingleton(artifactProvider.Object);
+                s.AddSingleton(CreateCliProvider(["0.34.44"]).Object);
+            })
+            .Build().Construct<DependencyUpdateService>();
+
+        var request = new DependencyUpdateRequest(
+            EntryPointUris: [IOUri.FromFilePath(mainPath)],
+            WorkingDirectoryUri: IOUri.FromFilePath(root + Path.DirectorySeparatorChar),
+            Target: new ArtifactDependencyUpdateTarget("br:contoso.azurecr.io/modules/app:1.1.0"),
+            FromVersion: null,
+            ExcludePatterns: []);
+        var artifact = await service.UpdateAsync(request, CancellationToken.None);
+        var cli = await service.UpdateAsync(request with { Target = new CliDependencyUpdateTarget("0.34.44") }, CancellationToken.None);
+
+        artifact.Errors.Should().BeEmpty();
+        cli.Errors.Should().BeEmpty();
+        File.ReadAllBytes(mainPath).Should().Equal(encoding.GetPreamble().Concat(encoding.GetBytes(source.Replace("1.0.0", "1.1.0"))));
+        File.ReadAllBytes(configPath).Should().Equal(encoding.GetPreamble().Concat(encoding.GetBytes(config.Replace("0.33.1", "0.34.44"))));
+    }
 
     [TestMethod]
     public async Task UpdateAsync_ArtifactAcrossMultipleFiles_PreservesOriginalSpellingCommentsAndLineEndings_AndSkipsAlreadyNewer()

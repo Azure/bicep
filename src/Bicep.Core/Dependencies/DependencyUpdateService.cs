@@ -160,7 +160,7 @@ public class DependencyUpdateService(
         foreach (var (pin, current) in matchingPins)
         {
             var fileHandle = fileExplorer.GetFile(pin.ConfigFileUri);
-            var content = await fileHandle.ReadAllTextAsync(cancellationToken);
+            var (content, encoding) = await ReadFileWithEncodingAsync(fileHandle, cancellationToken);
             var location = BicepConfigJsonEditor.TryFindBicepVersion(content);
             if (location is null)
             {
@@ -182,7 +182,7 @@ public class DependencyUpdateService(
             }
 
             var updated = BicepConfigJsonEditor.ReplaceStringLiteral(content, location, targetVersion);
-            plannedWrites.Add(new(pin.ConfigFileUri, pin.RelativeFilePath, updated));
+            plannedWrites.Add(new(pin.ConfigFileUri, pin.RelativeFilePath, updated, encoding));
             changes.Add(new(
                 pin.RelativeFilePath,
                 "bicep",
@@ -249,21 +249,21 @@ public class DependencyUpdateService(
             var sitesInFile = fileGroup.ToImmutableArray();
             var firstSite = sitesInFile.First();
             var relativePath = firstSite.Occurrence.Location.File;
-            var content = await fileExplorer.GetFile(fileGroup.Key).ReadAllTextAsync(cancellationToken);
+            var (content, encoding) = await ReadFileWithEncodingAsync(fileExplorer.GetFile(fileGroup.Key), cancellationToken);
 
-            Result<PlannedFileWrite, DependencyError> editResult = firstSite switch
+            Result<string, DependencyError> editResult = firstSite switch
             {
-                { SourceFile: { } sourceFile } => PlanBicepSourceEdit(fileGroup.Key, relativePath, sitesInFile, content, sourceFile.Text, resolvedTarget.Tag),
-                { JsonStringLocation: not null } => PlanJsonConfigEdit(fileGroup.Key, relativePath, sitesInFile, content, resolvedTarget.Tag),
+                { SourceFile: { } sourceFile } => PlanBicepSourceEdit(relativePath, sitesInFile, content, sourceFile.Text, resolvedTarget.Tag),
+                { JsonStringLocation: not null } => PlanJsonConfigEdit(relativePath, sitesInFile, content, resolvedTarget.Tag),
                 _ => new(new DependencyError(DependencyErrorCodes.ConfigReadFailed, $"Could not locate extension reference in '{relativePath}'.", firstSite.Occurrence.Location)),
             };
 
-            if (!editResult.IsSuccess(out var plannedWrite, out var editError))
+            if (!editResult.IsSuccess(out var updated, out var editError))
             {
                 return new([], [], [editError]);
             }
 
-            plannedWrites.Add(plannedWrite);
+            plannedWrites.Add(new(fileGroup.Key, relativePath, updated, encoding));
             foreach (var site in sitesInFile)
             {
                 changes.Add(new(
@@ -445,8 +445,7 @@ public class DependencyUpdateService(
     }
 
     // Verifies each bicepconfig.json extension reference against the freshly read file before replacing its tag suffix.
-    private static Result<PlannedFileWrite, DependencyError> PlanJsonConfigEdit(
-        IOUri fileUri,
+    private static Result<string, DependencyError> PlanJsonConfigEdit(
         string relativePath,
         ImmutableArray<DiscoveredArtifactSite> sitesInFile,
         string content,
@@ -469,13 +468,12 @@ public class DependencyUpdateService(
             replacements.Add((jsonLoc, $"{site.Occurrence.Reference[..^oldVersion.Length]}{targetTag}"));
         }
 
-        return new(new PlannedFileWrite(fileUri, relativePath, BicepConfigJsonEditor.ReplaceStringLiterals(content, replacements)));
+        return new(BicepConfigJsonEditor.ReplaceStringLiterals(content, replacements));
     }
 
     // Verifies the .bicep / .bicepparam file has not changed since scanning, then splices only the `:oldVersion`
     // suffix in a single forward pass.
-    private static Result<PlannedFileWrite, DependencyError> PlanBicepSourceEdit(
-        IOUri fileUri,
+    private static Result<string, DependencyError> PlanBicepSourceEdit(
         string relativePath,
         ImmutableArray<DiscoveredArtifactSite> sitesInFile,
         string content,
@@ -530,14 +528,26 @@ public class DependencyUpdateService(
         }
 
         builder.Append(content.AsSpan(lastCopiedIndex));
-        return new(new PlannedFileWrite(fileUri, relativePath, builder.ToString()));
+        return new(builder.ToString());
+    }
+
+    private static async Task<(string Content, Encoding Encoding)> ReadFileWithEncodingAsync(IFileHandle file, CancellationToken cancellationToken)
+    {
+        using var reader = new StreamReader(file.OpenRead(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), detectEncodingFromByteOrderMarks: true);
+        var content = await reader.ReadToEndAsync(cancellationToken);
+        return (content, reader.CurrentEncoding);
     }
 
     private async Task WritePlannedEditsAsync(List<PlannedFileWrite> plannedWrites, CancellationToken cancellationToken)
     {
         foreach (var write in plannedWrites)
         {
-            await fileExplorer.GetFile(write.FileUri).WriteAllTextAsync(write.UpdatedContent, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            await using (var writer = new StreamWriter(fileExplorer.GetFile(write.FileUri).OpenWrite(), write.Encoding))
+            {
+                await writer.WriteAsync(write.UpdatedContent.AsMemory(), cancellationToken);
+            }
+
             configurationManager.InvalidateFile(write.FileUri);
         }
     }
@@ -557,5 +567,6 @@ public class DependencyUpdateService(
     private sealed record PlannedFileWrite(
         IOUri FileUri,
         string RelativePath,
-        string UpdatedContent);
+        string UpdatedContent,
+        Encoding Encoding);
 }
