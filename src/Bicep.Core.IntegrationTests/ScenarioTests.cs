@@ -7996,4 +7996,25 @@ output locations array = flatten(map(databases, database => database.properties.
         }
         """);
     }
+
+    [TestMethod]
+    // https://github.com/azure/bicep/issues/20722
+    public void Test_Issue20722_looped_parent_with_function_call_in_name_does_not_crash()
+    {
+        var result = CompilationHelper.Compile("""
+            param items { name: string }[]
+
+            resource accounts 'Microsoft.Storage/storageAccounts@2023-05-01' existing = [for item in items: {
+              name: replace(item.name, '-', '')
+            }]
+
+            resource blobServices 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = [for (item, idx) in items: {
+              parent: accounts[idx]
+              name: 'default'
+            }]
+            """);
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        result.Template.Should().HaveValueAtPath("$.resources.blobServices.name", "[format('{0}/{1}', replace(parameters('items')[copyIndex()].name, '-', ''), 'default')]");
+    }
 }
