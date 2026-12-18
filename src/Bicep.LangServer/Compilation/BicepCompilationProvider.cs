@@ -26,6 +26,7 @@ namespace Bicep.LanguageServer.Compilation
         private readonly IBicepAnalyzer bicepAnalyzer;
         private readonly IEnvironment environment;
         private readonly BicepVersionInfo bicepVersion;
+        private readonly BicepEnvironmentSettings environmentSettings;
         private readonly INamespaceProvider namespaceProvider;
         private readonly IFileExplorer fileExplorer;
         private readonly ArtifactDependencyResolver dependencyResolver;
@@ -36,6 +37,7 @@ namespace Bicep.LanguageServer.Compilation
         public BicepCompilationProvider(
             IEnvironment environment,
             BicepVersionInfo bicepVersion,
+            BicepEnvironmentSettings environmentSettings,
             INamespaceProvider namespaceProvider,
             IFileExplorer fileExplorer,
             ArtifactDependencyResolver dependencyResolver,
@@ -46,6 +48,7 @@ namespace Bicep.LanguageServer.Compilation
         {
             this.environment = environment;
             this.bicepVersion = bicepVersion;
+            this.environmentSettings = environmentSettings;
             this.namespaceProvider = namespaceProvider;
             this.fileExplorer = fileExplorer;
             this.dependencyResolver = dependencyResolver;
@@ -66,6 +69,7 @@ namespace Bicep.LanguageServer.Compilation
                 restorer,
                 workspace,
                 sourceFileFactory,
+                environmentSettings,
                 documentUri.ToIOUri());
             return this.CreateContext(sourceFileGrouping, modelLookup);
         }
@@ -81,6 +85,7 @@ namespace Bicep.LanguageServer.Compilation
                 restorer,
                 workspace,
                 sourceFileFactory,
+                environmentSettings,
                 current.Compilation.SourceFileGrouping);
             return this.CreateContext(sourceFileGrouping, modelLookup);
         }
@@ -92,6 +97,7 @@ namespace Bicep.LanguageServer.Compilation
             var compilation = new BicepCompilation(
                 environment,
                 bicepVersion,
+                environmentSettings,
                 namespaceProvider,
                 syntaxTreeGrouping,
                 bicepAnalyzer,

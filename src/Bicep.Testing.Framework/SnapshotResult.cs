@@ -16,17 +16,27 @@ public sealed record SnapshotResult
     /// <summary>
     /// Resources from the entry point and nested modules, including non-ARM and unresolved resources.
     /// </summary>
-    public required ImmutableArray<SnapshotResource> PredictedResources { get; init; }
+    public ImmutableArray<SnapshotResource> PredictedResources { get; }
 
     /// <summary>
     /// Evaluation warnings and errors that may indicate an incomplete snapshot.
     /// </summary>
-    public required ImmutableArray<string> Diagnostics { get; init; }
+    public ImmutableArray<string> Diagnostics { get; }
 
     /// <summary>
     /// Output names mapped to their evaluated JSON values.
     /// </summary>
-    public required ImmutableDictionary<string, JsonElement> Outputs { get; init; }
+    public ImmutableDictionary<string, JsonElement> Outputs { get; }
+
+    public SnapshotResult(
+        ImmutableArray<SnapshotResource> predictedResources,
+        ImmutableArray<string> diagnostics,
+        ImmutableDictionary<string, JsonElement> outputs)
+    {
+        PredictedResources = predictedResources;
+        Diagnostics = diagnostics;
+        Outputs = outputs;
+    }
 }
 
 /// <summary>
@@ -37,7 +47,12 @@ public record SnapshotResource
     /// <summary>
     /// The complete evaluated JSON resource body, including unmodeled fields and unresolved expressions.
     /// </summary>
-    public required JsonElement Body { get; init; }
+    public JsonElement Body { get; }
+
+    public SnapshotResource(JsonElement body)
+    {
+        Body = body;
+    }
 }
 
 /// <summary>
@@ -48,7 +63,12 @@ public sealed record ArmSnapshotResource : SnapshotResource
     /// <summary>
     /// The parsed ARM resource ID, including its scope.
     /// </summary>
-    public required ResourceId Id { get; init; }
+    public ResourceId Id { get; }
+
+    public ArmSnapshotResource(JsonElement body, ResourceId id) : base(body)
+    {
+        Id = id;
+    }
 
     /// <summary>
     /// The fully qualified resource type derived from the ID.

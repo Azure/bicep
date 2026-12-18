@@ -21,11 +21,13 @@ public static class LocalArtifactLoader
     /// <summary>
     /// Opens a local artifact: the module file, or the extension extracted into the artifact cache.
     /// </summary>
-    /// <param name="cacheRootDirectory">The root of the artifact cache of the referencing file.</param>
-    public static ResultWithDiagnosticBuilder<Artifact> TryOpen(LocalArtifactReference reference, IDirectoryHandle cacheRootDirectory) => reference.Type switch
+    /// <param name="cacheRootDirectory">The process-wide artifact cache root.</param>
+    public static ResultWithDiagnosticBuilder<Artifact> TryOpen(LocalArtifactReference reference, ResultWithDiagnostic<IDirectoryHandle> cacheRootDirectory) => reference.Type switch
     {
         ArtifactType.Module => new(new ModuleArtifact(reference, reference.File, ModuleTemplateKind.SourceFile)),
-        ArtifactType.Extension => TryExtractExtension(reference, cacheRootDirectory).Transform(x => (Artifact)x.Open(reference)),
+        ArtifactType.Extension => cacheRootDirectory.WithDiagnosticBuilder()
+            .Transform(directory => TryExtractExtension(reference, directory))
+            .Transform(x => (Artifact)x.Open(reference)),
         _ => throw new InvalidOperationException($"Unexpected artifact type '{reference.Type}'."),
     };
 

@@ -2,7 +2,6 @@
 // Licensed under the MIT License.
 
 using Bicep.Core.Configuration;
-using Bicep.Core.Features;
 using Bicep.IO.Abstraction;
 
 namespace Bicep.Core.Artifacts.References;
@@ -13,6 +12,6 @@ namespace Bicep.Core.Artifacts.References;
 public sealed record TemplateSpecArtifactContext(IBicepCloudConfiguration Cloud, IDirectoryHandle CacheRootDirectory)
     : RemoteArtifactContext(Cloud, CacheRootDirectory)
 {
-    public static TemplateSpecArtifactContext Create(IBicepConfiguration configuration, IFeatureProvider features) =>
-        new(configuration.Cloud, features.CacheRootDirectory);
+    public static TemplateSpecArtifactContext Create(IBicepConfiguration configuration, IDirectoryHandle cacheRootDirectory) =>
+        new(configuration.Cloud, cacheRootDirectory);
 }

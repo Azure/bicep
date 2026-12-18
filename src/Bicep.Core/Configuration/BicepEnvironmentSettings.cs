@@ -1,38 +1,78 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using System.Collections.Immutable;
 using Bicep.Core.Diagnostics;
+using Bicep.Core.Tracing;
+using Bicep.Core.Utils;
 using Bicep.IO.Abstraction;
+using Newtonsoft.Json.Linq;
 
 namespace Bicep.Core.Configuration;
 
-// Each value returns its own diagnostic, so the caller decides when an invalid value is reported.
 public sealed class BicepEnvironmentSettings
 {
-    private readonly Lazy<ResultWithDiagnostic<IOUri?>> artifactCacheDirectory;
+    private readonly Lazy<Result<IReadOnlyDictionary<string, JToken>, string>> parameterOverrides;
 
-    public BicepEnvironmentSettings(IEnvironment environment)
+    public BicepEnvironmentSettings(IEnvironment environment, IFileExplorer fileExplorer)
     {
-        this.artifactCacheDirectory = new(() => ParseArtifactCacheDirectory(environment));
+        // Snapshot all variables together, but only parse JSON if the caller needs it.
+        var overrides = environment.GetVariable(BicepEnvironmentVariables.ParametersOverrides);
+        this.parameterOverrides = new(() => ParseParameterOverrides(overrides));
+
+        ArtifactCacheDirectory = ParseArtifactCacheDirectory(environment, fileExplorer);
+        TracingEnabled = bool.TryParse(environment.GetVariable(BicepEnvironmentVariables.TracingEnabled), out var enabled) && enabled;
+        TracingVerbosity = Enum.TryParse<TraceVerbosity>(environment.GetVariable(BicepEnvironmentVariables.TracingVerbosity), true, out var verbosity)
+            ? verbosity
+            : TraceVerbosity.Basic;
     }
 
-    // Null if the variable isn't set.
-    public ResultWithDiagnostic<IOUri?> ArtifactCacheDirectory => this.artifactCacheDirectory.Value;
+    public ResultWithDiagnostic<IDirectoryHandle> ArtifactCacheDirectory { get; }
 
-    private static ResultWithDiagnostic<IOUri?> ParseArtifactCacheDirectory(IEnvironment environment)
+    public Result<IReadOnlyDictionary<string, JToken>, string> ParameterOverrides => this.parameterOverrides.Value;
+
+    public bool TracingEnabled { get; }
+
+    public TraceVerbosity TracingVerbosity { get; }
+
+    private static Result<IReadOnlyDictionary<string, JToken>, string> ParseParameterOverrides(string? value)
     {
-        if (environment.GetVariable(BicepEnvironmentVariables.ArtifactCacheDir) is not { } value || string.IsNullOrWhiteSpace(value))
+        if (string.IsNullOrWhiteSpace(value))
         {
-            return new((IOUri?)null);
+            return new(ImmutableDictionary<string, JToken>.Empty);
         }
 
         try
         {
-            return IOUri.FromFilePath(value);
+            var overrides = Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, JToken>>(value, new Newtonsoft.Json.JsonSerializerSettings
+            {
+                DateParseHandling = Newtonsoft.Json.DateParseHandling.None,
+            });
+            return new(overrides ?? []);
+        }
+        catch (Newtonsoft.Json.JsonException)
+        {
+            return new($"The {BicepEnvironmentVariables.ParametersOverrides} environment variable must contain a valid JSON object.");
+        }
+    }
+
+    private static ResultWithDiagnostic<IDirectoryHandle> ParseArtifactCacheDirectory(IEnvironment environment, IFileExplorer fileExplorer)
+    {
+        var value = environment.GetVariable(BicepEnvironmentVariables.ArtifactCacheDir);
+        try
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return new(fileExplorer.GetDirectory(IOUri.FromFilePath(environment.HomeDirectory)).GetDirectory(".bicep"));
+            }
+
+            return new(fileExplorer.GetDirectory(IOUri.FromFilePath(value)));
         }
         catch (Exception exception) when (exception is IOException or UriFormatException)
         {
-            return new(DiagnosticBuilder.ForDocumentStart().InvalidArtifactCacheDirEnvironmentVariable(value));
+            return new(string.IsNullOrWhiteSpace(value)
+                ? DiagnosticBuilder.ForDocumentStart().UnableToDetermineArtifactCacheDirectory()
+                : DiagnosticBuilder.ForDocumentStart().InvalidArtifactCacheDirEnvironmentVariable(value));
         }
     }
 }

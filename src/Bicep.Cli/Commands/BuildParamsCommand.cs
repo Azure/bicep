@@ -12,18 +12,14 @@ using Bicep.Core.Configuration;
 using Bicep.Core.Extensions;
 using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
-using Bicep.Core.Utils;
 using Bicep.IO.Abstraction;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 
 namespace Bicep.Cli.Commands;
 
 public class BuildParamsCommand(
     ILogger logger,
-    IEnvironment environment,
+    BicepEnvironmentSettings environmentSettings,
     DiagnosticLogger diagnosticLogger,
     BicepCompiler compiler,
     OutputWriter writer,
@@ -101,9 +97,12 @@ public class BuildParamsCommand(
 
     private async Task<ActiveSourceFileSet?> CreateWorkspaceWithParameterOverridesIfPresent(IOUri paramsFileUri)
     {
-        var parameterOverridesJson = environment.GetVariable(BicepEnvironmentVariables.ParametersOverrides);
+        if (!environmentSettings.ParameterOverrides.IsSuccess(out var parameterOverrides, out var error))
+        {
+            throw new CommandLineException(error);
+        }
 
-        if (string.IsNullOrEmpty(parameterOverridesJson))
+        if (parameterOverrides.Count == 0)
         {
             return null;
         }
@@ -121,16 +120,6 @@ public class BuildParamsCommand(
         }
 
         var sourceFile = sourceFileFactory.CreateBicepParamFile(paramsFileUri, paramsFileText);
-        var parameterOverrides = JsonConvert.DeserializeObject<Dictionary<string, JToken>>(parameterOverridesJson, new JsonSerializerSettings()
-        {
-            DateParseHandling = DateParseHandling.None,
-        });
-
-        if (parameterOverrides is null || parameterOverrides.Count == 0)
-        {
-            return null;
-        }
-
         sourceFile = ParamsFileHelper.ApplyParameterOverrides(sourceFileFactory, sourceFile, parameterOverrides);
 
         var workspace = new ActiveSourceFileSet();

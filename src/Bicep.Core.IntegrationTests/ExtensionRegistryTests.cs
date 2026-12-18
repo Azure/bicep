@@ -3,6 +3,7 @@
 
 using System.IO.Abstractions.TestingHelpers;
 using Bicep.Core.Artifacts.Codecs;
+using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;
 using Bicep.Core.FileSystem;
@@ -102,19 +103,13 @@ public class ExtensionRegistryTests : TestBase
     [DataRow(true, "as fooExt", false)]
     public async Task Extensions_published_to_filesystem_can_be_compiled(bool moduleConfigsEnabled, string extensionAsSyntax, bool throwsErrorDiagnostic)
     {
-        var cacheDirectory = FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
-        var services = new ServiceBuilder().WithFeatureOverrides(new(CacheRootDirectory: cacheDirectory, ModuleExtensionConfigsEnabled: moduleConfigsEnabled));
-        ;
-
-        var typesTgz = ExtensionResourceTypeHelper.GetTestTypesTgz();
-        var tempDirectory = FileHelper.GetUniqueTestOutputPath(TestContext);
-        Directory.CreateDirectory(tempDirectory);
-
-        var bicepPath = Path.Combine(tempDirectory, "main.bicep");
-        var bicepUri = PathHelper.FilePathToFileUrl(bicepPath);
-        await File.WriteAllTextAsync(
-            bicepPath,
-            $$"""
+        var compiler = TestCompiler.ForMockFileSystemCompilation()
+            .WithConfiguration(TestConfigurationBuilder.Create()
+                .WithExperimentalFeaturesEnabled(BicepConfiguration.BuiltIn.ExperimentalFeaturesEnabled with { ModuleExtensionConfigs = moduleConfigsEnabled })
+                .Build());
+        var extensionTgz = await LocalExtensionArtifactCodec.Encode(new(ExtensionResourceTypeHelper.GetTestTypesTgz(), []));
+        var result = await compiler.Compile(
+            ("main.bicep", $$"""
               extension './extension.tgz' {{extensionAsSyntax}}
 
               resource fooRes 'fooType@v1' = {
@@ -123,21 +118,13 @@ public class ExtensionRegistryTests : TestBase
                   required: 'bar'
                 }
               }
-              """);
-
-        var extensionPath = Path.Combine(tempDirectory, "extension.tgz");
-        await RegistryHelper.PublishExtensionToRegistryAsync(services.Build(), Path.Combine(tempDirectory, extensionPath), typesTgz, bicepUri);
-
-
-        var compiler = services.Build().GetCompiler();
-        var compilation = await compiler.CreateCompilation(bicepUri.ToIOUri());
-
-        var result = CompilationHelper.GetCompilationResult(compilation);
+              """),
+            ("extension.tgz", extensionTgz));
 
         if (throwsErrorDiagnostic)
         {
             var expectedDiagnostic = DiagnosticBuilder.ForDocumentStart().ExtensionAliasMustBeDefinedForInlinedRegistryExtensionDeclaration();
-            result.Should().OnlyContainDiagnostic(expectedDiagnostic.Code, expectedDiagnostic.Level, expectedDiagnostic.Message);
+            result.Should().HaveSingleDiagnostic(expectedDiagnostic.Code, expectedDiagnostic.Level, expectedDiagnostic.Message);
 
             return;
         }
@@ -149,14 +136,10 @@ public class ExtensionRegistryTests : TestBase
     public async Task Filesystem_extensions_can_be_compiled_without_restore()
     {
         // Local extension packages are unpacked into the cache on first use, so no restore is needed.
-        var cacheDirectory = FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
-        var services = new ServiceBuilder().WithFeatureOverrides(new(CacheRootDirectory: cacheDirectory));
-
-        var tempDirectory = FileHelper.GetUniqueTestOutputPath(TestContext);
-        Directory.CreateDirectory(tempDirectory);
-
-        var bicepPath = Path.Combine(tempDirectory, "main.bicep");
-        await File.WriteAllTextAsync(bicepPath, """
+        var compiler = TestCompiler.ForMockFileSystemCompilation();
+        var extensionTgz = await LocalExtensionArtifactCodec.Encode(new(ExtensionResourceTypeHelper.GetTestTypesTgz(), []));
+        var result = compiler.CompileWithoutRestore(
+            ("main.bicep", """
             extension './extension.tgz'
 
             resource fooRes 'fooType@v1' = {
@@ -165,14 +148,11 @@ public class ExtensionRegistryTests : TestBase
                 required: 'bar'
               }
             }
-            """);
-        await File.WriteAllBytesAsync(
-            Path.Combine(tempDirectory, "extension.tgz"),
-            (await LocalExtensionArtifactCodec.Encode(new(ExtensionResourceTypeHelper.GetTestTypesTgz(), []))).ToArray());
+            """),
+            ("extension.tgz", extensionTgz));
 
-        var compilation = services.Build().GetCompiler().CreateCompilationWithoutRestore(PathHelper.FilePathToFileUrl(bicepPath).ToIOUri());
-
-        CompilationHelper.GetCompilationResult(compilation).Should().NotHaveAnyDiagnostics();
+        result.Should().NotHaveAnyDiagnostics();
+        var cacheDirectory = compiler.GetService<BicepEnvironmentSettings>().ArtifactCacheDirectory.Unwrap();
         cacheDirectory.GetDirectory("local/").EnumerateDirectories().Count().Should().Be(1);
     }
 
@@ -183,8 +163,8 @@ public class ExtensionRegistryTests : TestBase
         var typesTgz = ExtensionResourceTypeHelper.GetTestTypesTgz();
         var extensionTgz = await LocalExtensionArtifactCodec.Encode(new(typesTgz, []));
 
-        var result = await CompilationHelper.RestoreAndCompile(
-          ("main.bicep", new("""
+        var result = await TestCompiler.ForMockFileSystemCompilation().Compile(
+          ("main.bicep", """
 extension '../extension.tgz'
 
 resource fooRes 'fooType@v1' = {
@@ -193,7 +173,7 @@ resource fooRes 'fooType@v1' = {
     required: 'bar'
   }
 }
-""")), ("../extension.tgz", extensionTgz));
+"""), ("../extension.tgz", extensionTgz));
 
         result.Should().NotHaveAnyDiagnostics();
     }

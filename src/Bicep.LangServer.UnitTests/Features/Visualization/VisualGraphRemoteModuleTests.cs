@@ -45,10 +45,7 @@ public class VisualGraphRemoteModuleTests
     public VisualGraphRemoteModuleTests()
     {
         var fileExplorer = new FileSystemFileExplorer(this.fileSystem);
-        var configurationManager = BicepTestConstants.CreateConfigurationManager(fileExplorer);
-        var featureProviderFactory = BicepTestConstants.CreateFeatureProviderFactory(configurationManager, fileExplorer);
-
-        this.cacheRootDirectory = featureProviderFactory.GetFeatureProvider(new IOUri("file", "", "/dummy.bicep")).CacheRootDirectory;
+        this.cacheRootDirectory = fileExplorer.GetDirectory(BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap().Uri);
     }
 
     [TestMethod]
@@ -328,7 +325,7 @@ public class VisualGraphRemoteModuleTests
         new ServiceBuilder()
             .WithContainerRegistryClientFactory(clientFactory)
             .WithFileSystem(this.fileSystem)
-            .WithFeatureProviderFactory(BicepTestConstants.CreateFeatureProviderFactory(new FeatureProviderOverrides(CacheRootDirectory: this.cacheRootDirectory)))
+            .WithArtifactCache(this.cacheRootDirectory)
             .WithTemplateSpecClientFactory(BicepTestConstants.TemplateSpecClientFactory);
 
     /// <summary>

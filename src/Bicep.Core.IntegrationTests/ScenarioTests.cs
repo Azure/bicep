@@ -2913,7 +2913,7 @@ output contentVersion string = deployment().properties.template.contentVersion
     [TestMethod]
     public void Test_Issue6044()
     {
-        var services = new ServiceBuilder().WithFeatureOverrides(new(TestContext, SymbolicNameCodegenEnabled: true));
+        var services = new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(SymbolicNameCodegenEnabled: true));
 
         var result = CompilationHelper.Compile(services, @"
 var adminUsername = 'cooluser'
@@ -5882,7 +5882,7 @@ param foo2 string[]
     {
         var result = CompilationHelper.Compile(
             Services
-                .WithFeatureOverrides(new(TestContext))
+                .WithArtifactCache(TestContext)
                 .WithConfigurationPatch(x => x.WithAnalyzersConfiguration(((AnalyzersConfiguration)x.Analyzers).SetValue("core.rules.use-recent-api-versions.level", "error"))),
             ("main.bicep", """
                 extension kubernetes with {
@@ -7995,5 +7995,26 @@ output locations array = flatten(map(databases, database => database.properties.
           "alias": "10.0.0.0/17"
         }
         """);
+    }
+
+    [TestMethod]
+    // https://github.com/azure/bicep/issues/20722
+    public void Test_Issue20722_looped_parent_with_function_call_in_name_does_not_crash()
+    {
+        var result = CompilationHelper.Compile("""
+            param items { name: string }[]
+
+            resource accounts 'Microsoft.Storage/storageAccounts@2023-05-01' existing = [for item in items: {
+              name: replace(item.name, '-', '')
+            }]
+
+            resource blobServices 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = [for (item, idx) in items: {
+              parent: accounts[idx]
+              name: 'default'
+            }]
+            """);
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        result.Template.Should().HaveValueAtPath("$.resources.blobServices.name", "[format('{0}/{1}', replace(parameters('items')[copyIndex()].name, '-', ''), 'default')]");
     }
 }

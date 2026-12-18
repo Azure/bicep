@@ -59,8 +59,8 @@ public class LintCommandTests : TestBase
     public async Task Lint_Valid_SingleFile_WithTemplateSpecReference_ShouldSucceed(DataSet dataSet)
     {
         var outputDirectory = dataSet.SaveFilesToTestDirectory(TestContext);
-        var features = new FeatureProviderOverrides(TestContext);
-        FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
+        var features = new FeatureProviderOverrides();
+        DefaultCacheDirectory.EnsureExists();
 
         var artifactManager = new TestExternalArtifactManager(TestCompiler.ForMockFileSystemCompilation().WithFeatureOverrides<FeatureProviderOverrides, OverriddenFeatureProviderFactory>(features));
         await dataSet.PublishAllDataSetArtifacts(artifactManager, publishSource: true);
@@ -90,7 +90,7 @@ public class LintCommandTests : TestBase
         var clientFactory = StrictMock.Of<IContainerRegistryClientFactory>();
         clientFactory.Setup(m => m.CreateAuthenticatedBlobClient(It.IsAny<CloudConfiguration>(), registryUri, repository)).Returns(client);
 
-        var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory.Object, BicepTestConstants.TemplateSpecClientFactory);
+        var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory.Object, BicepTestConstants.TemplateSpecClientFactory);
 
         var tempDirectory = FileHelper.GetUniqueTestOutputPath(TestContext);
         Directory.CreateDirectory(tempDirectory);

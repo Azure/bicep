@@ -136,7 +136,6 @@ namespace Bicep.Core.UnitTests.Diagnostics.LinterRuleTests
                 {
                     SymbolicNameCodegen = true,
                 },
-                original.CacheRootDirectory,
                 original.ExperimentalFeaturesWarning,
                 null,
                 null);

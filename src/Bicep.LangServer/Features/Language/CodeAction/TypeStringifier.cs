@@ -45,7 +45,7 @@ public static class TypeStringifier
     }
 
     // This works off of the syntax tree of the declared resource rather than the types due to type system limitations
-    public static string? TryGetResourceDerivedTypeName(SemanticModel semanticModel, ObjectPropertySyntax propertySyntax)
+    public static string? TryGetResourceDerivedTypeName(SemanticModel semanticModel, ObjectPropertySyntax propertySyntax, bool includeUnionTypes = false)
     {
         SyntaxBase? current = propertySyntax;
         string propertyAccessDotNotation = ""; // Includes leading periods
@@ -55,7 +55,13 @@ public static class TypeStringifier
             if (current is ResourceDeclarationSyntax resourceDeclarationSyntax)
             {
                 // Found the resource itself
-                var resourceTypeName = (resourceDeclarationSyntax.Type as StringSyntax)?.TryGetLiteralValue();
+                var resourceTypeName = (semanticModel.GetDeclaredType(resourceDeclarationSyntax) as ResourceType)?.TypeReference.FormatName()
+                    ?? (resourceDeclarationSyntax.Type as StringSyntax)?.TryGetLiteralValue();
+                if (resourceTypeName is null)
+                {
+                    return null;
+                }
+
                 return $"resourceInput<'{resourceTypeName}'>{propertyAccessDotNotation}";
             }
             else if (current is ObjectPropertySyntax objectPropertySyntax)
@@ -67,7 +73,13 @@ public static class TypeStringifier
                     && objectType.Name != LanguageConstants.ObjectType
                     && GetWriteableProperties(objectType).Length > 0;
 
-                if (isInterestingObjectType || declaredType is ArrayType)
+                var isInterestingUnionType =
+                    includeUnionTypes
+                    && declaredType is UnionType unionType
+                    && NonNullUnionMembers(unionType).Take(2).Count() > 1;
+
+                if ((isInterestingObjectType || declaredType is ArrayType || isInterestingUnionType)
+                    && IsDeclaredNamedProperty(semanticModel, objectPropertySyntax))
                 {
                     var propertyName = (objectPropertySyntax.Key as IdentifierSyntax)?.IdentifierName;
                     if (propertyName is null)
@@ -346,5 +358,20 @@ public static class TypeStringifier
     {
         return
             $"{StringUtils.EscapeBicepPropertyName(property.Name)}: {StringifyCore(property.TypeReference.Type, property, strictness, visitedTypes)}";
+    }
+
+    internal static TypeSymbol? NullIfErrorOrAny(TypeSymbol? type) => type is ErrorType or AnyType ? null : type;
+
+    private static bool IsDeclaredNamedProperty(SemanticModel semanticModel, ObjectPropertySyntax propertySyntax)
+    {
+        if (propertySyntax.TryGetKeyText() is not { } propertyName ||
+            semanticModel.Binder.GetParent(propertySyntax) is not ObjectSyntax parentObject ||
+            semanticModel.GetDeclaredType(parentObject) is not { } parentType)
+        {
+            return false;
+        }
+
+        return (TypeHelper.TryRemoveNullability(parentType) ?? parentType) is ObjectType objType &&
+            objType.Properties.ContainsKey(propertyName);
     }
 }

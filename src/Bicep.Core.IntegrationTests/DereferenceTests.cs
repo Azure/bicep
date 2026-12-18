@@ -15,7 +15,7 @@ namespace Bicep.Core.IntegrationTests;
 public class DereferenceTests
 {
     private ServiceBuilder ServicesWithResourceTypedParamsAndOutputsEnabled => new ServiceBuilder()
-        .WithFeatureOverrides(new(TestContext, ResourceTypedParamsAndOutputsEnabled: true));
+        .WithArtifactCache(TestContext).WithFeatureOverrides(new(ResourceTypedParamsAndOutputsEnabled: true));
 
     [NotNull]
     public TestContext? TestContext { get; set; }

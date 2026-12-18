@@ -16,29 +16,42 @@ internal static class RequiredPropertiesSyntaxBuilder
         ObjectType objectType,
         Func<NamedTypeProperty, bool, SyntaxBase> createUnresolvedValue,
         string? discriminatedObjectKey = null)
-        => Build(objectType, createUnresolvedValue, discriminatedObjectKey, isTopLevel: true);
+        => Build(objectType, createUnresolvedValue, discriminatedObjectKey, isTopLevel: true, visited: []);
 
     private static ObjectSyntax Build(
         ObjectType objectType,
         Func<NamedTypeProperty, bool, SyntaxBase> createUnresolvedValue,
         string? discriminatedObjectKey,
-        bool isTopLevel)
+        bool isTopLevel,
+        HashSet<ObjectType> visited)
     {
-        var typeProperties = objectType.Properties.Values.OrderBy(x =>
-            PropertiesSortPreferenceList.IndexOf(x.Name) switch
-            {
-                -1 => int.MaxValue,
-                int index => index,
-            })
-            .Where(TypeHelper.IsRequired);
-
-        var objectProperties = new List<ObjectPropertySyntax>();
-        foreach (var typeProperty in typeProperties)
+        if (!visited.Add(objectType))
         {
-            objectProperties.Add(BuildProperty(typeProperty, createUnresolvedValue, discriminatedObjectKey, isTopLevel));
+            return SyntaxFactory.CreateObject([]);
         }
 
-        return SyntaxFactory.CreateObject(objectProperties);
+        try
+        {
+            var typeProperties = objectType.Properties.Values.OrderBy(x =>
+                PropertiesSortPreferenceList.IndexOf(x.Name) switch
+                {
+                    -1 => int.MaxValue,
+                    int index => index,
+                })
+                .Where(TypeHelper.IsRequired);
+
+            var objectProperties = new List<ObjectPropertySyntax>();
+            foreach (var typeProperty in typeProperties)
+            {
+                objectProperties.Add(BuildProperty(typeProperty, createUnresolvedValue, discriminatedObjectKey, isTopLevel, visited));
+            }
+
+            return SyntaxFactory.CreateObject(objectProperties);
+        }
+        finally
+        {
+            visited.Remove(objectType);
+        }
     }
 
     public static ObjectSyntax Build(
@@ -55,14 +68,15 @@ internal static class RequiredPropertiesSyntaxBuilder
         NamedTypeProperty typeProperty,
         Func<NamedTypeProperty, bool, SyntaxBase> createUnresolvedValue,
         string? discriminatedObjectKey,
-        bool isTopLevel)
+        bool isTopLevel,
+        HashSet<ObjectType> visited)
     {
         var valueType = typeProperty.TypeReference.Type;
         if (valueType is ObjectType objectType)
         {
             return SyntaxFactory.CreateObjectProperty(
                 typeProperty.Name,
-                Build(objectType, createUnresolvedValue, discriminatedObjectKey: null, isTopLevel: false));
+                Build(objectType, createUnresolvedValue, discriminatedObjectKey: null, isTopLevel: false, visited));
         }
 
         if (discriminatedObjectKey is { } &&

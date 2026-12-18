@@ -24,11 +24,14 @@ internal partial class SnapshotSerializationContext : JsonSerializerContext
     });
 }
 
-internal sealed record Snapshot
+internal sealed class Snapshot
 {
-    public required ImmutableArray<JsonElement> PredictedResources { get; init; }
+    [JsonRequired]
+    public ImmutableArray<JsonElement> PredictedResources { get; set; }
 
-    public required ImmutableArray<string> Diagnostics { get; init; }
+    [JsonRequired]
+    public ImmutableArray<string> Diagnostics { get; set; }
 
-    public required ImmutableDictionary<string, JsonElement> Outputs { get; init; }
+    [JsonRequired]
+    public ImmutableDictionary<string, JsonElement> Outputs { get; set; } = [];
 }

@@ -159,11 +159,16 @@ namespace Bicep.LanguageServer.Features.Language.DocumentLink
             }
         }
 
+        public Result<OciArtifactReference, string> ToArtifactReference(ResultWithDiagnosticBuilder<OciArtifactContext> context) =>
+            context.IsSuccess(out var value, out var failureBuilder)
+                ? ToArtifactReference(value)
+                : new(failureBuilder(DiagnosticBuilder.ForDocumentStart()).Message);
+
         /// <summary>
         /// Gets the context for the module references stored in external source URIs, which are always OCI references.
         /// External source documents are not files, so they use the built-in configuration.
         /// </summary>
-        public static OciArtifactContext GetOciArtifactContext(IRemoteArtifactContextFactory remoteArtifactContextFactory) =>
+        public static ResultWithDiagnosticBuilder<OciArtifactContext> GetOciArtifactContext(IRemoteArtifactContextFactory remoteArtifactContextFactory) =>
             remoteArtifactContextFactory.GetOciArtifactContext(new IOUri(new IOUriScheme(LangServerConstants.ExternalSourceFileScheme), null, ""));
 
         private string GetVersion()

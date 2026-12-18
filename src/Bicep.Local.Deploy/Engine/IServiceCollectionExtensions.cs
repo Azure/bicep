@@ -23,6 +23,7 @@ using Azure.Deployments.Engine.Workers;
 using Azure.Deployments.Extensibility.Contract;
 using Azure.Deployments.Templates.Contracts;
 using Azure.Deployments.Templates.Export;
+using Bicep.Core.Tracing;
 using Bicep.Local.Deploy.Extensibility;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -35,9 +36,9 @@ namespace Bicep.Local.Deploy.Engine;
 
 internal static class IServiceCollectionExtensions
 {
-    public static IServiceCollection RegisterLocalDeployServices(this IServiceCollection services, LocalExtensionDispatcher extensionHostManager)
+    public static IServiceCollection RegisterLocalDeployServices(this IServiceCollection services, LocalExtensionDispatcher extensionHostManager, TraceVerbosity tracingVerbosity)
     {
-        var eventSource = new TraceEventSource();
+        var eventSource = new TraceEventSource(tracingVerbosity);
         services.AddSingleton<IGeneralEventSource>(eventSource);
         services.AddSingleton<IDeploymentEventSource>(eventSource);
         services.AddSingleton<IDeploymentMetricsReporter, NoOpDeploymentMetricsReporter>();

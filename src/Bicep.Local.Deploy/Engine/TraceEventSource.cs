@@ -9,7 +9,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Azure.Deployments.Core.EventSources;
-using Bicep.Core.Features;
+using Bicep.Core.Tracing;
 using Microsoft.WindowsAzure.ResourceStack.Common.BackgroundJobs;
 using Microsoft.WindowsAzure.ResourceStack.Common.EventSources;
 using Newtonsoft.Json.Linq;
@@ -18,14 +18,14 @@ namespace Bicep.Local.Deploy.Engine;
 
 #nullable disable
 
-public class TraceEventSource : ICommonEventSource, IDeploymentEventSource
+public class TraceEventSource(TraceVerbosity tracingVerbosity) : ICommonEventSource, IDeploymentEventSource
 {
-    private static void WriteToTrace(
+    private void WriteToTrace(
         TraceVerbosity verbosity,
         object paramsObj,
         [CallerMemberName] string callingMethod = "")
     {
-        if (!FeatureProvider.HasTracingVerbosity(verbosity))
+        if (verbosity > tracingVerbosity)
         {
             return;
         }
