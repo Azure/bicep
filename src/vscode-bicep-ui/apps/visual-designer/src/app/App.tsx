@@ -3,13 +3,13 @@
 
 import type { MouseEvent } from "react";
 
-import { PanZoomProvider } from "@vscode-bicep-ui/components";
 import { styled } from "styled-components";
 import { GraphActionsProvider } from "@/core";
 import { Canvas } from "@/features/canvas";
 import { Controls } from "@/features/controls";
 import { Dock } from "@/features/dock";
 import { StatusBar } from "@/features/status";
+import { GraphProvider } from "@/lib/graph";
 import { isInTextInput } from "@/utils";
 import { AppEnvironment } from "./AppEnvironment";
 
@@ -57,7 +57,7 @@ export function App() {
   return (
     <AppEnvironment>
       <$AppContainer data-testid="app-root" onContextMenu={suppressHostContextMenu}>
-        <PanZoomProvider>
+        <GraphProvider>
           <GraphActionsProvider>
             <Canvas />
             <Controls />
@@ -66,7 +66,7 @@ export function App() {
               <Dock />
             </$BottomChrome>
           </GraphActionsProvider>
-        </PanZoomProvider>
+        </GraphProvider>
       </$AppContainer>
     </AppEnvironment>
   );

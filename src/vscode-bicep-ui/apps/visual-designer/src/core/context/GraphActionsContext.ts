@@ -1,10 +1,12 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+import type { GraphLayout, PositionChange } from "@/lib/graph";
 import type { Point } from "@/lib/math";
+import type { BicepNodeData } from "../atoms";
 import type { ResourceTypeReference } from "../types";
 
-import { createContext } from "react";
+import { createContext, useContext } from "react";
 
 /** What features can ask of the graph. Provided once, by `GraphActionsProvider`. */
 export interface GraphActions {
@@ -20,10 +22,9 @@ export interface GraphActions {
    * shows its children or why it has none. Never throws.
    */
   restoreModule: (nodeId: string) => Promise<void>;
-  /** Called by `Graph` as a node is dragged: moves the node with its descendants and records the move. */
-  handleNodeDragStart: (nodeId: string) => void;
-  handleNodeDrag: (nodeId: string, dx: number, dy: number) => void;
-  handleNodeDragEnd: (nodeId: string) => void;
+  layout: GraphLayout<BicepNodeData>;
+  handlePositionsChange: (change: PositionChange) => void;
+  handleDraggingChange: (dragging: boolean) => void;
   /** Undo the most recent action: a resource creation, node move, or Reset Layout. Never throws. */
   undo: () => Promise<void>;
   /** Redo the most recently undone action. Never throws. */
@@ -31,3 +32,9 @@ export interface GraphActions {
 }
 
 export const GraphActionsContext = createContext<GraphActions | undefined>(undefined);
+
+export function useGraphActions() {
+  const actions = useContext(GraphActionsContext);
+  if (!actions) throw new Error("useGraphActions must be used within a GraphActionsProvider.");
+  return actions;
+}

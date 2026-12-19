@@ -3,7 +3,7 @@
 
 import { createStore } from "jotai";
 import { describe, expect, it } from "vitest";
-import { activeNodeDragCountAtom, canRedoAtom, canUndoAtom, undoHistoryAtom } from "../atoms";
+import { canRedoAtom, canUndoAtom, isDraggingNodesAtom, undoHistoryAtom } from "../atoms";
 import { recordLayoutChange, recordStep } from "../undo-history";
 
 describe("canUndoAtom and canRedoAtom", () => {
@@ -14,11 +14,11 @@ describe("canUndoAtom and canRedoAtom", () => {
     );
     expect(store.get(canUndoAtom)).toBe(true);
 
-    store.set(activeNodeDragCountAtom, 1);
+    store.set(isDraggingNodesAtom, true);
     expect(store.get(canUndoAtom)).toBe(false);
     expect(store.get(canRedoAtom)).toBe(false);
 
-    store.set(activeNodeDragCountAtom, 0);
+    store.set(isDraggingNodesAtom, false);
     expect(store.get(canUndoAtom)).toBe(true);
   });
 

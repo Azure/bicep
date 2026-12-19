@@ -6,11 +6,11 @@ import type { ExportBackgroundMode } from "../atoms";
 
 import { Codicon } from "@vscode-bicep-ui/components";
 import { VscodeOption, VscodeSingleSelect } from "@vscode-elements/react-elements";
-import { useAtomValue, useSetAtom, useStore } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useState } from "react";
 import { styled } from "styled-components";
 import { canvasElementAtom } from "@/core";
-import { graphBoundsAtom } from "@/lib/graph";
+import { useGraph } from "@/lib/graph";
 import { ARROW_CURSOR, POINTER_CURSOR } from "@/ui";
 import {
   closeExportOverlayAtom,
@@ -270,7 +270,7 @@ const STEP = 10;
 /* ------------------------------------------------------------------ */
 
 export function ExportToolbar() {
-  const store = useStore();
+  const graph = useGraph();
   const canvasElement = useAtomValue(canvasElementAtom);
   const backgroundMode = useAtomValue(exportBackgroundModeAtom);
   const padding = useAtomValue(exportPaddingAtom);
@@ -293,7 +293,7 @@ export function ExportToolbar() {
 
     try {
       const backgroundColor = backgroundMode === "solid" ? exportBackgroundColor : undefined;
-      const bounds = store.get(graphBoundsAtom);
+      const bounds = graph.getBounds();
       if (!bounds) {
         throw new Error("No graph nodes to export");
       }
@@ -309,7 +309,7 @@ export function ExportToolbar() {
     canvasElement,
     exporting,
     setExportInProgress,
-    store,
+    graph,
     backgroundMode,
     padding,
     exportBackgroundColor,

@@ -2,7 +2,7 @@
 // Licensed under the MIT License.
 
 export { GraphActionsProvider } from "./components/GraphActionsProvider";
-export { useGraphActions } from "./context/use-graph-actions";
+export { useGraphActions } from "./context/GraphActionsContext";
 export { useDocumentSync } from "./hooks/use-document-sync";
 export { useIsMotionReduced } from "./hooks/use-is-motion-reduced";
 export { useSettingsSync } from "./hooks/use-settings-sync";
@@ -13,7 +13,7 @@ export {
   documentErrorCountAtom,
   documentUriAtom,
   focusedNodeIdAtom,
-  focusNodeAtom,
+  graphDataAtom,
   graphHasNodesAtom,
   graphReceivedAtom,
   isGraphChangeInProgressAtom,
@@ -21,15 +21,11 @@ export {
   isResourceEditingEnabledAtom,
   motionPolicyAtom,
   pendingResourcesAtom,
-  raisedNodeIdsAtom,
   restoringModuleIdsAtom,
   selectedNodeIdsAtom,
   selectNodeAtom,
-  setSelectedNodeIdsAtom,
-  shownGraphAtom,
   targetScopeAtom,
-  toggleNodeSelectedAtom,
 } from "./atoms";
 export * from "./api";
-export type { CanvasNodeData } from "./show-graph";
+export type { BicepNodeData } from "./atoms";
 export * from "./types";
