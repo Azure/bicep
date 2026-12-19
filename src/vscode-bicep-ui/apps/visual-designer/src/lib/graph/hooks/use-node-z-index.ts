@@ -3,9 +3,10 @@
 
 import type { RefObject } from "react";
 
-import { atom, useStore } from "jotai";
-import { useContext, useLayoutEffect, useMemo } from "react";
-import { GraphContext } from "../context/GraphContext";
+import { atom } from "jotai";
+import { useLayoutEffect, useMemo } from "react";
+import { paintOrderAtom } from "../atoms";
+import { useGraphStore } from "../context/graph-store";
 import { getNodeZIndex } from "../paint-order";
 import { cancelWrite, scheduleWrite } from "./batched-writes";
 
@@ -16,10 +17,9 @@ import { cancelWrite, scheduleWrite } from "./batched-writes";
  * node, and all of its content, on every click. Writes are batched with the nodes' other style writes.
  */
 export function useNodeZIndex(ref: RefObject<HTMLElement | null>, id: string) {
-  const store = useStore();
-  const { paintOrderAtom } = useContext(GraphContext);
+  const store = useGraphStore();
   // A node that has left the graph, while it fades out, keeps the place it was painted at.
-  const zIndexAtom = useMemo(() => atom((get) => getNodeZIndex(get(paintOrderAtom), id)), [paintOrderAtom, id]);
+  const zIndexAtom = useMemo(() => atom((get) => getNodeZIndex(get(paintOrderAtom), id)), [id]);
 
   useLayoutEffect(() => {
     const key = {};

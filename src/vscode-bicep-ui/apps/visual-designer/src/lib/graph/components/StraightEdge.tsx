@@ -4,15 +4,17 @@
 import type { NodeState } from "../atoms";
 import type { EdgeStacking } from "../paint-order";
 
-import { atom, useStore } from "jotai";
+import { atom } from "jotai";
 import { motion } from "motion/react";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { styled, useTheme } from "styled-components";
+import { styled } from "styled-components";
 import { boxesOverlap, getBoxCenter, getBoxCenterSegmentIntersection } from "@/lib/math";
-import { GraphContext } from "../context/GraphContext";
+import { paintOrderAtom } from "../atoms";
+import { useGraphStore } from "../context/graph-store";
 import { cancelWrite, scheduleWrite } from "../hooks/batched-writes";
-import { NODE_ENTER_TRANSITION, NODE_EXIT_TRANSITION } from "../motion";
+import { NODE_ENTER_TRANSITION, NODE_EXIT_TRANSITION, ReducedMotionContext } from "../motion";
 import { getEdgeZIndex } from "../paint-order";
+import { useGraphTheme } from "../theme";
 
 const EDGE_FADE_TRANSITION = { duration: 0.1, ease: "easeOut" } as const;
 
@@ -28,6 +30,7 @@ const $EdgePath = styled(motion.path)`
 `;
 
 export interface StraightEdgeProps {
+  arrowMarkerId: string;
   id: string;
   from: NodeState;
   to: NodeState;
@@ -40,16 +43,13 @@ export interface StraightEdgeProps {
 }
 
 /** A straight edge between the boxes its nodes are drawn at, following them as they move. */
-export function StraightEdge({ id, from, to, stacking, isEntering, isExiting }: StraightEdgeProps) {
-  const theme = useTheme();
+export function StraightEdge({ id, arrowMarkerId, from, to, stacking, isEntering, isExiting }: StraightEdgeProps) {
+  const theme = useGraphTheme();
   const svgRef = useRef<SVGSVGElement>(null);
   const ref = useRef<SVGPathElement>(null);
-  const store = useStore();
-  const { paintOrderAtom, reduceMotion } = useContext(GraphContext);
-  const zIndexAtom = useMemo(
-    () => atom((get) => getEdgeZIndex(get(paintOrderAtom), stacking)),
-    [paintOrderAtom, stacking],
-  );
+  const store = useGraphStore();
+  const reduceMotion = useContext(ReducedMotionContext);
+  const zIndexAtom = useMemo(() => atom((get) => getEdgeZIndex(get(paintOrderAtom), stacking)), [stacking]);
 
   // Restacking writes the z-index directly, so it re-renders no edges.
   useLayoutEffect(() => {
@@ -119,7 +119,7 @@ export function StraightEdge({ id, from, to, stacking, isEntering, isExiting }: 
         strokeLinecap="round"
         strokeLinejoin="round"
         strokeWidth={1.5}
-        markerEnd="url(#line-arrow)"
+        markerEnd={`url(#${arrowMarkerId})`}
       />
     </$EdgeSvg>
   );

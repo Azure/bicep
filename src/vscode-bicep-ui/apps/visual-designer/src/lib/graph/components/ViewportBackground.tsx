@@ -2,8 +2,9 @@
 // Licensed under the MIT License.
 
 import { usePanZoomTransformListener } from "@vscode-bicep-ui/components";
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { styled } from "styled-components";
+import { useGraphTheme } from "../theme";
 
 const defaultSpacing = 16;
 const defaultDotRadius = 1;
@@ -19,10 +20,10 @@ const overscan = 128;
  * Panning moves the background with a transform on its own compositor layer, as it does the graph, so the
  * dots are drawn again only when the zoom changes their spacing.
  */
-const $Svg = styled.svg`
+const $Svg = styled.svg<{ $background: string; $dotColor: string }>`
   overflow: visible;
-  background-color: ${({ theme }) => theme.viewport.background};
-  color: ${({ theme }) => theme.viewport.dotColor};
+  background-color: ${({ $background }) => $background};
+  color: ${({ $dotColor }) => $dotColor};
   position: absolute;
   left: -${overscan}px;
   top: -${overscan}px;
@@ -43,6 +44,8 @@ function getEffectiveScale(actualScale: number): number {
 }
 
 export function ViewportBackground() {
+  const patternId = useId();
+  const { viewport } = useGraphTheme();
   const svgRef = useRef<SVGSVGElement | null>(null);
   const patternRef = useRef<SVGPatternElement | null>(null);
   const circleRef = useRef<SVGCircleElement | null>(null);
@@ -84,11 +87,11 @@ export function ViewportBackground() {
   });
 
   return (
-    <$Svg ref={svgRef}>
+    <$Svg ref={svgRef} $background={viewport.background} $dotColor={viewport.dotColor}>
       <defs>
         <pattern
           ref={patternRef}
-          id="figma-like-dots"
+          id={patternId}
           x={overscan % defaultSpacing}
           y={overscan % defaultSpacing}
           width={defaultSpacing}
@@ -99,7 +102,7 @@ export function ViewportBackground() {
           <circle ref={circleRef} cx="1" cy="1" r="1" fill="currentColor" />
         </pattern>
       </defs>
-      <rect x="0" y="0" width="100%" height="100%" fill="url(#figma-like-dots)" />
+      <rect x="0" y="0" width="100%" height="100%" fill={`url(#${patternId})`} />
     </$Svg>
   );
 }

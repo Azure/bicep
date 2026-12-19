@@ -3,8 +3,8 @@
 
 import type { RefObject } from "react";
 
-import { useContext, useEffect, useEffectEvent } from "react";
-import { GraphContext } from "../context/GraphContext";
+import { useEffect, useEffectEvent } from "react";
+import { useNodeInteractions } from "../context/node-interactions";
 import { isGraphInteractiveTarget } from "../interactive";
 import { useDragListener } from "./use-drag-listener";
 
@@ -17,9 +17,9 @@ const INTERACTIVE_PRESS_EVENTS = ["pointerdown", "mousedown", "touchstart"] as c
  * node nor pans. Double-clicks never reach the canvas, which would otherwise zoom.
  */
 export function useNodeGestures(ref: RefObject<HTMLDivElement | null>, id: string) {
-  const { events, panOnNodeDrag, marqueeOnModifiedDrag } = useContext(GraphContext);
+  const events = useNodeInteractions();
   const onDoubleClick = useEffectEvent(() => {
-    if (!panOnNodeDrag) events.onNodeDoubleClick(id);
+    if (events.mode !== "hand") events.onNodeDoubleClick?.(id);
   });
 
   useDragListener(
@@ -30,7 +30,10 @@ export function useNodeGestures(ref: RefObject<HTMLDivElement | null>, id: strin
       onDragEnd: () => events.onNodeDragEnd(id),
     },
     // A press that pans, or a modified press that draws a marquee, leaves the node where it is.
-    (event) => !panOnNodeDrag && !(marqueeOnModifiedDrag && (event.altKey || event.ctrlKey || event.metaKey)),
+    (event) =>
+      events.draggable &&
+      events.mode !== "hand" &&
+      !(events.mode === "select" && (event.altKey || event.ctrlKey || event.metaKey)),
   );
 
   useEffect(() => {

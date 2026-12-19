@@ -4,10 +4,49 @@
 import type { EdgeAtomValue, NodeState } from "../atoms";
 import type { EdgeStacking } from "../paint-order";
 
-import { useAtomValue } from "jotai";
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
+import { styled } from "styled-components";
 import { edgesAtom, nodesByIdAtom } from "../atoms";
+import { useGraphValue } from "../context/graph-store";
+import { useGraphTheme } from "../theme";
 import { StraightEdge } from "./StraightEdge";
+
+const $MarkerDefinitions = styled.svg`
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+`;
+
+function ArrowMarker({ id }: { id: string }) {
+  const theme = useGraphTheme();
+  return (
+    <$MarkerDefinitions>
+      <defs>
+        <marker
+          id={id}
+          markerWidth="6"
+          markerHeight="10"
+          refX="5"
+          refY="5"
+          viewBox="0 0 6 10"
+          markerUnits="strokeWidth"
+          orient="auto"
+        >
+          <polyline
+            points="1.5,1 5,5 1.5,9"
+            fill="none"
+            strokeWidth="1"
+            stroke={theme.edge.color}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </marker>
+      </defs>
+    </$MarkerDefinitions>
+  );
+}
 
 export interface EdgeLayerProps {
   exitingNodes: readonly NodeState[];
@@ -21,10 +60,11 @@ export interface EdgeLayerProps {
  * fading out with its nodes is stacked by the nearest ancestor still shown, such as a container that closed.
  */
 export function EdgeLayer({ exitingNodes, exitingEdges, enteringNodeIds }: EdgeLayerProps) {
-  const edges = useAtomValue(edgesAtom);
-  const nodesById = useAtomValue(nodesByIdAtom);
+  const edges = useGraphValue(edgesAtom);
+  const nodesById = useGraphValue(nodesByIdAtom);
 
-  return useMemo(() => {
+  const arrowMarkerId = useId();
+  const paths = useMemo(() => {
     const exitingById = new Map(exitingNodes.map((node) => [node.id, node]));
     const resolve = (id: string) => nodesById[id] ?? exitingById.get(id);
     const getShownParentId = (node: NodeState): string | null => {
@@ -55,6 +95,7 @@ export function EdgeLayer({ exitingNodes, exitingEdges, enteringNodeIds }: EdgeL
 
       return [
         <StraightEdge
+          arrowMarkerId={arrowMarkerId}
           key={edge.id}
           id={edge.id}
           from={from}
@@ -65,5 +106,11 @@ export function EdgeLayer({ exitingNodes, exitingEdges, enteringNodeIds }: EdgeL
         />,
       ];
     });
-  }, [edges, enteringNodeIds, exitingEdges, exitingNodes, nodesById]);
+  }, [arrowMarkerId, edges, enteringNodeIds, exitingEdges, exitingNodes, nodesById]);
+  return (
+    <>
+      <ArrowMarker id={arrowMarkerId} />
+      {paths}
+    </>
+  );
 }

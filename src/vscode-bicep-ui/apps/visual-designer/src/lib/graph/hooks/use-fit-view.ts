@@ -9,11 +9,11 @@ import {
   useGetPanZoomTransform,
   usePanZoomControl,
 } from "@vscode-bicep-ui/components";
-import { useAtomCallback } from "jotai/utils";
 import { animate } from "motion";
 import { useCallback, useEffect, useRef } from "react";
 import { getBoxCenter, getBoxHeight, getBoxWidth } from "@/lib/math";
 import { graphBoundsAtom } from "../atoms";
+import { useGraphStore } from "../context/graph-store";
 import { NODE_MOVE_TRANSITION } from "../motion";
 
 /** The furthest the camera zooms out. */
@@ -125,19 +125,9 @@ export function useFitViewToBounds() {
  */
 export function useFitView() {
   const fitViewToBounds = useFitViewToBounds();
-
-  return useAtomCallback(
-    useCallback(
-      (get) => {
-        const bounds = get(graphBoundsAtom);
-
-        if (bounds === null) {
-          return;
-        }
-
-        fitViewToBounds(bounds);
-      },
-      [fitViewToBounds],
-    ),
-  );
+  const store = useGraphStore();
+  return useCallback(() => {
+    const bounds = store.get(graphBoundsAtom);
+    if (bounds) fitViewToBounds(bounds);
+  }, [fitViewToBounds, store]);
 }

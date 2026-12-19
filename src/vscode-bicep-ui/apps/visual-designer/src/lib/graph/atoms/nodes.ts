@@ -5,8 +5,8 @@ import type { Atom, PrimitiveAtom } from "jotai";
 import type { Box } from "@/lib/math";
 
 import { atom } from "jotai";
-import { nodeConfigAtom } from "./configs";
 import { nodePositionsAtom } from "./positions";
+import { nodePaddingAtom } from "./presentation";
 
 export interface Size {
   width: number;
@@ -23,7 +23,7 @@ export interface NodeState {
   readonly parentId: string | null;
   /** The nodes drawn inside this one. A node with children is a container. */
   readonly childIdsAtom: PrimitiveAtom<readonly string[]>;
-  readonly dataAtom: PrimitiveAtom<unknown>;
+  readonly dataAtom: PrimitiveAtom<{ value: unknown }>;
   /** The size of the node's content, measured once it renders. Containers are sized by their children. */
   readonly sizeAtom: PrimitiveAtom<Size | null>;
   /**
@@ -43,7 +43,8 @@ export interface NodeState {
 
 export type NodeKind = "atomic" | "compound";
 
-export const nodesByIdAtom = atom<Readonly<Record<string, NodeState>>>({});
+const emptyNodes: Readonly<Record<string, NodeState>> = Object.create(null);
+export const nodesByIdAtom = atom(emptyNodes);
 
 /** The smallest box enclosing `boxes`, grown by the container padding. Null when there are none. */
 export function encloseWithPadding(
@@ -99,7 +100,7 @@ export function createNodeState(
         return box ? [box] : [];
       });
 
-      const enclosing = encloseWithPadding(childBoxes, get(nodeConfigAtom).padding);
+      const enclosing = encloseWithPadding(childBoxes, get(nodePaddingAtom));
       if (enclosing) {
         return enclosing;
       }
@@ -122,7 +123,8 @@ export function createNodeState(
     id,
     parentId,
     childIdsAtom,
-    dataAtom: atom(data),
+    // Node data can itself be a function, which Jotai would interpret as a read or an updater.
+    dataAtom: atom({ value: data }),
     sizeAtom,
     isPlacedAtom,
     targetBoxAtom,
