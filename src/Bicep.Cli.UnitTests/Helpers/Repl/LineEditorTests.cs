@@ -275,4 +275,196 @@ public class LineEditorTests
         editor.Undo();
         GetText(editor).Should().Be("foo", "the reset line should be an undoable state");
     }
+
+    [TestMethod]
+    public void Select_tracks_anchor_across_multiple_moves_and_clears_when_collapsed()
+    {
+        var editor = CreateEditor("hello");
+        editor.MoveLeft(); // cursor at 4 ("hell|o")
+
+        editor.Select(editor.MoveLeft);
+        editor.Cursor.Should().Be(3);
+        editor.Selection.Should().Be(new SelectionSpan(3, 1));
+
+        editor.Select(editor.MoveLeft);
+        editor.Cursor.Should().Be(2);
+        editor.Selection.Should().Be(new SelectionSpan(2, 2));
+
+        // Shrink back toward the anchor (4)
+        editor.Select(editor.MoveRight);
+        editor.Cursor.Should().Be(3);
+        editor.Selection.Should().Be(new SelectionSpan(3, 1));
+
+        // Returning to the anchor clears the selection
+        editor.Select(editor.MoveRight);
+        editor.Cursor.Should().Be(4);
+        editor.Selection.Should().BeNull();
+
+        // Extending past the original anchor selects rightward from 4
+        editor.Select(editor.MoveRight);
+        editor.Cursor.Should().Be(5);
+        editor.Selection.Should().Be(new SelectionSpan(4, 1));
+    }
+
+    [TestMethod]
+    public void Select_with_word_and_line_boundaries_and_SelectAll_sets_expected_spans()
+    {
+        var emptyEditor = new LineEditor();
+        emptyEditor.SelectAll();
+        emptyEditor.Selection.Should().BeNull();
+
+        var editor = CreateEditor("foo bar baz");
+
+        editor.Select(() => editor.MoveToWordBoundary(-1));
+        editor.Selection.Should().Be(new SelectionSpan(8, 3));
+
+        editor.Select(() => editor.MoveToWordBoundary(-1));
+        editor.Selection.Should().Be(new SelectionSpan(4, 7));
+
+        editor.Select(() => editor.MoveToWordBoundary(1));
+        editor.Selection.Should().Be(new SelectionSpan(8, 3));
+
+        editor.Select(editor.MoveToStart);
+        editor.Selection.Should().Be(new SelectionSpan(0, 11));
+
+        editor.MoveToStart();
+        editor.MoveRight();
+        editor.Select(editor.MoveToEnd);
+        editor.Selection.Should().Be(new SelectionSpan(1, 10));
+
+        editor.SelectAll();
+        editor.Cursor.Should().Be(11);
+        editor.Selection.Should().Be(new SelectionSpan(0, 11));
+    }
+
+    [TestMethod]
+    public void Non_selecting_navigation_collapses_or_clears_active_selection()
+    {
+        var editor = CreateEditor("hello");
+
+        // Selected leftward: anchor = 4, cursor = 1, span = [1..4)
+        editor.MoveLeft();
+        editor.Select(editor.MoveLeft);
+        editor.Select(editor.MoveLeft);
+        editor.Select(editor.MoveLeft);
+        editor.Selection.Should().Be(new SelectionSpan(1, 3));
+
+        editor.MoveLeft();
+        editor.Cursor.Should().Be(1, "MoveLeft should collapse to selection start without moving further left");
+        editor.Selection.Should().BeNull();
+
+        // Selected rightward: anchor = 1, cursor = 4, span = [1..4)
+        editor.Select(editor.MoveRight);
+        editor.Select(editor.MoveRight);
+        editor.Select(editor.MoveRight);
+        editor.Selection.Should().Be(new SelectionSpan(1, 3));
+
+        editor.MoveLeft();
+        editor.Cursor.Should().Be(1, "MoveLeft should jump to selection start when selected rightward");
+        editor.Selection.Should().BeNull();
+
+        editor.Select(editor.MoveRight);
+        editor.Select(editor.MoveRight);
+        editor.MoveRight();
+        editor.Cursor.Should().Be(3, "MoveRight should collapse to selection end");
+        editor.Selection.Should().BeNull();
+    }
+
+    [TestMethod]
+    public void Insert_Backspace_Delete_and_Undo_handle_active_selection()
+    {
+        var editor = CreateEditor("hello");
+        editor.Track();
+
+        // Replace selection with Insert
+        editor.MoveLeft();
+        editor.Select(editor.MoveLeft);
+        editor.Select(editor.MoveLeft);
+        editor.Select(editor.MoveLeft); // selects "ell" [1..4)
+        editor.Track();
+
+        editor.Insert(new Rune('i'));
+        editor.Track();
+        GetText(editor).Should().Be("hio");
+        editor.Cursor.Should().Be(2);
+        editor.Selection.Should().BeNull();
+
+        // Undo restores the replaced text without keeping stale selection
+        editor.Undo();
+        GetText(editor).Should().Be("hello");
+        editor.Selection.Should().BeNull();
+
+        // Backspace deletes only the selected range
+        editor.MoveToStart();
+        editor.MoveRight();
+        editor.Select(editor.MoveRight);
+        editor.Select(editor.MoveRight); // selects "el" [1..3)
+        editor.Backspace();
+        GetText(editor).Should().Be("hlo");
+        editor.Cursor.Should().Be(1);
+        editor.Selection.Should().BeNull();
+
+        // Delete deletes only the selected range
+        editor.Select(editor.MoveRight);
+        editor.Select(editor.MoveRight); // selects "lo" [1..3)
+        editor.Delete();
+        GetText(editor).Should().Be("h");
+        editor.Cursor.Should().Be(1);
+        editor.Selection.Should().BeNull();
+    }
+
+    [TestMethod]
+    public void CopySelection_returns_selected_text_and_keeps_selection_active()
+    {
+        var editor = CreateEditor("a💪bc");
+        editor.CopySelection().Should().BeNull("no text is selected initially");
+
+        editor.MoveLeft(); // cursor at 3 ("a💪b|c")
+        editor.Select(editor.MoveLeft);
+        editor.Select(editor.MoveLeft); // selects "💪b" [1..3)
+
+        editor.CopySelection().Should().Be("💪b");
+        GetText(editor).Should().Be("a💪bc");
+        editor.Cursor.Should().Be(1);
+        editor.Selection.Should().Be(new SelectionSpan(1, 2), "copying should keep the selection active");
+    }
+
+    [TestMethod]
+    public async Task TryCutSelectionAsync_preserves_text_on_clipboard_failure_and_removes_on_success()
+    {
+        var editor = CreateEditor("hello world");
+        editor.Track();
+
+        (await editor.TryCutSelectionAsync(_ => Task.FromResult(true)))
+            .Should().BeFalse("no text is selected initially");
+
+        editor.Select(() => editor.MoveToWordBoundary(-1)); // selects "world" [6..11)
+        editor.Track();
+
+        // If clipboard write fails, text and selection are preserved
+        (await editor.TryCutSelectionAsync(_ => Task.FromResult(false))).Should().BeFalse();
+        GetText(editor).Should().Be("hello world");
+        editor.Selection.Should().Be(new SelectionSpan(6, 5));
+
+        string? cutText = null;
+        (await editor.TryCutSelectionAsync(text =>
+        {
+            cutText = text;
+            return Task.FromResult(true);
+        })).Should().BeTrue();
+
+        cutText.Should().Be("world");
+        editor.Track();
+        GetText(editor).Should().Be("hello ");
+        editor.Cursor.Should().Be(6);
+        editor.Selection.Should().BeNull();
+
+        editor.Undo();
+        GetText(editor).Should().Be("hello world");
+        editor.Selection.Should().BeNull();
+
+        editor.Redo();
+        GetText(editor).Should().Be("hello ");
+        editor.Cursor.Should().Be(6);
+    }
 }

@@ -18,22 +18,73 @@ public sealed class LineEditor
     private readonly List<Rune> buffer = [];
     private readonly List<Snapshot> history = [new([], 0)];
     private int historyIndex;
+    private int? selectionAnchor;
+    private bool isSelecting;
 
     public IReadOnlyList<Rune> Buffer => buffer;
 
     public int Cursor { get; private set; }
 
-    public void MoveLeft() => Cursor = Math.Max(Cursor - 1, 0);
+    public SelectionSpan? Selection => selectionAnchor is { } anchor && anchor != Cursor
+        ? SelectionSpan.Between(anchor, Cursor)
+        : null;
 
-    public void MoveRight() => Cursor = Math.Min(Cursor + 1, buffer.Count);
+    public void MoveLeft()
+    {
+        if (!isSelecting && Selection is { } selection)
+        {
+            Cursor = selection.Start;
+            ClearSelection();
+            return;
+        }
 
-    public void MoveToStart() => Cursor = 0;
+        Cursor = Math.Max(Cursor - 1, 0);
+    }
 
-    public void MoveToEnd() => Cursor = buffer.Count;
+    public void MoveRight()
+    {
+        if (!isSelecting && Selection is { } selection)
+        {
+            Cursor = selection.End;
+            ClearSelection();
+            return;
+        }
+
+        Cursor = Math.Min(Cursor + 1, buffer.Count);
+    }
+
+    public void MoveToStart()
+    {
+        if (!isSelecting)
+        {
+            ClearSelection();
+        }
+
+        Cursor = 0;
+    }
+
+    public void MoveToEnd()
+    {
+        if (!isSelecting)
+        {
+            ClearSelection();
+        }
+
+        Cursor = buffer.Count;
+    }
 
     public void MoveToWordBoundary(int direction)
     {
+        if (!isSelecting)
+        {
+            ClearSelection();
+        }
+
         direction = Math.Sign(direction);
+        if (direction == 0)
+        {
+            return;
+        }
 
         if (direction > 0)
         {
@@ -87,12 +138,18 @@ public sealed class LineEditor
 
     public void Insert(Rune rune)
     {
+        DeleteSelection();
         buffer.Insert(Cursor, rune);
         Cursor++;
     }
 
     public void Backspace()
     {
+        if (DeleteSelection())
+        {
+            return;
+        }
+
         if (Cursor > 0 && Cursor <= buffer.Count)
         {
             buffer.RemoveAt(Cursor - 1);
@@ -102,14 +159,65 @@ public sealed class LineEditor
 
     public void Delete()
     {
+        if (DeleteSelection())
+        {
+            return;
+        }
+
         if (Cursor < buffer.Count)
         {
             buffer.RemoveAt(Cursor);
         }
     }
 
+    public void Select(Action moveCursor)
+    {
+        selectionAnchor ??= Cursor;
+        var wasSelecting = isSelecting;
+        isSelecting = true;
+        try
+        {
+            moveCursor();
+        }
+        finally
+        {
+            isSelecting = wasSelecting;
+        }
+
+        if (selectionAnchor == Cursor)
+        {
+            selectionAnchor = null;
+        }
+    }
+
+    public void SelectAll()
+    {
+        MoveToStart();
+        Select(MoveToEnd);
+    }
+
+    public string? CopySelection()
+        => Selection is { } selection
+            ? string.Concat(buffer.Skip(selection.Start).Take(selection.Length))
+            : null;
+
+    public async Task<bool> TryCutSelectionAsync(Func<string, Task<bool>> setClipboardAsync)
+    {
+        if (CopySelection() is not { } selectedText ||
+            !await setClipboardAsync(selectedText))
+        {
+            return false;
+        }
+
+        DeleteSelection();
+        return true;
+    }
+
+    public void ClearSelection() => selectionAnchor = null;
+
     public void Reset(IEnumerable<Rune> runes)
     {
+        ClearSelection();
         buffer.Clear();
         buffer.AddRange(runes);
         Cursor = buffer.Count;
@@ -164,9 +272,23 @@ public sealed class LineEditor
 
     private void Restore(Snapshot snapshot)
     {
+        ClearSelection();
         buffer.Clear();
         buffer.AddRange(snapshot.Runes);
         Cursor = snapshot.Cursor;
+    }
+
+    private bool DeleteSelection()
+    {
+        if (Selection is not { } selection)
+        {
+            return false;
+        }
+
+        buffer.RemoveRange(selection.Start, selection.Length);
+        Cursor = selection.Start;
+        ClearSelection();
+        return true;
     }
 
     private bool MatchesCurrentBuffer(ImmutableArray<Rune> runes)

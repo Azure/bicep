@@ -22,6 +22,8 @@ public class PrintHelper
     public const string ClearToEndOfScreen = "\u001b[0J";
     public const string HideCursor = "\u001b[?25l";
     public const string ShowCursor = "\u001b[?25h";
+    public const string Inverse = "\u001b[7m";
+    public const string ResetInverse = "\u001b[27m";
     public static string MoveCursorRight(int count) => count > 0 ? $"\u001b[{count}C" : string.Empty;
     public static string MoveCursorUp(int count) => count > 0 ? $"\u001b[{count}A" : string.Empty;
 
@@ -105,40 +107,97 @@ public class PrintHelper
         return outputBuilder.ToString();
     }
 
-    public static string PrintWithSyntaxHighlighting(SemanticModel model, string fullContent, int startPosition = 0)
+    public static string PrintWithSyntaxHighlighting(SemanticModel model, string fullContent, int startPosition = 0, SelectionSpan? selection = null)
     {
         var tokens = SemanticTokenVisitor.Build(model);
         var overlapping = tokens
             .Where(x => x.Positionable.IsOverlapping(startPosition) || x.Positionable.IsOnOrAfter(startPosition))
             .OrderBy(x => x.Positionable.GetPosition());
 
+        var normalizedSelection = NormalizeSelection(selection, startPosition, fullContent.Length);
+
         var outputSb = new StringBuilder();
         var cursor = startPosition;
         foreach (var token in overlapping)
         {
-            for (var i = cursor; i < token.Positionable.GetPosition(); i++)
+            var tokenPosition = token.Positionable.GetPosition();
+            if (cursor < tokenPosition)
             {
-                outputSb.Append(fullContent[i]);
+                AppendSegment(outputSb, fullContent, cursor, tokenPosition, color: null, normalizedSelection);
             }
 
-            var tokenStart = Math.Max(cursor, token.Positionable.GetPosition());
+            var tokenStart = Math.Max(cursor, tokenPosition);
             var tokenEnd = token.Positionable.GetEndPosition();
 
-            outputSb.Append(GetSyntaxColor(token).ToString());
-            for (var i = tokenStart; i < tokenEnd; i++)
-            {
-                outputSb.Append(fullContent[i]);
-            }
-            outputSb.Append(Color.Reset.ToString());
+            AppendSegment(outputSb, fullContent, tokenStart, tokenEnd, GetSyntaxColor(token), normalizedSelection);
             cursor = tokenEnd;
         }
 
-        for (var i = cursor; i < fullContent.Length; i++)
+        if (cursor < fullContent.Length)
         {
-            outputSb.Append(fullContent[i]);
+            AppendSegment(outputSb, fullContent, cursor, fullContent.Length, color: null, normalizedSelection);
         }
 
         return outputSb.ToString();
+    }
+
+    private static SelectionSpan? NormalizeSelection(SelectionSpan? selection, int minPosition, int maxPosition)
+    {
+        if (selection is not { IsEmpty: false } span)
+        {
+            return null;
+        }
+
+        var start = Math.Clamp(span.Start, minPosition, maxPosition);
+        var end = Math.Clamp(span.End, start, maxPosition);
+
+        return start < end ? new SelectionSpan(start, end - start) : null;
+    }
+
+    private static void AppendSegment(
+        StringBuilder outputSb,
+        string fullContent,
+        int segmentStart,
+        int segmentEnd,
+        Color? color,
+        SelectionSpan? selection)
+    {
+        if (color is not null)
+        {
+            outputSb.Append(color);
+        }
+
+        if (segmentStart < segmentEnd)
+        {
+            if (selection is { } span && segmentStart < span.End && span.Start < segmentEnd)
+            {
+                var selectedStart = Math.Max(segmentStart, span.Start);
+                var selectedEnd = Math.Min(segmentEnd, span.End);
+
+                if (segmentStart < selectedStart)
+                {
+                    outputSb.Append(fullContent, segmentStart, selectedStart - segmentStart);
+                }
+
+                outputSb.Append(Inverse);
+                outputSb.Append(fullContent, selectedStart, selectedEnd - selectedStart);
+                outputSb.Append(ResetInverse);
+
+                if (selectedEnd < segmentEnd)
+                {
+                    outputSb.Append(fullContent, selectedEnd, segmentEnd - selectedEnd);
+                }
+            }
+            else
+            {
+                outputSb.Append(fullContent, segmentStart, segmentEnd - segmentStart);
+            }
+        }
+
+        if (color is not null)
+        {
+            outputSb.Append(Color.Reset);
+        }
     }
 
     public static string PrintInputLine(string prefix, string content, int cursorOffset, int terminalWidth = int.MaxValue, int? previousCursorOffset = null)

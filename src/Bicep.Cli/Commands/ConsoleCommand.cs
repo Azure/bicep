@@ -29,7 +29,8 @@ namespace Bicep.Cli.Commands;
 public class ConsoleCommand(
     IOContext io,
     BicepVersionInfo bicepVersion,
-    ReplEnvironment replEnvironment) : ICommand
+    ReplEnvironment replEnvironment,
+    ClipboardHelper clipboard) : ICommand
 {
     private const string FirstLinePrefix = "> ";
 
@@ -271,6 +272,12 @@ public class ConsoleCommand(
                     }
                     break;
 
+                case (ConsoleModifiers.Control | ConsoleModifiers.Shift, LeftArrow)
+                    or (ConsoleModifiers.Alt | ConsoleModifiers.Shift, LeftArrow)
+                    or (ConsoleModifiers.Alt | ConsoleModifiers.Shift, B):
+                    editor.Select(() => editor.MoveToWordBoundary(-1));
+                    break;
+
                 // referenced from how NodeJS REPL handles jumping between words for MacOS:
                 // https://github.com/nodejs/node/blob/0e2126d8b1c0eb93b105ac53c0939908392cbb42/lib/internal/readline/interface.js#L1435-L1445
                 // Option key in MacOS maps to Alt
@@ -278,8 +285,18 @@ public class ConsoleCommand(
                     editor.MoveToWordBoundary(-1);
                     break;
 
+                case (ConsoleModifiers.Shift, LeftArrow):
+                    editor.Select(editor.MoveLeft);
+                    break;
+
                 case (_, LeftArrow):
                     editor.MoveLeft();
+                    break;
+
+                case (ConsoleModifiers.Control | ConsoleModifiers.Shift, RightArrow)
+                    or (ConsoleModifiers.Alt | ConsoleModifiers.Shift, RightArrow)
+                    or (ConsoleModifiers.Alt | ConsoleModifiers.Shift, F):
+                    editor.Select(() => editor.MoveToWordBoundary(+1));
                     break;
 
                 // referenced from how NodeJS REPL handles jumping between words for MacOS:
@@ -289,19 +306,41 @@ public class ConsoleCommand(
                     editor.MoveToWordBoundary(+1);
                     break;
 
+                case (ConsoleModifiers.Shift, RightArrow):
+                    editor.Select(editor.MoveRight);
+                    break;
+
                 case (_, RightArrow):
                     editor.MoveRight();
+                    break;
+
+                case (ConsoleModifiers.Shift, Home):
+                    editor.Select(editor.MoveToStart);
                     break;
 
                 case (_, Home):
                     editor.MoveToStart();
                     break;
 
+                case (ConsoleModifiers.Shift, End):
+                    editor.Select(editor.MoveToEnd);
+                    break;
+
                 case (_, End):
                     editor.MoveToEnd();
                     break;
 
+                case (ConsoleModifiers.Control, A):
+                    editor.SelectAll();
+                    break;
+
                 case (_, Enter):
+                    if (editor.Selection is not null)
+                    {
+                        editor.MoveToEnd();
+                        await io.Output.Writer.WriteAsync(
+                            replEnvironment.HighlightInputLine(GetPrefix(buffer), buffer.ToString(), editor.Buffer, editor.Cursor, printPrevLines: false, Console.WindowWidth, previousCursorOffset));
+                    }
                     await io.Output.Writer.FlushAsync();
                     await io.Output.Writer.WriteAsync("\n");
                     return new(string.Concat(editor.Buffer), startedWithBufferedInput, Console.KeyAvailable);
@@ -325,7 +364,19 @@ public class ConsoleCommand(
                 case (_, Escape):
                     return null;
 
+                case (ConsoleModifiers.Control, X):
+                    if (!await editor.TryCutSelectionAsync(text => clipboard.TrySetTextAsync(text)))
+                    {
+                        continue;
+                    }
+                    break;
+
                 case (ConsoleModifiers.Control, C):
+                    if (editor.CopySelection() is { } copiedText)
+                    {
+                        _ = await clipboard.TrySetTextAsync(copiedText);
+                        continue;
+                    }
                     return null;
 
                 default:
@@ -339,7 +390,7 @@ public class ConsoleCommand(
             editor.Track();
 
             await io.Output.Writer.WriteAsync(
-                replEnvironment.HighlightInputLine(GetPrefix(buffer), buffer.ToString(), editor.Buffer, editor.Cursor, printPrevLines: false, Console.WindowWidth, previousCursorOffset));
+                replEnvironment.HighlightInputLine(GetPrefix(buffer), buffer.ToString(), editor.Buffer, editor.Cursor, printPrevLines: false, Console.WindowWidth, previousCursorOffset, editor.Selection));
         }
     }
 }
