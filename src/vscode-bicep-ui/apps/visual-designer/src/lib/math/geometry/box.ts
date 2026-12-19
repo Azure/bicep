@@ -4,8 +4,8 @@
 import { type Point } from "./point";
 
 export interface Box {
-  min: Point;
-  max: Point;
+  readonly min: Point;
+  readonly max: Point;
 }
 
 export function getBoxCenter(box: Box): Point {
