@@ -1,11 +1,11 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { CanvasNodeData } from "@/core";
+import type { BicepNodeData } from "@/core";
 
 import { useCallback } from "react";
 import { useGraphActions } from "@/core";
-import { useIsModuleRestoring } from "./use-is-module-restoring";
+import { useIsModuleRestoring } from "./use-node-state";
 
 export type NodeToggle = {
   action: "Expand" | "Collapse";
@@ -14,7 +14,7 @@ export type NodeToggle = {
   isError?: boolean;
 };
 
-type ToggleSource = Pick<CanvasNodeData, "nodeKind" | "canCollapse" | "isCollapsed" | "sourceStatus" | "sourceError">;
+type ToggleSource = Pick<BicepNodeData, "nodeKind" | "canCollapse" | "isCollapsed" | "sourceStatus" | "sourceError">;
 
 /**
  * A container's one toggle, or null when there is nothing to toggle. It opens or closes the container, and a remote

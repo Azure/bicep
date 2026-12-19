@@ -3,9 +3,9 @@
 
 import type { NodeState } from "../atoms";
 
-import { useAtomValue, useStore } from "jotai";
 import { useLayoutEffect } from "react";
 import { committedGraphVersionAtom, graphVersionAtom, nodesByIdAtom } from "../atoms";
+import { useGraphStore, useGraphValue } from "../context/graph-store";
 import { GraphNode } from "./GraphNode";
 
 export interface NodeLayerProps {
@@ -16,9 +16,9 @@ export interface NodeLayerProps {
 }
 
 export function NodeLayer({ exitingNodes, enteringNodeIds }: NodeLayerProps) {
-  const store = useStore();
-  const nodesById = useAtomValue(nodesByIdAtom);
-  const graphVersion = useAtomValue(graphVersionAtom);
+  const store = useGraphStore();
+  const nodesById = useGraphValue(nodesByIdAtom);
+  const graphVersion = useGraphValue(graphVersionAtom);
 
   // Layout effects run children first, so by now every node in this commit has rendered and measured
   // itself. Nodes are memoized, so rendering this layer for a new version re-renders only changed nodes.

@@ -3,6 +3,7 @@
 
 import type { createStore } from "jotai";
 import type { Box, Point } from "@/lib/math";
+import type { GraphData } from "../types";
 import type { EdgeAtomValue } from "./edges";
 import type { NodeState, Size } from "./nodes";
 
@@ -10,25 +11,6 @@ import { atom } from "jotai";
 import { getBoxCenter } from "@/lib/math";
 import { edgesAtom } from "./edges";
 import { createNodeState, nodesByIdAtom } from "./nodes";
-
-export interface GraphNodeInput {
-  id: string;
-  /** The container node this one is drawn inside, or null at the root. */
-  parentId: string | null;
-  /** Passed to the node content renderer. */
-  data: unknown;
-}
-
-export interface GraphEdgeInput {
-  id: string;
-  sourceId: string;
-  targetId: string;
-}
-
-export interface GraphInput {
-  nodes: readonly GraphNodeInput[];
-  edges: readonly GraphEdgeInput[];
-}
 
 /** Counts `setGraphAtom` calls. */
 export const graphVersionAtom = atom(0);
@@ -61,13 +43,13 @@ function sameEdges(left: readonly EdgeAtomValue[], right: readonly EdgeAtomValue
  * stays where it is drawn and animates to any new position, and nodes not in `graph` are removed.
  * Positions come from `nodePositionsAtom`.
  */
-export const setGraphAtom = atom(null, (get, set, graph: GraphInput) => {
+export const setGraphAtom = atom(null, (get, set, graph: GraphData<unknown>) => {
   const currentNodes = get(nodesByIdAtom);
   const childIdsByParent = new Map<string, string[]>();
   const nodeIds = new Set(graph.nodes.map((node) => node.id));
 
   for (const node of graph.nodes) {
-    if (node.parentId !== null && nodeIds.has(node.parentId)) {
+    if (node.parentId != null && nodeIds.has(node.parentId)) {
       const childIds = childIdsByParent.get(node.parentId);
       if (childIds) {
         childIds.push(node.id);
@@ -77,10 +59,10 @@ export const setGraphAtom = atom(null, (get, set, graph: GraphInput) => {
     }
   }
 
-  const nextNodes: Record<string, NodeState> = {};
+  const nextNodes: Record<string, NodeState> = Object.create(null);
   let isNodeSetChanged = Object.keys(currentNodes).length !== graph.nodes.length;
 
-  for (const { id, parentId, data } of graph.nodes) {
+  for (const { id, parentId = null, data } of graph.nodes) {
     const childIds = childIdsByParent.get(id) ?? [];
     const existing = currentNodes[id];
 
@@ -88,7 +70,9 @@ export const setGraphAtom = atom(null, (get, set, graph: GraphInput) => {
       if (!sameIds(get(existing.childIdsAtom), childIds)) {
         set(existing.childIdsAtom, childIds);
       }
-      set(existing.dataAtom, data);
+      if (!Object.is(get(existing.dataAtom).value, data)) {
+        set(existing.dataAtom, { value: data });
+      }
       nextNodes[id] = existing;
     } else {
       nextNodes[id] = createNodeState(id, parentId, childIds, data);
@@ -109,7 +93,7 @@ export const setGraphAtom = atom(null, (get, set, graph: GraphInput) => {
 });
 
 /**
- * Whether the graph may be shown. The app keeps it hidden until its nodes have positions, so a new
+ * Whether the graph may be shown. Layout keeps it hidden until its nodes have positions, so a new
  * graph does not flash at the spot where its nodes were spawned.
  */
 export const layoutReadyAtom = atom(false);

@@ -1,39 +1,19 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { GraphNode } from "../api";
-
 import { describe, expect, it } from "vitest";
-import { indexGraph } from "../graph-model";
-import {
-  forgetRemovedNodePositions,
-  getCentroid,
-  getPositionedNodeIds,
-  moveNodes,
-  translateNodes,
-} from "../node-positions";
+import { indexGraph } from "../graph-projection";
+import { getCentroid, getLeafIds, moveNodes, retainNodePositions, translateNodes } from "../positions";
 
-function node(id: string, parentId: string | null, kind: GraphNode["kind"] = "resource"): GraphNode {
-  return {
-    id,
-    kind,
-    parentId,
-    type: kind === "module" ? "<module>" : "Test.Rp/tests",
-    symbolName: id,
-    isCollection: false,
-    hasChildren: false,
-    hasError: false,
-    sourceStatus: null,
-    sourceError: null,
-    isRemote: false,
-  };
+function node(id: string, parentId: string | null) {
+  return { id, parentId, data: id };
 }
 
 // `outer` contains `inner`, which contains `child`; `sibling` is directly inside `outer`.
 const graph = indexGraph({
   nodes: [
-    { ...node("outer", null, "module"), hasChildren: true },
-    { ...node("inner", "outer", "module"), hasChildren: true },
+    node("outer", null),
+    node("inner", "outer"),
     node("child", "inner"),
     node("sibling", "outer"),
     node("other", null),
@@ -93,21 +73,21 @@ describe("translateNodes", () => {
   });
 });
 
-describe("forgetRemovedNodePositions", () => {
+describe("retainNodePositions", () => {
   it("keeps hidden nodes that are still in the graph and drops removed ones", () => {
-    const kept = forgetRemovedNodePositions(new Map([...positions, ["removed", { x: 0, y: 0 }]]), graph);
+    const kept = retainNodePositions(new Map([...positions, ["removed", { x: 0, y: 0 }]]), graph);
 
     expect([...kept.keys()]).toEqual(["outer", "inner", "child", "sibling", "other"]);
   });
 
   it("returns the same map when nothing was removed, so callers can skip resetting positions", () => {
-    expect(forgetRemovedNodePositions(positions, graph)).toBe(positions);
+    expect(retainNodePositions(positions, graph)).toBe(positions);
   });
 });
 
-describe("getPositionedNodeIds", () => {
+describe("getLeafIds", () => {
   it("returns the nodes that are not containers", () => {
-    expect(getPositionedNodeIds(graph)).toEqual(["child", "sibling", "other"]);
+    expect(getLeafIds(graph)).toEqual(["child", "sibling", "other"]);
   });
 });
 

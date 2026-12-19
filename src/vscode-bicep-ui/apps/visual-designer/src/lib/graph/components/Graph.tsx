@@ -1,96 +1,74 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { Atom } from "jotai";
-import type { PropsWithChildren } from "react";
-import type { GraphContextValue, GraphNodeEvents } from "../context/GraphContext";
+import type { ReactNode } from "react";
+import type { GraphProps, NodeRenderProps } from "../types";
 
-import { PanZoomTransformed } from "@vscode-bicep-ui/components";
-import { useAtomValue } from "jotai";
-import { useMemo } from "react";
-import { styled } from "styled-components";
-import { layoutReadyAtom } from "../atoms";
-import { createPaintOrderAtom, GraphContext, ignoreNodeEvent } from "../context/GraphContext";
-import { usePresence } from "../hooks/use-presence";
-import { EdgeLayer } from "./EdgeLayer";
-import { EdgeMarkerDefs } from "./EdgeMarkerDefs";
-import { NodeLayer } from "./NodeLayer";
+import { useCallback, useContext, useImperativeHandle, useLayoutEffect, useMemo } from "react";
+import { bringToFrontAtom, defaultPadding, nodePaddingAtom, nodesByIdAtom } from "../atoms";
+import { GraphStoreContext, useGraphStore } from "../context/graph-store";
+import { NodeInteractionContext } from "../context/node-interactions";
+import { projectGraph } from "../graph-projection";
+import { useGraph } from "../hooks/use-graph";
+import { useGraphSelection } from "../hooks/use-graph-selection";
+import { useNodeDrag } from "../hooks/use-node-drag";
+import { useGraphLayout } from "../layout/use-graph-layout";
+import { ReducedMotionContext } from "../motion";
+import { defaultGraphTheme, GraphThemeContext } from "../theme";
+import { GraphProvider } from "./GraphProvider";
+import { GraphRenderer } from "./GraphRenderer";
+import { NodeRenderer } from "./NodeContent";
+import { Viewport } from "./Viewport";
 
-const $PanZoomTransformed = styled(PanZoomTransformed)<{ $visible: boolean }>`
-  transform-origin: 0 0;
-  height: 0px;
-  width: 0px;
-  opacity: ${({ $visible }) => ($visible ? 1 : 0)};
-`;
+/** Standalone graphs create a private scope. An explicit provider also makes it available to siblings. */
+export function Graph<T>(props: GraphProps<T>) {
+  const store = useContext(GraphStoreContext);
+  const graph = <GraphInstance {...props} />;
+  return store ? graph : <GraphProvider>{graph}</GraphProvider>;
+}
 
-const $SharedDefs = styled.svg`
-  position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
-  pointer-events: none;
-`;
-
-export type GraphProps = PropsWithChildren<
-  Partial<GraphNodeEvents> & {
-    /**
-     * The nodes raised above their siblings, from least to most recently raised, each with its subtree. Their
-     * ancestors are raised above their siblings too.
-     */
-    raisedNodeIdsAtom?: Atom<readonly string[]>;
-    /** Snap nodes to new positions and shapes, and show and hide them without fading. */
-    reduceMotion?: boolean;
-    /** Let node presses pan (in the viewport's `hand` mode) rather than move nodes. */
-    panOnNodeDrag?: boolean;
-    /** Let an Alt, Ctrl, or Cmd press on a node draw a marquee (in the viewport's `select` mode) rather than move it. */
-    marqueeOnModifiedDrag?: boolean;
-  }
->;
-
-export function Graph({
-  children,
-  raisedNodeIdsAtom,
-  reduceMotion = false,
-  panOnNodeDrag = false,
-  marqueeOnModifiedDrag = false,
-  onNodeDragStart = ignoreNodeEvent,
-  onNodeDrag = ignoreNodeEvent,
-  onNodeDragEnd = ignoreNodeEvent,
-  onNodeDoubleClick = ignoreNodeEvent,
-}: GraphProps) {
-  const layoutReady = useAtomValue(layoutReadyAtom);
-  const paintOrderAtom = useMemo(() => createPaintOrderAtom(raisedNodeIdsAtom), [raisedNodeIdsAtom]);
-  const { exitingNodes, exitingEdges, enteringNodeIds } = usePresence(reduceMotion);
-  const context = useMemo<GraphContextValue>(
-    () => ({
-      events: { onNodeDragStart, onNodeDrag, onNodeDragEnd, onNodeDoubleClick },
-      reduceMotion,
-      panOnNodeDrag,
-      marqueeOnModifiedDrag,
-      paintOrderAtom,
-    }),
-    [
-      onNodeDoubleClick,
-      onNodeDrag,
-      onNodeDragEnd,
-      onNodeDragStart,
-      marqueeOnModifiedDrag,
-      paintOrderAtom,
-      panOnNodeDrag,
-      reduceMotion,
-    ],
+function GraphInstance<T>(props: GraphProps<T>) {
+  const {
+    nodes,
+    edges,
+    theme = defaultGraphTheme,
+    renderNode,
+    ref,
+    mode = "pan",
+    children,
+    draggable = false,
+    onNodeDoubleClick,
+    onNodeContextMenu,
+  } = props;
+  const store = useGraphStore();
+  const handle = useGraph();
+  useImperativeHandle(ref, () => handle, [handle]);
+  const projection = useMemo(() => projectGraph({ nodes, edges }), [nodes, edges]);
+  useLayoutEffect(() => {
+    store.set(nodePaddingAtom, { ...defaultPadding, ...theme.containerPadding });
+  }, [theme.containerPadding, store]);
+  const layout = useGraphLayout(projection, props);
+  const drag = useNodeDrag(projection, props, layout);
+  const selection = useGraphSelection(projection, props);
+  const contextMenu = useCallback(
+    (id: string | null, point: { x: number; y: number }) => {
+      if (id !== null && store.get(nodesByIdAtom)[id]) store.set(bringToFrontAtom, id);
+      onNodeContextMenu?.(id, point);
+    },
+    [onNodeContextMenu, store],
   );
 
   return (
-    <GraphContext.Provider value={context}>
-      <$PanZoomTransformed $visible={layoutReady} data-export-graph="">
-        <$SharedDefs>
-          <EdgeMarkerDefs />
-        </$SharedDefs>
-        {children}
-        <EdgeLayer exitingNodes={exitingNodes} exitingEdges={exitingEdges} enteringNodeIds={enteringNodeIds} />
-        <NodeLayer exitingNodes={exitingNodes} enteringNodeIds={enteringNodeIds} />
-      </$PanZoomTransformed>
-    </GraphContext.Provider>
+    <GraphThemeContext.Provider value={theme}>
+      <ReducedMotionContext.Provider value={props.reduceMotion ?? false}>
+        <NodeRenderer.Provider value={renderNode as (node: NodeRenderProps<unknown>) => ReactNode}>
+          <NodeInteractionContext.Provider value={{ ...drag, mode, draggable, onNodeDoubleClick }}>
+            <Viewport mode={mode} showBackground={props.showBackground} {...selection} onNodeContextMenu={contextMenu}>
+              <GraphRenderer>{children}</GraphRenderer>
+            </Viewport>
+          </NodeInteractionContext.Provider>
+        </NodeRenderer.Provider>
+      </ReducedMotionContext.Provider>
+    </GraphThemeContext.Provider>
   );
 }

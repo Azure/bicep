@@ -3,8 +3,9 @@
 
 import type { NodeState } from "../atoms";
 
-import { useAtomValue, useAtomValueRawSync } from "jotai";
+import { useAtomValueRawSync } from "jotai";
 import { memo, useRef } from "react";
+import { useGraphStore, useGraphValue } from "../context/graph-store";
 import { useNodeGeometry, useNodeGestures, useNodeZIndex } from "../hooks";
 import { BaseNode } from "./BaseNode";
 import { NodeContent } from "./NodeContent";
@@ -23,11 +24,11 @@ export interface GraphNodeProps {
  */
 export const GraphNode = memo(function GraphNode({ node, isEntering = false, isExiting = false }: GraphNodeProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const hasChildren = useAtomValue(node.childIdsAtom).length > 0;
+  const hasChildren = useGraphValue(node.childIdsAtom).length > 0;
   // A node is often placed between its render and its effects, as when a layout answers within the frame, which
-  // `useAtomValue` would miss: it subscribes in an effect. `useSyncExternalStore` checks again once subscribed.
-  const isPlaced = useAtomValueRawSync(node.isPlacedAtom);
-  const data = useAtomValue(node.dataAtom);
+  // `useGraphValue` would miss: it subscribes in an effect. `useSyncExternalStore` checks again once subscribed.
+  const isPlaced = useAtomValueRawSync(node.isPlacedAtom, { store: useGraphStore() });
+  const data = useGraphValue(node.dataAtom).value;
   // An exiting node keeps its shape while it fades, even once its children's positions are forgotten.
   const isContainer = hasChildren && (isPlaced || isExiting);
   const kind = isContainer ? "compound" : "atomic";

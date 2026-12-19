@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { Graph, GraphBounds, GraphNode, LayoutGraphResult, MeasuredGraph, NodePosition } from "@/core";
+import type { BicepLayoutGraph, Graph, GraphBounds, GraphNode, LayoutGraphResult, NodePosition } from "@/core";
 import type { SampleGraph, SampleGraphNode } from "./sample-graphs";
 
 /**
@@ -104,7 +104,7 @@ function buildFakeLayout(nodes: LayoutNode[]): { positions: NodePosition[]; boun
 
 /** Like the language server, refuse a stale revision and otherwise lay out the measured graph as sent. */
 export function layoutGraph(
-  measured: MeasuredGraph,
+  measured: BicepLayoutGraph,
   revision: string | null,
   sample: SampleGraph | null,
 ): LayoutGraphResult {

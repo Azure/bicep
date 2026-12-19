@@ -1,31 +1,11 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { createStore } from "jotai";
-import type { PositionTransition } from "@/lib/graph";
 import type { Point } from "@/lib/math";
-import type { ClientGraph } from "./graph-model";
+import type { IndexedGraph } from "./graph-projection";
+import type { GraphPositions as NodePositions } from "./types";
 
-import { nodePositionsAtom } from "@/lib/graph";
-import { getDescendantIds } from "./graph-model";
-
-type Store = ReturnType<typeof createStore>;
-
-/**
- * Node centers keyed by node ID: the one record of where nodes are, including nodes hidden inside a
- * collapsed module, so they come back where they were. Containers have no position of their own; they
- * are placed by their children. Snapshots are immutable, so keeping one is free.
- */
-export type NodePositions = ReadonlyMap<string, Point>;
-
-export function getNodePositions(store: Store): NodePositions {
-  return store.get(nodePositionsAtom).centers;
-}
-
-/** Replace the node positions. `animate` moves the nodes there; `instant` puts them there. */
-export function setNodePositions(store: Store, positions: NodePositions, transition: PositionTransition): void {
-  store.set(nodePositionsAtom, { centers: positions, transition });
-}
+import { getDescendantIds } from "./graph-projection";
 
 /**
  * Apply `changes` to `positions`.
@@ -37,8 +17,8 @@ export function setNodePositions(store: Store, positions: NodePositions, transit
 export function moveNodes(
   positions: NodePositions,
   changes: NodePositions,
-  graph: ClientGraph,
-  collapsedModuleIds: ReadonlySet<string>,
+  graph: IndexedGraph,
+  collapsedNodeIds: ReadonlySet<string>,
 ): NodePositions {
   const next = new Map(positions);
 
@@ -46,7 +26,7 @@ export function moveNodes(
     const previous = positions.get(nodeId);
     next.set(nodeId, position);
 
-    if (!previous || !collapsedModuleIds.has(nodeId)) {
+    if (!previous || !collapsedNodeIds.has(nodeId)) {
       continue;
     }
 
@@ -84,17 +64,17 @@ export function translateNodes(
 }
 
 /** Drop the positions of nodes that are no longer in the graph. */
-export function forgetRemovedNodePositions(positions: NodePositions, graph: ClientGraph): NodePositions {
+export function retainNodePositions(positions: NodePositions, graph: IndexedGraph): NodePositions {
   const kept = [...positions].filter(([nodeId]) => graph.nodes.has(nodeId));
   return kept.length === positions.size ? positions : new Map(kept);
 }
 
-/** The shown nodes that are positioned by their own center rather than by their children. */
-export function getPositionedNodeIds(shown: ClientGraph): string[] {
+/** The visible nodes that are positioned by their own center rather than by their children. */
+export function getLeafIds(visible: IndexedGraph): string[] {
   const containerIds = new Set(
-    [...shown.nodes.values()].flatMap((node) => (node.parentId === null ? [] : [node.parentId])),
+    [...visible.nodes.values()].flatMap((node) => (node.parentId === null ? [] : [node.parentId])),
   );
-  return [...shown.nodes.keys()].filter((nodeId) => !containerIds.has(nodeId));
+  return [...visible.nodes.keys()].filter((nodeId) => !containerIds.has(nodeId));
 }
 
 /** The center of the given positions, or null when there are none. */

@@ -55,7 +55,7 @@ const layerBoundaries = LAYERS.map(({ layer, forbids }) => ({
 
 // lib/graph is a Bicep-agnostic rendering engine, so it must not know the host protocol. The layer
 // rule above cannot catch this on its own, because lib/graph -> a messaging module is a legal
-// lib -> lib edge. Bicep behaviour reaches the engine through nodeConfigAtom instead.
+// lib -> lib edge. Bicep behaviour reaches the engine through the graph provider instead.
 const graphEngineBoundary = {
   files: ["src/lib/graph/**/*.{ts,tsx}"],
   rules: {
@@ -81,7 +81,7 @@ const graphEngineBoundary = {
           {
             group: ["@vscode-bicep-ui/messaging"],
             message:
-              "lib/graph is a Bicep-agnostic engine and must not know the host protocol. Inject the behaviour through nodeConfigAtom instead.",
+              "lib/graph is a Bicep-agnostic engine and must not know the host protocol. Inject behaviour through the graph provider instead.",
           },
         ],
       },
@@ -89,4 +89,19 @@ const graphEngineBoundary = {
   },
 };
 
-export default [...sharedConfig, ...layerBoundaries, graphEngineBoundary];
+const graphPublicApi = {
+  files: ["src/**/*.{ts,tsx}"],
+  ignores: ["src/lib/graph/**"],
+  rules: {
+    "no-restricted-syntax": [
+      "error",
+      {
+        selector:
+          ":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration)[source.value=/lib\\/graph\\//]",
+        message: "Use the public @/lib/graph API instead of importing graph internals.",
+      },
+    ],
+  },
+};
+
+export default [...sharedConfig, ...layerBoundaries, graphEngineBoundary, graphPublicApi];

@@ -10,7 +10,7 @@ import {
   graphBoundsAtom,
   graphCommittedAtom,
   graphVersionAtom,
-  nodeConfigAtom,
+  nodePaddingAtom,
   nodePositionsAtom,
   nodesByIdAtom,
   setGraphAtom,
@@ -20,7 +20,7 @@ const padding = { top: 10, right: 10, bottom: 10, left: 10 };
 
 function createGraphStore() {
   const store = createStore();
-  store.set(nodeConfigAtom, (config) => ({ ...config, padding }));
+  store.set(nodePaddingAtom, padding);
   return store;
 }
 
@@ -41,7 +41,7 @@ describe("setGraphAtom", () => {
     const { container, a } = store.get(nodesByIdAtom);
     expect(store.get(container!.childIdsAtom)).toEqual(["a", "b"]);
     expect(store.get(a!.childIdsAtom)).toEqual([]);
-    expect(store.get(a!.dataAtom)).toBe("a");
+    expect(store.get(a!.dataAtom).value).toBe("a");
   });
 
   it("keeps a node's state while its parent is unchanged, including when it stops being a container", () => {
@@ -54,7 +54,7 @@ describe("setGraphAtom", () => {
     const after = store.get(nodesByIdAtom);
     expect(after.container).toBe(before.container);
     expect(store.get(after.container!.childIdsAtom)).toEqual([]);
-    expect(store.get(after.container!.dataAtom)).toBe("atomic");
+    expect(store.get(after.container!.dataAtom).value).toBe("atomic");
     expect(Object.keys(after)).toEqual(["container"]);
   });
 
