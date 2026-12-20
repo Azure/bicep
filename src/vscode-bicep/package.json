@@ -795,7 +795,7 @@
     "@vitest/eslint-plugin": "^1.6.28",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-notice": "^1.0.0",
     "jsonc-parser": "^3.3.1",
     "nerdbank-gitversioning": "^3.10.94",
