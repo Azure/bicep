@@ -49,6 +49,8 @@ public interface IFeatureProvider
 
     bool OrchestrationEnabled => false;
 
+    bool Orchestration1pEnabled => false;
+
     IEnumerable<(string name, bool impactsCompilation, bool usesExperimentalArmEngineFeature)> EnabledFeatureMetadata
     {
         get
@@ -74,6 +76,7 @@ public interface IFeatureProvider
                 (ArtifactAliasesAndRedirectsEnabled, "Enable artifact aliases and redirects", true, false),
                 (ConditionalFlowAnalysisEnabled, "Enable conditional flow analysis", true, false),
                 (OrchestrationEnabled, "Enable orchestration", true, false),
+                (Orchestration1pEnabled, "Enable first-party orchestration validation", true, false),
             })
             {
                 if (enabled)

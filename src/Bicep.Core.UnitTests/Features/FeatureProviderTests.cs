@@ -25,11 +25,12 @@ public class FeatureProviderTests
     public TestContext? TestContext { get; set; }
 
     [TestMethod]
-    [DataRow(true)]
-    [DataRow(false)]
-    public void Orchestration_setting_round_trips_and_controls_feature_metadata(bool enabled)
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public void Orchestration_setting_round_trips_and_controls_feature_metadata(bool enabled, bool firstParty)
     {
-        var features = ExperimentalFeaturesEnabled.AllDisabled with { Orchestration = enabled };
+        var features = ExperimentalFeaturesEnabled.AllDisabled with { Orchestration = enabled, Orchestration1p = firstParty };
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
         {
@@ -45,12 +46,17 @@ public class FeatureProviderTests
         rebound.Orchestration.Should().Be(enabled);
         provider.OrchestrationEnabled.Should().Be(enabled);
         recordProvider.OrchestrationEnabled.Should().Be(enabled);
+        provider.Orchestration1pEnabled.Should().Be(firstParty);
+        recordProvider.Orchestration1pEnabled.Should().Be(firstParty);
         provider.EnabledFeatureMetadata.Should().BeEquivalentTo(recordProvider.EnabledFeatureMetadata);
-        provider.EnabledFeatureMetadata.Should().HaveCount(enabled ? 1 : 0);
+        provider.EnabledFeatureMetadata.Should().HaveCount(firstParty ? 2 : enabled ? 1 : 0);
         if (enabled)
         {
-            provider.EnabledFeatureMetadata.Should().ContainSingle()
-                .Which.Should().Be(("Enable orchestration", true, false));
+            provider.EnabledFeatureMetadata.Should().Contain(("Enable orchestration", true, false));
+        }
+        if (firstParty)
+        {
+            provider.EnabledFeatureMetadata.Should().Contain(("Enable first-party orchestration validation", true, false));
         }
     }
 

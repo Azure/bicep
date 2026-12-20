@@ -33,6 +33,8 @@ public record FeatureProviderOverrides(
 {
     public bool? OrchestrationEnabled { get; init; }
 
+    public bool? Orchestration1pEnabled { get; init; }
+
     public FeatureProviderOverrides(
         TestContext testContext,
         bool? RegistryEnabled = default,

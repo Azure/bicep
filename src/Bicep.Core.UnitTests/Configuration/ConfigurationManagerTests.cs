@@ -128,7 +128,8 @@ namespace Bicep.Core.UnitTests.Configuration
           "azExtensionConfig": false,
           "artifactAliasesAndRedirects": false,
           "conditionalFlowAnalysis": false,
-          "orchestration": false
+          "orchestration": false,
+          "orchestration1p": false
         },
         "formatting": {
           "indentKind": "Space",
@@ -243,7 +244,8 @@ namespace Bicep.Core.UnitTests.Configuration
           "azExtensionConfig": false,
           "artifactAliasesAndRedirects": false,
           "conditionalFlowAnalysis": false,
-          "orchestration": false
+          "orchestration": false,
+          "orchestration1p": false
         },
         "formatting": {
           "indentKind": "Space",
@@ -380,7 +382,8 @@ namespace Bicep.Core.UnitTests.Configuration
           "azExtensionConfig": false,
           "artifactAliasesAndRedirects": false,
           "conditionalFlowAnalysis": false,
-          "orchestration": false
+          "orchestration": false,
+          "orchestration1p": false
         },
         "formatting": {
           "indentKind": "Space",
@@ -586,7 +589,8 @@ namespace Bicep.Core.UnitTests.Configuration
                 "azExtensionConfig": false,
                 "artifactAliasesAndRedirects": false,
                 "conditionalFlowAnalysis": false,
-                "orchestration": false
+                "orchestration": false,
+                "orchestration1p": false
             },
             "formatting": {
                 "indentKind": "Space",
@@ -977,7 +981,8 @@ namespace Bicep.Core.UnitTests.Configuration
                     "azExtensionConfig": false,
                     "artifactAliasesAndRedirects": false,
                     "conditionalFlowAnalysis": false,
-                    "orchestration": false
+                    "orchestration": false,
+                    "orchestration1p": false
                   },
                   "formatting": {
                     "indentKind": "Space",

@@ -304,6 +304,15 @@ namespace Bicep.Core {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to First-party orchestration allows at most one &apos;StagedRollout&apos; rule declaration, including conditional declarations..
+        /// </summary>
+        internal static string MaxStagedRolloutsRuleDescription {
+            get {
+                return ResourceManager.GetString("MaxStagedRolloutsRuleDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Maximum number of &apos;assert&apos; statements used..
         /// </summary>
         internal static string MaxNumberAssertsRuleDescription {

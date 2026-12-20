@@ -19,4 +19,5 @@ public enum LinterRuleCategory
     ResourceLocationRules,
     Security,
     Style,
+    Orchestration,
 }

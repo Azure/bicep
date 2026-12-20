@@ -225,6 +225,10 @@ Switches all OCI registry operations to the ORAS transport, including Azure Cont
 
 Enables `targetScope = 'orchestrator'`. Disabled by default. See [Orchestration](experimental/orchestration.md) for the current implementation status and restrictions.
 
+### `orchestration1p`
+
+Enables additional linter checks for first-party orchestration. Disabled by default. Requires `orchestration` to be enabled. See [First-party orchestration](experimental/orchestration.md#first-party-orchestration).
+
 ### `patch`
 
 Enables the `@patch()` decorator for deploying resources using the PATCH HTTP method instead of PUT. This feature is restricted to Azure Policy DeployIfNotExists (DINE) scenarios, allowing policies to make incremental changes to existing resources without full redeployment.

@@ -82,6 +82,8 @@ namespace Bicep.Core.Features
 
         public bool OrchestrationEnabled => configuration.ExperimentalFeaturesEnabled.Orchestration;
 
+        public bool Orchestration1pEnabled => configuration.ExperimentalFeaturesEnabled.Orchestration1p;
+
         private static bool ReadBooleanEnvVar(string envVar, bool defaultValue)
             => bool.TryParse(System.Environment.GetEnvironmentVariable(envVar), out var value) ? value : defaultValue;
 

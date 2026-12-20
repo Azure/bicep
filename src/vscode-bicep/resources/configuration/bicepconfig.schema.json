@@ -511,6 +511,19 @@
                     }
                   ]
                 },
+                "max-staged-rollout-rules": {
+                  "allOf": [
+                    {
+                      "description": "First-party orchestration allows at most one 'StagedRollout' rule declaration, including conditional declarations. Only 'error' is supported. Defaults to 'Error'. See https://aka.ms/bicep/linter-diagnostics#max-staged-rollout-rules",
+                      "properties": {
+                        "level": { "enum": ["error"] }
+                      }
+                    },
+                    {
+                      "$ref": "#/definitions/rule-def-level-error"
+                    }
+                  ]
+                },
                 "max-variables": {
                   "allOf": [
                     {
@@ -1157,6 +1170,10 @@
         "orchestration": {
           "type": "boolean",
           "description": "Enables the 'orchestrator' target scope. See https://aka.ms/bicep/experimental-features#orchestration"
+        },
+        "orchestration1p": {
+          "type": "boolean",
+          "description": "Enables first-party orchestration validation. Requires 'orchestration' to be enabled. See https://aka.ms/bicep/experimental-features#orchestration1p"
         },
         "azExtensionConfig": {
           "type": "boolean",

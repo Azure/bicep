@@ -31,5 +31,7 @@ namespace Bicep.Core.Features
         public bool ArtifactAliasesAndRedirectsEnabled => features.ArtifactAliasesAndRedirects;
         public bool ConditionalFlowAnalysisEnabled => features.ConditionalFlowAnalysis;
         public bool OrchestrationEnabled => features.Orchestration;
+
+        public bool Orchestration1pEnabled => features.Orchestration1p;
     }
 }

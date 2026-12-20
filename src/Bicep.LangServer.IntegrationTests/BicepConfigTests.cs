@@ -68,6 +68,53 @@ namespace Bicep.LangServer.IntegrationTests
         }
 
         [TestMethod]
+        public async Task ChangingFirstPartyOrchestration_ShouldRefreshLinterDiagnostics()
+        {
+            var listener = GetDiagnosticListener();
+            using var helper = await StartServerWithClientConnectionAsync(listener);
+            const string text = """
+                targetScope = 'orchestrator'
+                rule first 'StagedRollout' = {}
+                rule other 'Approval' = {}
+                rule second 'StagedRollout' = {}
+                """;
+            var mainUri = SaveFile("main.bicep", text);
+            const string general = """{"experimentalFeaturesEnabled":{"orchestration":true}}""";
+            var configUri = SaveFile("bicepconfig.json", general);
+            helper.Client.TextDocument.DidOpenTextDocument(TextDocumentParamHelper.CreateDidOpenDocumentParams(mainUri, text, 1));
+            (await listener.WaitNext()).Diagnostics.Should().BeEmpty();
+
+            ChangeConfig("""{"experimentalFeaturesEnabled":{"orchestration":true,"orchestration1p":true}}""");
+            await VerifyDiagnosticsAsync(listener, mainUri, ("at most one 'StagedRollout'", DiagnosticSeverity.Error,
+                new Position(3, 5), new Position(3, 11), "max-staged-rollout-rules"));
+
+            ChangeConfig(general);
+            (await listener.WaitNext()).Diagnostics.Should().BeEmpty();
+
+            void ChangeConfig(string config)
+            {
+                SaveFile("bicepconfig.json", config);
+                helper.Client.Workspace.DidChangeWatchedFiles(new DidChangeWatchedFilesParams
+                {
+                    Changes = new Container<FileEvent>(new FileEvent { Type = FileChangeType.Changed, Uri = configUri }),
+                });
+            }
+        }
+
+        [TestMethod]
+        public async Task FirstPartyOrchestrationWithoutOrchestration_ShouldReportConfigurationError()
+        {
+            var listener = GetDiagnosticListener();
+            using var helper = await StartServerWithClientConnectionAsync(listener);
+            const string text = "output result bool = true";
+            var mainUri = SaveFile("main.bicep", text);
+            SaveFile("bicepconfig.json", """{"experimentalFeaturesEnabled":{"orchestration1p":true}}""");
+            helper.Client.TextDocument.DidOpenTextDocument(TextDocumentParamHelper.CreateDidOpenDocumentParams(mainUri, text, 1));
+            await VerifyDiagnosticsAsync(listener, mainUri, ("'orchestration1p' requires 'orchestration' to be enabled",
+                DiagnosticSeverity.Error, new Position(0, 0), new Position(0, 0), "BCP273"));
+        }
+
+        [TestMethod]
         public async Task BicepConfigFileModification_ShouldNotRefreshCompilation()
         {
             var diagsListener = GetDiagnosticListener();

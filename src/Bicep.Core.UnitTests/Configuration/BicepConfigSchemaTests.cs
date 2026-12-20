@@ -146,7 +146,7 @@ namespace Bicep.Core.UnitTests.Configuration
             var experimentalFeaturesSection = new Regex("## List of feature(.*?)^## ", RegexOptions.Multiline | RegexOptions.Singleline).Match(helpContents).Groups[1].Value;
             experimentalFeaturesSection.Should().NotBeNullOrWhiteSpace();
 
-            var featureIds = new Regex(@"^### `(?<fragment>[a-zA-Z]+)`", RegexOptions.Multiline).Matches(experimentalFeaturesSection!).Select(match => match.Groups["fragment"].Value).ToArray();
+            var featureIds = new Regex(@"^### `(?<fragment>[a-zA-Z][a-zA-Z0-9]*)`", RegexOptions.Multiline).Matches(experimentalFeaturesSection!).Select(match => match.Groups["fragment"].Value).ToArray();
             return featureIds;
         }
 
@@ -363,7 +363,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 var description = featureValue.SelectToken("description")?.ToString();
                 if (description is { })
                 {
-                    string regex = ".* See https://aka.ms/bicep/experimental-features#([a-zA-Z]+)$";
+                    string regex = ".* See https://aka.ms/bicep/experimental-features#([a-zA-Z][a-zA-Z0-9]*)$";
                     description.Should().MatchRegex(regex, $"all experimental feature descriptions should end with a link to the feature's documentation (with a fragment): {featureName}");
                     var experimentalFeatureIdInLink = new Regex(regex).Match(description).Groups[1].Value;
                     experimentalFeatureIdInLink.Should().Be(featureName.ToLower(), $"Fragment in experimental feature description link should match the feature's id, but in lowercase: {featureName}");
@@ -413,6 +413,22 @@ namespace Bicep.Core.UnitTests.Configuration
             bool isValid = bicepConfigJson.IsValid(BicepConfigSchemaAsJSchema, out IList<ValidationError> errors);
             errors.Should().BeEmpty();
             isValid.Should().BeTrue();
+        }
+
+        [TestMethod]
+        [DataRow("error", true)]
+        [DataRow("warning", false)]
+        [DataRow("info", false)]
+        [DataRow("off", false)]
+        public void Orchestration_rules_only_accept_error(string level, bool valid)
+        {
+            foreach (var rule in AllRules.OfType<LinterRuleBase>().Where(rule => rule.Category == LinterRuleCategory.Orchestration))
+            {
+                var config = JObject.Parse($$"""
+                    { "analyzers": { "core": { "rules": { "{{rule.Code}}": { "level": "{{level}}" } } } } }
+                    """);
+                config.IsValid(BicepConfigSchemaAsJSchema).Should().Be(valid, rule.Code);
+            }
         }
 
         [TestMethod]

@@ -168,8 +168,9 @@ namespace Bicep.Core.Analyzers.Linter
                 LinterRuleCategory.Style => DiagnosticLevel.Warning,
                 LinterRuleCategory.VersionConstraintCompatibility => DiagnosticLevel.Warning,
 
-                // This is an exception to the "Warning" or "Off" only rule - these will cause actual deployment errors, so default level is Error
+                // Deployment errors and opt-in orchestration constraints default to Error.
                 LinterRuleCategory.DeploymentError => DiagnosticLevel.Error,
+                LinterRuleCategory.Orchestration => DiagnosticLevel.Error,
                 // For stacks incompatibilities, the default level is Info so we can inform but not disrupt users who are not exclusively Deployment stack users.
                 LinterRuleCategory.DeploymentStackIncompatibility => DiagnosticLevel.Info,
 

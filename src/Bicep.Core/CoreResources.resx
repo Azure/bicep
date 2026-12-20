@@ -533,6 +533,9 @@
   <data name="DecompilerImperfectionsRule_Variable" xml:space="preserve">
     <value>The name of variable '{0}' appears to have originated from a naming conflict during a decompilation from JSON.</value>
   </data>
+  <data name="MaxStagedRolloutsRuleDescription" xml:space="preserve">
+    <value>First-party orchestration allows at most one 'StagedRollout' rule declaration, including conditional declarations.</value>
+  </data>
   <data name="MaxNumberAssertsRuleDescription" xml:space="preserve">
     <value>Maximum number of 'assert' statements used.</value>
   </data>

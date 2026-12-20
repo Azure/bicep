@@ -12,6 +12,56 @@ namespace Bicep.Cli.IntegrationTests.Commands;
 public class BuildOrchestrationCommandTests : TestBase
 {
     [TestMethod]
+    public async Task FirstPartyOrchestration_requires_orchestration_even_without_orchestration_syntax()
+    {
+        var outputDir = FileHelper.GetUniqueTestOutputPath(TestContext);
+        Directory.CreateDirectory(outputDir);
+        File.WriteAllText(Path.Combine(outputDir, "bicepconfig.json"), """
+            {
+              "experimentalFeaturesEnabled": { "orchestration1p": true },
+              "analyzers": { "core": { "enabled": false } }
+            }
+            """);
+        var path = Path.Combine(outputDir, "main.bicep");
+        File.WriteAllText(path, "output value string = 'ok'");
+
+        var (_, stderr, exitCode) = await Bicep("build", path, "--stdout");
+
+        exitCode.Should().Be(1);
+        stderr.Should().Contain("BCP273").And.Contain("'orchestration1p' requires 'orchestration' to be enabled");
+    }
+
+    [TestMethod]
+    [DataRow(false, 0, 0)]
+    [DataRow(true, 1, 2)]
+    public async Task StagedRollout_limit_counts_conditional_declarations_only_for_first_party(
+        bool firstParty, int expectedExit, int expectedDiagnostics)
+    {
+        var outputDir = FileHelper.GetUniqueTestOutputPath(TestContext);
+        Directory.CreateDirectory(outputDir);
+        var config = new
+        {
+            experimentalFeaturesEnabled = new { orchestration = true, orchestration1p = firstParty },
+        };
+        File.WriteAllText(Path.Combine(outputDir, "bicepconfig.json"), JsonSerializer.Serialize(config));
+        File.WriteAllText(Path.Combine(outputDir, "main.bicep"), """
+            targetScope = 'orchestrator'
+            param fast bool = true
+            rule first 'StagedRollout' = if (fast) {}
+            rule approval 'Approval' = {}
+            rule second 'StagedRollout' = if (!fast) {}
+            rule third 'StagedRollout' = if (false) {}
+            """);
+        var path = Path.Combine(outputDir, "main.bicepparam");
+        File.WriteAllText(path, "using './main.bicep'");
+
+        var (_, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+
+        exitCode.Should().Be(expectedExit, stderr);
+        stderr.Split('\n').Count(line => line.Contains("max-staged-rollout-rules")).Should().Be(expectedDiagnostics, stderr);
+    }
+
+    [TestMethod]
     public async Task BuildOrchestration_emits_self_contained_payload_json_to_file_and_stdout()
     {
         var outputDir = FileHelper.GetUniqueTestOutputPath(TestContext);
@@ -73,6 +123,19 @@ public class BuildOrchestrationCommandTests : TestBase
         exitCode2.Should().Be(0, stderr2);
         using var stdoutDoc = JsonDocument.Parse(stdoutJson);
         stdoutDoc.RootElement.GetProperty("schemaVersion").GetString().Should().Be("1.0");
+
+        File.WriteAllText(Path.Combine(outputDir, "bicepconfig.json"), """
+            {
+              "experimentalFeaturesEnabled": {
+                "orchestration": true,
+                "orchestration1p": true,
+                "deployCommands": true
+              }
+            }
+            """);
+        var (firstPartyJson, firstPartyErrors, firstPartyExit) = await Bicep("orchestration", "build", entryPath, "--stdout");
+        firstPartyExit.Should().Be(0, firstPartyErrors);
+        firstPartyJson.Should().Be(stdoutJson);
     }
 
     [TestMethod]

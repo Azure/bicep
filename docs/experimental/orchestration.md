@@ -18,6 +18,25 @@ targetScope = 'orchestrator'
 
 Orchestrator files cannot declare ordinary `resource`, `module`, or `output` declarations. Parameters, variables, and types remain available. Existing target scopes are unchanged, whether or not orchestration is enabled.
 
+## First-party orchestration
+
+To enable additional orchestration linter checks, set both flags in `bicepconfig.json`:
+
+```json
+{
+  "experimentalFeaturesEnabled": {
+    "orchestration": true,
+    "orchestration1p": true
+  }
+}
+```
+
+Setting `orchestration1p` without `orchestration` is a configuration error, even if the linter is disabled. The additional flag does not change the syntax or output format.
+
+The `max-staged-rollout-rules` linter rule reports an error on each `StagedRollout` declaration after the first in an orchestrator file. It counts conditional declarations even when their conditions are mutually exclusive. Other rule types do not count.
+
+The editor schema accepts only `error` for this rule. The compiler uses the standard linter settings and suppression behavior.
+
 ## Declaration syntax
 
 With the feature enabled, Bicep parses, formats, and highlights these declarations:

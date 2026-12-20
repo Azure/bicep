@@ -31,8 +31,20 @@ public record ExperimentalFeaturesEnabled(
 {
     public bool Orchestration { get; init; }
 
+    public bool Orchestration1p { get; init; }
+
     public static ExperimentalFeaturesEnabled Bind(JsonElement element)
-        => element.ToNonNullObject<ExperimentalFeaturesEnabled>();
+    {
+        var features = element.ToNonNullObject<ExperimentalFeaturesEnabled>();
+        if (features.Orchestration1p && !features.Orchestration)
+        {
+            throw new ConfigurationException(
+                "The experimental feature 'orchestration1p' requires 'orchestration' to be enabled.",
+                ConfigurationPropertyPath.Create("orchestration1p"));
+        }
+
+        return features;
+    }
 
     public void WriteTo(Utf8JsonWriter writer) => JsonElementFactory.CreateElement(this).WriteTo(writer);
 

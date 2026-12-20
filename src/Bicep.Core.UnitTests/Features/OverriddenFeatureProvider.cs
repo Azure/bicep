@@ -59,4 +59,6 @@ public class OverriddenFeatureProvider : IFeatureProvider
 
     public bool OrchestrationEnabled => overrides.OrchestrationEnabled ?? features.OrchestrationEnabled;
 
+    public bool Orchestration1pEnabled => overrides.Orchestration1pEnabled ?? features.Orchestration1pEnabled;
+
 }
