@@ -61,6 +61,418 @@ public class BuildOrchestrationCommandTests : TestBase
         stderr.Split('\n').Count(line => line.Contains("max-staged-rollout-rules")).Should().Be(expectedDiagnostics, stderr);
     }
 
+    private string WriteRegionalOrchestration(string source, bool firstParty = true, bool deployCommands = true)
+    {
+        var outputDir = FileHelper.GetUniqueTestOutputPath(TestContext);
+        Directory.CreateDirectory(outputDir);
+        File.WriteAllText(Path.Combine(outputDir, "bicepconfig.json"), JsonSerializer.Serialize(new
+        {
+            experimentalFeaturesEnabled = new { orchestration = true, orchestration1p = firstParty, deployCommands },
+        }));
+        File.WriteAllText(Path.Combine(outputDir, "app.bicep"), "output test bool = true");
+        File.WriteAllText(Path.Combine(outputDir, "app.bicepparam"), """
+            using './app.bicep' with {
+              mode: 'stack'
+              scope: '/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg'
+              actionOnUnmanage: { resources: 'delete' }
+              denySettings: { mode: 'none' }
+            }
+            """);
+        File.WriteAllText(Path.Combine(outputDir, "main.bicep"), source);
+        return outputDir;
+    }
+
+    [TestMethod]
+    [DataRow(true, "['eastus', 'EASTUS']", "Instances 0 and 1 of stack 'regional::app' target the same region")]
+    [DataRow(true, "['eastus', '  ']", "Stack 'regional::app' requires a non-empty deployment region")]
+    [DataRow(true, "['skip', 'skip']", null)]
+    [DataRow(false, "['eastus', 'eastus']", null)]
+    public async Task Stack_regions_are_validated_per_active_declaration(bool firstParty, string regions, string? error)
+    {
+        var outputDir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            param regions string[]
+            group regional = [for region in regions: {
+              stack app './app.bicepparam' = if (region != 'skip') {
+                region: region
+              }
+            }]
+            stack other './app.bicepparam' = { region: 'eastus' }
+            """, firstParty);
+        var validPath = Path.Combine(outputDir, "valid.bicepparam");
+        File.WriteAllText(validPath, "using './main.bicep'\nparam regions = ['eastus', 'westus']");
+        var (_, validErrors, validExit) = await Bicep("orchestration", "build", validPath, "--stdout");
+        validExit.Should().Be(0, validErrors);
+
+        var path = Path.Combine(outputDir, "main.bicepparam");
+        File.WriteAllText(path, $"using './main.bicep'\nparam regions = {regions}");
+
+        var (_, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+
+        exitCode.Should().Be(error is null ? 0 : 1, stderr);
+        if (error is not null)
+        {
+            stderr.Should().Contain("main.bicepparam(2,28)").And.Contain("stack-region").And.Contain(error);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("", "{}", "", "requires a non-empty deployment region")]
+    [DataRow("", "{ region: '' }", "", "requires a non-empty deployment region")]
+    [DataRow("param location string", "{ region: location }", "param location = ' '", "requires a non-empty deployment region")]
+    [DataRow("param locations string[] = ['a', 'a']", "[for r in locations: { region: r }]", "", "target the same region")]
+    [DataRow("var locations = [for i in range(0, 2): 'eastus']", "[for r in locations: { region: r }]", "", "target the same region")]
+    [DataRow("param locations string[]", "[for r in locations: { region: toLower(r) }]", "param locations = ['a', 'b']", null)]
+    [DataRow("param locations string[]", "[for r in locations: { region: 'eastus' }]", "param locations = ['a', 'b']", "target the same region")]
+    [DataRow("", "if (false) {}", "", null)]
+    [DataRow("func location() string => 'westus'", "{ region: location() }", "", null)]
+    public async Task Stack_region_checks_the_evaluated_region(string declarations, string body, string assignments, string? error)
+    {
+        var outputDir = WriteRegionalOrchestration($$"""
+            targetScope = 'orchestrator'
+            {{declarations}}
+            stack app './app.bicepparam' = {{body}}
+            """);
+        var path = Path.Combine(outputDir, "main.bicepparam");
+        File.WriteAllText(path, $"using './main.bicep'\n{assignments}");
+
+        var (_, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+
+        exitCode.Should().Be(error is null ? 0 : 1, stderr);
+        if (error is not null)
+        {
+            stderr.Should().Contain("stack-region").And.Contain(error);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(true, true, "['database', 'app']", 2)]
+    [DataRow(false, true, "['database', 'app']", 0)]
+    [DataRow(true, false, "['database', 'app']", 0)]
+    [DataRow(true, true, "['app']", 0)]
+    [DataRow(true, true, "['app', 'database']", 0)]
+    [DataRow(true, true, "['eastus', 'all']", 0)]
+    [DataRow(true, true, "['eastus', 'westus', 'global']", 0)]
+    [DataRow(true, true, "['database', 'all']", 2)]
+    public async Task Regional_rollout_checks_effective_waves(bool firstParty, bool enabled, string stages, int errors)
+    {
+        var outputDir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            param stages string[]
+            param enabled bool
+            group regional = [for region in ['eastus', 'westus']: {
+              labels: { area: region }
+              stack database './app.bicepparam' = {
+                region: region
+                labels: { kind: 'database' }
+              }
+              stack app './app.bicepparam' = {
+                region: region
+                labels: { kind: 'app' }
+                requires: [database]
+              }
+            }]
+            stack global './app.bicepparam' = {
+              region: 'eastus'
+              labels: { kind: 'global', area: 'global' }
+              requires: [regional::app]
+            }
+            rule rollout 'StagedRollout' = if (enabled) {
+              groups: [for (stage, i) in stages: {
+                order: i
+                selector: (stack) => stage == 'all' || stack.labels.kind == stage || stack.labels.area == stage
+              }]
+            }
+            """, firstParty);
+        var path = Path.Combine(outputDir, "main.bicepparam");
+        File.WriteAllText(path, $"using './main.bicep'\nparam stages = {stages}\nparam enabled = {(enabled ? "true" : "false")}");
+
+        var (_, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+
+        exitCode.Should().Be(errors == 0 ? 0 : 1, stderr);
+        stderr.Split('\n').Count(line => line.Contains("regional-rollout")).Should().Be(errors, stderr);
+        if (errors > 0)
+        {
+            stderr.Should().Contain("main.bicepparam(2,16)").And.Contain("regional::database[0]").And.Contain("regional::app[0]")
+                .And.Contain("region 'eastus'").And.Contain("region 'westus'");
+        }
+    }
+
+    [TestMethod]
+    [DataRow("first", "second", true)]
+    [DataRow("second", "first", false)]
+    [DataRow("first", "first", false)]
+    public async Task Regional_rollout_checks_literal_selectors_in_source(string earlier, string later, bool split)
+    {
+        var outputDir = WriteRegionalOrchestration($$"""
+            targetScope = 'orchestrator'
+            stack first './app.bicepparam' = { region: 'eastus' }
+            stack second './app.bicepparam' = {
+              region: 'eastus'
+              requires: [first]
+            }
+            rule stages 'StagedRollout' = {
+              groups: [
+                { selector: (s) => s.name == '{{earlier}}' }
+                { selector: (s) => s.name == '{{later}}' }
+              ]
+            }
+            """);
+        var path = Path.Combine(outputDir, "main.bicepparam");
+        File.WriteAllText(path, "using './main.bicep'");
+        var (_, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+
+        exitCode.Should().Be(split ? 1 : 0, stderr);
+        if (split)
+        {
+            stderr.Should().Contain("main.bicep(8,").And.Contain("regional-rollout").And.Contain("'first' and 'second'");
+        }
+    }
+
+    [TestMethod]
+    [DataRow("0", "1", true)]
+    [DataRow("4", "4", false)]
+    public async Task Regional_rollout_uses_orders_and_excludes_transitive_post_regional_work(string first, string second, bool split)
+    {
+        var outputDir = WriteRegionalOrchestration($$"""
+            targetScope = 'orchestrator'
+            stack a './app.bicepparam' = { region: 'eastus', labels: { tier: 'a' } }
+            stack b './app.bicepparam' = { region: 'eastus', labels: { tier: 'b' } }
+            stack c './app.bicepparam' = { region: 'westus', labels: { tier: 'a' } }
+            stack shared './app.bicepparam' = { region: 'eastus', requires: [c] }
+            stack final './app.bicepparam' = { region: 'eastus', requires: [shared] }
+            rule stages 'StagedRollout' = {
+              groups: [
+                { order: {{first}}, selector: { tier: ['a'] } }
+                { order: {{second}}, selector: { tier: 'b' } }
+                { order: 5, stacks: ['shared', 'final'] }
+              ]
+            }
+            """);
+        var path = Path.Combine(outputDir, "main.bicepparam");
+        File.WriteAllText(path, "using './main.bicep'");
+        var (_, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+
+        exitCode.Should().Be(split ? 1 : 0, stderr);
+        if (split)
+        {
+            stderr.Should().Contain("regional-rollout").And.Contain("'a' and 'b'");
+        }
+    }
+
+    [TestMethod]
+    [DataRow(true, "true", "requires: [backend]", null)]
+    [DataRow(true, "region == 'eastus'", "requires: [backend]", "Differing prerequisites: regional::backend")]
+    [DataRow(true, "true", "requires: [bootstrap]", "'regional::app[0]' is regional but 'regional::app[1]' is post-regional")]
+    [DataRow(false, "true", "requires: [bootstrap]", null)]
+    public async Task Stack_dependencies_compare_active_declarations_without_rollout(bool firstParty, string condition, string requires, string? error)
+    {
+        var outputDir = WriteRegionalOrchestration($$"""
+            targetScope = 'orchestrator'
+            param regions string[]
+            stack bootstrap './app.bicepparam' = { region: 'eastus' }
+            group regional = [for region in regions: {
+              stack backend './app.bicepparam' = if ({{condition}}) { region: region }
+              stack app './app.bicepparam' = {
+                region: region
+                {{requires}}
+              }
+            }]
+            """, firstParty);
+        var path = Path.Combine(outputDir, "main.bicepparam");
+        File.WriteAllText(path, "using './main.bicep'\nparam regions = ['eastus', 'westus']");
+
+        var (_, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+
+        exitCode.Should().Be(error is null ? 0 : 1, stderr);
+        if (error is not null)
+        {
+            stderr.Should().Contain("main.bicepparam(2,28)").And.Contain("stack-dependencies").And.Contain(error);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("regional::app", "eastus", false)]
+    [DataRow("regional::app", "westus", true)]
+    [DataRow("regional[0]::app", "westus", false)]
+    public async Task Stack_dependencies_distinguish_collection_barriers_from_indexed_dependencies(string prerequisite, string finalRegion, bool conflict)
+    {
+        var outputDir = WriteRegionalOrchestration($$"""
+            targetScope = 'orchestrator'
+            group regional = [for region in ['eastus']: {
+              stack app './app.bicepparam' = { region: region }
+            }]
+            stack shared './app.bicepparam' = { region: 'eastus', requires: [{{prerequisite}}] }
+            stack final './app.bicepparam' = { region: '{{finalRegion}}', requires: [shared] }
+            """);
+        var path = Path.Combine(outputDir, "main.bicepparam");
+        File.WriteAllText(path, "using './main.bicep'");
+
+        var (_, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+
+        exitCode.Should().Be(conflict ? 1 : 0, stderr);
+        if (conflict)
+        {
+            stderr.Should().Contain("main.bicep(6,").And.Contain("stack-dependencies")
+                .And.Contain("'shared' in 'eastus' and 'final' in 'westus'");
+        }
+    }
+
+    [TestMethod]
+    public async Task Stack_dependencies_propagate_the_post_regional_phase_to_local_dependents()
+    {
+        var outputDir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            stack base './app.bicepparam' = { region: 'eastus' }
+            stack shared './app.bicepparam' = { region: 'westus', requires: [base] }
+            group regional = [for r in ['eastus', 'westus']: {
+              stack relay './app.bicepparam' = if (r == 'westus') { region: r, requires: [shared] }
+              stack app './app.bicepparam' = { region: r, requires: [relay] }
+            }]
+            """);
+        var path = Path.Combine(outputDir, "main.bicepparam");
+        File.WriteAllText(path, "using './main.bicep'");
+
+        var (_, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+
+        exitCode.Should().Be(1, stderr);
+        stderr.Should().Contain("stack-dependencies").And.Contain("'regional::app[0]' is regional but 'regional::app[1]' is post-regional");
+    }
+
+    [TestMethod]
+    [DataRow(true, true, true, 1)]
+    [DataRow(true, true, false, 1)]
+    [DataRow(true, false, false, 0)]
+    [DataRow(false, true, false, 0)]
+    public async Task Only_active_first_party_stacks_require_stack_mode(bool firstParty, bool active, bool configured, int expected)
+    {
+        var outputDir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            param active bool
+            stack child './app.bicepparam' = if (active) { region: 'eastus' }
+            """, firstParty, configured);
+        File.WriteAllText(Path.Combine(outputDir, "app.bicepparam"), configured
+            ? "using './app.bicep' with { mode: 'deployment', scope: '/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg' }"
+            : "using './app.bicep'");
+        var path = Path.Combine(outputDir, "main.bicepparam");
+        File.WriteAllText(path, $"using './main.bicep'\nparam active = {JsonSerializer.Serialize(active)}");
+
+        var (_, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+
+        exitCode.Should().Be(expected, stderr);
+        if (expected != 0)
+        {
+            stderr.Should().Contain("stack-deployment").And.Contain("mode 'stack'");
+        }
+    }
+
+    [TestMethod]
+    [DataRow("east", "west", "22222222-2222-2222-2222-222222222222", null)]
+    [DataRow("east", "EAST", "22222222-2222-2222-2222-222222222222", "same deployment-stack name")]
+    [DataRow("east", "west", "invalid", "valid Azure deployment scope")]
+    public async Task Stack_deployment_resolves_regional_settings(string first, string second, string subscription, string? error)
+    {
+        var outputDir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            stack app './app.bicepparam' = [for r in ['eastus', 'westus']: {
+              region: r
+              labels: { region: r }
+            }]
+            """);
+        File.WriteAllText(Path.Combine(outputDir, "app.bicepparam"), """
+            type Settings = { subscription: string, prefix: string }
+            type Labels = { region: string }
+            var cfg = config<Settings>()
+            var lbl = labels<Labels>()
+            using './app.bicep' with {
+              mode: 'stack'
+              scope: '/subscriptions/${cfg.subscription}/resourceGroups/rg-${lbl.region}'
+              name: '${cfg.prefix}-app'
+              actionOnUnmanage: { resources: 'detach' }
+              denySettings: { mode: 'none' }
+            }
+            """);
+        var path = Path.Combine(outputDir, "main.bicepparam");
+        File.WriteAllText(path, $$"""
+            using './main.bicep'
+            config base = {
+              labels: {}
+              values: { subscription: '11111111-1111-1111-1111-111111111111', prefix: '{{first}}' }
+            }
+            config west = {
+              labels: { region: 'westus' }
+              values: { subscription: '{{subscription}}', prefix: '{{second}}' }
+            }
+            """);
+
+        var (_, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+
+        exitCode.Should().Be(error is null ? 0 : 1, stderr);
+        if (error is not null)
+        {
+            stderr.Should().Contain("stack-deployment").And.Contain("app[1]").And.Contain(error);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("/subscriptions/11111111-1111-1111-1111-111111111111", true)]
+    [DataRow("/providers/Microsoft.Management/managementGroups/example", true)]
+    [DataRow("/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/foo", false)]
+    [DataRow("not-a-scope", false)]
+    public async Task Stack_deployment_distinguishes_scopes_from_resource_ids(string scope, bool valid)
+    {
+        var outputDir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            stack child './app.bicepparam' = { region: 'eastus' }
+            """);
+        File.WriteAllText(Path.Combine(outputDir, "app.bicepparam"), $$"""
+            using './app.bicep' with {
+              mode: 'stack'
+              scope: '{{scope}}'
+              description: 'Optional settings are not restricted by this rule.'
+              actionOnUnmanage: { resources: 'delete', resourceGroups: 'delete' }
+              denySettings: { mode: 'denyDelete', applyToChildScopes: true }
+            }
+            """);
+        var path = Path.Combine(outputDir, "main.bicepparam");
+        File.WriteAllText(path, "using './main.bicep'");
+
+        var (_, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+
+        exitCode.Should().Be(valid ? 0 : 1, stderr);
+        if (!valid)
+        {
+            stderr.Should().Contain("main.bicep(2,").And.Contain("stack-deployment").And.Contain("valid Azure deployment scope");
+        }
+    }
+
+    [TestMethod]
+    public async Task Stack_deployment_rejects_name_collisions_between_distinct_declarations()
+    {
+        var outputDir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            stack first './app.bicepparam' = { region: 'eastus', labels: { id: 'Alpha' } }
+            stack second './app.bicepparam' = { region: 'westus', labels: { id: 'alpha' } }
+            """);
+        File.WriteAllText(Path.Combine(outputDir, "app.bicepparam"), """
+            type Labels = { id: string }
+            using './app.bicep' with {
+              mode: 'stack'
+              scope: '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg'
+              name: labels<Labels>().id
+              actionOnUnmanage: { resources: 'delete' }
+              denySettings: { mode: 'none' }
+            }
+            """);
+        var path = Path.Combine(outputDir, "main.bicepparam");
+        File.WriteAllText(path, "using './main.bicep'");
+
+        var (_, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+
+        exitCode.Should().Be(1, stderr);
+        stderr.Should().Contain("stack-deployment").And.Contain("'first' and 'second' have the same deployment-stack name");
+    }
+
     [TestMethod]
     public async Task BuildOrchestration_emits_self_contained_payload_json_to_file_and_stdout()
     {
@@ -78,7 +490,6 @@ public class BuildOrchestrationCommandTests : TestBase
         File.WriteAllText(Path.Combine(outputDir, "app.bicepparam"), """
             using './app.bicep' with {
               mode: 'stack'
-              name: 'app'
               scope: '/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg'
               actionOnUnmanage: { resources: 'delete' }
               denySettings: { mode: 'none' }

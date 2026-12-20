@@ -312,6 +312,84 @@ namespace Bicep.Core {
             }
         }
 
+        internal static string RegionalRolloutDescription {
+            get {
+                return ResourceManager.GetString("RegionalRolloutDescription", resourceCulture);
+            }
+        }
+
+        internal static string RegionalRolloutSplit {
+            get {
+                return ResourceManager.GetString("RegionalRolloutSplit", resourceCulture);
+            }
+        }
+
+        internal static string StackDependenciesDescription {
+            get {
+                return ResourceManager.GetString("StackDependenciesDescription", resourceCulture);
+            }
+        }
+
+        internal static string StackDependenciesRegions {
+            get {
+                return ResourceManager.GetString("StackDependenciesRegions", resourceCulture);
+            }
+        }
+
+        internal static string StackDependenciesPhases {
+            get {
+                return ResourceManager.GetString("StackDependenciesPhases", resourceCulture);
+            }
+        }
+
+        internal static string StackDependenciesMismatch {
+            get {
+                return ResourceManager.GetString("StackDependenciesMismatch", resourceCulture);
+            }
+        }
+
+        internal static string StackDeploymentDescription {
+            get {
+                return ResourceManager.GetString("StackDeploymentDescription", resourceCulture);
+            }
+        }
+
+        internal static string StackDeploymentMode {
+            get {
+                return ResourceManager.GetString("StackDeploymentMode", resourceCulture);
+            }
+        }
+
+        internal static string StackDeploymentScope {
+            get {
+                return ResourceManager.GetString("StackDeploymentScope", resourceCulture);
+            }
+        }
+
+        internal static string StackDeploymentDuplicate {
+            get {
+                return ResourceManager.GetString("StackDeploymentDuplicate", resourceCulture);
+            }
+        }
+
+        internal static string StackRegionDuplicate {
+            get {
+                return ResourceManager.GetString("StackRegionDuplicate", resourceCulture);
+            }
+        }
+
+        internal static string StackRegionRequired {
+            get {
+                return ResourceManager.GetString("StackRegionRequired", resourceCulture);
+            }
+        }
+
+        internal static string StackRegionRuleDescription {
+            get {
+                return ResourceManager.GetString("StackRegionRuleDescription", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Maximum number of &apos;assert&apos; statements used..
         /// </summary>

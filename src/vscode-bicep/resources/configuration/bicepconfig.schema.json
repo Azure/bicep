@@ -804,6 +804,19 @@
                     }
                   ]
                 },
+                "regional-rollout": {
+                  "allOf": [
+                    {
+                      "description": "First-party orchestration requires all regional stacks in a region to share one rollout wave. Only 'error' is supported. Defaults to 'Error'. See https://aka.ms/bicep/linter-diagnostics#regional-rollout",
+                      "properties": {
+                        "level": { "enum": ["error"] }
+                      }
+                    },
+                    {
+                      "$ref": "#/definitions/rule-def-level-error"
+                    }
+                  ]
+                },
                 "secure-params-in-nested-deploy": {
                   "allOf": [
                     {
@@ -861,6 +874,45 @@
                     },
                     {
                       "$ref": "#/definitions/rule-def-level-warning"
+                    }
+                  ]
+                },
+                "stack-dependencies": {
+                  "allOf": [
+                    {
+                      "description": "First-party orchestration requires consistent stack dependencies and a single region for post-regional work. Only 'error' is supported. Defaults to 'Error'. See https://aka.ms/bicep/linter-diagnostics#stack-dependencies",
+                      "properties": {
+                        "level": { "enum": ["error"] }
+                      }
+                    },
+                    {
+                      "$ref": "#/definitions/rule-def-level-error"
+                    }
+                  ]
+                },
+                "stack-deployment": {
+                  "allOf": [
+                    {
+                      "description": "First-party orchestration requires deployment-stack mode, valid deployment scopes and unique deployment-stack names. Only 'error' is supported. Defaults to 'Error'. See https://aka.ms/bicep/linter-diagnostics#stack-deployment",
+                      "properties": {
+                        "level": { "enum": ["error"] }
+                      }
+                    },
+                    {
+                      "$ref": "#/definitions/rule-def-level-error"
+                    }
+                  ]
+                },
+                "stack-region": {
+                  "allOf": [
+                    {
+                      "description": "First-party orchestration requires a non-empty region and at most one instance of each stack declaration per region. Only 'error' is supported. Defaults to 'Error'. See https://aka.ms/bicep/linter-diagnostics#stack-region",
+                      "properties": {
+                        "level": { "enum": ["error"] }
+                      }
+                    },
+                    {
+                      "$ref": "#/definitions/rule-def-level-error"
                     }
                   ]
                 },

@@ -35,7 +35,21 @@ Setting `orchestration1p` without `orchestration` is a configuration error, even
 
 The `max-staged-rollout-rules` linter rule reports an error on each `StagedRollout` declaration after the first in an orchestrator file. It counts conditional declarations even when their conditions are mutually exclusive. Other rule types do not count.
 
-The editor schema accepts only `error` for this rule. The compiler uses the standard linter settings and suppression behavior.
+The `stack-region` rule requires a non-empty `region` for each active stack. Instances of the same declaration must target distinct regions, ignoring case. Different declarations can share a region. For example, if `region: r` is inside a group loop over `regions`, `['eastus', 'westus']` is valid but `['eastus', 'EastUS']` is not.
+
+The rule checks unconditional declarations for missing or blank literal regions in the orchestration file. Build the orchestration with a parameter file to check loop instances and conditions. The linter defers checks it cannot evaluate.
+
+The `stack-deployment` rule requires each active stack's parameter file to use `using ... with` with `mode: 'stack'`. Enable `deployCommands` for these parameter files. The rule checks for a tenant, management group, subscription or resource group scope. When names are provided, they must be unique across active instances, ignoring case. Scopes and names can vary by region. Build with the orchestration parameter file to check values derived from configuration layers. The rule defers unresolved properties independently.
+
+The `stack-dependencies` rule checks active stacks even without a `StagedRollout`. A dependency on a whole collection (even one instance) or on another region starts the post-regional phase. Its dependents also run in that phase. An indexed dependency in the same region does not by itself start a new phase.
+
+All post-regional stacks must target one region. Instances of a single declaration must run in the same phase and require the same set of declarations within it. For example, `app[0]` can require `database[0]` while `app[1]` requires `database[1]`. If only the second database is skipped, the apps no longer have matching prerequisites.
+
+The `regional-rollout` rule checks the **effective waves** of a `StagedRollout`. All regional stacks in a region must run in one wave. For example, scheduling the East US database in wave 0 and its app in wave 1 splits East US. Selecting just the app is fine if its database rolls out in the same wave. Overlapping selectors are also fine when the resulting schedule keeps each region together.
+
+Explicit stack matches take precedence over region and label matches. The first match at each priority wins. Unassigned prerequisites move into the earliest wave that needs them, and dependents wait for their prerequisites. Stacks that depend on a whole collection or on another region, and their dependents, can run later in the same location.
+
+The editor schema accepts only `error` for these rules. The compiler uses the standard linter settings and suppression behavior.
 
 ## Declaration syntax
 
