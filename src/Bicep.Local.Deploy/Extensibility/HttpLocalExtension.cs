@@ -89,8 +89,10 @@ internal sealed class HttpLocalExtension(Process process, HttpClient client, Loc
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
+            // A crashed extension can also surface as a failed handshake or write, so report its exit code first, as V1 does.
             var reason = exception switch
             {
+                _ when started && HasExited(process) => $"The extension exited with code {process.ExitCode}.",
                 OperationCanceledException => "The startup deadline elapsed.",
                 HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } => UnauthenticatedPeerReason,
                 Win32Exception => "The extension executable could not be launched.",
@@ -115,6 +117,9 @@ internal sealed class HttpLocalExtension(Process process, HttpClient client, Loc
         }
     }
 
+    // The process can still be exiting when the connection fails, so give it a moment before deciding it's running.
+    private static bool HasExited(Process process) => process.WaitForExit(TimeSpan.FromMilliseconds(500));
+
     private static async Task WaitForReadiness(Process process, HttpClient client, CancellationToken cancellationToken)
     {
         while (!process.HasExited)
@@ -122,14 +127,19 @@ internal sealed class HttpLocalExtension(Process process, HttpClient client, Loc
             try
             {
                 using var response = await client.GetAsync("ping", HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-                response.EnsureSuccessStatusCode();
-                return;
+                // Health checks report 503 while the extension warms up; keep waiting, as readiness probes do.
+                if (response.StatusCode != HttpStatusCode.ServiceUnavailable)
+                {
+                    response.EnsureSuccessStatusCode();
+                    return;
+                }
             }
             catch (HttpRequestException exception)
                 when (exception.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionRefused })
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
             }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
         }
 
         throw new InvalidOperationException($"The extension exited with code {process.ExitCode}.");
@@ -150,7 +160,7 @@ internal sealed class HttpLocalExtension(Process process, HttpClient client, Loc
             ("longRunningOperation", "get") => "longRunningOperation/get",
             _ => throw new InvalidOperationException("Unsupported V2 extension operation."),
         };
-        var version = Uri.EscapeDataString(Uri.UnescapeDataString(extension.ExtensionVersion));
+        var version = Uri.EscapeDataString(extension.ExtensionVersion);
         using var request = new HttpRequestMessage(HttpMethod.Post, $"/{version}/{route}") { Content = content };
         request.Headers.Add("x-ms-client-request-id", Guid.NewGuid().ToString());
         request.Headers.Add("x-ms-correlation-request-id", correlationRequestId);

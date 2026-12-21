@@ -50,9 +50,10 @@ switch (mode)
 
         break;
     case "extension":
+    case "warming-up":
         using (var server = LoadLaunchCertificate(serverBytes, keyName))
         {
-            await Serve(server, clientBytes, directory);
+            await Serve(server, clientBytes, directory, unavailablePings: mode == "warming-up" ? 2 : 0);
         }
 
         break;
@@ -62,11 +63,11 @@ switch (mode)
 
 return 0;
 
-static async Task Serve(X509Certificate2 certificate, byte[]? clientCertificate, string directory)
+static async Task Serve(X509Certificate2 certificate, byte[]? clientCertificate, string directory, int unavailablePings = 0)
 {
     var portText = Environment.GetEnvironmentVariable("EXTENSION_PORT") ?? throw new InvalidOperationException("EXTENSION_PORT is not set.");
     var port = int.Parse(portText, CultureInfo.InvariantCulture);
-    var extension = new FixtureExtension(directory);
+    var extension = new FixtureExtension(directory, unavailablePings);
     var listener = new TcpListener(IPAddress.Loopback, port);
     listener.Start();
     while (true)
@@ -118,11 +119,13 @@ static X509Certificate2 CreateSelfSigned(ECDsa key)
     return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
 }
 
-internal sealed class FixtureExtension(string directory)
+// Answers /ping with 503 for the first unavailablePings requests, like an extension whose health checks are warming up.
+internal sealed class FixtureExtension(string directory, int unavailablePings)
 {
     private readonly Lock gate = new();
     private JsonObject? specification;
     private int polls;
+    private int pings;
 
     public async Task HandleConnection(TcpClient client, X509Certificate2 certificate, byte[]? clientCertificate)
     {
@@ -143,7 +146,7 @@ internal sealed class FixtureExtension(string directory)
                 {
                     var (status, body) = this.Handle(request);
                     var payload = Encoding.UTF8.GetBytes(body);
-                    var reason = status switch { 200 => "OK", 202 => "Accepted", _ => "Not Found" };
+                    var reason = status switch { 200 => "OK", 202 => "Accepted", 503 => "Service Unavailable", _ => "Not Found" };
                     var head = $"HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {payload.Length}\r\n\r\n";
                     await tls.WriteAsync(Encoding.ASCII.GetBytes(head));
                     await tls.WriteAsync(payload);
@@ -173,7 +176,7 @@ internal sealed class FixtureExtension(string directory)
 
             if (request.Method == "GET" && request.Path == "/ping")
             {
-                return (200, "");
+                return ++this.pings > unavailablePings ? (200, "") : (503, "");
             }
 
             if (request.Method != "POST")

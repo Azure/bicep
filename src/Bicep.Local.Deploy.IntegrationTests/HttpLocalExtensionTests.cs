@@ -79,8 +79,21 @@ public class HttpLocalExtensionTests : TestBase
 
         var start = () => HttpLocalExtension.Start(IOUri.FromFilePath(executable), TestContext.CancellationTokenSource.Token);
 
-        var failure = await start.Should().ThrowAsync<InvalidOperationException>().WithMessage("*The extension did not become ready.*");
-        failure.WithInnerException<InvalidOperationException>().WithMessage("The extension exited with code 3.");
+        await start.Should().ThrowAsync<InvalidOperationException>().WithMessage("*The extension exited with code 3.");
+    }
+
+    [TestMethod]
+    public async Task Start_should_wait_while_the_extension_reports_it_is_warming_up()
+    {
+        var executable = CopyFixture("warming-up");
+        var directory = Path.GetDirectoryName(executable)!;
+        var token = TestContext.CancellationTokenSource.Token;
+
+        var extension = await HttpLocalExtension.Start(IOUri.FromFilePath(executable), token);
+        await extension.DisposeAsync();
+
+        var requests = await File.ReadAllLinesAsync(Path.Combine(directory, "requests"), token);
+        requests.Count(line => line.StartsWith("GET /ping", StringComparison.Ordinal)).Should().Be(3);
     }
 
     [TestMethod]

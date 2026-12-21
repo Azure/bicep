@@ -103,8 +103,9 @@ public class LocalDeploymentEngineHost : DeploymentEngineHostBase
         string msiIdentityUrl,
         CancellationToken cancellationToken)
     {
-        var extensionName = requestUri.Segments[^4].TrimEnd('/');
-        var extensionVersion = requestUri.Segments[^3].TrimEnd('/');
+        // Segments are percent-encoded; extension names and versions are compared and sent as plain strings.
+        var extensionName = Uri.UnescapeDataString(requestUri.Segments[^4].TrimEnd('/'));
+        var extensionVersion = Uri.UnescapeDataString(requestUri.Segments[^3].TrimEnd('/'));
         var method = requestUri.Segments[^1].TrimEnd('/');
 
         var extensionInfo = new ExtensionInfo(extensionName, extensionVersion, method, requestUri.Segments[^2].TrimEnd('/'));
