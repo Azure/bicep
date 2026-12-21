@@ -2,7 +2,11 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Formats.Tar;
+using System.Globalization;
 using System.IO.Abstractions.TestingHelpers;
+using System.IO.Compression;
 using System.IO.Pipes;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -135,6 +139,207 @@ public class LocalDeployCommandTests : TestBase
             });
 
         return extensionMock.Object;
+    }
+
+    [TestMethod]
+    public async Task Local_deploy_should_not_fall_back_to_v1_when_v2_startup_fails()
+    {
+        var directory = Directory.CreateDirectory(FileHelper.GetUniqueTestOutputPath(TestContext)).FullName;
+        var package = GetMockLocalDeployPackage();
+        var architecture = package.Binaries.Single().Architecture.Name;
+        using (var file = File.Create(Path.Combine(directory, "extension.tgz")))
+        using (var gzip = new GZipStream(file, CompressionMode.Compress))
+        using (var archive = new TarWriter(gzip))
+        {
+            (string Name, BinaryData Data)[] entries =
+            [
+                ("types.tgz", package.Types),
+                ($"{architecture}.bin", BinaryData.FromString("V1 fixture")),
+                ($"{architecture}.v2.bin", BinaryData.FromString("Invalid V2 executable")),
+            ];
+            foreach (var (name, data) in entries)
+            {
+                archive.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, name) { DataStream = data.ToStream() });
+            }
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(directory, "bicepconfig.json"), """{"experimentalFeaturesEnabled":{"localDeploy":true}}""");
+        await File.WriteAllTextAsync(Path.Combine(directory, "main.bicep"), "targetScope = 'local'\nextension './extension.tgz'\n");
+        var paramsPath = Path.Combine(directory, "main.bicepparam");
+        await File.WriteAllTextAsync(paramsPath, "using './main.bicep'\n");
+        var factory = StrictMock.Of<ILocalExtensionFactory>();
+
+        var result = await Bicep(
+            new InvocationSettings(FeatureOverrides: new(CacheRootDirectory: FileHelper.GetCacheRootDirectory(TestContext))),
+            services => services.AddSingleton(factory.Object),
+            TestContext.CancellationTokenSource.Token,
+            ["local-deploy", paramsPath, "--format", "json"]);
+
+        result.Should().Fail();
+        using var output = JsonDocument.Parse(result.Stdout);
+        output.RootElement.GetProperty("error").GetString().Should().Contain("Failed to start V2 extension");
+        factory.Verify(x => x.Start(It.IsAny<IOUri>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [TestMethod]
+    public async Task Local_deploy_should_run_a_v2_extension_over_mutual_tls_including_a_long_running_operation()
+    {
+        const string fixtureName = "Bicep.Local.Deploy.TestExtension";
+        var directory = Directory.CreateDirectory(FileHelper.GetUniqueTestOutputPath(TestContext)).FullName;
+        var package = GetMockLocalDeployPackage() with { BinaryLayerVersion = ExtensionBinaryLayerVersion.V2 };
+        var architecture = package.Binaries.Single().Architecture;
+        var fixture = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? $"{fixtureName}.exe" : fixtureName);
+        var fixtureBytes = await File.ReadAllBytesAsync(fixture);
+        var archive = await LocalExtensionArtifactCodec.Encode(package with { Binaries = [new(architecture, BinaryData.FromBytes(fixtureBytes))] });
+        await File.WriteAllBytesAsync(Path.Combine(directory, "extension.tgz"), archive.ToArray());
+        await File.WriteAllTextAsync(Path.Combine(directory, "bicepconfig.json"), """{"experimentalFeaturesEnabled":{"localDeploy":true}}""");
+        var mainPath = Path.Combine(directory, "main.bicep");
+        await File.WriteAllTextAsync(mainPath, """
+            targetScope = 'local'
+            extension './extension.tgz'
+            resource request 'request@v1' = {
+              uri: 'https://example.invalid'
+              format: 'raw'
+            }
+            output body string = request.body
+            """);
+        var paramsPath = Path.Combine(directory, "main.bicepparam");
+        await File.WriteAllTextAsync(paramsPath, "using './main.bicep'\n");
+        var cacheRoot = FileHelper.GetCacheRootDirectory(TestContext);
+        var settings = new InvocationSettings(FeatureOverrides: new(CacheRootDirectory: cacheRoot));
+        var build = await Bicep(settings, "build", mainPath);
+        build.Should().Succeed();
+
+        // The archive carries only the fixture's app host, so place its framework-dependent files beside the cached executable.
+        var typesPath = Directory.EnumerateFiles(cacheRoot.Uri.GetFilePath(), "types.tgz", SearchOption.AllDirectories).Single();
+        var cacheDirectory = Path.GetDirectoryName(typesPath)!;
+        foreach (var file in new[] { $"{fixtureName}.dll", $"{fixtureName}.runtimeconfig.json", $"{fixtureName}.deps.json" })
+        {
+            File.Copy(Path.Combine(AppContext.BaseDirectory, file), Path.Combine(cacheDirectory, file));
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(cacheDirectory, "mode"), "extension");
+
+        var result = await Bicep(settings, "local-deploy", paramsPath, "--format", "json");
+
+        var errors = Path.Combine(cacheDirectory, "errors");
+        File.Exists(errors).Should().BeFalse("the fixture reported: {0}", File.Exists(errors) ? await File.ReadAllTextAsync(errors) : "");
+        result.Should().Succeed("output: {0}", result.Stdout);
+        using var output = JsonDocument.Parse(result.Stdout);
+        output.RootElement.GetProperty("outputs").GetProperty("body").GetString().Should().Be("fixture body");
+        var requests = await File.ReadAllLinesAsync(Path.Combine(cacheDirectory, "requests"));
+        requests.Should().Contain(line => line.StartsWith("POST /1.2.3/resource/createOrUpdate x-ms-client-request-id=True", StringComparison.Ordinal));
+        requests.Count(line => line.StartsWith("POST /1.2.3/longRunningOperation/get", StringComparison.Ordinal)).Should().BeGreaterThanOrEqualTo(2);
+        var processIdText = await File.ReadAllTextAsync(Path.Combine(cacheDirectory, "pid"));
+        var processId = int.Parse(processIdText, CultureInfo.InvariantCulture);
+        IsRunning(processId).Should().BeFalse();
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Local_deploy_should_not_launch_a_cached_v2_binary_for_another_platform(bool usesExtension)
+    {
+        var directory = Directory.CreateDirectory(FileHelper.GetUniqueTestOutputPath(TestContext)).FullName;
+        var package = GetMockLocalDeployPackage() with { BinaryLayerVersion = ExtensionBinaryLayerVersion.V2 };
+        var current = package.Binaries.Single().Architecture;
+        var other = SupportedArchitectures.All.First(architecture => architecture.Name != current.Name);
+        var binary = BinaryData.FromString("other platform");
+        var archive = await LocalExtensionArtifactCodec.Encode(package with { Binaries = [new(other, binary)] });
+        await File.WriteAllBytesAsync(Path.Combine(directory, "extension.tgz"), archive.ToArray());
+        await File.WriteAllTextAsync(Path.Combine(directory, "bicepconfig.json"), """{"experimentalFeaturesEnabled":{"localDeploy":true}}""");
+        var mainPath = Path.Combine(directory, "main.bicep");
+        var source = """
+            targetScope = 'local'
+            extension './extension.tgz'
+            output result string = 'compiled with cached types'
+            """;
+        if (usesExtension)
+        {
+            source += "\n" + """
+                resource request 'request@v1' = {
+                  uri: 'https://example.invalid'
+                  format: 'raw'
+                }
+                output body string = request.body
+                """;
+        }
+
+        await File.WriteAllTextAsync(mainPath, source);
+        var paramsPath = Path.Combine(directory, "main.bicepparam");
+        await File.WriteAllTextAsync(paramsPath, "using './main.bicep'\n");
+        var cacheRoot = FileHelper.GetCacheRootDirectory(TestContext);
+        var settings = new InvocationSettings(FeatureOverrides: new(CacheRootDirectory: cacheRoot));
+        var build = await Bicep(settings, "build", mainPath);
+        build.Should().Succeed();
+
+        var typesPath = Directory.EnumerateFiles(cacheRoot.Uri.GetFilePath(), "types.tgz", SearchOption.AllDirectories).Single();
+        var cacheDirectory = Path.GetDirectoryName(typesPath)!;
+        // A CLI running on the other platform extracted its executable into this shared cache.
+        await File.WriteAllBytesAsync(Path.Combine(cacheDirectory, $"extension.v2.{other.Name}.bin"), binary.ToArray());
+
+        var result = await Bicep(settings, "local-deploy", paramsPath, "--format", "json");
+
+        if (usesExtension)
+        {
+            result.Should().Fail();
+            result.Stdout.Should().Contain($"does not support architecture {current.Name}");
+            using var json = JsonDocument.Parse(result.Stdout);
+            json.RootElement.GetProperty("error").GetString().Should().Be(
+                $"UnsupportedExtensionPlatform: The extension \"./extension.tgz\" does not support architecture {current.Name}.");
+        }
+        else
+        {
+            result.Should().Succeed("output: {0}", result.Stdout);
+            result.Stdout.Should().Contain("compiled with cached types");
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    public async Task Local_deploy_with_conflicting_extension_artifacts_should_report_duplicate_identity_before_launch(
+        bool secondIsV1,
+        bool secondForOtherPlatform)
+    {
+        var directory = Directory.CreateDirectory(FileHelper.GetUniqueTestOutputPath(TestContext)).FullName;
+        var package = GetMockLocalDeployPackage() with { BinaryLayerVersion = ExtensionBinaryLayerVersion.V2 };
+        var architecture = package.Binaries.Single().Architecture;
+        foreach (var name in new[] { "first", "second" })
+        {
+            var isSecond = name == "second";
+            var binaryArchitecture = isSecond && secondForOtherPlatform
+                ? SupportedArchitectures.All.First(other => other.Name != architecture.Name)
+                : architecture;
+            var archive = await LocalExtensionArtifactCodec.Encode(package with
+            {
+                BinaryLayerVersion = isSecond && secondIsV1 ? ExtensionBinaryLayerVersion.V1 : ExtensionBinaryLayerVersion.V2,
+                Binaries = [new(binaryArchitecture, BinaryData.FromString(name))],
+            });
+            await File.WriteAllBytesAsync(Path.Combine(directory, $"{name}.tgz"), archive.ToArray());
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(directory, "bicepconfig.json"), """{"experimentalFeaturesEnabled":{"localDeploy":true}}""");
+        await File.WriteAllTextAsync(Path.Combine(directory, "main.bicep"), """
+            targetScope = 'local'
+
+            extension './first.tgz' as first
+            extension './second.tgz' as second
+            """);
+        var paramsPath = Path.Combine(directory, "main.bicepparam");
+        await File.WriteAllTextAsync(paramsPath, "using './main.bicep'\n");
+        var cacheRoot = FileHelper.GetCacheRootDirectory(TestContext);
+
+        var result = await Bicep(
+            new InvocationSettings(FeatureOverrides: new(CacheRootDirectory: cacheRoot)),
+            services => services.AddSingleton(StrictMock.Of<ILocalExtensionFactory>().Object),
+            TestContext.CancellationTokenSource.Token,
+            ["local-deploy", paramsPath, "--format", "json"]);
+
+        result.Should().Fail();
+        using var output = JsonDocument.Parse(result.Stdout);
+        output.RootElement.GetProperty("error").GetString().Should().Contain("Conflicting local extension artifacts for 'http@1.2.3'");
     }
 
     [TestMethod]
@@ -425,5 +630,18 @@ public class LocalDeployCommandTests : TestBase
         ╰───────────────────────┴──────────┴───────────────────────────────────────────╯
 
         """);
+    }
+
+    private static bool IsRunning(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            return !process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 }

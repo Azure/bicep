@@ -14,16 +14,61 @@ namespace Bicep.Core.UnitTests.Artifacts.Codecs
     public class LocalExtensionArtifactCodecTests
     {
         [TestMethod]
-        public async Task Encode_PackageWithV2Binaries_ThrowsArgumentException()
+        public async Task Decode_EncodedV2Package_ReturnsV2BinariesSeparately()
         {
-            var package = new ExtensionArtifactPackage(BinaryData.FromString("types"), [new(SupportedArchitectures.All[0], BinaryData.FromString("binary"))])
+            var architecture = SupportedArchitectures.All[0];
+            var package = new ExtensionArtifactPackage(BinaryData.FromString("types"), [new(architecture, BinaryData.FromString("binary"))])
             {
                 BinaryLayerVersion = ExtensionBinaryLayerVersion.V2,
             };
 
-            Func<Task> encode = () => LocalExtensionArtifactCodec.Encode(package);
+            var encoded = await LocalExtensionArtifactCodec.Encode(package);
+            var decoded = LocalExtensionArtifactCodec.Decode(encoded);
 
-            await encode.Should().ThrowAsync<ArgumentException>().WithParameterName("package");
+            decoded.Types.ToString().Should().Be("types");
+            decoded.Binaries.Should().BeEmpty();
+            decoded.V2Binaries.Select(binary => (binary.Architecture, binary.Data.ToString())).Should().Equal((architecture, "binary"));
+        }
+
+        [TestMethod]
+        public void Decode_ArchiveWithV1AndV2Binaries_ReturnsBoth()
+        {
+            var archive = CreateArchive(("types.tgz", "types"), ("linux-x64.bin", "v1"), ("win-x64.v2.bin", "v2"));
+
+            var decoded = LocalExtensionArtifactCodec.Decode(archive);
+
+            decoded.Binaries.Select(binary => (binary.Architecture.Name, binary.Data.ToString())).Should().Equal(("linux-x64", "v1"));
+            decoded.V2Binaries.Select(binary => (binary.Architecture.Name, binary.Data.ToString())).Should().Equal(("win-x64", "v2"));
+        }
+
+        [TestMethod]
+        [DataRow("win-x64.v2.bin", true)]
+        [DataRow("future-arch.v2.bin", false)]
+        [DataRow("win-x64.bin", false)]
+        public void GetV2Architectures_MatchesOnlyEntriesThatDecodeReturns(string entryName, bool expected)
+        {
+            var archive = CreateArchive(("types.tgz", "types"), (entryName, "binary"));
+
+            var architectures = LocalExtensionArtifactCodec.GetV2Architectures(archive.ToStream());
+
+            string[] expectedArchitectures = expected ? ["win-x64"] : [];
+            architectures.Should().BeEquivalentTo(expectedArchitectures);
+            LocalExtensionArtifactCodec.Decode(archive).V2Binaries.Select(binary => binary.Architecture.Name).Should().BeEquivalentTo(architectures);
+        }
+
+        private static BinaryData CreateArchive(params (string Name, string Contents)[] entries)
+        {
+            using var stream = new MemoryStream();
+            using (var gzip = new GZipStream(stream, CompressionMode.Compress, leaveOpen: true))
+            using (var writer = new TarWriter(gzip))
+            {
+                foreach (var (name, contents) in entries)
+                {
+                    writer.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, name) { DataStream = BinaryData.FromString(contents).ToStream() });
+                }
+            }
+
+            return BinaryData.FromBytes(stream.ToArray());
         }
 
         [TestMethod]

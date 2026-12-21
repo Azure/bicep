@@ -32,7 +32,7 @@ public class LocalDeploymentEngineHost : DeploymentEngineHostBase
 {
     private readonly LocalExtensionDispatcher extensionHostManager;
 
-    public record ExtensionInfo(string ExtensionName, string ExtensionVersion, string Method);
+    public record ExtensionInfo(string ExtensionName, string ExtensionVersion, string Method, string Route);
 
     public LocalDeploymentEngineHost(
         LocalExtensionDispatcher extensionHostManager,
@@ -103,11 +103,12 @@ public class LocalDeploymentEngineHost : DeploymentEngineHostBase
         string msiIdentityUrl,
         CancellationToken cancellationToken)
     {
-        var extensionName = requestUri.Segments[^4].TrimEnd('/');
-        var extensionVersion = requestUri.Segments[^3].TrimEnd('/');
+        // Segments are percent-encoded; extension names and versions are compared and sent as plain strings.
+        var extensionName = Uri.UnescapeDataString(requestUri.Segments[^4].TrimEnd('/'));
+        var extensionVersion = Uri.UnescapeDataString(requestUri.Segments[^3].TrimEnd('/'));
         var method = requestUri.Segments[^1].TrimEnd('/');
 
-        var extensionInfo = new ExtensionInfo(extensionName, extensionVersion, method);
+        var extensionInfo = new ExtensionInfo(extensionName, extensionVersion, method, requestUri.Segments[^2].TrimEnd('/'));
 
         return await extensionHostManager.CallExtensibilityHost(extensionInfo, content, cancellationToken);
     }
