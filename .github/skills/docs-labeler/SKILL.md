@@ -112,11 +112,17 @@ Before any AI work, `node scripts/docs-labeler.mjs decide` picks a mode:
 The agent reads this skill and the PR through read-only GitHub access, never
 checks out or runs PR code, and can only request writes through gh-aw safe
 outputs. Before those writes, `node scripts/docs-labeler.mjs verify` rereads the
-live PR and rejects anything outside the rules above. Writes use the Bicep App
+live PR and its comments and rejects anything outside the rules above. For
+`pull_request_target` runs it also rejects the write if the PR head moved past
+the event's commit; manual runs have no event SHA, so that check is skipped.
+Writes use the Bicep App
 token (shared with `external-pr-review-assignment.yml`) so label events trigger
 PR Compliance; `GITHUB_TOKEN`-authored events do not start other workflows.
 The label API has no atomic compare-and-set, so a manual label added between
 the recheck and the write can still race.
+
+AI usage is capped per run at 100 credits for the agent and 50 for threat
+detection (separate budgets), and at 3000 credits per day for the agent.
 
 Run the guard tests without invoking an agent or writing to GitHub:
 `node --test scripts/docs-labeler.test.mjs`.

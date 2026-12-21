@@ -13,7 +13,8 @@ export const DOCS_NEEDED = '📘 Docs Needed';
 export const DOCS_NOT_NEEDED = '📘 Docs Not Needed';
 export const DOCS_LABELS = [DOCS_NEEDED, DOCS_NOT_NEEDED, '📘 Docs In Progress', '📘 Docs Completed'];
 export const EXEMPT_LABELS = ['dependencies'];
-export const ADVISORY_MARKER = 'gh-aw-workflow-id: docs-label';
+// gh-aw's add_comment handler writes this caller marker; it disables the plain workflow-id marker for comments.
+export const ADVISORY_MARKER = '<!-- gh-aw-workflow-call-id: Azure/bicep/docs-label -->';
 const BASE_BRANCH = 'main';
 
 const labelNames = pr => (pr.labels ?? []).map(label => (typeof label === 'string' ? label : label.name));
@@ -41,7 +42,7 @@ export function decideMode(pr, comments) {
   return { mode: 'skip', reason: `PR already has '${docsLabels.join("', '")}'.` };
 }
 
-export function verifyOutput(output, pr, prNumber) {
+export function verifyOutput(output, pr, prNumber, { comments = [], expectedHeadSha = '' } = {}) {
   const errors = [];
   if (!Array.isArray(output?.items)) return ['Agent output has no items array.'];
 
@@ -56,7 +57,12 @@ export function verifyOutput(output, pr, prNumber) {
   if (labelItems.length > 0 && commentItems.length > 0) errors.push('Agent requested both a label and a comment.');
   if (labelItems.length > 1 || commentItems.length > 1) errors.push('Agent requested more than one write.');
 
-  const { mode, reason } = decideMode(pr, []);
+  // Only pull_request_target runs carry the classified SHA; manual runs skip this check.
+  if (expectedHeadSha && pr.head?.sha !== expectedHeadSha) {
+    errors.push(`PR head moved from ${expectedHeadSha} to ${pr.head?.sha}; refusing a stale result.`);
+  }
+
+  const { mode, reason } = decideMode(pr, comments);
   if (labelItems.length > 0) {
     const labels = labelNames({ labels: labelItems[0].labels });
     if (labels.length !== 1 || ![DOCS_NEEDED, DOCS_NOT_NEEDED].includes(labels[0])) {
@@ -109,7 +115,9 @@ async function main(command) {
   if (command === 'verify') {
     const outputPath = process.env.GH_AW_AGENT_OUTPUT || '/tmp/gh-aw/agent_output.json';
     const output = existsSync(outputPath) ? JSON.parse(await readFile(outputPath, 'utf8')) : { items: [] };
-    const errors = verifyOutput(output, pr, prNumber);
+    const wantsComment = Array.isArray(output?.items) && output.items.some(item => item.type === 'add_comment');
+    const comments = wantsComment ? await listComments(prNumber) : [];
+    const errors = verifyOutput(output, pr, prNumber, { comments, expectedHeadSha: process.env.EXPECTED_HEAD_SHA });
     if (errors.length > 0) {
       for (const error of errors) console.log(`::error::${error}`);
       process.exitCode = 1;

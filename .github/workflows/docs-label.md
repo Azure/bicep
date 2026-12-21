@@ -82,6 +82,9 @@ safe-outputs:
   staged: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
   report-failed-jobs: false
   report-failure-as-issue: false
+  # Threat detection has its own AI budget (default 400), separate from max-ai-credits above.
+  threat-detection:
+    max-ai-credits: 50
   noop:
     report-as-issue: false
   add-labels:
@@ -104,6 +107,7 @@ safe-outputs:
       env:
         GH_TOKEN: ${{ github.token }}
         PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+        EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       run: node scripts/docs-labeler.mjs verify
 ---
 
