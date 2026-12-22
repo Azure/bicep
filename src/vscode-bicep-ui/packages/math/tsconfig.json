@@ -2,11 +2,6 @@
   "extends": "../../tsconfig.base.json",
   "include": ["src"],
   "compilerOptions": {
-    "lib": ["ES2024"],
-    "noEmit": false,
-    "allowImportingTsExtensions": false,
-    "declaration": true,
-    "rootDir": "src",
-    "outDir": "dist"
+    "lib": ["ES2024"]
   }
 }

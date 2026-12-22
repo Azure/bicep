@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import { equal } from "../comparison.js";
+import { equal } from "../comparison";
 
 export interface Point {
   readonly x: number;

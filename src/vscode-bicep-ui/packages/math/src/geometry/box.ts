@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { Point } from "./point.js";
+import type { Point } from "./point";
 
 export interface Box {
   readonly min: Point;
