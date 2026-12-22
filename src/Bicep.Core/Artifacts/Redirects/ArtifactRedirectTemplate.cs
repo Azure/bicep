@@ -23,7 +23,7 @@ public static partial class ArtifactRedirectTemplate
 {
     private const string MultiSegmentPrefix = "...";
 
-    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*\z", RegexOptions.CultureInvariant)]
     private static partial Regex CaptureNameRegex();
 
     public static Result<ImmutableArray<ArtifactRedirectTemplateSegment>, string> TryParse(string text)

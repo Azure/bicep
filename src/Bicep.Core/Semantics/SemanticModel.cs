@@ -393,15 +393,13 @@ namespace Bicep.Core.Semantics
                 }
             }
 
-            // Load functions that read a file take an "IsStringFilePath" argument. loadDirectoryFileInfo() names a directory,
-            // which can't be redirected.
+            // Use the redirect captured with the function result. The file may no longer exist.
             foreach (var functionCall in SyntaxAggregator.AggregateByType<FunctionCallSyntaxBase>(this.Root.Syntax))
             {
                 if (functionCall.Arguments.FirstOrDefault() is { } pathArgument &&
                     this.GetDeclaredType(pathArgument) is { } declaredType &&
                     declaredType.ValidationFlags.HasFlag(TypeSymbolValidationFlags.IsStringFilePath) &&
-                    this.GetTypeInfo(pathArgument) is StringLiteralType path &&
-                    this.SourceFile.TryGetAuxiliaryFileRedirect(path.RawStringValue) is { } redirect)
+                    this.TypeManager.GetFunctionMatch(functionCall)?.Result.Redirect is { } redirect)
                 {
                     references.Add(new(pathArgument.Span, redirect));
                 }

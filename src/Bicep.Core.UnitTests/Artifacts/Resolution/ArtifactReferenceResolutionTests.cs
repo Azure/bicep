@@ -128,7 +128,7 @@ public class ArtifactReferenceResolutionTests
     }
 
     private static ResultWithDiagnosticBuilder<ArtifactReference> ResolveDeclaration(ArtifactReferenceResolver resolver, BicepSourceFile referencingFile, IArtifactReferenceSyntax syntax) =>
-        ArtifactReferenceText.TryGet(referencingFile, syntax).IsSuccess(out var referenceText, out var errorBuilder)
+        ArtifactReferenceExtractor.TryExtract(referencingFile, syntax).IsSuccess(out var referenceText, out var errorBuilder)
             ? (syntax.GetArtifactType() == ArtifactType.Extension
                 ? resolver.TryResolveExtension(referencingFile.FileHandle.Uri, referenceText)
                 : resolver.TryResolveModule(referencingFile.FileHandle.Uri, referenceText)).Transform(resolution => resolution.Reference)
@@ -279,7 +279,7 @@ public class ArtifactReferenceResolutionTests
     {
         var (entryPoint, _, resolver, _) = Setup();
 
-        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, referenceText)).Should().Be(expected);
+        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, new(referenceText))).Should().Be(expected);
     }
 
     [TestMethod]
@@ -300,7 +300,7 @@ public class ArtifactReferenceResolutionTests
     {
         var (entryPoint, _, resolver, _) = Setup();
 
-        Describe(resolver.TryResolveExtension(entryPoint.FileHandle.Uri, referenceText)).Should().Be(expected);
+        Describe(resolver.TryResolveExtension(entryPoint.FileHandle.Uri, new(referenceText))).Should().Be(expected);
     }
 
     [TestMethod]
@@ -398,7 +398,7 @@ public class ArtifactReferenceResolutionTests
                 }
                 """);
 
-        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, referenceText)).Replace(BaseConfigUri.ToString(), "<base>").Should().Be(expected);
+        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, new(referenceText))).Replace(BaseConfigUri.ToString(), "<base>").Should().Be(expected);
     }
 
     [TestMethod]
@@ -406,7 +406,7 @@ public class ArtifactReferenceResolutionTests
     {
         var (entryPoint, _, resolver, _) = Setup(bicepConfig: """{ "experimentalFeaturesEnabled": { "artifactAliasesAndRedirects": true } }""");
 
-        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, "missing::storage:1.0.0")).Should().Be(
+        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, new("missing::storage:1.0.0"))).Should().Be(
             "BCP462: The artifact alias \"missing\" does not exist in the Bicep configuration \"<bicepconfig>\". Define it in \"artifacts.aliases\".");
     }
 
@@ -447,8 +447,8 @@ public class ArtifactReferenceResolutionTests
         var (first, _, resolver, _) = Setup("/repo/a/main.bicep");
         var (second, _, _, _) = Setup("/repo/b/main.bicep");
 
-        var firstReference = resolver.TryResolveModule(first.FileHandle.Uri, "mod.bicep").Unwrap().Reference;
-        var secondReference = resolver.TryResolveModule(second.FileHandle.Uri, "mod.bicep").Unwrap().Reference;
+        var firstReference = resolver.TryResolveModule(first.FileHandle.Uri, new("mod.bicep")).Unwrap().Reference;
+        var secondReference = resolver.TryResolveModule(second.FileHandle.Uri, new("mod.bicep")).Unwrap().Reference;
 
         firstReference.Should().BeOfType<LocalArtifactReference>().Which.File.Uri.Path.Should().Be("/repo/a/mod.bicep");
         secondReference.Should().BeOfType<LocalArtifactReference>().Which.File.Uri.Path.Should().Be("/repo/b/mod.bicep");
@@ -466,9 +466,9 @@ public class ArtifactReferenceResolutionTests
         var fileExplorer = services.GetRequiredService<IFileExplorer>();
         fileExplorer.GetFile(CreateUri("/repo/china/bicepconfig.json")).WriteAllText("""{ "cloud": { "currentProfile": "AzureChinaCloud" } }""");
 
-        var sameCloudReference = resolver.TryResolveModule(CreateUri("/repo/b/main.bicep"), referenceText).Unwrap().Reference;
-        var otherCloudReference = resolver.TryResolveModule(CreateUri("/repo/china/main.bicep"), referenceText).Unwrap().Reference;
-        var reference = resolver.TryResolveModule(first.FileHandle.Uri, referenceText).Unwrap().Reference;
+        var sameCloudReference = resolver.TryResolveModule(CreateUri("/repo/b/main.bicep"), new(referenceText)).Unwrap().Reference;
+        var otherCloudReference = resolver.TryResolveModule(CreateUri("/repo/china/main.bicep"), new(referenceText)).Unwrap().Reference;
+        var reference = resolver.TryResolveModule(first.FileHandle.Uri, new(referenceText)).Unwrap().Reference;
 
         reference.Should().Be(sameCloudReference);
         reference.GetHashCode().Should().Be(sameCloudReference.GetHashCode());
@@ -486,16 +486,16 @@ public class ArtifactReferenceResolutionTests
         var orasUri = CreateUri("/repo/oras/main.bicep");
 
         const string OciText = "br:contoso.azurecr.io/bicep/modules/foo:v1";
-        var ociReference = resolver.TryResolveModule(entryPoint.FileHandle.Uri, OciText).Unwrap().Reference.Should().BeOfType<OciArtifactReference>().Subject;
-        var orasOciReference = resolver.TryResolveModule(orasUri, OciText).Unwrap().Reference.Should().BeOfType<OciArtifactReference>().Subject;
+        var ociReference = resolver.TryResolveModule(entryPoint.FileHandle.Uri, new(OciText)).Unwrap().Reference.Should().BeOfType<OciArtifactReference>().Subject;
+        var orasOciReference = resolver.TryResolveModule(orasUri, new(OciText)).Unwrap().Reference.Should().BeOfType<OciArtifactReference>().Subject;
 
         ociReference.UseOrasSdk.Should().BeFalse();
         orasOciReference.UseOrasSdk.Should().BeTrue();
         ociReference.Should().NotBe(orasOciReference);
 
         const string TemplateSpecText = "ts:00000000-0000-0000-0000-000000000000/specs-rg/foo:v1";
-        var templateSpecReference = resolver.TryResolveModule(entryPoint.FileHandle.Uri, TemplateSpecText).Unwrap().Reference;
-        var orasTemplateSpecReference = resolver.TryResolveModule(orasUri, TemplateSpecText).Unwrap().Reference;
+        var templateSpecReference = resolver.TryResolveModule(entryPoint.FileHandle.Uri, new(TemplateSpecText)).Unwrap().Reference;
+        var orasTemplateSpecReference = resolver.TryResolveModule(orasUri, new(TemplateSpecText)).Unwrap().Reference;
 
         templateSpecReference.Should().Be(orasTemplateSpecReference);
         templateSpecReference.GetHashCode().Should().Be(orasTemplateSpecReference.GetHashCode());
@@ -506,10 +506,10 @@ public class ArtifactReferenceResolutionTests
     {
         var (entryPoint, _, resolver, _) = Setup();
 
-        var brReference = resolver.TryResolveModule(entryPoint.FileHandle.Uri, "br:contoso.azurecr.io/bicep/modules/storage:1.0.0").Unwrap().Reference;
-        var ociReference = resolver.TryResolveModule(entryPoint.FileHandle.Uri, "oci:CONTOSO.azurecr.io/bicep/modules/storage:1.0.0").Unwrap().Reference;
-        var aliasReference = resolver.TryResolveModule(entryPoint.FileHandle.Uri, "br/contoso:storage:1.0.0").Unwrap().Reference;
-        var artifactAliasReference = resolver.TryResolveModule(entryPoint.FileHandle.Uri, "company::storage:1.0.0").Unwrap().Reference;
+        var brReference = resolver.TryResolveModule(entryPoint.FileHandle.Uri, new("br:contoso.azurecr.io/bicep/modules/storage:1.0.0")).Unwrap().Reference;
+        var ociReference = resolver.TryResolveModule(entryPoint.FileHandle.Uri, new("oci:CONTOSO.azurecr.io/bicep/modules/storage:1.0.0")).Unwrap().Reference;
+        var aliasReference = resolver.TryResolveModule(entryPoint.FileHandle.Uri, new("br/contoso:storage:1.0.0")).Unwrap().Reference;
+        var artifactAliasReference = resolver.TryResolveModule(entryPoint.FileHandle.Uri, new("company::storage:1.0.0")).Unwrap().Reference;
 
         // Equal references are restored and cached once, and persisted with the br scheme.
         ociReference.Should().Be(brReference).And.Be(aliasReference).And.Be(artifactAliasReference);
@@ -559,13 +559,13 @@ public class ArtifactReferenceResolutionTests
             """);
         services.GetRequiredService<IBicepConfigurationManager>().InvalidateAll();
 
-        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, "modules::vnet.bicep")).Should().Be("LocalArtifactReference modules::vnet.bicep -> /repo/modules/vnet.bicep");
-        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, "local::vnet.bicep")).Should().Be("LocalArtifactReference local::vnet.bicep -> /repo/sub/local/vnet.bicep");
+        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, new("modules::vnet.bicep"))).Should().Be("LocalArtifactReference modules::vnet.bicep -> /repo/modules/vnet.bicep");
+        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, new("local::vnet.bicep"))).Should().Be("LocalArtifactReference local::vnet.bicep -> /repo/sub/local/vnet.bicep");
 
         // An invalid alias names the file that declared it; a missing one names the leaf, where it would be added.
-        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, "broken::vnet:1.0.0")).Should().Be(
+        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, new("broken::vnet:1.0.0"))).Should().Be(
             "BCP463: The \"artifacts.aliases.broken\" property in the Bicep configuration \"<bicepconfig>\" is invalid. The \"registry\" property must be specified.");
-        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, "missing::vnet:1.0.0")).Should().Be(
+        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, new("missing::vnet:1.0.0"))).Should().Be(
             $"BCP462: The artifact alias \"missing\" does not exist in the Bicep configuration \"{childConfigUri}\". Define it in \"artifacts.aliases\".");
     }
 
@@ -580,8 +580,8 @@ public class ArtifactReferenceResolutionTests
             }
             """);
 
-        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, "modules::vnet.bicep")).Should().Be("LocalArtifactReference modules::vnet.bicep -> /repo/modules/vnet.bicep");
-        Describe(resolver.TryResolveModule(CreateUri("/repo/other/main.bicep"), "modules::vnet.bicep")).Should().Be("LocalArtifactReference modules::vnet.bicep -> /repo/shared/vnet.bicep");
+        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, new("modules::vnet.bicep"))).Should().Be("LocalArtifactReference modules::vnet.bicep -> /repo/modules/vnet.bicep");
+        Describe(resolver.TryResolveModule(CreateUri("/repo/other/main.bicep"), new("modules::vnet.bicep"))).Should().Be("LocalArtifactReference modules::vnet.bicep -> /repo/shared/vnet.bicep");
     }
 
     [TestMethod]
@@ -598,7 +598,7 @@ public class ArtifactReferenceResolutionTests
             }
             """);
 
-        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, "avm::res/storage/storage-account:0.32.1")).Should().Be(expected);
+        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, new("avm::res/storage/storage-account:0.32.1"))).Should().Be(expected);
     }
 
     [TestMethod]
@@ -618,8 +618,8 @@ public class ArtifactReferenceResolutionTests
         configuration.GetDiagnostics().Should().BeEmpty();
         configuration.ExperimentalFeaturesEnabled.ArtifactAliasesAndRedirects.Should().BeTrue();
 
-        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, "avm::res/storage/storage-account:0.32.1")).Should().Be(expected);
-        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, "br/public:avm/res/storage/storage-account:0.32.1")).Should().Be("OciArtifactReference br:mcr.microsoft.com/bicep/avm/res/storage/storage-account:0.32.1");
+        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, new("avm::res/storage/storage-account:0.32.1"))).Should().Be(expected);
+        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, new("br/public:avm/res/storage/storage-account:0.32.1"))).Should().Be("OciArtifactReference br:mcr.microsoft.com/bicep/avm/res/storage/storage-account:0.32.1");
     }
 
     [TestMethod]
@@ -642,9 +642,9 @@ public class ArtifactReferenceResolutionTests
         var chain = services.GetRequiredService<IBicepConfigurationManager>().GetConfigurationChain(entryPoint.FileHandle.Uri);
         chain.GetEffectiveConfiguration().GetDiagnostics().Should().BeEmpty();
         chain.EnumerateDiagnosticsPerFile().SelectMany(entry => entry.Value).Should().BeEmpty();
-        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, "modules::vnet.bicep")).Should().Be("LocalArtifactReference modules::vnet.bicep -> /repo/modules/vnet.bicep");
+        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, new("modules::vnet.bicep"))).Should().Be("LocalArtifactReference modules::vnet.bicep -> /repo/modules/vnet.bicep");
 
-        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, "broken::vnet:1.0.0")).Should().Be(
+        Describe(resolver.TryResolveModule(entryPoint.FileHandle.Uri, new("broken::vnet:1.0.0"))).Should().Be(
             "BCP463: The \"artifacts.aliases.broken\" property in the Bicep configuration \"<bicepconfig>\" is invalid. The \"registry\" property must be specified.");
     }
 

@@ -387,7 +387,7 @@ With the base configuration, `storage-account` restores `key-vault:2.2.0` from t
 - Keys can use any reference spelling, including legacy `br:`, `br/public:`, `br/<alias>:`, and `ts/<alias>:`.
   - `oci:`, `br:`, and `ts:` keys also match every other spelling of the same artifact via its canonical identity (`oci:<registry>/<repository>:<tag>` or `@<digest>` with lowercase registry; `ts:<subscriptionId>/<resourceGroup>/<name>:<version>` in lowercase).
   - A `br:` key is normalized to its `oci:` form, so declaring both `br:` and `oci:` keys for the same artifact is ambiguous (`BCP471`).
-  - Local files have no canonical identity, so `file:` and file-alias references (including data-file loads) are matched only as written.
+  - Local files have no canonical identity, so `file:` and file-alias references (including data-file loads) are matched only as written. For named and implicit extensions, this means the path in `extensions`, not a path relative to the consuming Bicep file.
 - A reference is matched against the redirects of the configuration that applies to the file containing the reference.
 - Redirects also apply to extensions, for example `"oci:contoso.azurecr.io/bicep/extensions/contoso:{tag}": "./extensions/contoso.tgz"`.
 - Redirects apply to files read by load functions, for example `"config::app-settings.json": "./config/app-settings.local.json"`. `loadDirectoryFileInfo` is never redirected because a redirect target must be a file; a key matching its argument reports an error (`BCP473`).
@@ -397,7 +397,7 @@ With the base configuration, `storage-account` restores `key-vault:2.2.0` from t
 
 For modules and extensions, redirects are evaluated in this order:
 
-1. Exact match on the reference as written.
+1. Exact match on the reference as written. Fully qualified `ts:` references are lowercased for both exact and capture matches because Template Spec identifiers are case-insensitive.
 2. Capture match on the reference as written (most literal characters wins; a tie reports `BCP471`).
 3. Legacy `moduleAliasesMock.br` entry (for `br/<alias>:` references; no redirect is applied after a mock match).
 4. Exact match on the canonical identity (`oci:` or `ts:`).

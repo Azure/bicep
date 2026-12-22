@@ -102,7 +102,7 @@ namespace Bicep.Core.Emit
                             function.Parameters.Select(ConvertExpression));
 
                         if (function.SourceSyntax is FunctionCallSyntaxBase functionCall &&
-                            context.SemanticModel.TypeManager.GetMatchedFunctionOverload(functionCall) is { ArmExpressionEvaluator: { } evaluator })
+                            context.SemanticModel.TypeManager.GetFunctionMatch(functionCall)?.Overload.ArmExpressionEvaluator is { } evaluator)
                         {
                             return evaluator(converted);
                         }

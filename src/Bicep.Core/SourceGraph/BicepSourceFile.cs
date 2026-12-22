@@ -4,7 +4,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Collections.Immutable;
-using Bicep.Core.Artifacts.Redirects;
 using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
@@ -99,7 +98,7 @@ namespace Bicep.Core.SourceGraph
         /// Loads the file named by the path argument of a load function, such as <c>loadTextContent()</c>: a relative path,
         /// or (with the <c>artifactAliasesAndRedirects</c> experimental feature) a <c>file:</c> path or a file alias.
         /// </summary>
-        public ResultWithDiagnosticBuilder<AuxiliaryFile> TryLoadAuxiliaryFile(string referenceText)
+        public ResultWithDiagnosticBuilder<AuxiliaryFileLoadResult> TryLoadAuxiliaryFile(string referenceText)
         {
             if (this.FileHandle is DummyFileHandle)
             {
@@ -107,16 +106,14 @@ namespace Bicep.Core.SourceGraph
                 return new(x => x.ErrorOccurredReadingFile("Cannot load auxiliary file from dummy file handle"));
             }
 
-            return this.referenceResolver
-                .TryResolveAuxiliaryFile(this.FileHandle.Uri, referenceText)
-                .Transform(resolution => this.TryReadAuxiliaryFile(resolution.Reference.File));
-        }
+            if (!this.referenceResolver.TryResolveAuxiliaryFile(this.FileHandle.Uri, referenceText).IsSuccess(out var resolution, out var error))
+            {
+                return new(error);
+            }
 
-        public ArtifactRedirect? TryGetAuxiliaryFileRedirect(string referenceText) =>
-            this.FileHandle is not DummyFileHandle &&
-            this.referenceResolver.TryResolveAuxiliaryFile(this.FileHandle.Uri, referenceText).IsSuccess(out var resolution)
-                ? resolution.Redirect
-                : null;
+            return this.TryReadAuxiliaryFile(resolution.Reference.File)
+                .Transform(file => new AuxiliaryFileLoadResult(file, resolution.Redirect));
+        }
 
         private ResultWithDiagnosticBuilder<AuxiliaryFile> TryReadAuxiliaryFile(IFileHandle fileHandle)
         {

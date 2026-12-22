@@ -250,7 +250,7 @@ namespace Bicep.Core.SourceGraph
                 return new(extensionName, null);
             }
 
-            if (!ArtifactReferenceText.TryGetConfiguredExtensionReferenceText(referencingFile, extensionEntry).IsSuccess(out var referenceText, out errorBuilder) ||
+            if (!ArtifactReferenceText.TryFromConfiguredExtension(extensionEntry, referencingFile.LoadFeatures()).IsSuccess(out var referenceText, out errorBuilder) ||
                 !referenceResolver.TryResolveExtension(referencingFile.FileHandle.Uri, referenceText).IsSuccess(out var resolution, out errorBuilder))
             {
                 // reference is not valid
@@ -262,7 +262,7 @@ namespace Bicep.Core.SourceGraph
 
         private ArtifactDependency GetArtifactDependency(BicepSourceFile referencingFile, IArtifactReferenceSyntax referenceSyntax)
         {
-            if (!ArtifactReferenceText.TryGet(referencingFile, referenceSyntax).IsSuccess(out var referenceText, out var errorBuilder) ||
+            if (!ArtifactReferenceExtractor.TryExtract(referencingFile, referenceSyntax).IsSuccess(out var referenceText, out var errorBuilder) ||
                 !TryResolveDeclaration(referencingFile, referenceSyntax, referenceText).IsSuccess(out var resolution, out errorBuilder))
             {
                 // artifact reference is not valid
@@ -272,7 +272,7 @@ namespace Bicep.Core.SourceGraph
             return GetArtifactDependency(referencingFile, referenceSyntax, resolution);
         }
 
-        private ResultWithDiagnosticBuilder<ArtifactResolution<ArtifactReference>> TryResolveDeclaration(BicepSourceFile referencingFile, IArtifactReferenceSyntax referenceSyntax, string referenceText) => referenceSyntax.GetArtifactType() switch
+        private ResultWithDiagnosticBuilder<ArtifactResolution<ArtifactReference>> TryResolveDeclaration(BicepSourceFile referencingFile, IArtifactReferenceSyntax referenceSyntax, ArtifactReferenceText referenceText) => referenceSyntax.GetArtifactType() switch
         {
             ArtifactType.Module => referenceResolver.TryResolveModule(referencingFile.FileHandle.Uri, referenceText),
             ArtifactType.Extension => referenceResolver.TryResolveExtension(referencingFile.FileHandle.Uri, referenceText),

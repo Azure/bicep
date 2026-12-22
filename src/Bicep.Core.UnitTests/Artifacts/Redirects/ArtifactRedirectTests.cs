@@ -92,6 +92,7 @@ public class ArtifactRedirectTests
     [DataRow("avm::res/{tag", "A \"{\" must be closed by a \"}\".")]
     [DataRow("avm::res/tag}", "A \"}\" must follow a \"{\".")]
     [DataRow("avm::res/{1tag}", "\"{1tag}\" isn't a valid capture.")]
+    [DataRow("avm::res/{tag\n}", "\"{tag\n}\" isn't a valid capture.")]
     [DataRow("avm::res/{}", "\"{}\" isn't a valid capture.")]
     [DataRow("avm::{name}/{name}", "The capture name \"name\" is used more than once.")]
     [DataRow("oci:{...registry}/{...path}:1.0", "A key can contain at most one multi-segment capture")]
@@ -304,10 +305,71 @@ public class ArtifactRedirectTests
             ("/shared/bicepconfig.base.json", """{ "artifacts": { "redirects": { "oci:contoso.azurecr.io/{name}:{tag}": "./modules/{name}.bicep" } } }"""),
             ("/shared/modules/storage.bicep", ""));
 
-        var resolution = services.GetRequiredService<ArtifactReferenceResolver>().TryResolveModule(CreateUri("/repo/main.bicep"), "oci:contoso.azurecr.io/storage:1.0.0").Unwrap();
+        var resolution = services.GetRequiredService<ArtifactReferenceResolver>().TryResolveModule(CreateUri("/repo/main.bicep"), new("oci:contoso.azurecr.io/storage:1.0.0")).Unwrap();
 
         resolution.Reference.Should().BeOfType<LocalArtifactReference>().Which.File.Uri.Path.Should().Be("/shared/modules/storage.bicep");
         resolution.Redirect!.DeclaringConfigUri.Path.Should().Be("/shared/bicepconfig.base.json");
+    }
+
+    [TestMethod]
+    public void TryResolve_MixedCaseTemplateSpec_ExactKeyWinsOverCapture()
+    {
+        const string exactKey = "ts:00000000-0000-0000-0000-000000000000/specs-rg/vnet:1.0";
+        var services = Setup(BicepConfig.Replace("\"redirects\": {", $"\"redirects\": {{ \"{exactKey}\": \"./specs/vnet.json\","));
+
+        var resolution = Resolve(services, ArtifactType.Module, exactKey.Replace("vnet", "VNET")).Unwrap();
+
+        resolution.Redirect!.MatchedKey.Should().Be(exactKey);
+    }
+
+    [TestMethod]
+    [DataRow("extension localExt", "[]")]
+    [DataRow("", """["localExt"]""")]
+    public void RedirectedReferences_ConfiguredExtensionInSubdirectory_MatchesOriginalPath(string source, string implicitExtensions)
+    {
+        var services = Setup($$"""
+            {
+              "experimentalFeaturesEnabled": { "artifactAliasesAndRedirects": true },
+              "extensions": { "localExt": "file:./extensions/local.tgz" },
+              "implicitExtensions": {{implicitExtensions}},
+              "artifacts": {
+                "redirects": { "file:./extensions/local.tgz": "./extensions/foo.tgz" }
+              }
+            }
+            """, ("/repo/sub/main.bicep", source));
+        var model = services.GetRequiredService<BicepCompiler>().CreateCompilationWithoutRestore(CreateUri("/repo/sub/main.bicep")).GetEntrypointSemanticModel();
+
+        var redirect = model.RedirectedReferences.Should().ContainSingle().Which.Redirect;
+        redirect.SourceText.Should().Be("file:./extensions/local.tgz");
+        redirect.TargetUri.Path.Should().Be("/repo/extensions/foo.tgz");
+    }
+
+    [TestMethod]
+    public void RedirectedReferences_SharedAuxiliaryFile_ReportsOnlyRedirectedCalls()
+    {
+        var model = Compile("""
+            var direct = loadTextContent('./overrides/notice.txt')
+            var text = loadTextContent('assets::notice.txt')
+            var json = loadJsonContent('assets::notice.txt')
+            var yaml = loadYamlContent('assets::notice.txt')
+            var encoded = loadFileAsBase64('assets::notice.txt')
+            """, additionalFiles: ("/repo/overrides/notice.txt", """{"notice":"hello"}"""));
+
+        model.RedirectedReferences.Select(reference => TextCoordinateConverter.GetPosition(model.SourceFile.LineStarts, reference.Span.Position).line + 1)
+            .Should().Equal(2, 3, 4, 5);
+    }
+
+    [TestMethod]
+    public void RedirectedReferences_TargetDeletedAfterLoad_RetainsAuxiliaryFileRedirect()
+    {
+        var services = Setup(BicepConfig, ("/repo/main.bicep", "var notice = loadTextContent('assets::notice.txt')"));
+        var model = services.GetRequiredService<BicepCompiler>().CreateCompilationWithoutRestore(CreateUri("/repo/main.bicep")).GetEntrypointSemanticModel();
+        var value = model.Root.VariableDeclarations.Single().DeclaringVariable.Value;
+        model.GetTypeInfo(value).Should().BeOfType<StringLiteralType>().Which.RawStringValue.Should().Be("redirected");
+
+        services.GetRequiredService<IFileExplorer>().GetFile(CreateUri("/repo/overrides/notice.txt")).Delete();
+
+        model.RedirectedReferences.Should().ContainSingle().Which.Redirect.TargetUri.Path.Should().Be("/repo/overrides/notice.txt");
     }
 
     [TestMethod]
@@ -467,8 +529,8 @@ public class ArtifactRedirectTests
 
     private static ResultWithDiagnosticBuilder<ArtifactResolution<ArtifactReference>> Resolve(IServiceProvider services, ArtifactType artifactType, string referenceText) =>
         artifactType == ArtifactType.Extension
-            ? services.GetRequiredService<ArtifactReferenceResolver>().TryResolveExtension(CreateUri("/repo/main.bicep"), referenceText)
-            : services.GetRequiredService<ArtifactReferenceResolver>().TryResolveModule(CreateUri("/repo/main.bicep"), referenceText);
+            ? services.GetRequiredService<ArtifactReferenceResolver>().TryResolveExtension(CreateUri("/repo/main.bicep"), new(referenceText))
+            : services.GetRequiredService<ArtifactReferenceResolver>().TryResolveModule(CreateUri("/repo/main.bicep"), new(referenceText));
 
     // Paths are formatted as native file paths, which differ between Windows and Linux.
     private static string Describe(IDiagnostic diagnostic) => $"{diagnostic.Code}: {diagnostic.Message

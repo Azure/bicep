@@ -27,7 +27,12 @@ public sealed class ArtifactRedirectMatcher
 
     // A key is never a relative path, so the common case of a relative path never needs the configuration.
     public ResultWithDiagnosticBuilder<ArtifactRedirect>? TryMatch(IOUri referencingUri, string referenceText) =>
-        ArtifactAddress.Parse(referenceText) is ArtifactAddress.Path ? null : this.TryMatchKeys(referencingUri, referenceText, referenceText);
+        ArtifactAddress.Parse(referenceText) switch
+        {
+            ArtifactAddress.Path => null,
+            ArtifactAddress.SchemeQualified { Scheme: ArtifactSchemes.TemplateSpecs } => this.TryMatchKeys(referencingUri, referenceText, referenceText.ToLowerInvariant()),
+            _ => this.TryMatchKeys(referencingUri, referenceText, referenceText),
+        };
 
     public ResultWithDiagnosticBuilder<ArtifactRedirect>? TryMatchCanonical(IOUri referencingUri, string referenceText, RemoteArtifactReference resolvedReference) =>
         this.TryMatchKeys(referencingUri, referenceText, GetCanonicalIdentity(resolvedReference));

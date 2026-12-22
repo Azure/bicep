@@ -49,10 +49,10 @@ public sealed class ArtifactReferenceResolver
         IBicepConfigurationManager configurationManager) =>
         new(referenceFactory, redirectMatcher, new ModuleAliasMockRule(fileExplorer, configurationManager), fileExplorer);
 
-    public ResultWithDiagnosticBuilder<ArtifactResolution<ArtifactReference>> TryResolveModule(IOUri referencingUri, string referenceText) =>
+    public ResultWithDiagnosticBuilder<ArtifactResolution<ArtifactReference>> TryResolveModule(IOUri referencingUri, ArtifactReferenceText referenceText) =>
         this.TryResolveArtifact(referencingUri, ArtifactType.Module, referenceText, this.referenceFactory.TryCreateModuleReference);
 
-    public ResultWithDiagnosticBuilder<ArtifactResolution<ArtifactReference>> TryResolveExtension(IOUri referencingUri, string referenceText) =>
+    public ResultWithDiagnosticBuilder<ArtifactResolution<ArtifactReference>> TryResolveExtension(IOUri referencingUri, ArtifactReferenceText referenceText) =>
         this.TryResolveArtifact(referencingUri, ArtifactType.Extension, referenceText, this.referenceFactory.TryCreateExtensionReference);
 
     public ResultWithDiagnosticBuilder<ArtifactResolution<LocalArtifactReference>> TryResolveAuxiliaryFile(IOUri referencingUri, string referenceText)
@@ -82,9 +82,10 @@ public sealed class ArtifactReferenceResolver
     private ResultWithDiagnosticBuilder<ArtifactResolution<ArtifactReference>> TryResolveArtifact(
         IOUri referencingUri,
         ArtifactType artifactType,
-        string referenceText,
+        ArtifactReferenceText text,
         Func<IOUri, string, ResultWithDiagnosticBuilder<ArtifactReference>> createReference)
     {
+        var referenceText = text.AsWritten;
         if (this.redirectMatcher.TryMatch(referencingUri, referenceText) is { } match)
         {
             return this.Redirect(match, artifactType, referenceText);
@@ -95,7 +96,7 @@ public sealed class ArtifactReferenceResolver
             return mockResult.Transform(reference => new ArtifactResolution<ArtifactReference>(reference, null));
         }
 
-        if (!createReference(referencingUri, referenceText).IsSuccess(out var reference, out var failureBuilder))
+        if (!createReference(referencingUri, text.GetTextForResolution(referencingUri)).IsSuccess(out var reference, out var failureBuilder))
         {
             return new(failureBuilder);
         }
