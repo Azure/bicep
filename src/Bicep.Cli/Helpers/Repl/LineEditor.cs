@@ -19,7 +19,6 @@ public sealed class LineEditor
     private readonly List<Snapshot> history = [new([], 0)];
     private int historyIndex;
     private int? selectionAnchor;
-    private bool isSelecting;
 
     public IReadOnlyList<Rune> Buffer => buffer;
 
@@ -29,61 +28,37 @@ public sealed class LineEditor
         ? SelectionSpan.Between(anchor, Cursor)
         : null;
 
-    public void MoveLeft()
+    public void MoveLeft(bool extendSelection = false)
     {
-        if (!isSelecting && Selection is { } selection)
-        {
-            Cursor = selection.Start;
-            ClearSelection();
-            return;
-        }
+        var target = !extendSelection && Selection is { } selection
+            ? selection.Start
+            : Math.Max(Cursor - 1, 0);
 
-        Cursor = Math.Max(Cursor - 1, 0);
+        MoveCursor(target, extendSelection);
     }
 
-    public void MoveRight()
+    public void MoveRight(bool extendSelection = false)
     {
-        if (!isSelecting && Selection is { } selection)
-        {
-            Cursor = selection.End;
-            ClearSelection();
-            return;
-        }
+        var target = !extendSelection && Selection is { } selection
+            ? selection.End
+            : Math.Min(Cursor + 1, buffer.Count);
 
-        Cursor = Math.Min(Cursor + 1, buffer.Count);
+        MoveCursor(target, extendSelection);
     }
 
-    public void MoveToStart()
+    public void MoveToStart(bool extendSelection = false) => MoveCursor(0, extendSelection);
+
+    public void MoveToEnd(bool extendSelection = false) => MoveCursor(buffer.Count, extendSelection);
+
+    public void MoveToWordBoundary(int direction, bool extendSelection = false)
+        => MoveCursor(FindWordBoundary(direction), extendSelection);
+
+    private int FindWordBoundary(int direction)
     {
-        if (!isSelecting)
-        {
-            ClearSelection();
-        }
-
-        Cursor = 0;
-    }
-
-    public void MoveToEnd()
-    {
-        if (!isSelecting)
-        {
-            ClearSelection();
-        }
-
-        Cursor = buffer.Count;
-    }
-
-    public void MoveToWordBoundary(int direction)
-    {
-        if (!isSelecting)
-        {
-            ClearSelection();
-        }
-
         direction = Math.Sign(direction);
         if (direction == 0)
         {
-            return;
+            return Cursor;
         }
 
         if (direction > 0)
@@ -92,24 +67,22 @@ public sealed class LineEditor
             {
                 if (IsWordBoundary(i, i + 1))
                 {
-                    Cursor = i + 1;
-                    return;
+                    return i + 1;
                 }
             }
-            Cursor = buffer.Count;
+
+            return buffer.Count;
         }
-        else
+
+        for (var i = Math.Min(Cursor, buffer.Count) - 1; i > 0; i--)
         {
-            for (var i = Math.Min(Cursor, buffer.Count) - 1; i > 0; i--)
+            if (IsWordBoundary(i - 1, i))
             {
-                if (IsWordBoundary(i - 1, i))
-                {
-                    Cursor = i;
-                    return;
-                }
+                return i;
             }
-            Cursor = 0;
         }
+
+        return 0;
 
         bool IsWordBoundary(int index1, int index2)
         {
@@ -170,30 +143,10 @@ public sealed class LineEditor
         }
     }
 
-    public void Select(Action moveCursor)
-    {
-        selectionAnchor ??= Cursor;
-        var wasSelecting = isSelecting;
-        isSelecting = true;
-        try
-        {
-            moveCursor();
-        }
-        finally
-        {
-            isSelecting = wasSelecting;
-        }
-
-        if (selectionAnchor == Cursor)
-        {
-            selectionAnchor = null;
-        }
-    }
-
     public void SelectAll()
     {
         MoveToStart();
-        Select(MoveToEnd);
+        MoveToEnd(extendSelection: true);
     }
 
     public string? CopySelection()
@@ -276,6 +229,15 @@ public sealed class LineEditor
         buffer.Clear();
         buffer.AddRange(snapshot.Runes);
         Cursor = snapshot.Cursor;
+    }
+
+    private void MoveCursor(int target, bool extendSelection)
+    {
+        var anchor = extendSelection ? selectionAnchor ?? Cursor : target;
+
+        Cursor = target;
+        // An anchor left at the cursor would turn into a selection on the next edit, so drop it once the selection is empty.
+        selectionAnchor = anchor == target ? null : anchor;
     }
 
     private bool DeleteSelection()

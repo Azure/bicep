@@ -13,60 +13,50 @@ namespace Bicep.Cli.UnitTests.Helpers.Repl;
 public class ClipboardHelperTests
 {
     [TestMethod]
-    public async Task ClipboardHelper_reads_and_writes_when_underlying_clipboard_succeeds()
+    public async Task TrySetTextAsync_writes_text_without_reading_it_back_by_default()
     {
-        string? stored = null;
+        // The strict mock throws on GetTextAsync, which would be reported as a failure.
         var inner = new Mock<IClipboard>(MockBehavior.Strict);
-        inner.Setup(x => x.SetText(It.IsAny<string>()))
-            .Callback<string>(value => stored = value);
-        inner.Setup(x => x.SetTextAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Callback<string, CancellationToken>((value, _) => stored = value)
+        inner.Setup(x => x.SetTextAsync("var x = '💪'", It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
-        inner.Setup(x => x.GetText())
-            .Returns(() => stored);
-        inner.Setup(x => x.GetTextAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => stored);
 
-        var clipboard = new ClipboardHelper(inner.Object);
-
-        clipboard.TrySetText("hello").Should().BeTrue();
-        clipboard.TryGetText(out var syncText).Should().BeTrue();
-        syncText.Should().Be("hello");
+        var clipboard = new ClipboardHelper(inner.Object, verifyWrites: false);
 
         (await clipboard.TrySetTextAsync("var x = '💪'")).Should().BeTrue();
-        var (success, asyncText) = await clipboard.TryGetTextAsync();
-        success.Should().BeTrue();
-        asyncText.Should().Be("var x = '💪'");
+        inner.VerifyAll();
     }
 
     [TestMethod]
-    public async Task ClipboardHelper_reports_failure_without_throwing_when_underlying_clipboard_throws()
+    public async Task TrySetTextAsync_reports_failure_without_throwing_when_underlying_clipboard_throws()
     {
         var inner = new Mock<IClipboard>(MockBehavior.Strict);
-        inner.Setup(x => x.SetText(It.IsAny<string>()))
-            .Throws(new InvalidOperationException("Could not execute process"));
         inner.Setup(x => x.SetTextAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Could not execute process"));
-        inner.Setup(x => x.GetText())
-            .Throws(new InvalidOperationException("No display"));
-        inner.Setup(x => x.GetTextAsync(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("No display"));
 
-        var clipboard = new ClipboardHelper(inner.Object);
+        var clipboard = new ClipboardHelper(inner.Object, verifyWrites: false);
 
-        clipboard.TrySetText("hello").Should().BeFalse();
         (await clipboard.TrySetTextAsync("hello")).Should().BeFalse();
-
-        clipboard.TryGetText(out var syncText).Should().BeFalse();
-        syncText.Should().BeNull();
-
-        var (success, asyncText) = await clipboard.TryGetTextAsync();
-        success.Should().BeFalse();
-        asyncText.Should().BeNull();
     }
 
     [TestMethod]
-    public async Task ClipboardHelper_propagates_genuine_cancellation()
+    [DataRow("hello", true)]
+    [DataRow("previous contents", false)]
+    [DataRow(null, false)]
+    public async Task TrySetTextAsync_with_verification_succeeds_only_when_clipboard_contains_written_text(string? textAfterWrite, bool expected)
+    {
+        var inner = new Mock<IClipboard>(MockBehavior.Strict);
+        inner.Setup(x => x.SetTextAsync("hello", It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        inner.Setup(x => x.GetTextAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(textAfterWrite);
+
+        var clipboard = new ClipboardHelper(inner.Object, verifyWrites: true);
+
+        (await clipboard.TrySetTextAsync("hello")).Should().Be(expected);
+    }
+
+    [TestMethod]
+    public async Task TrySetTextAsync_propagates_genuine_cancellation()
     {
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
@@ -74,14 +64,10 @@ public class ClipboardHelperTests
         var inner = new Mock<IClipboard>(MockBehavior.Strict);
         inner.Setup(x => x.SetTextAsync(It.IsAny<string>(), cts.Token))
             .ThrowsAsync(new OperationCanceledException(cts.Token));
-        inner.Setup(x => x.GetTextAsync(cts.Token))
-            .ThrowsAsync(new OperationCanceledException(cts.Token));
 
-        var clipboard = new ClipboardHelper(inner.Object);
+        var clipboard = new ClipboardHelper(inner.Object, verifyWrites: false);
 
         await FluentActions.Invoking(() => clipboard.TrySetTextAsync("hello", cts.Token))
-            .Should().ThrowAsync<OperationCanceledException>();
-        await FluentActions.Invoking(() => clipboard.TryGetTextAsync(cts.Token))
             .Should().ThrowAsync<OperationCanceledException>();
     }
 }

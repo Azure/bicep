@@ -277,37 +277,37 @@ public class LineEditorTests
     }
 
     [TestMethod]
-    public void Select_tracks_anchor_across_multiple_moves_and_clears_when_collapsed()
+    public void Extending_selection_tracks_anchor_across_multiple_moves_and_clears_when_collapsed()
     {
         var editor = CreateEditor("hello");
         editor.MoveLeft(); // cursor at 4 ("hell|o")
 
-        editor.Select(editor.MoveLeft);
+        editor.MoveLeft(extendSelection: true);
         editor.Cursor.Should().Be(3);
         editor.Selection.Should().Be(new SelectionSpan(3, 1));
 
-        editor.Select(editor.MoveLeft);
+        editor.MoveLeft(extendSelection: true);
         editor.Cursor.Should().Be(2);
         editor.Selection.Should().Be(new SelectionSpan(2, 2));
 
         // Shrink back toward the anchor (4)
-        editor.Select(editor.MoveRight);
+        editor.MoveRight(extendSelection: true);
         editor.Cursor.Should().Be(3);
         editor.Selection.Should().Be(new SelectionSpan(3, 1));
 
         // Returning to the anchor clears the selection
-        editor.Select(editor.MoveRight);
+        editor.MoveRight(extendSelection: true);
         editor.Cursor.Should().Be(4);
         editor.Selection.Should().BeNull();
 
         // Extending past the original anchor selects rightward from 4
-        editor.Select(editor.MoveRight);
+        editor.MoveRight(extendSelection: true);
         editor.Cursor.Should().Be(5);
         editor.Selection.Should().Be(new SelectionSpan(4, 1));
     }
 
     [TestMethod]
-    public void Select_with_word_and_line_boundaries_and_SelectAll_sets_expected_spans()
+    public void Extending_selection_to_word_and_line_boundaries_and_SelectAll_sets_expected_spans()
     {
         var emptyEditor = new LineEditor();
         emptyEditor.SelectAll();
@@ -315,21 +315,21 @@ public class LineEditorTests
 
         var editor = CreateEditor("foo bar baz");
 
-        editor.Select(() => editor.MoveToWordBoundary(-1));
+        editor.MoveToWordBoundary(-1, extendSelection: true);
         editor.Selection.Should().Be(new SelectionSpan(8, 3));
 
-        editor.Select(() => editor.MoveToWordBoundary(-1));
+        editor.MoveToWordBoundary(-1, extendSelection: true);
         editor.Selection.Should().Be(new SelectionSpan(4, 7));
 
-        editor.Select(() => editor.MoveToWordBoundary(1));
+        editor.MoveToWordBoundary(1, extendSelection: true);
         editor.Selection.Should().Be(new SelectionSpan(8, 3));
 
-        editor.Select(editor.MoveToStart);
+        editor.MoveToStart(extendSelection: true);
         editor.Selection.Should().Be(new SelectionSpan(0, 11));
 
         editor.MoveToStart();
         editor.MoveRight();
-        editor.Select(editor.MoveToEnd);
+        editor.MoveToEnd(extendSelection: true);
         editor.Selection.Should().Be(new SelectionSpan(1, 10));
 
         editor.SelectAll();
@@ -344,9 +344,9 @@ public class LineEditorTests
 
         // Selected leftward: anchor = 4, cursor = 1, span = [1..4)
         editor.MoveLeft();
-        editor.Select(editor.MoveLeft);
-        editor.Select(editor.MoveLeft);
-        editor.Select(editor.MoveLeft);
+        editor.MoveLeft(extendSelection: true);
+        editor.MoveLeft(extendSelection: true);
+        editor.MoveLeft(extendSelection: true);
         editor.Selection.Should().Be(new SelectionSpan(1, 3));
 
         editor.MoveLeft();
@@ -354,17 +354,17 @@ public class LineEditorTests
         editor.Selection.Should().BeNull();
 
         // Selected rightward: anchor = 1, cursor = 4, span = [1..4)
-        editor.Select(editor.MoveRight);
-        editor.Select(editor.MoveRight);
-        editor.Select(editor.MoveRight);
+        editor.MoveRight(extendSelection: true);
+        editor.MoveRight(extendSelection: true);
+        editor.MoveRight(extendSelection: true);
         editor.Selection.Should().Be(new SelectionSpan(1, 3));
 
         editor.MoveLeft();
         editor.Cursor.Should().Be(1, "MoveLeft should jump to selection start when selected rightward");
         editor.Selection.Should().BeNull();
 
-        editor.Select(editor.MoveRight);
-        editor.Select(editor.MoveRight);
+        editor.MoveRight(extendSelection: true);
+        editor.MoveRight(extendSelection: true);
         editor.MoveRight();
         editor.Cursor.Should().Be(3, "MoveRight should collapse to selection end");
         editor.Selection.Should().BeNull();
@@ -378,9 +378,9 @@ public class LineEditorTests
 
         // Replace selection with Insert
         editor.MoveLeft();
-        editor.Select(editor.MoveLeft);
-        editor.Select(editor.MoveLeft);
-        editor.Select(editor.MoveLeft); // selects "ell" [1..4)
+        editor.MoveLeft(extendSelection: true);
+        editor.MoveLeft(extendSelection: true);
+        editor.MoveLeft(extendSelection: true); // selects "ell" [1..4)
         editor.Track();
 
         editor.Insert(new Rune('i'));
@@ -397,16 +397,16 @@ public class LineEditorTests
         // Backspace deletes only the selected range
         editor.MoveToStart();
         editor.MoveRight();
-        editor.Select(editor.MoveRight);
-        editor.Select(editor.MoveRight); // selects "el" [1..3)
+        editor.MoveRight(extendSelection: true);
+        editor.MoveRight(extendSelection: true); // selects "el" [1..3)
         editor.Backspace();
         GetText(editor).Should().Be("hlo");
         editor.Cursor.Should().Be(1);
         editor.Selection.Should().BeNull();
 
         // Delete deletes only the selected range
-        editor.Select(editor.MoveRight);
-        editor.Select(editor.MoveRight); // selects "lo" [1..3)
+        editor.MoveRight(extendSelection: true);
+        editor.MoveRight(extendSelection: true); // selects "lo" [1..3)
         editor.Delete();
         GetText(editor).Should().Be("h");
         editor.Cursor.Should().Be(1);
@@ -420,8 +420,8 @@ public class LineEditorTests
         editor.CopySelection().Should().BeNull("no text is selected initially");
 
         editor.MoveLeft(); // cursor at 3 ("a💪b|c")
-        editor.Select(editor.MoveLeft);
-        editor.Select(editor.MoveLeft); // selects "💪b" [1..3)
+        editor.MoveLeft(extendSelection: true);
+        editor.MoveLeft(extendSelection: true); // selects "💪b" [1..3)
 
         editor.CopySelection().Should().Be("💪b");
         GetText(editor).Should().Be("a💪bc");
@@ -438,7 +438,7 @@ public class LineEditorTests
         (await editor.TryCutSelectionAsync(_ => Task.FromResult(true)))
             .Should().BeFalse("no text is selected initially");
 
-        editor.Select(() => editor.MoveToWordBoundary(-1)); // selects "world" [6..11)
+        editor.MoveToWordBoundary(-1, extendSelection: true); // selects "world" [6..11)
         editor.Track();
 
         // If clipboard write fails, text and selection are preserved

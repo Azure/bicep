@@ -10,32 +10,21 @@ namespace Bicep.Cli.Helpers.Repl;
 /// a headless session with no display, or a helper timeout) report <see langword="false"/> rather than
 /// crashing the interactive console.
 /// </summary>
-public sealed class ClipboardHelper(IClipboard clipboard)
+/// <param name="clipboard">The underlying clipboard.</param>
+/// <param name="verifyWrites">
+/// Whether to read the text back after writing it. Needed on macOS, where TextCopy ignores the result of the
+/// native write, so a failed write is otherwise indistinguishable from a successful one.
+/// </param>
+public sealed class ClipboardHelper(IClipboard clipboard, bool verifyWrites)
 {
-    public ClipboardHelper()
-        : this(new Clipboard())
-    {
-    }
-
-    public bool TrySetText(string text)
-    {
-        try
-        {
-            clipboard.SetText(text);
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
     public async Task<bool> TrySetTextAsync(string text, CancellationToken cancellationToken = default)
     {
         try
         {
             await clipboard.SetTextAsync(text, cancellationToken);
-            return true;
+
+            return !verifyWrites ||
+                string.Equals(await clipboard.GetTextAsync(cancellationToken), text, StringComparison.Ordinal);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -44,36 +33,6 @@ public sealed class ClipboardHelper(IClipboard clipboard)
         catch
         {
             return false;
-        }
-    }
-
-    public bool TryGetText(out string? text)
-    {
-        try
-        {
-            text = clipboard.GetText();
-            return true;
-        }
-        catch
-        {
-            text = null;
-            return false;
-        }
-    }
-
-    public async Task<(bool Success, string? Text)> TryGetTextAsync(CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            return (true, await clipboard.GetTextAsync(cancellationToken));
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch
-        {
-            return (false, null);
         }
     }
 }

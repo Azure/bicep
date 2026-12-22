@@ -227,7 +227,7 @@ namespace Bicep.Cli
                 .AddSingleton<PlaceholderParametersWriter>()
                 .AddSingleton(io)
                 .AddSingleton<IClipboard, Clipboard>()
-                .AddSingleton<ClipboardHelper>()
+                .AddSingleton(sp => new ClipboardHelper(sp.GetRequiredService<IClipboard>(), verifyWrites: OperatingSystem.IsMacOS()))
                 .AddSingleton<ReplEnvironment>()
                 .AddSingleton(AnsiConsole.Create(new AnsiConsoleSettings
                 {
