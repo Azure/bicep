@@ -114,7 +114,7 @@ internal sealed partial class OrchestrationEvaluator
 
     private Topology Expand(SemanticModel orchestration, SyntaxBase fallback)
     {
-        var rollout = orchestration.Root.RuleDeclarations.FirstOrDefault(IsRollout);
+        var rollout = orchestration.Root.RuleDeclarations.FirstOrDefault(rule => IsRollout(rule) && rule.DeclaringRule.RolloutTarget is null);
         var instances = EvaluateTopology(orchestration, null);
         var graph = incomplete || instances.Any(i => string.IsNullOrWhiteSpace(i.Region)) ? null : Classify(instances);
         if (rollout is null || graph is null || instances.Any(i => i.Labels is null))

@@ -14,6 +14,9 @@ public class GroupSymbol : DeclaredSymbol
 
     public GroupDeclarationSyntax DeclaringGroup => (GroupDeclarationSyntax)DeclaringSyntax;
 
+    internal string SymbolicName => string.Join("::", Context.Binder.GetAllAncestors<GroupDeclarationSyntax>(DeclaringGroup)
+        .Select(group => group.Name.IdentifierName).Append(Name));
+
     public override SymbolKind Kind => SymbolKind.Group;
 
     public override void Accept(SymbolVisitor visitor) => visitor.VisitGroupSymbol(this);

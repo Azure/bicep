@@ -652,6 +652,11 @@ namespace Bicep.Core.TypeSystem
         public override void VisitRuleDeclarationSyntax(RuleDeclarationSyntax syntax)
             => AssignTypeWithDiagnostics(syntax, diagnostics =>
             {
+                if (syntax.RolloutTarget is { } target &&
+                    (binder.GetSymbolInfo(target) is not GroupSymbol { DeclaringGroup.Value: ForSyntax } || !IsGroupPath(target)))
+                {
+                    diagnostics.Write(DiagnosticBuilder.ForPosition(target).ExpectedRolloutGroup());
+                }
                 var declaredType = GetDeclaredTypeAndValidateDecorators(syntax, syntax.Type, diagnostics);
                 diagnostics.WriteMultiple(GetDeclarationAssignmentDiagnostics(declaredType, syntax.Value));
 
@@ -2347,6 +2352,11 @@ namespace Bicep.Core.TypeSystem
             _ => false,
         };
 
+        private static bool IsGroupPath(SyntaxBase syntax) => syntax is VariableAccessSyntax ||
+            syntax is ResourceAccessSyntax access && IsGroupPath(access.BaseExpression);
+
+        private bool IsRolloutTarget(SyntaxBase syntax) => binder.GetNearestAncestor<RuleDeclarationSyntax>(syntax)?.RolloutTarget == syntax;
+
         public override void VisitResourceAccessSyntax(ResourceAccessSyntax syntax)
             => AssignTypeWithDiagnostics(syntax, diagnostics =>
             {
@@ -2358,6 +2368,14 @@ namespace Bicep.Core.TypeSystem
                 if (PropagateErrorType(errors, baseType))
                 {
                     return ErrorType.Create(errors);
+                }
+
+                if (binder.GetSymbolInfo(syntax) is GroupSymbol nested)
+                {
+                    return IsRolloutTarget(syntax) || (binder.GetParent(syntax) is ResourceAccessSyntax &&
+                        binder.GetNearestAncestor<RuleDeclarationSyntax>(syntax)?.RolloutTarget is not null)
+                        ? typeManager.GetTypeInfo(nested.DeclaringGroup)
+                        : ErrorType.Create(DiagnosticBuilder.ForPosition(syntax).GroupCanOnlyBeUsedForStackAccess());
                 }
 
                 if (binder.GetSymbolInfo(syntax) is StackSymbol { DeclaringGroup: { } group } stack)
@@ -2480,6 +2498,17 @@ namespace Bicep.Core.TypeSystem
         public override void VisitLambdaSyntax(LambdaSyntax syntax)
             => AssignTypeWithDiagnostics(syntax, diagnostics =>
             {
+                if (binder.GetParent(syntax) is ObjectPropertySyntax selector && selector.TryGetKeyText() == "selector" &&
+                    binder.GetNearestAncestor<RuleDeclarationSyntax>(syntax)?.RolloutTarget is not null &&
+                    typeManager.GetDeclaredType(selector) is LambdaType expected)
+                {
+                    var count = syntax.GetLocalVariables().Count();
+                    if (count != 1)
+                    {
+                        diagnostics.Write(DiagnosticBuilder.ForPosition(syntax).LambdaExpectedArgCountMismatch(expected, 1, 1, count));
+                    }
+                    TypeValidator.NarrowTypeAndCollectDiagnostics(typeManager, binder, parsingErrorLookup, diagnostics, syntax.Body, LanguageConstants.Bool);
+                }
                 var argumentTypes = syntax.GetLocalVariables().Select(x => typeManager.GetTypeInfo(x));
                 var returnType = this.GetTypeInfo(syntax.Body);
 
@@ -2749,7 +2778,7 @@ namespace Bicep.Core.TypeSystem
 
                     case GroupSymbol group:
                         var parent = binder.GetParent(syntax);
-                        var isGroupAccess = parent is ResourceAccessSyntax ||
+                        var isGroupAccess = IsRolloutTarget(syntax) || parent is ResourceAccessSyntax ||
                             parent is ArrayAccessSyntax array && binder.GetParent(array) is ResourceAccessSyntax;
                         return isGroupAccess
                             ? new DeferredTypeReference(() => VisitDeclaredSymbol(syntax, group))

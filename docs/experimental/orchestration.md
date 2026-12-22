@@ -33,7 +33,9 @@ To enable additional orchestration linter checks, set both flags in `bicepconfig
 
 Setting `orchestration1p` without `orchestration` is a configuration error, even if the linter is disabled. The additional flag does not change the syntax or output format.
 
-The `max-staged-rollout-rules` linter rule reports an error on each `StagedRollout` declaration after the first in an orchestrator file. It counts conditional declarations even when their conditions are mutually exclusive. Other rule types do not count.
+The `max-staged-rollout-rules` linter rule allows one unscoped `StagedRollout` and one per target group collection. It counts conditional declarations even when their conditions are mutually exclusive. Other rule types do not count.
+
+A scoped rule uses a symbolic collection reference such as `target: sites::slots`. Each `groups` selector receives a group instance with effective labels, for example `selector: (slot) => slot.labels.slot == 'trial'`. Each active instance must match exactly one stage. The compiler emits the qualified `target` and concrete `instances` for each stage. Consumers order selected subtrees independently within each parent. Scoped ordering does not modify component `requires` or the unscoped regional stages.
 
 The `stack-region` rule checks an explicit `region` or, when omitted, the effective `region` label. A supplied region must be non-empty. Outer iterations of the same declaration must target distinct regions, ignoring case. Inner group positions can share a region. The deployment scope and location come from the child parameter file.
 

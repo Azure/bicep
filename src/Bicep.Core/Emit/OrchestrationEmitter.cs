@@ -87,7 +87,6 @@ internal sealed partial class OrchestrationEvaluator
             }
         }
         template["imports"] = imports;
-        SetSelectorInstances(instances);
         var rules = new JArray();
         foreach (var rule in model.Root.RuleDeclarations)
         {
@@ -100,7 +99,56 @@ internal sealed partial class OrchestrationEvaluator
                 }
                 expression = conditional.Body;
             }
+            var target = rule.DeclaringRule.RolloutTarget is { } syntax ? model.GetSymbolInfo(syntax) as GroupSymbol : null;
+            if (target is not null)
+            {
+                IEnumerable<JToken> parents = [template];
+                foreach (var segment in target.SymbolicName.Split("::"))
+                {
+                    parents = parents.SelectMany(parent => parent["groups"]?.Children() ?? [])
+                        .Where(group => group.Value<string>("name") == segment);
+                }
+                variables[SelectorStacks] = new JArray(parents.Select(group => new JObject
+                {
+                    ["name"] = group["symbolicName"], ["labels"] = group["labels"],
+                }));
+            }
+            else
+            {
+                SetSelectorInstances(instances);
+            }
             var properties = EvaluateValue(new SelectorRewriter().Apply(expression));
+            if (target is not null)
+            {
+                if (properties is not JObject scoped || scoped["groups"] is not JArray stages)
+                {
+                    throw new BicepException($"Scoped rollout '{rule.Name}' requires groups with selectors.");
+                }
+                var unmatched = variables[SelectorStacks].Select(item => item.Value<string>("name")).ToHashSet(StringComparer.Ordinal);
+                foreach (var stage in stages)
+                {
+                    if (stage is not JObject group || group["selector"] is not JArray selected ||
+                        group["order"] is { Type: not JTokenType.Integer })
+                    {
+                        throw new BicepException($"Each stage of '{rule.Name}' requires a selector lambda and an integer order when specified.");
+                    }
+                    var names = new JArray();
+                    foreach (var match in selected)
+                    {
+                        if (match is not JObject instance || instance.Value<string>("name") is not { } name || !unmatched.Remove(name))
+                        {
+                            throw new BicepException($"Each group instance must match exactly one stage of '{rule.Name}'.");
+                        }
+                        names.Add(name);
+                    }
+                    group.Remove("selector");
+                    group["instances"] = names;
+                }
+                if (unmatched.Count > 0)
+                {
+                    throw new BicepException($"Group '{unmatched.First()}' does not match any stage of '{rule.Name}'.");
+                }
+            }
             foreach (var selector in properties.SelectTokens("$..selector").OfType<JArray>().ToArray())
             {
                 if (selector.Parent is JProperty { Parent: JObject group } property && selector.All(item => item is JObject obj && obj.ContainsKey("name")))

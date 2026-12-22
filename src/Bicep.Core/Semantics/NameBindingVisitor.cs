@@ -105,12 +105,12 @@ namespace Bicep.Core.Semantics
                     IfConditionSyntax condition => condition.Body,
                     var value => value,
                 };
-                var stack = this.allLocalScopes.TryGetValue(bindingSyntax, out var groupScope)
-                    ? groupScope.Declarations.OfType<StackSymbol>().FirstOrDefault(candidate => syntax.ResourceName.NameEquals(candidate.Name))
+                var member = this.allLocalScopes.TryGetValue(bindingSyntax, out var groupScope)
+                    ? groupScope.Declarations.FirstOrDefault(candidate => candidate is StackSymbol or GroupSymbol && syntax.ResourceName.NameEquals(candidate.Name))
                     : null;
 
-                this.bindings.Add(syntax, stack is not null
-                    ? stack
+                this.bindings.Add(syntax, member is not null
+                    ? member
                     : new ErrorSymbol(DiagnosticBuilder.ForPosition(syntax.ResourceName).GroupStackNotFound(group.Name, syntax.ResourceName.IdentifierName)));
                 return;
             }

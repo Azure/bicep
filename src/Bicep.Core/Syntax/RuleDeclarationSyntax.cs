@@ -39,4 +39,8 @@ public class RuleDeclarationSyntax : StatementSyntax, ITopLevelNamedDeclarationS
     public override TextSpan Span => TextSpan.Between(LeadingNodes.FirstOrDefault() ?? Keyword, Value);
 
     public StringSyntax? TypeString => Type as StringSyntax;
+
+    internal SyntaxBase? RolloutTarget => TypeString?.TryGetLiteralValue() == "StagedRollout"
+        ? ((Value is IfConditionSyntax condition ? condition.Body : Value) as ObjectSyntax)?.TryGetPropertyByName("target")?.Value
+        : null;
 }

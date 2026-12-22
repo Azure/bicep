@@ -1193,6 +1193,11 @@ public class ExpressionBuilder
 
     private Expression ConvertResourceAccess(ResourceAccessSyntax resourceAccessSyntax)
     {
+        if (Context.SemanticModel.GetSymbolInfo(resourceAccessSyntax) is GroupSymbol group)
+        {
+            return new StringLiteralExpression(resourceAccessSyntax, group.SymbolicName);
+        }
+
         if (Context.SemanticModel.GetSymbolInfo(resourceAccessSyntax) is StackSymbol stack)
         {
             var indexContext = stack.DeclaringGroup?.Value is ForSyntax && resourceAccessSyntax.BaseExpression is ArrayAccessSyntax groupIndex
@@ -1240,6 +1245,9 @@ public class ExpressionBuilder
 
             case ModuleSymbol moduleSymbol:
                 return new ModuleReferenceExpression(variableAccessSyntax, moduleSymbol, null);
+
+            case GroupSymbol group:
+                return new StringLiteralExpression(variableAccessSyntax, group.SymbolicName);
 
             case StackSymbol stackSymbol:
                 return new StackReferenceExpression(variableAccessSyntax, stackSymbol, null);

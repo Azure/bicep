@@ -185,6 +185,10 @@ namespace Bicep.Core.TypeSystem
                 case ObjectSyntax @object:
                     return GetObjectType(@object);
 
+                case ObjectPropertySyntax selector when selector.TryGetKeyText() == "selector" &&
+                    binder.GetNearestAncestor<RuleDeclarationSyntax>(selector)?.RolloutTarget is not null:
+                    return new DeclaredTypeAssignment(new LambdaType([LanguageConstants.CreateGroupType()], [], LanguageConstants.Bool), selector);
+
                 case ObjectPropertySyntax objectProperty:
                     return GetObjectPropertyType(objectProperty);
 
@@ -1421,6 +1425,10 @@ namespace Bicep.Core.TypeSystem
             if (symbol is ErrorSymbol error)
             {
                 return new DeclaredTypeAssignment(ErrorType.Create(error.GetDiagnostics()), syntax);
+            }
+            else if (symbol is GroupSymbol nested)
+            {
+                return GetDeclaredTypeAssignment(nested.DeclaringGroup);
             }
             else if (symbol is StackSymbol stack && stack.DeclaringGroup is { } group)
             {

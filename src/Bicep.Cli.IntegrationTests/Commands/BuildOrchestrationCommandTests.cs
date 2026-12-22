@@ -567,6 +567,77 @@ public class BuildOrchestrationCommandTests : TestBase
     }
 
     [TestMethod]
+    [DataRow("rule duplicate 'StagedRollout' = if (false) { target: slots }", "max-staged-rollout-rules")]
+    [DataRow("rule other 'StagedRollout' = { target: single }", "BCP490")]
+    [DataRow("rule other 'StagedRollout' = { target: sites, groups: [{ selector: (s) => s.labels.region }] }", "BCP")]
+    public async Task Scoped_rollout_validates_group_collection_and_predicate(string additionalRule, string code)
+    {
+        var dir = WriteRegionalOrchestration($$"""
+            targetScope = 'orchestrator'
+            group single = {}
+            group sites = [for region in ['east']: { labels: { region: region } }]
+            group slots = [for slot in ['trial']: { labels: { slot: slot } }]
+            rule first 'StagedRollout' = {
+              target: slots
+              groups: [{ selector: (s) => s.labels.slot == 'trial' }]
+            }
+            {{additionalRule}}
+            """);
+        var path = Path.Combine(dir, "main.bicepparam");
+        File.WriteAllText(path, "using './main.bicep'");
+        var (_, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+        exitCode.Should().Be(1, stderr);
+        stderr.Should().Contain($"Error {code}");
+    }
+
+    [TestMethod]
+    [DataRow("sites::slots", "['trial', 'live']", null)]
+    [DataRow("sites::slots", "['trial']", "does not match any stage")]
+    [DataRow("sites::slots", "['trial', 'trial', 'live']", "exactly one stage")]
+    [DataRow("'sites::slots'", "['trial', 'live']", "BCP490")]
+    [DataRow("sites[0]::slots", "['trial', 'live']", "BCP490")]
+    public async Task Scoped_rollout_binds_group_instances_separately_from_regional_stages(string target, string order, string? error)
+    {
+        var dir = WriteRegionalOrchestration($$"""
+            targetScope = 'orchestrator'
+            param sequence string[]
+            group sites = [for site in ['east', 'west']: {
+              labels: { region: site }
+              group slots = [for slot in ['live', 'trial']: {
+                labels: { slot: slot }
+                component app './app.bicepparam' = {}
+              }]
+            }]
+            rule slots 'StagedRollout' = {
+              target: {{target}}
+              groups: [for (slot, i) in sequence: {
+                order: i
+                selector: (s) => s.labels.slot == slot
+              }]
+            }
+            rule regional 'StagedRollout' = {
+              groups: [{ selector: (s) => s.labels.region == 'east' }]
+            }
+            """);
+        var path = Path.Combine(dir, "main.bicepparam");
+        File.WriteAllText(path, $"using './main.bicep'\nparam sequence = {order}");
+        var (stdout, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+        exitCode.Should().Be(error is null ? 0 : 1, stderr);
+        if (error is not null)
+        {
+            stderr.Should().Contain(error);
+            return;
+        }
+        using var doc = JsonDocument.Parse(stdout);
+        var rules = doc.RootElement.GetProperty("rules");
+        var scoped = rules[0].GetProperty("properties");
+        scoped.GetProperty("target").GetString().Should().Be("sites::slots");
+        scoped.GetProperty("groups")[0].GetProperty("instances").EnumerateArray().Select(x => x.GetString())
+            .Should().Equal("sites::slots[0][1]", "sites::slots[1][1]");
+        rules[1].GetProperty("properties").GetProperty("groups")[0].GetProperty("stacks").GetArrayLength().Should().Be(2);
+    }
+
+    [TestMethod]
     public async Task Nested_groups_cannot_redefine_inherited_labels()
     {
         var dir = WriteRegionalOrchestration("""

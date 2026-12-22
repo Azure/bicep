@@ -2160,7 +2160,11 @@ namespace Bicep.Core.Diagnostics
 
             public Diagnostic GroupCanOnlyBeUsedForStackAccess() => CoreError(
                 "BCP477",
-                "A group can only be used to access one of its components with the :: operator.");
+                "A group can only be used for member access with :: or as a StagedRollout target.");
+
+            internal Diagnostic ExpectedRolloutGroup() => CoreError(
+                "BCP490",
+                "The target of a StagedRollout must reference a group collection without indices.");
 
             public Diagnostic GroupStackCanOnlyBeUsedInRequires() => CoreError(
                 "BCP478",

@@ -132,6 +132,10 @@ internal sealed partial class OrchestrationEvaluator
                         if (value is ForSyntax)
                         {
                             child["index"] = scope.Indices[^1];
+                            if (strict && model.GetSymbolInfo(group) is GroupSymbol symbol)
+                            {
+                                child["symbolicName"] = symbol.SymbolicName + string.Concat(scope.Indices.Select(i => $"[{i}]"));
+                            }
                         }
                         Visit(body.Children, scope with { Labels = labels }, child);
                         groups.Add(child);

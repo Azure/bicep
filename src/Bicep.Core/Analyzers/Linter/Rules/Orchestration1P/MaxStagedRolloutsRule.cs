@@ -28,7 +28,9 @@ public sealed class MaxStagedRolloutsRule : LinterRuleBase
         var declarations = model.Root.RuleDeclarations
             .Where(rule => rule.DeclaringRule.TypeString?.TryGetLiteralValue() == "StagedRollout");
 
-        foreach (var duplicate in declarations.Skip(1))
+        var targets = declarations.GroupBy(rule => rule.DeclaringRule.RolloutTarget is { } target
+            ? model.GetSymbolInfo(target) as GroupSymbol : null);
+        foreach (var duplicate in targets.SelectMany(group => group.Skip(1)))
         {
             yield return CreateDiagnosticForSpan(diagnosticLevel, duplicate.NameSource.Span);
         }

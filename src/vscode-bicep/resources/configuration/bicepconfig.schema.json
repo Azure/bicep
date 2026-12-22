@@ -514,7 +514,7 @@
                 "max-staged-rollout-rules": {
                   "allOf": [
                     {
-                      "description": "First-party orchestration allows at most one 'StagedRollout' rule declaration, including conditional declarations. Only 'error' is supported. Defaults to 'Error'. See https://aka.ms/bicep/linter-diagnostics#max-staged-rollout-rules",
+                      "description": "First-party orchestration allows at most one 'StagedRollout' rule per target, including conditional declarations. Only 'error' is supported. Defaults to 'Error'. See https://aka.ms/bicep/linter-diagnostics#max-staged-rollout-rules",
                       "properties": {
                         "level": { "enum": ["error"] }
                       }
