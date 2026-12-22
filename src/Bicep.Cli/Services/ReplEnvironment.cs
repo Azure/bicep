@@ -46,7 +46,15 @@ public class ReplEnvironment
         this.evaluator = new(CompileInternal);
     }
 
-    public string HighlightInputLine(string prefix, string prevLines, IReadOnlyList<Rune> lineBuffer, int cursorOffset, bool printPrevLines, int terminalWidth = int.MaxValue, int? previousCursorOffset = null)
+    public string HighlightInputLine(
+        string prefix,
+        string prevLines,
+        IReadOnlyList<Rune> lineBuffer,
+        int cursorOffset,
+        bool printPrevLines,
+        int terminalWidth = int.MaxValue,
+        int? previousCursorOffset = null,
+        SelectionSpan? selection = null)
     {
         var currentLine = string.Concat(lineBuffer);
         var fullContent = $"{prevLines}{currentLine}";
@@ -55,17 +63,38 @@ public class ReplEnvironment
         var compilation = CompileInternal(fullContent);
         var model = compilation.GetEntrypointSemanticModel();
         var width = lineBuffer.Take(cursorOffset).Sum(r => r.Utf16SequenceLength);
+        var contentSelection = GetContentSelection(lineStart, lineBuffer, selection);
 
         if (printPrevLines)
         {
-            var historyHighlighted = PrintHelper.PrintWithSyntaxHighlighting(model, fullContent, 0);
+            var historyHighlighted = PrintHelper.PrintWithSyntaxHighlighting(model, fullContent, 0, contentSelection);
 
             return PrintHelper.PrintInputLine(prefix, historyHighlighted, width, terminalWidth, previousCursorOffset);
         }
 
-        var highlighted = PrintHelper.PrintWithSyntaxHighlighting(model, fullContent, lineStart);
+        var highlighted = PrintHelper.PrintWithSyntaxHighlighting(model, fullContent, lineStart, contentSelection);
 
         return PrintHelper.PrintInputLine(prefix, highlighted, width, terminalWidth, previousCursorOffset);
+    }
+
+    private static SelectionSpan? GetContentSelection(int lineStart, IReadOnlyList<Rune> lineBuffer, SelectionSpan? selection)
+    {
+        if (selection is not { IsEmpty: false } span)
+        {
+            return null;
+        }
+
+        var clampedStart = Math.Clamp(span.Start, 0, lineBuffer.Count);
+        var clampedEnd = Math.Clamp(span.End, clampedStart, lineBuffer.Count);
+        if (clampedStart == clampedEnd)
+        {
+            return null;
+        }
+
+        var utf16Start = lineStart + lineBuffer.Take(clampedStart).Sum(r => r.Utf16SequenceLength);
+        var utf16Length = lineBuffer.Skip(clampedStart).Take(clampedEnd - clampedStart).Sum(r => r.Utf16SequenceLength);
+
+        return new SelectionSpan(utf16Start, utf16Length);
     }
 
     public string HighlightSyntax(SyntaxBase syntax)
