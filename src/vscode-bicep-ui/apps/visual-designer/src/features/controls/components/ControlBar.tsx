@@ -1,17 +1,16 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import { Codicon, usePanZoomControl } from "@vscode-bicep-ui/components";
+import { Codicon } from "@vscode-bicep-ui/components";
 import { useAtomValue, useSetAtom } from "jotai";
 import { graphHasNodesAtom, isGraphChangeInProgressAtom, useGraphActions } from "@/core";
 import { openExportOverlayAtom } from "@/features/export";
-import { useFitView } from "@/lib/graph";
+import { useGraph } from "@/lib/graph";
 import { FloatingPanel, FloatingPanelDivider, ICON_BUTTON_ICON_SIZE, IconButton } from "@/ui";
 
 /** View controls (zoom, fit, reset layout) and export. */
 export function ControlBar() {
-  const { zoomIn, zoomOut } = usePanZoomControl();
-  const fitView = useFitView();
+  const { zoomIn, zoomOut, fitView } = useGraph();
   const { resetGraphLayout } = useGraphActions();
   const hasNodes = useAtomValue(graphHasNodesAtom);
   const isGraphChangeInProgress = useAtomValue(isGraphChangeInProgressAtom);

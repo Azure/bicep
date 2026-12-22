@@ -1,9 +1,9 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+import type { GraphPositions as NodePositions } from "@/lib/graph";
 import type { Point } from "@/lib/math";
 import type { ReplayDirection, SourceStepReference } from "./api";
-import type { NodePositions } from "./node-positions";
 import type { ResourceTypeReference } from "./types";
 
 /**

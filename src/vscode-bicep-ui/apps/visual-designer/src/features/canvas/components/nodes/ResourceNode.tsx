@@ -1,19 +1,20 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { CanvasNodeData } from "@/core";
+import type { BicepNodeData } from "@/core";
 
 import { AzureIcon } from "@vscode-bicep-ui/components";
 import { motion } from "motion/react";
 import { styled } from "styled-components";
 import { EXPAND_TRANSITION } from "@/ui";
 import { camelCaseToWords } from "@/utils";
-import { useIsNodeFocused, useIsNodeSelected } from "../../hooks/use-node-selection";
+import { useIsNodeFocused } from "../../hooks/use-node-state";
 import { RESOURCE_NODE_PREVIEW_HEIGHT, RESOURCE_NODE_PREVIEW_WIDTH } from "./ResourceNodePreview";
 
 export interface ResourceNodeProps {
+  selected: boolean;
   id: string;
-  data: CanvasNodeData;
+  data: BicepNodeData;
 }
 
 const $ResourceNode = styled(motion.div)<{
@@ -117,11 +118,10 @@ const $ResourceTypeContainer = styled.div`
   text-overflow: ellipsis;
 `;
 
-export function ResourceNode({ id, data }: ResourceNodeProps) {
+export function ResourceNode({ id, data, selected: isSelected }: ResourceNodeProps) {
   const { symbolicName, resourceType, isCollection, hasError, replacesPlaceholder } = data;
   const resourceTypeDisplayName = camelCaseToWords(resourceType.split("/").pop());
   const isFocused = useIsNodeFocused(id);
-  const isSelected = useIsNodeSelected(id);
   const initialScaleX = RESOURCE_NODE_PREVIEW_WIDTH / 220;
   const initialScaleY = RESOURCE_NODE_PREVIEW_HEIGHT / 76;
   const initialIconScaleX = 18 / (36 * initialScaleX);

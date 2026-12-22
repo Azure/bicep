@@ -5,7 +5,7 @@ import type { Box } from "@/lib/math";
 
 import { useAtomValue } from "jotai";
 import { styled } from "styled-components";
-import { graphBoundsAtom } from "@/lib/graph";
+import { useGraphBounds } from "@/lib/graph";
 import { exportPaddingAtom, isExportCanvasCoverVisibleAtom } from "../atoms";
 
 const $AreaCover = styled.div.attrs<{ $bounds: Box; $padding: number }>(({ $bounds, $padding }) => ({
@@ -25,7 +25,7 @@ const $AreaCover = styled.div.attrs<{ $bounds: Box; $padding: number }>(({ $boun
 
 function VisibleExportAreaCover() {
   const padding = useAtomValue(exportPaddingAtom);
-  const graphBounds = useAtomValue(graphBoundsAtom);
+  const graphBounds = useGraphBounds();
 
   if (!graphBounds) return null;
 

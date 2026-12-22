@@ -4,17 +4,10 @@
 import type { NodeClickModifiers } from "@/lib/graph";
 import type { Point } from "@/lib/math";
 
-import { useAtomValue, useStore } from "jotai";
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import {
-  canvasElementAtom,
-  selectedNodeIdsAtom,
-  selectNodeAtom,
-  setSelectedNodeIdsAtom,
-  toggleNodeSelectedAtom,
-} from "@/core";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
+import { useCallback, useEffect, useMemo } from "react";
+import { canvasElementAtom, focusedNodeIdAtom, selectedNodeIdsAtom, selectNodeAtom } from "@/core";
 import { isExportOverlayOpenAtom } from "@/features/export";
-import { getNodeTargetBox } from "@/lib/graph";
 import { isInTextInput } from "@/utils";
 import { isHandModeAtom, nodeMenuAtom } from "../atoms";
 import { NODE_TOOLBAR_SELECTOR } from "../components/NodeToolbar";
@@ -22,8 +15,7 @@ import { NODE_TOOLBAR_SELECTOR } from "../components/NodeToolbar";
 export interface SelectionGestures {
   onNodeClick: (nodeId: string | null, modifiers: NodeClickModifiers) => void;
   onNodeContextMenu: (nodeId: string | null, clientPoint: Point) => void;
-  onMarqueeStart: (modifiers: NodeClickModifiers) => void;
-  onMarqueeChange: (nodeIds: string[]) => void;
+  onSelectionChange: (nodeIds: ReadonlySet<string>) => void;
 }
 
 /**
@@ -37,17 +29,12 @@ export interface SelectionGestures {
 export function useSelectionGestures(): SelectionGestures {
   const store = useStore();
   const canvas = useAtomValue(canvasElementAtom);
-  const marqueeBaseRef = useRef<ReadonlySet<string>>(new Set());
+  const onSelectionChange = useSetAtom(selectedNodeIdsAtom);
 
   const onNodeClick = useCallback(
     (nodeId: string | null, { additive }: NodeClickModifiers) => {
-      if (nodeId === null) {
-        if (!additive) store.set(selectNodeAtom, null);
-      } else if (additive) {
-        store.set(toggleNodeSelectedAtom, nodeId);
-      } else {
-        store.set(selectNodeAtom, nodeId);
-      }
+      if (!additive || (nodeId !== null && store.get(selectedNodeIdsAtom).has(nodeId)))
+        store.set(focusedNodeIdAtom, nodeId);
     },
     [store],
   );
@@ -75,25 +62,6 @@ export function useSelectionGestures(): SelectionGestures {
     [store],
   );
 
-  const onMarqueeStart = useCallback(
-    ({ additive }: NodeClickModifiers) => {
-      marqueeBaseRef.current = additive ? store.get(selectedNodeIdsAtom) : new Set();
-    },
-    [store],
-  );
-
-  const onMarqueeChange = useCallback(
-    (nodeIds: string[]) => {
-      const next = new Set([...marqueeBaseRef.current, ...nodeIds]);
-      const current = store.get(selectedNodeIdsAtom);
-      // The marquee reports on every pointer move; most moves do not change what it covers.
-      if (next.size !== current.size || [...next].some((id) => !current.has(id))) {
-        store.set(setSelectedNodeIdsAtom, next);
-      }
-    },
-    [store],
-  );
-
   useEffect(() => {
     if (!canvas) return;
 
@@ -107,8 +75,7 @@ export function useSelectionGestures(): SelectionGestures {
         event.preventDefault();
         event.stopPropagation();
         const [nodeId] = selected;
-        const box = selected.size === 1 && nodeId !== undefined ? getNodeTargetBox(store, nodeId) : null;
-        if (nodeId === undefined || !box || store.get(isExportOverlayOpenAtom)) return;
+        if (selected.size !== 1 || nodeId === undefined || store.get(isExportOverlayOpenAtom)) return;
 
         // The node's top center, in client coordinates.
         const element = canvas.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(nodeId)}"]`);
@@ -129,7 +96,7 @@ export function useSelectionGestures(): SelectionGestures {
   }, [canvas, store]);
 
   return useMemo(
-    () => ({ onNodeClick, onNodeContextMenu, onMarqueeStart, onMarqueeChange }),
-    [onMarqueeChange, onMarqueeStart, onNodeClick, onNodeContextMenu],
+    () => ({ onNodeClick, onNodeContextMenu, onSelectionChange }),
+    [onSelectionChange, onNodeClick, onNodeContextMenu],
   );
 }

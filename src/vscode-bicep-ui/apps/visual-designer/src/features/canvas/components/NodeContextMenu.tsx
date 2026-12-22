@@ -7,7 +7,7 @@ import { Codicon } from "@vscode-bicep-ui/components";
 import { useAtom, useAtomValue, useStore } from "jotai";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { styled } from "styled-components";
-import { canvasElementAtom, selectedNodeIdsAtom, shownGraphAtom, useGraphApi } from "@/core";
+import { canvasElementAtom, selectedNodeIdsAtom, useGraphApi } from "@/core";
 import { isExportOverlayOpenAtom } from "@/features/export";
 import {
   ARROW_CURSOR,
@@ -18,7 +18,7 @@ import {
   IconButton,
 } from "@/ui";
 import { isHandModeAtom, nodeMenuAtom } from "../atoms";
-import { useCanvasNodeData } from "../hooks/use-canvas-node-data";
+import { useVisibleDeclaration } from "../hooks/use-node-state";
 import { useNodeToggle } from "../hooks/use-node-toggle";
 import { NodeToggleIcon } from "./nodes/NodeToggleIcon";
 
@@ -56,13 +56,12 @@ export function NodeContextMenu() {
   const store = useStore();
   const [menu, setMenu] = useAtom(nodeMenuAtom);
   const canvas = useAtomValue(canvasElementAtom);
-  const graph = useAtomValue(shownGraphAtom);
   const api = useGraphApi();
   const menuRef = useRef<HTMLDivElement>(null);
   const itemRef = useRef<HTMLButtonElement>(null);
-  const node = menu ? graph.nodes.get(menu.nodeId) : undefined;
   const nodeId = menu?.nodeId ?? null;
-  const { toggle, isRestoring, activate } = useNodeToggle(nodeId ?? "", useCanvasNodeData(nodeId));
+  const node = useVisibleDeclaration(nodeId);
+  const { toggle, isRestoring, activate } = useNodeToggle(nodeId ?? "", node);
 
   const dismiss = useCallback(() => {
     setMenu(null);
@@ -85,7 +84,8 @@ export function NodeContextMenu() {
 
   useLayoutEffect(() => {
     if (node) itemRef.current?.focus({ preventScroll: true });
-  }, [node]);
+    else if (menu) setMenu(null);
+  }, [node, menu, setMenu]);
 
   // A change of selection, tool, or export state makes the menu stale.
   useEffect(() => {
@@ -94,10 +94,6 @@ export function NodeContextMenu() {
       store.sub(selectedNodeIdsAtom, close),
       store.sub(isHandModeAtom, close),
       store.sub(isExportOverlayOpenAtom, close),
-      store.sub(shownGraphAtom, () => {
-        const current = store.get(nodeMenuAtom);
-        if (current && !store.get(shownGraphAtom).nodes.has(current.nodeId)) close();
-      }),
     ];
     return () => unsubscribe.forEach((dispose) => dispose());
   }, [store]);
@@ -153,7 +149,7 @@ export function NodeContextMenu() {
     <$Menu
       ref={menuRef}
       role="menu"
-      aria-label={`Actions for ${node.symbolName}`}
+      aria-label={`Actions for ${node.symbolicName}`}
       $x={menu.clientPoint.x - bounds.left}
       $y={menu.clientPoint.y - bounds.top}
       $itemCount={toggle ? 2 : 1}

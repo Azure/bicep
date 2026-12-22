@@ -3,7 +3,7 @@
 
 import type { Point } from "@/lib/math";
 import type { GetGraphResult } from "../api";
-import type { GraphUpdateCoordinator } from "../graph-update-coordinator";
+import type { SourceGraphCoordinator } from "../source-graph-coordinator";
 import type { ResourceTypeReference } from "../types";
 import type { ResourceCreationStep } from "../undo-history";
 
@@ -11,13 +11,7 @@ import { useStore } from "jotai";
 import { useCallback } from "react";
 import { getErrorMessage } from "@/utils";
 import { useGraphApi } from "../api";
-import {
-  beginResourceCreationAtom,
-  bindExpectedNodeAtom,
-  cancelNodeRemovalAtom,
-  discardPendingResourceAtom,
-  undoHistoryAtom,
-} from "../atoms";
+import { beginResourceCreationAtom, bindExpectedNodeAtom, discardPendingResourceAtom, undoHistoryAtom } from "../atoms";
 import { recordStep, recordUntrackedAction } from "../undo-history";
 import { useTrackGraphChange } from "./use-track-graph-change";
 
@@ -28,7 +22,7 @@ import { useTrackGraphChange } from "./use-track-graph-change";
  * the placeholder learns its node ID, the creation becomes an undoable history step, and the next
  * graph update replaces the placeholder with the real node at the same point.
  */
-export function useResourceCreation(coordinator: GraphUpdateCoordinator<GetGraphResult>) {
+export function useResourceCreation(coordinator: SourceGraphCoordinator<GetGraphResult>) {
   const store = useStore();
   const api = useGraphApi();
   const trackGraphChange = useTrackGraphChange();
@@ -43,7 +37,6 @@ export function useResourceCreation(coordinator: GraphUpdateCoordinator<GetGraph
           const result = await api.createResource({ version: 1, operationId, resourceType });
           const nodeId = result.expectedNodeId;
 
-          store.set(cancelNodeRemovalAtom, nodeId);
           store.set(bindExpectedNodeAtom, { operationId, expectedNodeId: nodeId });
 
           if (result.historyTrackingError === undefined) {

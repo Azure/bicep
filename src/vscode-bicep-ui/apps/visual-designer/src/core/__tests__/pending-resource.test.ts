@@ -6,12 +6,9 @@ import { describe, expect, it } from "vitest";
 import {
   beginResourceCreationAtom,
   bindExpectedNodeAtom,
-  cancelNodeRemovalAtom,
   commitPendingResourcesAtom,
   discardPendingResourceAtom,
-  expectNodeRemovalAtom,
   pendingPlacementsAtom,
-  pendingRemovalNodeIdsAtom,
   pendingResourcesAtom,
 } from "../atoms";
 
@@ -37,18 +34,6 @@ describe("pending placements", () => {
 
     store.set(commitPendingResourcesAtom, new Set(["storage"]));
     expect(store.get(pendingPlacementsAtom)).toEqual(new Map());
-  });
-});
-
-describe("pending removals", () => {
-  it("tracks a node until its removal is cancelled", () => {
-    const store = createStore();
-    store.set(expectNodeRemovalAtom, "a");
-    store.set(expectNodeRemovalAtom, "b");
-    expect(store.get(pendingRemovalNodeIdsAtom)).toEqual(new Set(["a", "b"]));
-
-    store.set(cancelNodeRemovalAtom, "a");
-    expect(store.get(pendingRemovalNodeIdsAtom)).toEqual(new Set(["b"]));
   });
 });
 

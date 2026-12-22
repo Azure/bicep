@@ -2,30 +2,27 @@
 // Licensed under the MIT License.
 
 import type { GetGraphResult, ReplayDirection } from "../api";
-import type { GraphUpdateCoordinator } from "../graph-update-coordinator";
+import type { SourceGraphCoordinator } from "../source-graph-coordinator";
 import type { LayoutStep, ModuleCollapseStep, ResourceCreationStep } from "../undo-history";
 import type { ModuleCollapse } from "./use-module-collapse";
 
 import { useStore } from "jotai";
 import { useCallback } from "react";
+import { useGraph } from "@/lib/graph";
 import { getErrorMessage } from "@/utils";
 import { useGraphApi } from "../api";
 import {
   beginResourceCreationAtom,
   bindExpectedNodeAtom,
-  cancelNodeRemovalAtom,
   canRedoAtom,
   canUndoAtom,
-  collapsedModuleIdsAtom,
   discardPendingResourceAtom,
-  expectNodeRemovalAtom,
   nextRedoStepAtom,
   nextUndoStepAtom,
   pendingPlacementsAtom,
   sourceGraphAtom,
   undoHistoryAtom,
 } from "../atoms";
-import { getNodePositions, moveNodes, setNodePositions } from "../node-positions";
 import { completeReplay, dropStep, forgetRemovedNodes } from "../undo-history";
 import { useTrackGraphChange } from "./use-track-graph-change";
 
@@ -44,25 +41,20 @@ function isReplayUnavailableError(error: unknown): boolean {
  *   graph update removes or restores the node without disturbing the other nodes.
  */
 export function useUndoRedo(
-  coordinator: GraphUpdateCoordinator<GetGraphResult>,
+  coordinator: SourceGraphCoordinator<GetGraphResult>,
   setModuleCollapsed: ModuleCollapse["setModuleCollapsed"],
 ) {
   const store = useStore();
+  const graph = useGraph();
   const api = useGraphApi();
   const trackGraphChange = useTrackGraphChange();
 
   const replayLayoutStep = useCallback(
     (step: LayoutStep, direction: ReplayDirection) => {
-      const positions = moveNodes(
-        getNodePositions(store),
-        direction === "undo" ? step.before : step.after,
-        store.get(sourceGraphAtom),
-        store.get(collapsedModuleIdsAtom),
-      );
-      setNodePositions(store, positions, "animate");
+      graph.restorePositions(direction === "undo" ? step.before : step.after);
       store.set(undoHistoryAtom, (history) => completeReplay(history, step, direction));
     },
-    [store],
+    [graph, store],
   );
 
   const replayModuleCollapseStep = useCallback(
@@ -76,7 +68,10 @@ export function useUndoRedo(
   /** The extension can no longer replay this step exactly, so drop it and anything that depended on it. */
   const discardSourceStep = useCallback(
     (step: ResourceCreationStep) => {
-      const liveNodeIds = new Set([...getNodePositions(store).keys(), ...store.get(pendingPlacementsAtom).keys()]);
+      const liveNodeIds = new Set([
+        ...store.get(sourceGraphAtom).nodes.keys(),
+        ...store.get(pendingPlacementsAtom).keys(),
+      ]);
       store.set(undoHistoryAtom, (history) => forgetRemovedNodes(dropStep(history, step), liveNodeIds));
     },
     [store],
@@ -89,13 +84,9 @@ export function useUndoRedo(
 
         const isNodeInGraph = store.get(sourceGraphAtom).nodes.has(step.nodeId);
         if (direction === "undo") {
-          if (isNodeInGraph) {
-            store.set(expectNodeRemovalAtom, step.nodeId);
-          }
           // Drop the placeholder too, in case the node never arrived.
           store.set(discardPendingResourceAtom, step.operationId);
         } else {
-          store.set(cancelNodeRemovalAtom, step.nodeId);
           if (!isNodeInGraph) {
             // Show the placeholder at the original drop point again until the node arrives.
             store.set(beginResourceCreationAtom, {
