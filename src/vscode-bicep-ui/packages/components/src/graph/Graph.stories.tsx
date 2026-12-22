@@ -5,38 +5,50 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { GraphProps } from "./index";
 
 import { styled } from "styled-components";
+import { $Canvases, $Panel } from "../../.storybook/components";
 import { Graph } from "./index";
 import { defaultGraphTheme } from "./theme";
 
 const meta = {
   title: "Examples/Graph",
   component: Graph<string>,
+  parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof Graph<string>>;
 
 export default meta;
 
 const $Viewport = styled.div`
   position: relative;
-  height: 360px;
-  flex: 1;
+  min-height: 0;
+
+  &:nth-child(2) {
+    color-scheme: dark;
+  }
+
+  :root[data-theme="dark"] &:nth-child(2) {
+    color-scheme: light;
+  }
 `;
 
-const $Pair = styled.div`
-  display: flex;
-  gap: 16px;
-`;
-
-const $Node = styled.div<{ $selected: boolean; $container: boolean }>`
+const $Node = styled($Panel)<{ $selected: boolean; $container: boolean }>`
   flex: 1;
-  padding: 10px 16px;
+  padding: 8px 16px;
   white-space: nowrap;
-  border: 2px solid ${({ $selected }) => ($selected ? "#2563eb" : "#94a3b8")};
-  border-radius: 8px;
-  background: ${({ $container }) => ($container ? "#e2e8f0" : "white")};
-  color: #0f172a;
+  border-color: ${({ $selected }) => ($selected ? "var(--accent)" : "var(--border)")};
+  background: ${({ $container }) => ($container ? "var(--subtle)" : "var(--surface)")};
+  outline: ${({ $selected }) => ($selected ? "1px solid var(--accent)" : "none")};
 `;
+
+const graphTheme = {
+  ...defaultGraphTheme,
+  viewport: { background: "var(--canvas)", dotColor: "var(--border)" },
+  edge: { color: "var(--muted)" },
+  marquee: { border: "var(--accent)", background: "color-mix(in srgb, var(--accent) 12%, transparent)" },
+  cursors: { arrow: "default", hand: "grab", grabbing: "grabbing" },
+};
 
 const graph: GraphProps<string> = {
+  theme: graphTheme,
   nodes: [
     { id: "pipeline", data: "Pipeline" },
     { id: "build", parentId: "pipeline", data: "Build" },
@@ -65,28 +77,24 @@ const graph: GraphProps<string> = {
 export const Nested: StoryObj<typeof meta> = {
   args: graph,
   render: (args) => (
-    <$Viewport>
-      <Graph {...args} />
-    </$Viewport>
+    <$Canvases>
+      <$Viewport>
+        <Graph {...args} />
+      </$Viewport>
+    </$Canvases>
   ),
-};
-
-const darkTheme = {
-  ...defaultGraphTheme,
-  viewport: { background: "#0f172a", dotColor: "#475569" },
-  edge: { color: "#0ea5e9" },
 };
 
 export const IndependentGraphs: StoryObj<typeof meta> = {
   args: graph,
   render: (args) => (
-    <$Pair>
+    <$Canvases>
       <$Viewport>
         <Graph {...args} />
       </$Viewport>
       <$Viewport>
-        <Graph {...args} theme={darkTheme} />
+        <Graph {...args} />
       </$Viewport>
-    </$Pair>
+    </$Canvases>
   ),
 };
