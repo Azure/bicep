@@ -116,7 +116,7 @@ namespace Bicep.Core.TypeSystem
                 return;
             }
 
-            var overload = this.semanticModel.TypeManager.GetMatchedFunctionOverload(syntax);
+            var overload = this.semanticModel.TypeManager.GetFunctionMatch(syntax)?.Overload;
 
             for (int i = 0; i < syntax.Arguments.Length; i++)
             {

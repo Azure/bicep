@@ -29,7 +29,7 @@ namespace Bicep.LanguageServer.Compilation
         private readonly BicepEnvironmentSettings environmentSettings;
         private readonly INamespaceProvider namespaceProvider;
         private readonly IFileExplorer fileExplorer;
-        private readonly ArtifactDependencyResolver dependencyResolver;
+        private readonly ArtifactReferenceResolver referenceResolver;
         private readonly IRemoteArtifactRestorer restorer;
         private readonly ISourceFileFactory sourceFileFactory;
         private readonly CompilerVersionCheckOptions compilerVersionCheckOptions;
@@ -40,7 +40,7 @@ namespace Bicep.LanguageServer.Compilation
             BicepEnvironmentSettings environmentSettings,
             INamespaceProvider namespaceProvider,
             IFileExplorer fileExplorer,
-            ArtifactDependencyResolver dependencyResolver,
+            ArtifactReferenceResolver referenceResolver,
             IRemoteArtifactRestorer restorer,
             IBicepAnalyzer bicepAnalyzer,
             ISourceFileFactory sourceFileFactory,
@@ -51,7 +51,7 @@ namespace Bicep.LanguageServer.Compilation
             this.environmentSettings = environmentSettings;
             this.namespaceProvider = namespaceProvider;
             this.fileExplorer = fileExplorer;
-            this.dependencyResolver = dependencyResolver;
+            this.referenceResolver = referenceResolver;
             this.restorer = restorer;
             this.bicepAnalyzer = bicepAnalyzer;
             this.sourceFileFactory = sourceFileFactory;
@@ -65,7 +65,7 @@ namespace Bicep.LanguageServer.Compilation
         {
             var sourceFileGrouping = SourceFileGroupingBuilder.Build(
                 fileExplorer,
-                dependencyResolver,
+                referenceResolver,
                 restorer,
                 workspace,
                 sourceFileFactory,
@@ -81,7 +81,7 @@ namespace Bicep.LanguageServer.Compilation
         {
             var sourceFileGrouping = SourceFileGroupingBuilder.Rebuild(
                 fileExplorer,
-                dependencyResolver,
+                referenceResolver,
                 restorer,
                 workspace,
                 sourceFileFactory,

@@ -17,9 +17,7 @@ namespace Bicep.Core.Semantics
 
         IEnumerable<IDiagnostic> GetAllDiagnostics();
 
-        FunctionOverload? GetMatchedFunctionOverload(FunctionCallSyntaxBase syntax);
-
-        Expression? GetMatchedFunctionResultValue(FunctionCallSyntaxBase syntax);
+        FunctionMatch? GetFunctionMatch(FunctionCallSyntaxBase syntax);
 
         TypeExpression? TryGetReifiedType(ParameterizedTypeInstantiationSyntaxBase syntax);
     }

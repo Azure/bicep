@@ -38,7 +38,7 @@ public class BicepCompiler
     private readonly INamespaceProvider namespaceProvider;
     private readonly IBicepAnalyzer bicepAnalyzer;
     private readonly IFileExplorer fileExplorer;
-    private readonly ArtifactDependencyResolver dependencyResolver;
+    private readonly ArtifactReferenceResolver referenceResolver;
     private readonly IRemoteArtifactRestorer restorer;
     private readonly CompilerVersionCheckOptions compilerVersionCheckOptions;
 
@@ -49,7 +49,7 @@ public class BicepCompiler
         INamespaceProvider namespaceProvider,
         IBicepAnalyzer bicepAnalyzer,
         IFileExplorer fileExplorer,
-        ArtifactDependencyResolver dependencyResolver,
+        ArtifactReferenceResolver referenceResolver,
         IRemoteArtifactRestorer restorer,
         ISourceFileFactory sourceFileFactory,
         CompilerVersionCheckOptions compilerVersionCheckOptions)
@@ -60,7 +60,7 @@ public class BicepCompiler
         this.namespaceProvider = namespaceProvider;
         this.bicepAnalyzer = bicepAnalyzer;
         this.fileExplorer = fileExplorer;
-        this.dependencyResolver = dependencyResolver;
+        this.referenceResolver = referenceResolver;
         this.restorer = restorer;
         this.SourceFileFactory = sourceFileFactory;
         this.compilerVersionCheckOptions = compilerVersionCheckOptions;
@@ -71,7 +71,7 @@ public class BicepCompiler
     public Compilation CreateCompilationWithoutRestore(IOUri bicepUri, IActiveSourceFileLookup? workspace = null, bool markAllForRestore = false)
     {
         workspace ??= new ActiveSourceFileSet();
-        var sourceFileGrouping = SourceFileGroupingBuilder.Build(fileExplorer, dependencyResolver, restorer, workspace, this.SourceFileFactory, environmentSettings, bicepUri, markAllForRestore);
+        var sourceFileGrouping = SourceFileGroupingBuilder.Build(fileExplorer, referenceResolver, restorer, workspace, this.SourceFileFactory, environmentSettings, bicepUri, markAllForRestore);
 
         return Create(sourceFileGrouping);
     }
@@ -96,7 +96,7 @@ public class BicepCompiler
         if (await restorer.RestoreAsync(artifactsToRestore.GetRemoteArtifactReferences(), forceRestore ? RestoreMode.Force : RestoreMode.IfMissing))
         {
             // modules had to be restored - recompile
-            sourceFileGrouping = SourceFileGroupingBuilder.Rebuild(fileExplorer, dependencyResolver, restorer, workspace, this.SourceFileFactory, environmentSettings, sourceFileGrouping);
+            sourceFileGrouping = SourceFileGroupingBuilder.Rebuild(fileExplorer, referenceResolver, restorer, workspace, this.SourceFileFactory, environmentSettings, sourceFileGrouping);
         }
         else
         {
@@ -115,7 +115,7 @@ public class BicepCompiler
         if (await restorer.RestoreAsync(artifactsToRestore.GetRemoteArtifactReferences(), forceRestore ? RestoreMode.Force : RestoreMode.IfMissing))
         {
             // artifacts had to be restored - recompile
-            sourceFileGrouping = SourceFileGroupingBuilder.Rebuild(fileExplorer, dependencyResolver, restorer, workspace, this.SourceFileFactory, environmentSettings, sourceFileGrouping);
+            sourceFileGrouping = SourceFileGroupingBuilder.Rebuild(fileExplorer, referenceResolver, restorer, workspace, this.SourceFileFactory, environmentSettings, sourceFileGrouping);
         }
 
         return GetModuleRestoreDiagnosticsByBicepFile(sourceFileGrouping, [.. artifactsToRestore], forceRestore);

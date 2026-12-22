@@ -70,6 +70,24 @@ namespace Bicep.Core {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Report artifacts and data files that the &apos;artifacts.redirects&apos; configuration replaces with local files..
+        /// </summary>
+        internal static string ArtifactRedirectRule_Description {
+            get {
+                return ResourceManager.GetString("ArtifactRedirectRule_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to &quot;{0}&quot; was redirected to the local file &quot;{1}&quot; by &quot;{2}&quot; in &quot;{3}&quot;..
+        /// </summary>
+        internal static string ArtifactRedirectRule_MessageFormat {
+            get {
+                return ResourceManager.GetString("ArtifactRedirectRule_MessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to If an &apos;{0}&apos; parameter is provided, an &apos;{1}&apos; parameter must also be provided..
         /// </summary>
         internal static string ArtifactsLocationRule_Error_ParamMissing {
@@ -394,6 +412,24 @@ namespace Bicep.Core {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to A Bicep file should not load its own `bicep build` output..
+        /// </summary>
+        internal static string NoBuildOutputAsInputRule_Description {
+            get {
+                return ResourceManager.GetString("NoBuildOutputAsInputRule_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is the default build output of this file and will be overwritten by `bicep build`. Rename the file to avoid reading stale or overwritten content..
+        /// </summary>
+        internal static string NoBuildOutputAsInputRule_MessageFormat {
+            get {
+                return ResourceManager.GetString("NoBuildOutputAsInputRule_MessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Metadata properties whose value is set by a separate decorator should not be set via the &apos;@metadata()&apos; decorator..
         /// </summary>
         internal static string NoConflictingMetadataRuleDescription {
@@ -579,24 +615,6 @@ namespace Bicep.Core {
         internal static string NoIncompatibleEntrypointVersionRule_MessageFormat {
             get {
                 return ResourceManager.GetString("NoIncompatibleEntrypointVersionRule_MessageFormat", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to A file loaded with a load*() function should not be the default build output of the Bicep file that loads it..
-        /// </summary>
-        internal static string NoBuildOutputAsInputRule_Description {
-            get {
-                return ResourceManager.GetString("NoBuildOutputAsInputRule_Description", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to The file &apos;{0}&apos; has the same name as this Bicep file, so building this file with the default output location would overwrite it. Rename one of the files or build with --outfile..
-        /// </summary>
-        internal static string NoBuildOutputAsInputRule_MessageFormat {
-            get {
-                return ResourceManager.GetString("NoBuildOutputAsInputRule_MessageFormat", resourceCulture);
             }
         }
         

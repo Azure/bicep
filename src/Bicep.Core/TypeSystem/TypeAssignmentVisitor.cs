@@ -7,7 +7,6 @@ using Bicep.Core.Diagnostics;
 using Bicep.Core.Emit;
 using Bicep.Core.Extensions;
 using Bicep.Core.Features;
-using Bicep.Core.Intermediate;
 using Bicep.Core.Semantics;
 using Bicep.Core.Semantics.Metadata;
 using Bicep.Core.Semantics.Namespaces;
@@ -30,8 +29,7 @@ namespace Bicep.Core.TypeSystem
         private readonly ResourceDerivedTypeResolver resourceDerivedTypeResolver;
         private readonly ResourceDerivedTypeDiagnosticReporter resourceDerivedTypeDiagnosticReporter;
         private readonly ConcurrentDictionary<SyntaxBase, TypeAssignment> assignedTypes;
-        private readonly ConcurrentDictionary<FunctionCallSyntaxBase, FunctionOverload> matchedFunctionOverloads;
-        private readonly ConcurrentDictionary<FunctionCallSyntaxBase, Expression> matchedFunctionResultValues;
+        private readonly ConcurrentDictionary<FunctionCallSyntaxBase, FunctionMatch> functionMatches;
 
         public TypeAssignmentVisitor(ITypeManager typeManager, SemanticModel model)
         {
@@ -43,8 +41,7 @@ namespace Bicep.Core.TypeSystem
             resourceDerivedTypeResolver = new(binder);
             resourceDerivedTypeDiagnosticReporter = new(features, binder);
             assignedTypes = new();
-            matchedFunctionOverloads = new();
-            matchedFunctionResultValues = new();
+            functionMatches = new();
         }
 
         private TypeAssignment GetTypeAssignment(SyntaxBase syntax)
@@ -70,16 +67,10 @@ namespace Bicep.Core.TypeSystem
             return assignedTypes.Values.SelectMany(x => x.Diagnostics);
         }
 
-        public FunctionOverload? GetMatchedFunctionOverload(FunctionCallSyntaxBase syntax)
+        public FunctionMatch? GetFunctionMatch(FunctionCallSyntaxBase syntax)
         {
             Visit(syntax);
-            return matchedFunctionOverloads.TryGetValue(syntax, out var overload) ? overload : null;
-        }
-
-        public Expression? GetMatchedFunctionResultValue(FunctionCallSyntaxBase syntax)
-        {
-            Visit(syntax);
-            return matchedFunctionResultValues.TryGetValue(syntax, out var metadata) ? metadata : null;
+            return functionMatches.TryGetValue(syntax, out var match) ? match : null;
         }
 
         private void AssignTypeWithCaching(SyntaxBase syntax, Func<TypeAssignment> assignFunc) =>
@@ -2596,7 +2587,6 @@ namespace Bicep.Core.TypeSystem
             {
                 // we have an exact match or a single ambiguous match
                 var matchedOverload = matches.Single();
-                matchedFunctionOverloads.TryAdd(syntax, matchedOverload);
 
                 // do detailed type validation now we have a match
                 for (var i = 0; i < syntax.Arguments.Length; i++)
@@ -2622,12 +2612,8 @@ namespace Bicep.Core.TypeSystem
                     TypeValidator.NarrowTypeAndCollectDiagnostics(typeManager, binder, parsingErrorLookup, diagnosticWriter, argumentSyntax, targetType);
                 }
 
-                // return its type
                 var result = matchedOverload.ResultBuilder(model, diagnosticWriter, syntax, argumentTypes);
-                if (result.Value is not null)
-                {
-                    matchedFunctionResultValues.TryAdd(syntax, result.Value);
-                }
+                functionMatches.TryAdd(syntax, new(matchedOverload, result));
                 return result.Type;
             }
 
