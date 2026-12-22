@@ -23,6 +23,8 @@ using Bicep.Core.UnitTests.Utils;
 using Bicep.IO.Abstraction;
 using Bicep.IO.FileSystem;
 using Bicep.Testing;
+using Bicep.Testing.Fakes;
+using Bicep.Testing.IO;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -54,8 +56,8 @@ namespace Bicep.Cli.IntegrationTests
         {
             TestContext.WriteLine(testName);
 
-            var features = new FeatureProviderOverrides(TestContext);
-            FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
+            var features = new FeatureProviderOverrides();
+            DefaultCacheDirectory.EnsureExists();
 
             var artifactManager = new TestExternalArtifactManager(TestCompiler.ForMockFileSystemCompilation().WithFeatureOverrides<FeatureProviderOverrides, OverriddenFeatureProviderFactory>(features));
             await dataSet.PublishAllDataSetArtifacts(artifactManager, publishSource: publishSource);
@@ -64,7 +66,7 @@ namespace Bicep.Cli.IntegrationTests
 
             var settings = new InvocationSettings(features).WithArtifactManager(artifactManager, TestContext);
 
-            TestContext.WriteLine($"Cache root = {settings.FeatureOverrides!.CacheRootDirectory}");
+            TestContext.WriteLine($"Cache root = {DefaultCacheDirectory}");
             var bicepFilePath = Path.Combine(outputDirectory, DataSet.TestFileMain);
 
             var (output, error, result) = await Bicep(settings, "restore", bicepFilePath);
@@ -79,7 +81,7 @@ namespace Bicep.Cli.IntegrationTests
             if (dataSet.HasExternalModules)
             {
                 // ensure something got restored
-                CachedModules.GetCachedModules(BicepTestConstants.FileSystem, settings.FeatureOverrides.CacheRootDirectory!).Should().HaveCountGreaterThan(0)
+                CachedModules.GetCachedModules(BicepTestConstants.FileSystem, DefaultCacheDirectory).Should().HaveCountGreaterThan(0)
                     .And.AllSatisfy(m => m.Should().HaveSource(publishSource));
             }
         }
@@ -89,49 +91,35 @@ namespace Bicep.Cli.IntegrationTests
         [DataRow(true)]
         public async Task Restore_should_succeed_for_files_matching_pattern(bool useRootPath)
         {
-            var fileSystem = new MockFileSystem();
-            var fileExplorer = new FileSystemFileExplorer(fileSystem);
-            var clientFactory = RegistryHelper.CreateMockRegistryClient(new RegistryHelper.RepoDescriptor("mockregistry.io", "test/foo", ["v1"]));
-            await RegistryHelper.PublishModuleToRegistryAsync(
-                new ServiceBuilder(),
-                clientFactory,
-                fileSystem,
-                new("br:mockregistry.io/test/foo:1.1", """
+            var artifacts = new TestExternalArtifactManager();
+            await artifacts.PublishRegistryModule("br:mockregistry.io/test/foo:1.1", """
 output myOutput string = 'hello!'
-""", WithSource: false));
+""");
 
             var contents = """
 module mod 'br:mockregistry.io/test/foo:1.1' = {
   name: 'mod'
 }
 """;
-            var outputPath = FileHelper.GetUniqueTestOutputPath(TestContext);
-            var fileResults = new[]
+            var fileSet = MockFileSystemTestFileSet.Create(
+                ("file1.bicep", contents),
+                ("file2.bicep", contents),
+                ("nofile.bicep", contents));
+            var outputPath = fileSet.GetUri("").GetFilePath();
+            fileSet.FileSystem.Directory.SetCurrentDirectory(outputPath);
+            var cacheRoot = fileSet.FileExplorer.GetDirectory(fileSet.GetUri("cache"));
+            var settings = InvocationSettings.Default.WithArtifactManager(artifacts, TestContext) with
             {
-                (input: "file1.bicep", expectOutput: true),
-                (input: "file2.bicep", expectOutput: true),
-                (input: "nofile.bicep", expectOutput: false)
+                Environment = (FakeEnvironment.Default with { CurrentDirectory = outputPath }).WithVariables(
+                    (BicepEnvironmentVariables.ArtifactCacheDir, cacheRoot.Uri.GetFilePath())),
             };
 
-            foreach (var (input, _) in fileResults)
-            {
-                fileSystem.AddFile($"{outputPath}/{input}", contents);
-                FileHelper.SaveResultFile(TestContext, input, contents, outputPath);
-            }
-
-            if (!useRootPath)
-            {
-                fileSystem.Directory.SetCurrentDirectory(outputPath);
-            }
-
-            var cacheRoot = fileExplorer.GetDirectory(IOUri.FromFilePath(outputPath));
-
             var (output, error, result) = await Bicep(
+                settings,
                 services => services
-                    .WithFeatureOverrides(new(CacheRootDirectory: cacheRoot, RegistryEnabled: true))
-                    .WithContainerRegistryClientFactory(clientFactory)
-                    .WithFileSystem(fileSystem)
-                    .WithFileExplorer(fileExplorer),
+                    .WithFileSystem(fileSet.FileSystem)
+                    .WithFileExplorer(fileSet.FileExplorer),
+                CancellationToken.None,
                 ["restore",
                     "--pattern",
                     useRootPath ? $"{outputPath}/file*.bicep" : "file*.bicep"]);
@@ -141,7 +129,7 @@ module mod 'br:mockregistry.io/test/foo:1.1' = {
             output.Should().BeEmpty();
 
             // ensure something got restored
-            CachedModules.GetCachedModules(fileSystem, cacheRoot).Should().HaveCountGreaterThan(0);
+            CachedModules.GetCachedModules(fileSet.FileSystem, cacheRoot).Should().HaveCountGreaterThan(0);
         }
 
         [TestMethod]
@@ -157,7 +145,7 @@ module mod 'br:mockregistry.io/test/foo:1.1' = {
             result.Should().Succeed().And.NotHaveStdout().And.NotHaveStderr();
 
             // ensure something got restored
-            CachedModules.GetCachedModules(BicepTestConstants.FileSystem, settings.FeatureOverrides!.CacheRootDirectory!).Should().HaveCountGreaterThan(0)
+            CachedModules.GetCachedModules(BicepTestConstants.FileSystem, DefaultCacheDirectory).Should().HaveCountGreaterThan(0)
                 .And.AllSatisfy(m => m.Should().NotHaveSource());
         }
 
@@ -192,8 +180,8 @@ module mod 'br:mockregistry.io/test/foo:1.1' = {
                 .Setup(m => m.CreateAnonymousBlobClient(It.IsAny<CloudConfiguration>(), It.IsAny<Uri>(), It.IsAny<string>()))
                 .Returns<CloudConfiguration, Uri, string>(clientFactory.CreateAnonymousBlobClient);
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: dataSet.HasExternalModules), clientFactoryForRestore.Object, templateSpecClientFactory);
-            TestContext.WriteLine($"Cache root = {settings.FeatureOverrides!.CacheRootDirectory}");
+            var settings = new InvocationSettings(new(RegistryEnabled: dataSet.HasExternalModules), clientFactoryForRestore.Object, templateSpecClientFactory);
+            TestContext.WriteLine($"Cache root = {DefaultCacheDirectory}");
             var (output, error, result) = await Bicep(settings, "restore", bicepFilePath);
 
             using (new AssertionScope())
@@ -206,7 +194,7 @@ module mod 'br:mockregistry.io/test/foo:1.1' = {
             if (dataSet.HasExternalModules)
             {
                 // ensure something got restored
-                CachedModules.GetCachedModules(BicepTestConstants.FileSystem, settings.FeatureOverrides.CacheRootDirectory!).Should().HaveCountGreaterThan(0)
+                CachedModules.GetCachedModules(BicepTestConstants.FileSystem, DefaultCacheDirectory).Should().HaveCountGreaterThan(0)
                     .And.AllSatisfy(m => m.Should().HaveSource(publishSource));
             }
         }
@@ -236,7 +224,7 @@ module mod 'br:mockregistry.io/test/foo:1.1' = {
             var registry = "example.com";
             var registryUri = new Uri("https://" + registry);
             var repository = "hello/there";
-            var cacheRootDirectory = FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
+            var cacheRootDirectory = DefaultCacheDirectory.EnsureExists();
 
             var (client, clientFactory) = await OciRegistryHelper.PublishArtifactLayersToMockClient(
                 registry,
@@ -263,7 +251,7 @@ module empty 'br:{registry}/{repository}@{digest}' = {{
             restoredFile.Write(bicep);
 
             var restoredFilePath = restoredFile.Uri.GetFilePath();
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory.Object, BicepTestConstants.TemplateSpecClientFactory);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory.Object, BicepTestConstants.TemplateSpecClientFactory);
 
             var (output, error, result) = await Bicep(settings, "restore", restoredFilePath);
             using (new AssertionScope())
@@ -313,7 +301,7 @@ module empty 'br:{registry}/{repository}@{digest}' = {{
             var registryUri = new Uri("https://" + registry);
             var repository = "hello/there";
             var dataSet = DataSets.Empty;
-            var cacheRootDirectory = FileHelper.GetCacheRootDirectory(TestContext);
+            var cacheRootDirectory = DefaultCacheDirectory;
 
             var (client, clientFactory) = await OciRegistryHelper.PublishArtifactLayersToMockClient(
                 registry,
@@ -340,7 +328,7 @@ module empty 'br:{registry}/{repository}@{digest}' = {{
 
             var restoredFilePath = restoredFile.Uri.GetFilePath();
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory.Object, BicepTestConstants.TemplateSpecClientFactory);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory.Object, BicepTestConstants.TemplateSpecClientFactory);
 
             var (output, error, result) = await Bicep(settings, "restore", restoredFilePath);
             using (new AssertionScope())
@@ -376,7 +364,7 @@ module empty 'br:{registry}/{repository}@{digest}' = {{
 
             var templateSpecClientFactory = BicepTestConstants.TemplateSpecClientFactory;
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory.Object, BicepTestConstants.TemplateSpecClientFactory);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory.Object, BicepTestConstants.TemplateSpecClientFactory);
 
             var tempDirectory = FileHelper.GetUniqueTestOutputPath(TestContext);
             Directory.CreateDirectory(tempDirectory);
@@ -531,7 +519,7 @@ module messaging 'br:mockregistry.io/bicepmodules/remote-module-02:default' = {
 
             var restoreResult = await Bicep(
                 services => services
-                    .WithFeatureOverrides(new(CacheRootDirectory: cacheRoot, RegistryEnabled: true))
+                    .WithArtifactCache(cacheRoot).WithFeatureOverrides(new(RegistryEnabled: true))
                     .WithContainerRegistryClientFactory(clientFactory)
                     .WithFileSystem(fileSystem)
                     .WithFileExplorer(fileExplorer),
@@ -561,7 +549,7 @@ module messaging 'br:mockregistry.io/bicepmodules/remote-module-02:default' = {
 
             var buildResult = await Bicep(
                 services => services
-                    .WithFeatureOverrides(new(CacheRootDirectory: cacheRoot, RegistryEnabled: true))
+                    .WithArtifactCache(cacheRoot).WithFeatureOverrides(new(RegistryEnabled: true))
                     .WithContainerRegistryClientFactory(clientFactory)
                     .WithFileSystem(fileSystem)
                     .WithFileExplorer(fileExplorer),
@@ -593,7 +581,7 @@ module messaging 'br:mockregistry.io/bicepmodules/remote-module-02:default' = {
 
             var templateSpecClientFactory = BicepTestConstants.TemplateSpecClientFactory;
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory.Object, BicepTestConstants.TemplateSpecClientFactory);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory.Object, BicepTestConstants.TemplateSpecClientFactory);
 
             var tempDirectory = FileHelper.GetUniqueTestOutputPath(TestContext);
             Directory.CreateDirectory(tempDirectory);
@@ -645,8 +633,8 @@ module empty 'br:{registry}/{repository}@{moduleDigest}' = {{
 
             var bicepFilePath = Path.Combine(outputDirectory, DataSet.TestFileMain);
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: dataSet.HasExternalModules), clientFactory, templateSpecClientFactory);
-            TestContext.WriteLine($"Cache root = {settings.FeatureOverrides!.CacheRootDirectory}");
+            var settings = new InvocationSettings(new(RegistryEnabled: dataSet.HasExternalModules), clientFactory, templateSpecClientFactory);
+            TestContext.WriteLine($"Cache root = {DefaultCacheDirectory}");
             var (output, error, exitCode) = await Bicep(settings, "restore", bicepFilePath);
 
             using (new AssertionScope())
@@ -681,7 +669,7 @@ module empty 'br:{registry}/{repository}@{moduleDigest}' = {{
 
             var templateSpecClientFactory = StrictMock.Of<ITemplateSpecClientFactory>();
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory.Object, templateSpecClientFactory.Object);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory.Object, templateSpecClientFactory.Object);
             var (output, error, result) = await Bicep(settings, "restore", compiledFilePath);
             using (new AssertionScope())
             {
@@ -713,7 +701,7 @@ module empty 'br:{registry}/{repository}@{moduleDigest}' = {{
 
             var templateSpecClientFactory = StrictMock.Of<ITemplateSpecClientFactory>();
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory.Object, templateSpecClientFactory.Object);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory.Object, templateSpecClientFactory.Object);
             var (output, error, result) = await Bicep(settings, "restore", compiledFilePath);
             using (new AssertionScope())
             {
@@ -742,7 +730,7 @@ module empty 'br:{registry}/{repository}@{moduleDigest}' = {{
 
             var templateSpecClientFactory = StrictMock.Of<ITemplateSpecClientFactory>();
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory.Object, templateSpecClientFactory.Object);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory.Object, templateSpecClientFactory.Object);
             var result = await Bicep(settings, "restore", baselineFolder.EntryFile.OutputFilePath);
 
             result.Should().Fail().And.NotHaveStdout();
@@ -766,7 +754,7 @@ module empty 'br:{registry}/{repository}@{moduleDigest}' = {{
             var bicepFilePath = Path.Combine(tempDirectory, "main.bicep");
             File.WriteAllText(bicepFilePath, $"module mod 'br:{registry}/{repository}:v1' = {{ name: 'mod' }}");
 
-            var settings = new InvocationSettings(new(TestContext, RegistryEnabled: true), clientFactory.Object, templateSpecClientFactory.Object, registryTrustPolicy: BicepTestConstants.BuiltInRegistryTrustPolicy);
+            var settings = new InvocationSettings(new(RegistryEnabled: true), clientFactory.Object, templateSpecClientFactory.Object, registryTrustPolicy: BicepTestConstants.BuiltInRegistryTrustPolicy);
             var (output, error, result) = await Bicep(settings, "restore", bicepFilePath);
 
             using (new AssertionScope())

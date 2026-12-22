@@ -693,6 +693,6 @@ resource testResource 'Microsoft.Storage/storageAccounts@2021-04-01' = [for i in
             ? TestCompiler.ForMockFileSystemCompilation()
             : TestCompiler.ForInMemoryCompilation())
             .WithFeatureOverrides<FeatureProviderOverrides, OverriddenFeatureProviderFactory>(
-                new(TestContext, RuntimeValuesInTagsAndSkuEnabled: runtimeValuesInTagsAndSkuEnabled));
+                new(RuntimeValuesInTagsAndSkuEnabled: runtimeValuesInTagsAndSkuEnabled));
     }
 }

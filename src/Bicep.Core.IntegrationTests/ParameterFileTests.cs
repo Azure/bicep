@@ -1046,7 +1046,7 @@ param foo = {
     [TestMethod]
     public void ExternalInput_alternative_functions_also_generate_external_inputs()
     {
-        var services = new ServiceBuilder().WithFeatureOverrides(new(TestContext, DeployCommandsEnabled: true));
+        var services = new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(DeployCommandsEnabled: true));
         var result = CompilationHelper.CompileParams(
             services,
             ("parameters.bicepparam", """

@@ -31,7 +31,7 @@ namespace Bicep.LangServer.IntegrationTests
             using var helper = await LanguageServerHelper.StartServer(
                 this.TestContext,
                 options => options.OnPublishDiagnostics(diagnosticsListener.AddMessage),
-                services => services.WithNamespaceProvider(BuiltInTestTypes.Create()).WithFeatureOverrides(new(TestContext)));
+                services => services.WithNamespaceProvider(BuiltInTestTypes.Create()).WithArtifactCache(TestContext));
             var client = helper.Client;
 
             var outputDirectory = FileHelper.SaveEmbeddedResourcesWithPathPrefix(
@@ -66,7 +66,7 @@ namespace Bicep.LangServer.IntegrationTests
             using var helper = await LanguageServerHelper.StartServer(
                 this.TestContext,
                 options => options.OnPublishDiagnostics(diagnosticsListener.AddMessage),
-                services => services.WithNamespaceProvider(BuiltInTestTypes.Create()).WithFeatureOverrides(new(TestContext, SymbolicNameCodegenEnabled: true)));
+                services => services.WithNamespaceProvider(BuiltInTestTypes.Create()).WithArtifactCache(TestContext).WithFeatureOverrides(new(SymbolicNameCodegenEnabled: true)));
             var client = helper.Client;
 
             var outputDirectory = FileHelper.SaveEmbeddedResourcesWithPathPrefix(
@@ -155,7 +155,7 @@ namespace Bicep.LangServer.IntegrationTests
                 options => options.OnPublishDiagnostics(diagnosticsListener.AddMessage),
                 services => services
                     .WithNamespaceProvider(BuiltInTestTypes.Create())
-                    .WithFeatureOverrides(new(TestContext)));
+                    .WithArtifactCache(TestContext));
             var client = helper.Client;
 
             var mainPath = Path.Combine(outputDirectory, "main.bicep");

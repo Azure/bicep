@@ -30,6 +30,7 @@ namespace Bicep.LanguageServer.Features.Custom.ModuleRestore
         private readonly ICompilationManager compilationManager;
         private readonly IActiveSourceFileSet workspace;
         private readonly ISourceFileFactory sourceFileFactory;
+        private readonly BicepEnvironmentSettings environmentSettings;
 
         public BicepForceModulesRestoreCommandHandler(
             ISerializer serializer,
@@ -38,7 +39,8 @@ namespace Bicep.LanguageServer.Features.Custom.ModuleRestore
             IRemoteArtifactRestorer restorer,
             ICompilationManager compilationManager,
             IActiveSourceFileSet workspace,
-            ISourceFileFactory sourceFileFactory)
+            ISourceFileFactory sourceFileFactory,
+            BicepEnvironmentSettings environmentSettings)
             : base(LangServerConstants.ForceModulesRestoreCommand, serializer)
         {
             this.fileExplorer = fileExplorer;
@@ -47,6 +49,7 @@ namespace Bicep.LanguageServer.Features.Custom.ModuleRestore
             this.compilationManager = compilationManager;
             this.workspace = workspace;
             this.sourceFileFactory = sourceFileFactory;
+            this.environmentSettings = environmentSettings;
         }
 
         public override Task<string> Handle(DocumentUri documentUri, CancellationToken cancellationToken)
@@ -64,6 +67,7 @@ namespace Bicep.LanguageServer.Features.Custom.ModuleRestore
                 this.restorer,
                 this.workspace,
                 this.sourceFileFactory,
+                this.environmentSettings,
                 fileUri);
 
             // Ignore modules to restore logic, include all modules to be restored

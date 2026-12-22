@@ -2,7 +2,6 @@
 // Licensed under the MIT License.
 
 using Bicep.Core.Configuration;
-using Bicep.IO.Abstraction;
 
 namespace Bicep.Core.Features
 {
@@ -10,25 +9,10 @@ namespace Bicep.Core.Features
     {
         private readonly IBicepConfiguration configuration;
 
-        private readonly IFileExplorer fileExplorer;
-
-        private readonly IEnvironment environment;
-
-        private readonly BicepEnvironmentSettings environmentSettings;
-
-        public FeatureProvider(IBicepConfiguration configuration, IFileExplorer fileExplorer, IEnvironment environment, BicepEnvironmentSettings environmentSettings)
+        public FeatureProvider(IBicepConfiguration configuration)
         {
             this.configuration = configuration;
-            this.fileExplorer = fileExplorer;
-            this.environment = environment;
-            this.environmentSettings = environmentSettings;
         }
-
-        public IDirectoryHandle CacheRootDirectory => this.fileExplorer.GetDirectory(
-            this.environmentSettings.ArtifactCacheDirectory.TryUnwrap() ??
-            IOUri.FromFilePath(this.environment.ExpandPath(string.IsNullOrWhiteSpace(this.configuration.CacheRootDirectory)
-                ? "~/.bicep"
-                : this.configuration.CacheRootDirectory)));
 
         public bool OciEnabled => this.configuration.ExperimentalFeaturesEnabled.OciEnabled;
 

@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using Bicep.Core.Artifacts;
 using Bicep.Core.Artifacts.References;
+using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;
 using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
@@ -105,7 +106,12 @@ namespace Bicep.Core.SourceLink
                 throw new InvalidOperationException("The entry point must be a Bicep file.");
             }
 
-            var metadataBySourceFile = CreateMetadataBySourceFile(sourceFileGrouping);
+            if (!compilation.EnvironmentSettings.ArtifactCacheDirectory.WithDiagnosticBuilder().IsSuccess(out var cacheDirectory, out var failureBuilder))
+            {
+                throw new DiagnosticException(failureBuilder(DiagnosticBuilder.ForDocumentStart()));
+            }
+
+            var metadataBySourceFile = CreateMetadataBySourceFile(sourceFileGrouping, cacheDirectory.Uri);
             var sourceDocumentLink = CreateSourceFileLinks(sourceFileGrouping, metadataBySourceFile);
             var entryPointPath = metadataBySourceFile[sourceFileGrouping.EntryPoint].Path;
             var metadata = new SourceArchiveMetadata(CurrentMetadataVersion, compilation.BicepVersion.AssemblyFileVersion, entryPointPath, [.. metadataBySourceFile.Values], sourceDocumentLink);
@@ -198,7 +204,7 @@ namespace Bicep.Core.SourceLink
             }
         }
 
-        private static Dictionary<ISourceFile, ArchivedSourceFileMetadata> CreateMetadataBySourceFile(SourceFileGrouping sourceFileGrouping)
+        private static Dictionary<ISourceFile, ArchivedSourceFileMetadata> CreateMetadataBySourceFile(SourceFileGrouping sourceFileGrouping, IOUri cacheRootDirectoryUri)
         {
             var result = new Dictionary<ISourceFile, ArchivedSourceFileMetadata>()
             {
@@ -216,7 +222,6 @@ namespace Bicep.Core.SourceLink
                     x.TryGetSources().IsSuccess() ? x.Reference.FullyQualifiedReference : null);
 
             var entryPointDirectoryUri = sourceFileGrouping.EntryPoint.FileHandle.Uri.Resolve(".");
-            var cacheRootDirectoryUri = sourceFileGrouping.EntryPoint.LoadFeatures().CacheRootDirectory.Uri;
             var otherDirectoryFiles = new List<ISourceFile>();
 
             foreach (var file in sourceFileGrouping.SourceFiles.Where(x => x != sourceFileGrouping.EntryPoint && ShouldArchiveSourceFile(x)))

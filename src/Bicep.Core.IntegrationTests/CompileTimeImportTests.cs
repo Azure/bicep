@@ -2132,7 +2132,7 @@ INVALID FILE
     [TestMethod]
     public void Resource_derived_types_are_bound_when_imported_from_ARM_JSON_models()
     {
-        var result = CompilationHelper.Compile(new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+        var result = CompilationHelper.Compile(new ServiceBuilder().WithArtifactCache(TestContext),
             ("main.bicep", """
                 import {foo} from 'mod.json'
 
@@ -2186,7 +2186,7 @@ INVALID FILE
     [TestMethod]
     public void Resource_derived_typed_compile_time_imports_raise_diagnostic_when_imported_from_ARM_JSON_models_with_unrecognized_resource()
     {
-        var result = CompilationHelper.Compile(new ServiceBuilder().WithFeatureOverrides(new(TestContext)),
+        var result = CompilationHelper.Compile(new ServiceBuilder().WithArtifactCache(TestContext),
             ("main.bicep", """
                 import {foo} from 'mod.json'
 

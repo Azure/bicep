@@ -33,7 +33,7 @@ namespace Bicep.LangServer.IntegrationTests
             using var helper = await LanguageServerHelper.StartServer(
                 this.TestContext,
                 options => { },
-                services => services.WithFeatureOverrides(new(TestContext)));
+                services => services.WithArtifactCache(TestContext));
             var client = helper.Client;
 
             var response = await client.SendRequest(new ImportKubernetesManifestRequest(yamlFile.OutputFilePath), default);
@@ -41,6 +41,59 @@ namespace Bicep.LangServer.IntegrationTests
             bicepFile.ShouldHaveExpectedValue();
 
             CompilationHelper.Compile(bicepFile.ReadFromOutputFolder()).Should().GenerateATemplate();
+        }
+
+        [TestMethod]
+        public async Task ImportKubernetesManifest_resolves_aliases_within_each_document()
+        {
+            var manifest = FileHelper.SaveResultFile(TestContext, "manifest.yml", """
+                apiVersion: v1
+                kind: ConfigMap
+                metadata:
+                  name: first
+                  labels: &labels { app: alpha }
+                  annotations: *labels
+                ---
+                apiVersion: v1
+                kind: ConfigMap
+                metadata:
+                  name: second
+                  labels: &labels { app: beta }
+                  annotations: *labels
+                """);
+            using var helper = await LanguageServerHelper.StartServer(TestContext, options => { });
+
+            var response = await helper.Client.SendRequest(new ImportKubernetesManifestRequest(manifest), default);
+
+            response.BicepFilePath.Should().NotBeNull();
+            var bicep = await File.ReadAllTextAsync(response.BicepFilePath!);
+            bicep.Should().Contain("app: 'alpha'", Exactly.Twice());
+            bicep.Should().Contain("app: 'beta'", Exactly.Twice());
+        }
+
+        [TestMethod]
+        public async Task ImportKubernetesManifest_rejects_excessive_alias_copies_across_documents()
+        {
+            var document = $$"""
+                apiVersion: v1
+                kind: ConfigMap
+                metadata:
+                  name: example
+                data:
+                  original: &value {{new string('x', 524_289)}}
+                  copy: *value
+                """;
+            var manifest = FileHelper.SaveResultFile(TestContext, "manifest.yml", $"{document}\n---\n{document}");
+            var messages = new MultipleMessageListener<ShowMessageParams>();
+            using var helper = await LanguageServerHelper.StartServer(TestContext, options => options.OnShowMessage(messages.AddMessage));
+
+            var response = await helper.Client.SendRequest(new ImportKubernetesManifestRequest(manifest), default);
+
+            response.BicepFilePath.Should().BeNull();
+            File.Exists(Path.ChangeExtension(manifest, ".bicep")).Should().BeFalse();
+            (await messages.WaitNext()).Should().HaveMessageAndType(
+                "Failed to deserialize kubernetes manifest YAML: YAML aliases copy more than the allowed number of characters. Reduce the size or number of referenced values.",
+                MessageType.Error);
         }
 
         [TestMethod]

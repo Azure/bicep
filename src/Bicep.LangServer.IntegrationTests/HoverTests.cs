@@ -1037,13 +1037,13 @@ resource testRes 'Test.Rp/discriminatorTests@2020-01-01' = {
             string? tag)
         {
             var fileExplorer = new FileSystemFileExplorer(mockFileSystem);
-            var featureProvider = new FeatureProvider(BicepTestConstants.BuiltInConfiguration, fileExplorer, BicepTestConstants.EmptyEnvironment, BicepTestConstants.EmptyEnvironmentSettings);
+            var cacheRoot = fileExplorer.GetDirectory(BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap().Uri);
 
             var cachePath = digest is not null
                 ? $"br/{registry}/{repository.Replace("/", "$")}/{digest.Replace(":", "#")}"
                 : $"br/{registry}/{repository.Replace("/", "$")}/{tag}$";
 
-            featureProvider.CacheRootDirectory.GetDirectory(cachePath)?.GetFile("manifest").Write(manifestFileContents);
+            cacheRoot.GetDirectory(cachePath).GetFile("manifest").Write(manifestFileContents);
         }
 
         [TestMethod]

@@ -60,7 +60,7 @@ namespace Bicep.Core.UnitTests.Artifacts.Registries
                 BicepTestConstants.CreateRegistries(),
                 BicepTestConstants.BuiltInOnlyConfigurationManager,
                 featureProviderFactory,
-                new RemoteArtifactContextFactory(BicepTestConstants.BuiltInOnlyConfigurationManager, featureProviderFactory),
+                new RemoteArtifactContextFactory(BicepTestConstants.BuiltInOnlyConfigurationManager, featureProviderFactory, BicepTestConstants.EmptyEnvironmentSettings),
                 new LocalPathResolver(BicepTestConstants.FileExplorer, BicepTestConstants.BuiltInOnlyConfigurationManager, featureProviderFactory));
 
             var result = referenceFactory.TryCreateModuleReference(referencingFile.FileHandle.Uri, "br:ghcr.io/contoso/app:v1");
@@ -717,7 +717,7 @@ namespace Bicep.Core.UnitTests.Artifacts.Registries
 
             await RestoreModule(ociRegistry, moduleReference);
 
-            var modules = CachedModules.GetCachedModules(BicepTestConstants.FileSystem, bicepFile.LoadFeatures().CacheRootDirectory);
+            var modules = CachedModules.GetCachedModules(BicepTestConstants.FileSystem, moduleReference.Context.CacheRootDirectory);
             modules.Should().HaveCountGreaterThan(0);
 
             if (publishSource)
@@ -758,7 +758,7 @@ namespace Bicep.Core.UnitTests.Artifacts.Registries
 
         private OciArtifactReference CreateModuleReference(BicepSourceFile referencingFile, string registry, string repository, string? tag, string? digest)
         {
-            OciArtifactReference.TryParse(OciArtifactContext.Create(referencingFile.LoadConfiguration(), referencingFile.LoadFeatures()), ArtifactType.Module, null, ArtifactSchemes.Br, $"{registry}/{repository}:{tag}").IsSuccess(out var moduleReference).Should().BeTrue();
+            OciArtifactReference.TryParse(OciArtifactContext.Create(referencingFile.LoadConfiguration(), referencingFile.LoadFeatures(), BicepTestConstants.FileExplorer.GetDirectory(IOUri.FromFilePath(TestOutputPath))), ArtifactType.Module, null, ArtifactSchemes.Br, $"{registry}/{repository}:{tag}").IsSuccess(out var moduleReference).Should().BeTrue();
             return moduleReference!;
         }
 
@@ -770,8 +770,6 @@ namespace Bicep.Core.UnitTests.Artifacts.Registries
             var parentModuleUri = new Uri(bicepPath);
 
             var featureProviderMock = StrictMock.Of<IFeatureProvider>();
-            var cacheRootDirectory = BicepTestConstants.FileExplorer.GetDirectory(IOUri.FromFilePath(TestOutputPath));
-            featureProviderMock.Setup(m => m.CacheRootDirectory).Returns(cacheRootDirectory);
             featureProviderMock.Setup(m => m.OciEnabled).Returns(false);
 
             var featureProviderFactoryMock = StrictMock.Of<IFeatureProviderFactory>();
@@ -811,7 +809,8 @@ namespace Bicep.Core.UnitTests.Artifacts.Registries
                 registry,
                 repository,
                 digest,
-                tag);
+                tag,
+                BicepTestConstants.FileExplorer.GetDirectory(IOUri.FromFilePath(TestOutputPath)));
 
             if (manifestFileContents is not null)
             {

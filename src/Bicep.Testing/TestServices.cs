@@ -18,6 +18,7 @@ using Bicep.Core.TypeSystem.Types;
 using Bicep.Core.Utils;
 using Bicep.Decompiler;
 using Bicep.IO.Abstraction;
+using Bicep.IO.InMemory;
 using Bicep.Testing.Fakes;
 using Bicep.Testing.Fakes.TypeSystem;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,7 +35,7 @@ namespace Bicep.Testing
         public static readonly RegistryTrustPolicy TestRegistryTrustPolicy = CreateRegistryTrustPolicy(MockRegistries);
 
         public static RegistryTrustPolicy CreateRegistryTrustPolicy(string registries) =>
-            new(new BicepEnvironmentSettings(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.TrustedRegistries, registries))));
+            new(new BicepEnvironmentSettings(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.TrustedRegistries, registries)), new InMemoryFileExplorer()));
 
         private readonly IServiceCollection services;
         private IServiceProvider serviceProvider = null!;

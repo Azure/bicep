@@ -19,6 +19,7 @@ using Bicep.LanguageServer.Features.Language.DocumentLink;
 using Bicep.Testing;
 using Bicep.Testing.Dummies;
 using Bicep.Testing.Extensions;
+using Bicep.Testing.Fakes;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
@@ -33,6 +34,22 @@ namespace Bicep.LangServer.UnitTests.Handlers
 #else
         private static string Rooted(string path) => $"/{path}";
 #endif
+        [TestMethod]
+        public async Task Handle_InvalidCacheEnvironmentVariable_ReturnsErrorWithoutAccessingRestorer()
+        {
+            var settings = new BicepEnvironmentSettings(
+                FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.ArtifactCacheDir, "relative/cache")),
+                new InMemoryFileExplorer());
+            var contextFactory = new RemoteArtifactContextFactory(
+                BicepTestConstants.ConfigurationManager, BicepTestConstants.FeatureProviderFactory, settings);
+            var handler = new BicepExternalSourceRequestHandler(StrictMock.Of<IRemoteArtifactRestorer>().Object, contextFactory);
+
+            var response = await handler.Handle(new BicepExternalSourceParams("br:example.azurecr.invalid/foo/bar:v3"), default);
+
+            response.Content.Should().BeNull();
+            response.Error.Should().Be("The BICEP_ARTIFACT_CACHE_DIR environment variable value \"relative/cache\" is not valid. Set it to an absolute path.");
+        }
+
         [TestMethod]
         public async Task InvalidModuleReference_ShouldFail()
         {
@@ -317,7 +334,7 @@ namespace Bicep.LangServer.UnitTests.Handlers
             var referencingFile = BicepTestConstants.DummyBicepFile;
 
             TemplateSpecArtifactReference
-                .TryParse(TemplateSpecArtifactContext.Create(referencingFile.LoadConfiguration(), referencingFile.LoadFeatures()), null, referenceValue)
+                .TryParse(TemplateSpecArtifactContext.Create(referencingFile.LoadConfiguration(), BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap()), null, referenceValue)
                 .IsSuccess(out var reference, out var errorBuilder)
                 .Should()
                 .BeTrue();
@@ -331,7 +348,7 @@ namespace Bicep.LangServer.UnitTests.Handlers
         {
             Uri? entrypointUri = testData.SourceEntrypoint is { } ? PathHelper.FilePathToFileUrl(testData.SourceEntrypoint) : null;
             OciArtifactReference reference = new(
-                OciArtifactContext.Create(BicepTestConstants.DummyBicepFile.LoadConfiguration(), BicepTestConstants.DummyBicepFile.LoadFeatures()),
+                OciArtifactContext.Create(BicepTestConstants.DummyBicepFile.LoadConfiguration(), BicepTestConstants.DummyBicepFile.LoadFeatures(), BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap()),
                 ArtifactType.Module,
                 testData.Registry,
                 testData.Repository,
@@ -421,7 +438,7 @@ namespace Bicep.LangServer.UnitTests.Handlers
 
         #endregion
 
-        private static readonly IRemoteArtifactContextFactory RemoteArtifactContextFactory = new RemoteArtifactContextFactory(BicepTestConstants.ConfigurationManager, BicepTestConstants.FeatureProviderFactory);
+        private static readonly IRemoteArtifactContextFactory RemoteArtifactContextFactory = new RemoteArtifactContextFactory(BicepTestConstants.ConfigurationManager, BicepTestConstants.FeatureProviderFactory, BicepTestConstants.EmptyEnvironmentSettings);
 
         private static (OciArtifactReference, ModuleArtifact) CreateRestoredModule(string referenceValue, SourceArchive? sourceArchive = null, string? mainJson = null)
         {
@@ -462,7 +479,7 @@ namespace Bicep.LangServer.UnitTests.Handlers
                 throw new ArgumentException("Module reference is not fully qualified.");
             }
 
-            return OciArtifactReference.TryParse(ExternalSourceReference.GetOciArtifactContext(remoteArtifactContextFactory), ArtifactType.Module, aliasName, ArtifactSchemes.Br, fullyQualifiedReference[3..]).Unwrap();
+            return OciArtifactReference.TryParse(ExternalSourceReference.GetOciArtifactContext(remoteArtifactContextFactory).Unwrap(), ArtifactType.Module, aliasName, ArtifactSchemes.Br, fullyQualifiedReference[3..]).Unwrap();
         }
     }
 }

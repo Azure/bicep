@@ -4,8 +4,8 @@
 using System.Collections.Immutable;
 using Azure.Core;
 using Azure.Deployments.Core.Definitions.Identifiers;
-using Bicep.Core.Configuration;
 using Bicep.Core;
+using Bicep.Core.Configuration;
 using Bicep.Core.Decompiler.Rewriters;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;

@@ -22,7 +22,7 @@ public class SymbolicNameTests
     [TestCategory(BaselineHelper.BaselineTestCategory)]
     [EmbeddedFilesTestData(@"Files/SymbolicNameTests/ResourceInfo/.*/main\.bicep")]
     public async Task ResourceInfoCodegenEnabled_output_is_valid(EmbeddedFile bicepFile)
-        => await ExamplesTests.RunExampleTest(TestContext, bicepFile, new(TestContext, ResourceInfoCodegenEnabled: true));
+        => await ExamplesTests.RunExampleTest(TestContext, bicepFile, new(ResourceInfoCodegenEnabled: true));
 
     [TestMethod]
     public void Unqualified_names_are_output_correctly()

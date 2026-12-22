@@ -109,7 +109,8 @@ namespace Bicep.LanguageServer.Features.Language.CodeAction
             }
 
             var nodesInRange = SyntaxMatcher.FindNodesSpanningRange(compilationContext.ProgramSyntax, requestStartOffset, requestEndOffset);
-            var codeFixes = GetCodeFixes(semanticModel, nodesInRange);
+            var overlappingDiagnostics = diagnostics.Where(d => OverlapsOrTouchesRequestRange(d, requestStartOffset, requestEndOffset)).ToArray();
+            var codeFixes = GetCodeFixes(semanticModel, nodesInRange, overlappingDiagnostics);
             commandOrCodeActions.AddRange(codeFixes.Select(fix => CreateCodeActionFromFix(documentUri, compilationContext, fix)));
 
             return new(commandOrCodeActions);
@@ -159,11 +160,12 @@ namespace Bicep.LanguageServer.Features.Language.CodeAction
             }
         }
 
-        private static IEnumerable<CodeFix> GetCodeFixes(SemanticModel model, IReadOnlyList<SyntaxBase> matchingNodes)
+        private static IEnumerable<CodeFix> GetCodeFixes(SemanticModel model, IReadOnlyList<SyntaxBase> matchingNodes, IReadOnlyList<IDiagnostic> overlappingDiagnostics)
         {
             ICodeFixProvider[] providers = [
                 .. GetDecoratorCodeFixProviders(model),
                 new ExpressionAndTypeExtractor(model),
+                new UndefinedSymbolCodeFixProvider(overlappingDiagnostics),
                 new MultilineStringCodeFixProvider(),
             ];
 

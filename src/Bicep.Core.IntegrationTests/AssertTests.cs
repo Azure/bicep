@@ -18,7 +18,7 @@ namespace Bicep.Core.IntegrationTests
         public TestContext? TestContext { get; set; }
 
         private ServiceBuilder ServicesWithAsserts => new ServiceBuilder()
-            .WithFeatureOverrides(new(TestContext, AssertsEnabled: true));
+            .WithArtifactCache(TestContext).WithFeatureOverrides(new(AssertsEnabled: true));
 
         [TestMethod]
         public void Asserts_are_disabled_unless_feature_is_enabled()

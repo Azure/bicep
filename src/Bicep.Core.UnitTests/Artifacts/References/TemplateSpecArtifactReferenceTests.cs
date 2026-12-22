@@ -67,7 +67,7 @@ namespace Bicep.Core.UnitTests.Artifacts.References
         [TestMethod]
         public void TryParse_InvalidReference_ReturnsFalseAndSetsFailureBuilder(string rawValue)
         {
-            TemplateSpecArtifactReference.TryParse(TemplateSpecArtifactContext.Create(DummyReferencingFile.LoadConfiguration(), DummyReferencingFile.LoadFeatures()), null, rawValue).IsSuccess(out var parsed, out var failureBuilder).Should().BeFalse();
+            TemplateSpecArtifactReference.TryParse(TemplateSpecArtifactContext.Create(DummyReferencingFile.LoadConfiguration(), BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap()), null, rawValue).IsSuccess(out var parsed, out var failureBuilder).Should().BeFalse();
 
             parsed.Should().BeNull();
             failureBuilder!.Should().NotBeNull();
@@ -234,7 +234,7 @@ namespace Bicep.Core.UnitTests.Artifacts.References
 
         private static TemplateSpecArtifactReference Parse(string rawValue)
         {
-            TemplateSpecArtifactReference.TryParse(TemplateSpecArtifactContext.Create(DummyReferencingFile.LoadConfiguration(), DummyReferencingFile.LoadFeatures()), null, rawValue).IsSuccess(out var parsed, out var failureBuilder).Should().BeTrue();
+            TemplateSpecArtifactReference.TryParse(TemplateSpecArtifactContext.Create(DummyReferencingFile.LoadConfiguration(), BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap()), null, rawValue).IsSuccess(out var parsed, out var failureBuilder).Should().BeTrue();
 
             parsed.Should().NotBeNull();
             failureBuilder!.Should().BeNull();

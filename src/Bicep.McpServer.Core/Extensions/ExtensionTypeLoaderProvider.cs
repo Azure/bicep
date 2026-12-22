@@ -10,31 +10,25 @@ using Bicep.Core.Artifacts.References;
 using Bicep.Core.Artifacts.Restore;
 using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
-using Bicep.Core.Features;
 using Bicep.Core.TypeSystem;
-using Bicep.IO.Abstraction;
 
 namespace Bicep.McpServer.Core.Extensions;
 
 public class ExtensionTypeLoaderProvider
 {
     private readonly IRemoteArtifactRestorer restorer;
-    private readonly IFeatureProvider featureProvider;
+    private readonly BicepEnvironmentSettings environmentSettings;
 
     private readonly ConcurrentDictionary<string, ITypeLoader> loaderCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, IReadOnlyList<string>> tagCache = new(StringComparer.OrdinalIgnoreCase);
 
     public ExtensionTypeLoaderProvider(
         IRemoteArtifactRestorer restorer,
-        IFeatureProviderFactory featureProviderFactory)
+        BicepEnvironmentSettings environmentSettings)
     {
         this.restorer = restorer;
 
-        // The dummy path is never opened or read — it's only used by GetFeatureProvider to resolve
-        // the nearest bicepconfig.json (none is found, so built-in defaults are used).
-        // We only need the resulting IFeatureProvider for its CacheRootDirectory (~/.bicep).
-        this.featureProvider = featureProviderFactory.GetFeatureProvider(
-            IOUri.FromFilePath(Path.Combine(Path.GetTempPath(), "dummy.bicep")));
+        this.environmentSettings = environmentSettings;
     }
 
     /// <summary>
@@ -79,6 +73,11 @@ public class ExtensionTypeLoaderProvider
     /// <param name="tag">The version tag (e.g., "1.0.0").</param>
     public async Task<ITypeLoader> GetTypeLoaderAsync(WellKnownExtension extension, string tag)
     {
+        if (!environmentSettings.ArtifactCacheDirectory.IsSuccess(out var cacheDirectory, out var diagnostic))
+        {
+            throw new InvalidOperationException(diagnostic.Message);
+        }
+
         var cacheKey = $"{extension.OciReference}:{tag}";
 
         if (loaderCache.TryGetValue(cacheKey, out var cached))
@@ -87,7 +86,7 @@ public class ExtensionTypeLoaderProvider
         }
 
         var reference = new OciArtifactReference(
-            OciArtifactContext.Create(BicepConfiguration.BuiltIn, featureProvider), ArtifactType.Extension,
+            new OciArtifactContext(BicepConfiguration.BuiltIn.Cloud, cacheDirectory, BicepConfiguration.BuiltIn.ExperimentalFeaturesEnabled.OciEnabled), ArtifactType.Extension,
             extension.Registry, extension.Repository, tag, digest: null);
 
         // RestoreAsync is a no-op if already cached on disk

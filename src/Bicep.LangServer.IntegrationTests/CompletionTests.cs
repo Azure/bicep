@@ -102,7 +102,7 @@ namespace Bicep.LangServer.IntegrationTests.Completions
             ServerWithResourceTypedParamsEnabled.Initialize(
                 async () => await MultiFileLanguageServerHelper.StartLanguageServer(
                     testContext,
-                    services => services.WithFeatureOverrides(new(testContext, ResourceTypedParamsAndOutputsEnabled: true))
+                    services => services.WithArtifactCache(testContext).WithFeatureOverrides(new(ResourceTypedParamsAndOutputsEnabled: true))
                         .WithNamespaceProvider(BuiltInTestTypes.Create())));
         }
 
@@ -2130,7 +2130,7 @@ extension kubernetes with {
             // prove that authoring the `with { … }` clause doesn't require the latter flag.
             using var helper = await MultiFileLanguageServerHelper.StartLanguageServer(
                 TestContext,
-                services => services.WithFeatureOverrides(new(TestContext, AzExtensionConfigEnabled: true)));
+                services => services.WithArtifactCache(TestContext).WithFeatureOverrides(new(AzExtensionConfigEnabled: true)));
 
             // Property-key completion inside the with-clause body should suggest `providers`.
             {

@@ -14,7 +14,7 @@ namespace Bicep.Core.IntegrationTests
     public class TestFrameworkTests
     {
         private ServiceBuilder ServicesWithTestFramework => new ServiceBuilder()
-            .WithFeatureOverrides(new(TestContext, TestFrameworkEnabled: true));
+            .WithArtifactCache(TestContext).WithFeatureOverrides(new(TestFrameworkEnabled: true));
 
         [NotNull]
         public TestContext? TestContext { get; set; }

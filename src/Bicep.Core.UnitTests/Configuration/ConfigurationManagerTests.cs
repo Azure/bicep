@@ -832,7 +832,6 @@ namespace Bicep.Core.UnitTests.Configuration
                           }
                         }
                       },
-                      "cacheRootDirectory": "/home/username/.bicep/cache",
                       "experimentalFeaturesWarning": false,
                       "experimentalFeaturesEnabled": {
                         "ociEnabled": false
@@ -947,7 +946,6 @@ namespace Bicep.Core.UnitTests.Configuration
                       }
                     }
                   },
-                  "cacheRootDirectory": "/home/username/.bicep/cache",
                   "experimentalFeaturesWarning": false,
                   "experimentalFeaturesEnabled": {
                     "ociEnabled": false,

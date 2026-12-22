@@ -11,6 +11,7 @@ using Bicep.Core.UnitTests.FileSystem;
 using Bicep.Core.UnitTests.Mock;
 using Bicep.Core.UnitTests.Utils;
 using Bicep.IO.Abstraction;
+using Bicep.IO.InMemory;
 using Bicep.LangServer.IntegrationTests.Helpers;
 using Bicep.LanguageServer.Extensions;
 using Bicep.Testing.IO;
@@ -275,6 +276,9 @@ param requiredInput string
         bicepFileHandleMock.Setup(x => x.GetParent()).Returns(directoryHandleMock.Object);
 
         var fileExplorerMock = StrictMock.Of<IFileExplorer>();
+        var cacheFileExplorer = new InMemoryFileExplorer();
+        fileExplorerMock.Setup(x => x.GetDirectory(It.IsAny<IOUri>()))
+            .Returns((IOUri uri) => cacheFileExplorer.GetDirectory(uri));
         fileExplorerMock.Setup(x => x.GetFile(It.IsAny<IOUri>()))
             .Returns(bicepFileHandleMock.Object);
 

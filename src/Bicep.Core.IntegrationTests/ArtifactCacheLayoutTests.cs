@@ -2,14 +2,17 @@
 // Licensed under the MIT License.
 
 using System.Security.Cryptography;
+using System.Text.Json;
 using Bicep.Core.Artifacts.Codecs;
 using Bicep.Core.Artifacts.Packages;
+using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;
 using Bicep.Core.Features;
 using Bicep.Core.Samples;
 using Bicep.IO.Abstraction;
 using Bicep.Testing;
+using Bicep.Testing.Fakes;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -38,6 +41,104 @@ public class ArtifactCacheLayoutTests
         """;
 
     private readonly TestExternalArtifactManager artifactManager = new();
+
+    [TestMethod]
+    [DataRow("extension './local.tgz'")]
+    [DataRow("extension 'br:mcr.microsoft.com/bicep/extensions/remote/v1:1.2.3'")]
+    [DataRow("module registry 'br:mockregistry.io/test/module:v1' = {}")]
+    [DataRow("module spec 'ts:00000000-0000-0000-0000-000000000000/Test-RG/Test-TS:V1.0' = {}")]
+    public async Task Compile_InvalidCacheEnvironmentVariable_ReportsErrorWithoutWritingToDefaultCache(string source)
+    {
+        var compiler = this.CreateCompiler();
+        var homeUri = compiler.FileSet.GetUri("home");
+        var environment = (FakeEnvironment.Default with { HomeDirectory = homeUri.GetFilePath() })
+            .WithVariables((BicepEnvironmentVariables.ArtifactCacheDir, "relative/cache"));
+        compiler.ConfigureServices(services => services.AddSingleton<IEnvironment>(environment));
+        var localPackage = await LocalExtensionArtifactCodec.Encode(new ExtensionArtifactPackage(
+            MockExtensionFactory.CreateMockExtWithNoConfigType("local").TypesTgzData, []));
+
+        var result = await compiler.Compile(
+            ("main.bicep", source),
+            ("local.tgz", localPackage));
+
+        result.Diagnostics.Where(x => x.Level == DiagnosticLevel.Error)
+            .Should().NotBeEmpty().And.OnlyContain(x => x.Code == "BCP469");
+        compiler.GetService<BicepEnvironmentSettings>().ArtifactCacheDirectory.IsSuccess(out var cacheDirectory).Should().BeFalse();
+        cacheDirectory.Should().BeNull();
+        compiler.FileSet.FileExplorer.GetDirectory(homeUri).GetDirectory(".bicep").Exists().Should().BeFalse();
+    }
+
+    [TestMethod]
+    public async Task Compile_UnresolvableHomeDirectory_ReportsErrorWithoutWritingToRootCache()
+    {
+        var compiler = this.CreateCompiler()
+            .ConfigureServices(services => services.ReplaceSingleton<IEnvironment>(FakeEnvironment.Default with { HomeDirectory = "" }));
+
+        var result = await compiler.Compile("module registry 'br:mockregistry.io/test/module:v1' = {}");
+
+        result.Diagnostics.Where(x => x.Level == DiagnosticLevel.Error)
+            .Should().NotBeEmpty().And.OnlyContain(x => x.Code == "BCP477");
+        compiler.GetService<BicepEnvironmentSettings>().ArtifactCacheDirectory.IsSuccess().Should().BeFalse();
+        compiler.FileSet.FileExplorer.GetDirectory(IOUri.FromFilePath("/.bicep")).Exists().Should().BeFalse();
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Compile_RemovedCacheSettings_UsesProcessCacheForAllArtifactKinds(bool setEnvironmentVariable)
+    {
+        var compiler = this.CreateCompiler();
+        var homePath = compiler.FileSet.GetUri("home").GetFilePath();
+        var environmentCachePath = compiler.FileSet.GetUri("process-cache").GetFilePath();
+        var repositoryCacheUri = compiler.FileSet.GetUri("repository-cache");
+        var baseCacheUri = compiler.FileSet.GetUri("base-cache");
+        var environment = (FakeEnvironment.Default with { HomeDirectory = homePath })
+            .WithVariables((BicepEnvironmentVariables.ArtifactCacheDir, setEnvironmentVariable ? environmentCachePath : null));
+        compiler.ConfigureServices(services => services.AddSingleton<IEnvironment>(environment));
+
+        var architecture = SupportedArchitectures.TryGetCurrent() ??
+            throw new AssertInconclusiveException("Extension binaries are not supported on this platform.");
+        var binary = BinaryData.FromString("test extension binary");
+        var localPackage = await LocalExtensionArtifactCodec.Encode(new ExtensionArtifactPackage(
+            MockExtensionFactory.CreateMockExtWithNoConfigType("local").TypesTgzData, [new(architecture, binary)]));
+        var remoteExtension = MockExtensionFactory.CreateMockExtWithNoConfigType("remote");
+        await this.artifactManager.PublishExtension(remoteExtension);
+        await this.artifactManager.PublishRegistryModule("br:mockregistry.io/test/module:v1", "output value string = 'test'");
+        this.artifactManager.UpsertTemplateSpec(TemplateSpecId, TemplateSpecContent);
+
+        var result = await compiler.Compile(
+            ("main.bicep", $$"""
+                extension './local.tgz'
+                extension '{{remoteExtension.ExtensionRepoReference}}'
+                module registry 'br:mockregistry.io/test/module:v1' = {}
+                module spec 'ts:00000000-0000-0000-0000-000000000000/Test-RG/Test-TS:V1.0' = {}
+                """),
+            ("local.tgz", localPackage),
+            ("bicepconfig.json", $$"""
+                {
+                  "extends": "./base.json",
+                  "cacheRootDirectory": {{JsonSerializer.Serialize(repositoryCacheUri.GetFilePath())}}
+                }
+                """),
+            ("base.json", $$"""{ "cacheRootDirectory": {{JsonSerializer.Serialize(baseCacheUri.GetFilePath())}} }"""));
+
+        result.Diagnostics.Where(x => x.Level == DiagnosticLevel.Error).Should().BeEmpty();
+        result.Diagnostics.Count(x => x.Code == "BCP476").Should().Be(2);
+        var cacheRoot = GetCacheRoot(compiler);
+        var expectedCacheUri = IOUri.FromFilePath(setEnvironmentVariable ? environmentCachePath : Path.Combine(homePath, ".bicep"));
+        cacheRoot.Uri.Should().Be(compiler.FileSet.FileExplorer.GetDirectory(expectedCacheUri).Uri);
+
+        var localDigest = $"sha256_{Convert.ToHexString(SHA256.HashData(localPackage.ToArray())).ToLowerInvariant()}";
+        cacheRoot.GetFile($"local/{localDigest}/extension.bin").TryReadBinaryData().Unwrap().ToArray().Should().Equal(binary.ToArray());
+        GetCachedFiles(compiler).Should().Contain([
+            $"local/{localDigest}/types.tgz",
+            "br/mockregistry.io/test$module/v1$/main.json",
+            "br/mcr.microsoft.com/bicep$extensions$remote$v1/1.2.3$/types.tgz",
+            "ts/00000000-0000-0000-0000-000000000000/test-rg/test-ts/v1.0/main.json",
+        ]);
+        compiler.FileSet.FileExplorer.GetDirectory(repositoryCacheUri).Exists().Should().BeFalse();
+        compiler.FileSet.FileExplorer.GetDirectory(baseCacheUri).Exists().Should().BeFalse();
+    }
 
     [TestMethod]
     public async Task Restored_artifacts_are_cached_at_the_expected_paths()
@@ -123,7 +224,7 @@ public class ArtifactCacheLayoutTests
         .ConfigureServices(services => services.AddExternalArtifactManager(this.artifactManager));
 
     private static IDirectoryHandle GetCacheRoot(TestCompiler compiler) =>
-        compiler.GetService<IFeatureProviderFactory>().GetFeatureProvider(compiler.FileSet.GetUri("main.bicep")).CacheRootDirectory;
+        compiler.GetService<BicepEnvironmentSettings>().ArtifactCacheDirectory.Unwrap();
 
     // The "lock" files are left out: whether they remain after the lock is released depends on the file system.
     private static IEnumerable<string> GetCachedFiles(TestCompiler compiler)

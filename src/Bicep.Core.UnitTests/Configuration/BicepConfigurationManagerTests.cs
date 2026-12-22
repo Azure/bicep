@@ -381,7 +381,6 @@ namespace Bicep.Core.UnitTests.Configuration
         [DataRow("""[]""", "BCP273", "The configuration must be a JSON object")]
         [DataRow("""{ "extends": 5 }""", "BCP453", "must be a string containing a relative path")]
         [DataRow("""{ "experimentalFeaturesWarning": "yes" }""", "BCP273", "The \"experimentalFeaturesWarning\" property has an invalid value")]
-        [DataRow("""{ "cacheRootDirectory": 5 }""", "BCP273", "The \"cacheRootDirectory\" property has an invalid value")]
         [DataRow("""{ "bicep": "1.0" }""", "BCP273", "The \"bicep\" property has an invalid value")]
         [DataRow("""{ "bicep": { "version": 1 } }""", "BCP273", "The \"bicep.version\" property has an invalid value")]
         [DataRow("""{ "cloud": [] }""", "BCP273", "The \"cloud\" property has an invalid value")]
@@ -406,7 +405,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 ("bicepconfig.json", contents));
 
             var chain = GetChain(fileSet);
-            // A deprecated setting also gives a warning, so look for the single error.
+            // A removed setting also gives a warning, so look for the single error.
             var diagnostic = chain.GetEffectiveConfiguration().GetDiagnostics().Should().ContainSingle(x => x.Level == DiagnosticLevel.Error).Subject;
 
             chain.GetEffectiveConfiguration().IsBuiltIn.Should().BeTrue();
@@ -1360,15 +1359,61 @@ namespace Bicep.Core.UnitTests.Configuration
             var configuration = chain.GetEffectiveConfiguration();
 
             configuration.IsBuiltIn.Should().BeFalse();
-            configuration.CacheRootDirectory.Should().Be("/leaf/cache");
-            configuration.GetDiagnostics().Should().HaveCount(2).And.OnlyContain(x => x.Code == "BCP468" && x.Level == DiagnosticLevel.Warning);
+            configuration.ToUtf8Json().Should().NotContain("cacheRootDirectory");
+            configuration.GetDiagnostics().Should().HaveCount(2).And.OnlyContain(x => x.Code == "BCP476" && x.Level == DiagnosticLevel.Warning);
 
             foreach (var file in new[] { "bicepconfig.json", "base/bicepconfig.base.json" })
             {
                 var fileUri = fileSet.GetUri(file);
                 chain.EnumerateDiagnosticsPerFile().Single(entry => entry.Key.Equals(fileUri)).Value.Should().ContainSingle().Which.Message.Should().Be(
-                    $"The \"cacheRootDirectory\" property in the Bicep configuration file \"{fileUri}\" is deprecated. Set the BICEP_ARTIFACT_CACHE_DIR environment variable instead.");
+                    $"The \"cacheRootDirectory\" property in the Bicep configuration file \"{fileUri}\" is no longer supported and is ignored. Set the BICEP_ARTIFACT_CACHE_DIR environment variable instead.");
             }
+        }
+
+        [TestMethod]
+        [DataRow("../missing.json", "BCP272")]
+        [DataRow("../bicepconfig.json", "BCP454")]
+        public void GetConfigurationChain_RemovedCacheSettingInFailedChain_PreservesErrorAndWarnings(string extends, string expectedErrorCode)
+        {
+            var fileSet = InMemoryTestFileSet.Create(
+                ("main.bicep", ""),
+                ("bicepconfig.json", """{ "extends": "./base/bicepconfig.base.json", "cacheRootDirectory": "/leaf/cache" }"""),
+                ("base/bicepconfig.base.json", $$"""{ "extends": "{{extends}}", "cacheRootDirectory": "/base/cache" }"""));
+
+            var chain = GetChain(fileSet);
+            var configuration = chain.GetEffectiveConfiguration();
+
+            configuration.IsBuiltIn.Should().BeTrue();
+            var diagnostics = configuration.GetDiagnostics().ToArray();
+            diagnostics.Should().HaveCount(3);
+            diagnostics.Should().ContainSingle(x => x.Level == DiagnosticLevel.Error).Which.Code.Should().Be(expectedErrorCode);
+
+            foreach (var file in new[] { "bicepconfig.json", "base/bicepconfig.base.json" })
+            {
+                var fileUri = fileSet.GetUri(file);
+                var warning = chain.EnumerateDiagnosticsPerFile().Single(entry => entry.Key.Equals(fileUri)).Value
+                    .Should().ContainSingle(x => x.Level == DiagnosticLevel.Warning).Which;
+                warning.Code.Should().Be("BCP476");
+                warning.Message.Should().Contain(fileUri.ToString()).And.Contain("no longer supported and is ignored");
+            }
+        }
+
+        [TestMethod]
+        [DataRow("5")]
+        [DataRow("null")]
+        [DataRow("""{ "path": "cache" }""")]
+        public void GetConfigurationChain_RemovedCacheSetting_IgnoresValueAndPreservesOtherSettings(string value)
+        {
+            var fileSet = InMemoryTestFileSet.Create(
+                ("main.bicep", ""),
+                ("bicepconfig.json", $$"""{ "cacheRootDirectory": {{value}}, "experimentalFeaturesWarning": true }"""));
+
+            var configuration = GetChain(fileSet).GetEffectiveConfiguration();
+
+            configuration.ExperimentalFeaturesWarning.Should().BeTrue();
+            configuration.ToUtf8Json().Should().NotContain("cacheRootDirectory");
+            configuration.GetDiagnostics().Should().ContainSingle().Which.Should().Match<Diagnostic>(
+                diagnostic => diagnostic.Code == "BCP476" && diagnostic.Level == DiagnosticLevel.Warning);
         }
 
         [TestMethod]
@@ -1382,7 +1427,7 @@ namespace Bicep.Core.UnitTests.Configuration
                 fileSet.FileExplorer,
                 BicepTestConstants.TestCloudTrustPolicy,
                 new ExplicitConfigurationContext(),
-                new BicepEnvironmentSettings(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.ArtifactCacheDir, "relative/cache"))));
+                new BicepEnvironmentSettings(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.ArtifactCacheDir, "relative/cache")), fileSet.FileExplorer));
 
             foreach (var sourceFile in new[] { "main.bicep", "other/main.bicep" })
             {
