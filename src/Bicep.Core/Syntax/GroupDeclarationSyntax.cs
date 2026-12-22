@@ -36,6 +36,18 @@ public class GroupDeclarationSyntax : StatementSyntax, ITopLevelNamedDeclaration
 
     public SyntaxBase Value { get; }
 
+    internal IEnumerable<GroupDeclarationSyntax> SelfAndDescendants()
+    {
+        yield return this;
+        foreach (var child in TryGetBody()?.Children.OfType<GroupDeclarationSyntax>() ?? [])
+        {
+            foreach (var group in child.SelfAndDescendants())
+            {
+                yield return group;
+            }
+        }
+    }
+
     public override void Accept(ISyntaxVisitor visitor) => visitor.VisitGroupDeclarationSyntax(this);
 
     public override TextSpan Span => TextSpan.Between(LeadingNodes.FirstOrDefault() ?? Keyword, Value);

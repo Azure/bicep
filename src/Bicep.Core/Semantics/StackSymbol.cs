@@ -20,7 +20,13 @@ public class StackSymbol : DeclaredSymbol
 
     public GroupDeclarationSyntax? DeclaringGroup { get; }
 
-    public string SymbolicName => DeclaringGroup is { } group ? $"{group.Name.IdentifierName}::{Name}" : Name;
+    internal IEnumerable<GroupDeclarationSyntax> Groups => DeclaringGroup is { } group
+        ? Context.Binder.GetAllAncestors<GroupDeclarationSyntax>(group).Append(group)
+        : [];
+
+    internal IEnumerable<ForSyntax> GroupLoops => Groups.Select(group => group.Value).OfType<ForSyntax>();
+
+    public string SymbolicName => string.Join("::", Groups.Select(group => group.Name.IdentifierName).Append(Name));
 
     public override void Accept(SymbolVisitor visitor) => visitor.VisitStackSymbol(this);
 
@@ -37,7 +43,7 @@ public class StackSymbol : DeclaredSymbol
         }
     }
 
-    public bool IsCollection => this.Type is ArrayType || DeclaringGroup?.Value is ForSyntax;
+    public bool IsCollection => this.Type is ArrayType || GroupLoops.Any();
 
     public ModuleType? TryGetModuleType() => ModuleType.TryUnwrap(this.Type);
 

@@ -7,7 +7,6 @@ using Azure.Deployments.Core.Exceptions;
 using Azure.Deployments.Templates.Expressions;
 using Azure.Deployments.Templates.Extensions;
 using Bicep.Core.Diagnostics;
-using Bicep.Core.Emit;
 using Bicep.Core.Intermediate;
 using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
@@ -15,13 +14,15 @@ using Bicep.Core.Syntax;
 using Bicep.Core.TypeSystem;
 using Newtonsoft.Json.Linq;
 
-namespace Bicep.Core.Analyzers.Linter.Rules.Orchestration1P;
+namespace Bicep.Core.Emit;
 
-internal sealed class OrchestrationEvaluator
+internal sealed partial class OrchestrationEvaluator
 {
     internal record Instance(StackSymbol Stack, int Index, string? Region, SyntaxBase? Input, JObject? Labels, JObject? Inputs, ImmutableArray<string> Dependencies, ImmutableArray<string> Collections)
     {
-        public string Name => Stack.IsCollection ? $"{Stack.SymbolicName}[{Index}]" : Stack.SymbolicName;
+        public required string Name { get; init; }
+        public required string InnerPath { get; init; }
+        public ImmutableArray<string> LocalCollections { get; init; } = [];
     }
 
     internal record DependencyGraph(ImmutableArray<Instance> Regional, ImmutableArray<Instance> PostRegional);
@@ -68,15 +69,17 @@ internal sealed class OrchestrationEvaluator
 
     private static bool IsRollout(RuleSymbol rule) => rule.DeclaringRule.TypeString?.TryGetLiteralValue() == "StagedRollout";
 
+    private readonly EmitterContext emitter;
     private readonly ExpressionConverter converter;
     private readonly TemplateExpressionEvaluationHelper context;
     private readonly Dictionary<string, JToken> variables = new(LanguageConstants.IdentifierComparer);
     private SyntaxBase? input;
     private bool incomplete;
 
-    private OrchestrationEvaluator(SemanticModel orchestration, SemanticModel parameters)
+    internal OrchestrationEvaluator(SemanticModel orchestration, SemanticModel parameters)
     {
-        converter = new(new EmitterContext(orchestration));
+        emitter = new(orchestration);
+        converter = new(emitter);
         context = new()
         {
             OnGetParameter = (name, _) =>
@@ -112,7 +115,7 @@ internal sealed class OrchestrationEvaluator
     private Topology Expand(SemanticModel orchestration, SyntaxBase fallback)
     {
         var rollout = orchestration.Root.RuleDeclarations.FirstOrDefault(IsRollout);
-        var instances = orchestration.Root.AllStackDeclarations.SelectMany(Evaluate).ToImmutableArray();
+        var instances = EvaluateTopology(orchestration, null);
         var graph = incomplete || instances.Any(i => string.IsNullOrWhiteSpace(i.Region)) ? null : Classify(instances);
         if (rollout is null || graph is null || instances.Any(i => i.Labels is null))
         {
@@ -134,10 +137,7 @@ internal sealed class OrchestrationEvaluator
             return new(instances, graph, null, fallback);
         }
 
-        variables[SelectorStacks] = new JArray(instances.Select(i => new JObject
-        {
-            ["name"] = i.Name, ["region"] = i.Region, ["labels"] = i.Labels,
-        }));
+        SetSelectorInstances(instances);
         input = null;
         if (fallback == orchestration.Root.Syntax)
         {
@@ -147,16 +147,15 @@ internal sealed class OrchestrationEvaluator
         return new(instances, graph, evaluated, input ?? fallback);
     }
 
-    private static DependencyGraph? Classify(ImmutableArray<Instance> instances)
-    {
-        var active = instances.ToDictionary(s => s.Name, StringComparer.Ordinal);
-        var collections = instances.ToLookup(s => s.Stack.SymbolicName, s => s.Name, StringComparer.Ordinal);
-        var stacks = instances.Select(s => s with
+    private void SetSelectorInstances(ImmutableArray<Instance> instances) =>
+        variables[SelectorStacks] = new JArray(instances.Select(i => new JObject
         {
-            // Conditional prerequisites contribute only their active instances.
-            Dependencies = [.. s.Dependencies.Where(active.ContainsKey)
-                .Concat(s.Collections.SelectMany(name => collections[name])).Distinct(StringComparer.Ordinal)],
-        }).ToArray();
+            ["name"] = i.Name, ["region"] = i.Region, ["labels"] = i.Labels,
+        }));
+
+    private static DependencyGraph? Classify(ImmutableArray<Instance> stacks)
+    {
+        var active = stacks.ToDictionary(s => s.Name, StringComparer.Ordinal);
         var pending = stacks.ToDictionary(s => s.Name, s => s.Dependencies.Length, StringComparer.Ordinal);
         var dependents = stacks.SelectMany(s => s.Dependencies.Select(d => (Dependency: d, Stack: s)))
             .ToLookup(pair => pair.Dependency, pair => pair.Stack, StringComparer.Ordinal);
@@ -199,90 +198,22 @@ internal sealed class OrchestrationEvaluator
                 : base.ReplaceObjectPropertyExpression(expression);
     }
 
-    private IEnumerable<Instance> Evaluate(StackSymbol stack)
-    {
-        // Use the emitter's combined group/stack loop and condition, without emitting child templates.
-        if (converter.ConvertToIntermediateExpression(stack.DeclaringStack) is not DeclaredStackExpression declaration)
-        {
-            yield break;
-        }
-
-        var loop = declaration.Body as ForLoopExpression;
-        var body = loop?.Body ?? declaration.Body;
-        var condition = body as ConditionExpression;
-        if ((condition?.Body ?? body) is not ObjectExpression properties)
-        {
-            yield break;
-        }
-
-        var region = properties.Properties.FirstOrDefault(p => p.HasKeyText("region"))?.Value;
-        input = null;
-        var count = 1;
-        if (loop is not null)
-        {
-            if (TryEvaluate(loop.Expression) is not JArray items)
-            {
-                incomplete = true;
-                yield break;
-            }
-            count = items.Count;
-        }
-
-        var source = input;
-        var elements = source is ArraySyntax array && loop?.Expression is ParametersReferenceExpression
-            ? array.Items.ToArray() : [];
-        for (var i = 0; i < count; i++)
-        {
-            var index = new LoopIndex(i);
-            if (condition is not null)
-            {
-                var active = TryEvaluate(index.Apply(condition.Expression));
-                if (active is not JValue { Value: true })
-                {
-                    incomplete |= active is not JValue { Value: false };
-                    continue;
-                }
-            }
-
-            input = elements.ElementAtOrDefault(i)?.Value ?? source;
-            var value = region is null ? JValue.CreateNull() : TryEvaluate(index.Apply(region));
-            // Unknown regions still belong to active stacks. Reserve null for deferred region checks.
-            var resolvedRegion = value is null ? null : value.Type == JTokenType.String ? value.Value<string>() : string.Empty;
-            var regionInput = input;
-            JObject? EvaluateObject(string key) => properties.Properties.FirstOrDefault(p => p.HasKeyText(key)) is { } property
-                ? TryEvaluate(index.Apply(property.Value)) as JObject : new JObject();
-
-            var labels = EvaluateObject("labels");
-            var inputs = EvaluateObject("inputs");
-            var dependencies = ImmutableArray.CreateBuilder<string>();
-            var collections = ImmutableArray.CreateBuilder<string>();
-            foreach (var reference in declaration.DependsOn.Select(d => d.Reference).OfType<StackReferenceExpression>())
-            {
-                var name = reference.Stack.SymbolicName;
-                if (!reference.Stack.IsCollection)
-                {
-                    dependencies.Add(name);
-                }
-                else if (reference.IndexContext is null)
-                {
-                    collections.Add(name);
-                }
-                else if (TryEvaluate(index.Apply(reference.IndexContext.Index)) is JValue { Type: JTokenType.Integer } target)
-                {
-                    dependencies.Add($"{name}[{target}]");
-                }
-                else
-                {
-                    incomplete = true;
-                }
-            }
-            yield return new(stack, i, resolvedRegion,
-                regionInput, labels, inputs, dependencies.ToImmutable(), collections.ToImmutable());
-        }
-    }
 
     private JToken EvaluateValue(Expression expression)
     {
+        if (expression is ObjectExpression obj)
+        {
+            var result = new JObject();
+            foreach (var property in obj.Properties)
+            {
+                result.Add(EvaluateValue(property.Key).ToString(), EvaluateValue(property.Value));
+            }
+            return result;
+        }
+        if (expression is ArrayExpression array)
+        {
+            return new JArray(array.Items.Select(EvaluateValue));
+        }
         if (expression is ForLoopExpression loop)
         {
             if (EvaluateValue(loop.Expression) is not JArray items)
@@ -299,7 +230,29 @@ internal sealed class OrchestrationEvaluator
             return values;
         }
 
-        return converter.ConvertExpression(expression).EvaluateExpression(context.EvaluationContext);
+        return converter.ConvertExpression(new InlineFunctions(converter).Apply(expression)).EvaluateExpression(context.EvaluationContext);
+    }
+
+    private sealed class InlineFunctions(ExpressionConverter converter) : ExpressionRewriteVisitor
+    {
+        public Expression Apply(Expression expression) => Replace(expression);
+
+        public override Expression ReplaceUserDefinedFunctionCallExpression(UserDefinedFunctionCallExpression expression)
+        {
+            if (converter.ConvertToIntermediateExpression(expression.Symbol.DeclaringSyntax) is not DeclaredFunctionExpression { Lambda: LambdaExpression lambda })
+            {
+                throw new ExpressionException("Cannot evaluate orchestration function.");
+            }
+            var arguments = lambda.Parameters.Zip(expression.Parameters).ToDictionary(pair => pair.First, pair => pair.Second, LanguageConstants.IdentifierComparer);
+            return Replace(new BindArguments(arguments).Apply(lambda.Body));
+        }
+    }
+
+    private sealed class BindArguments(Dictionary<string, Expression> arguments) : ExpressionRewriteVisitor
+    {
+        public Expression Apply(Expression expression) => Replace(expression);
+        public override Expression ReplaceLambdaVariableReferenceExpression(LambdaVariableReferenceExpression expression) =>
+            expression.IsFunctionLambda ? arguments[expression.Variable.Name] : expression;
     }
 
     private JToken? TryEvaluate(Expression expression)

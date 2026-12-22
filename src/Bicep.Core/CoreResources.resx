@@ -688,13 +688,13 @@
     <value>Components '{0}' and '{1}' have the same deployment-stack name. Choose distinct names ignoring case.</value>
   </data>
   <data name="StackRegionRuleDescription" xml:space="preserve">
-    <value>First-party orchestration requires a non-empty region and at most one instance of each component declaration per region.</value>
+    <value>Explicit regions must be non-empty and unique per component declaration and inner group position.</value>
   </data>
   <data name="StackRegionRequired" xml:space="preserve">
     <value>Component '{0}' requires a non-empty deployment region.</value>
   </data>
   <data name="StackRegionDuplicate" xml:space="preserve">
-    <value>Instances {1} and {2} of component '{0}' target the same region. Each instance of this declaration must target a distinct region.</value>
+    <value>Instances {1} and {2} of component '{0}' target the same region. Use distinct regions for each outer iteration.</value>
   </data>
   <data name="StacksExtensibilityCompatibilityRuleDescription" xml:space="preserve">
     <value>Extensibility for deployments has additional constraints for Deployment stack deployments.</value>

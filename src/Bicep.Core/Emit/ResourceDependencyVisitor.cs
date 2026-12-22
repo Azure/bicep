@@ -170,9 +170,9 @@ namespace Bicep.Core.Emit
                     return;
 
                 case StackSymbol stackSymbol:
-                    var groupInstanceReference = stackSymbol.DeclaringGroup is { Value: ForSyntax } group &&
+                    var groupInstanceReference = stackSymbol.GroupLoops.LastOrDefault() is { } loop &&
                         currentDeclaration is StackSymbol currentStack &&
-                        ReferenceEquals(currentStack.DeclaringGroup, group) &&
+                        ReferenceEquals(currentStack.GroupLoops.LastOrDefault(), loop) &&
                         stackSymbol.DeclaringStack.Value is not ForSyntax;
                     currentResourceDependencies.Add(new(stackSymbol, GetIndexExpression(syntax, stackSymbol.IsCollection), GroupInstanceReference: groupInstanceReference));
                     return;

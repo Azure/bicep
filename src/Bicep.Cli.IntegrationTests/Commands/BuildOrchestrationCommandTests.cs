@@ -117,7 +117,7 @@ public class BuildOrchestrationCommandTests : TestBase
     }
 
     [TestMethod]
-    [DataRow("", "{}", "", "requires a non-empty deployment region")]
+    [DataRow("", "{}", "", null)]
     [DataRow("", "{ region: '' }", "", "requires a non-empty deployment region")]
     [DataRow("param location string", "{ region: location }", "param location = ' '", "requires a non-empty deployment region")]
     [DataRow("param locations string[] = ['a', 'a']", "[for r in locations: { region: r }]", "", "target the same region")]
@@ -522,9 +522,13 @@ public class BuildOrchestrationCommandTests : TestBase
         File.Exists(expectedFile).Should().BeTrue();
 
         using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(expectedFile));
-        doc.RootElement.GetProperty("schemaVersion").GetString().Should().Be("1.0");
-        doc.RootElement.GetProperty("template").GetProperty("resources").TryGetProperty("base", out _).Should().BeTrue();
-        doc.RootElement.GetProperty("template").GetProperty("resources").TryGetProperty("app", out _).Should().BeTrue();
+        doc.RootElement.GetProperty("schemaVersion").GetString().Should().Be("2.0");
+        var topology = doc.RootElement.GetProperty("template");
+        topology.GetProperty("kind").GetString().Should().Be("orchestration");
+        topology.TryGetProperty("resources", out _).Should().BeFalse();
+        topology.GetProperty("components").GetProperty("app").GetProperty("requires")[0].GetString().Should().Be("base");
+        using var child = JsonDocument.Parse(topology.GetProperty("children").GetProperty("app").GetProperty("template").GetString()!);
+        child.RootElement.GetProperty("resources").ValueKind.Should().BeOneOf(JsonValueKind.Object, JsonValueKind.Array);
         doc.RootElement.GetProperty("parameters").GetProperty("parameters").ValueKind.Should().Be(JsonValueKind.Object);
         var sources = doc.RootElement.GetProperty("sources");
         sources.GetProperty("base").GetProperty("declaration").GetProperty("line").GetInt32().Should().Be(3);
@@ -533,7 +537,7 @@ public class BuildOrchestrationCommandTests : TestBase
         var (stdoutJson, stderr2, exitCode2) = await Bicep("orchestration", "build", entryPath, "--stdout");
         exitCode2.Should().Be(0, stderr2);
         using var stdoutDoc = JsonDocument.Parse(stdoutJson);
-        stdoutDoc.RootElement.GetProperty("schemaVersion").GetString().Should().Be("1.0");
+        stdoutDoc.RootElement.GetProperty("schemaVersion").GetString().Should().Be("2.0");
 
         File.WriteAllText(Path.Combine(outputDir, "bicepconfig.json"), """
             {
@@ -560,6 +564,109 @@ public class BuildOrchestrationCommandTests : TestBase
         var (_, stderr, exitCode) = await Bicep("orchestration", "build", Path.Combine(outputDir, "main.bicepparam"));
         exitCode.Should().Be(1);
         stderr.Should().Contain("orchestrator");
+    }
+
+    [TestMethod]
+    public async Task Nested_groups_cannot_redefine_inherited_labels()
+    {
+        var dir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            group sites = {
+              labels: { region: 'east' }
+              group roles = {
+                labels: { region: 'west' }
+                component app './app.bicepparam' = {}
+              }
+            }
+            """, firstParty: false);
+        var path = Path.Combine(dir, "main.bicepparam");
+        File.WriteAllText(path, "using './main.bicep'");
+        var (_, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+        exitCode.Should().Be(1);
+        stderr.Should().Contain("BCP489");
+    }
+
+    [TestMethod]
+    [DataRow(0, 1)]
+    [DataRow(1, 0)]
+    [DataRow(2, -1)]
+    public async Task Indexed_nested_dependency_distinguishes_filtered_and_missing_items(int index, int expectedCount)
+    {
+        var dir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            param index int
+            group sites = [for site in ['east', 'west']: {
+              component finish './app.bicepparam' = { requires: [roles[index]::app] }
+              group roles = [for role in ['web', 'skip']: if (role != 'skip') {
+                component app './app.bicepparam' = {}
+              }]
+            }]
+            """, firstParty: false);
+        var path = Path.Combine(dir, "main.bicepparam");
+        File.WriteAllText(path, $"using './main.bicep'\nparam index = {index}");
+        var (stdout, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+        if (expectedCount < 0)
+        {
+            exitCode.Should().Be(1);
+            stderr.Should().Contain("outside the collection 'sites::roles::app'");
+            return;
+        }
+        exitCode.Should().Be(0, stderr);
+        using var doc = JsonDocument.Parse(stdout);
+        var requires = doc.RootElement.GetProperty("template").GetProperty("groups")[1]
+            .GetProperty("components").GetProperty("sites::finish[1]").GetProperty("requires");
+        requires.GetArrayLength().Should().Be(expectedCount);
+        if (expectedCount > 0)
+        {
+            requires[0].GetString().Should().Be("sites::roles::app[1][0]");
+        }
+    }
+
+    [TestMethod]
+    public async Task Native_groups_bind_ragged_loops_and_parent_local_dependencies()
+    {
+        var outputDir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            param sites { name: string, roles: string[] }[]
+            group regions = [for (site, i) in sites: {
+              labels: { region: site.name }
+              group roles = [for (role, j) in site.roles: if (role != 'skip') {
+                labels: { role: role }
+                component app './app.bicepparam' = { labels: { position: '${i}-${j}' } }
+                group replicas = [for replica in range(0, j + 1): {
+                  component worker './app.bicepparam' = {
+                    labels: { replica: string(replica) }
+                    requires: [app]
+                  }
+                }]
+              }]
+              component finish './app.bicepparam' = { requires: [roles::app] }
+            }]
+            """);
+        var path = Path.Combine(outputDir, "main.bicepparam");
+        File.WriteAllText(path, """
+            using './main.bicep'
+            param sites = [
+              { name: 'east', roles: ['api', 'skip', 'web'] }
+              { name: 'west', roles: [] }
+              { name: 'north', roles: ['jobs'] }
+            ]
+            """);
+        var (stdout, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
+        exitCode.Should().Be(0, stderr);
+        using var doc = JsonDocument.Parse(stdout);
+        var regions = doc.RootElement.GetProperty("template").GetProperty("groups");
+        string?[] Dependencies(int i) => regions[i].GetProperty("components").GetProperty($"regions::finish[{i}]")
+            .GetProperty("requires").EnumerateArray().Select(x => x.GetString()).ToArray();
+        Dependencies(0).Should().Equal("regions::roles::app[0][0]", "regions::roles::app[0][2]");
+        Dependencies(1).Should().BeEmpty();
+        Dependencies(2).Should().Equal("regions::roles::app[2][0]");
+        var web = regions[0].GetProperty("groups")[1];
+        web.GetProperty("components").GetProperty("regions::roles::app[0][2]").GetProperty("body")
+            .GetProperty("labels").GetProperty("position").GetString().Should().Be("0-2");
+        var worker = web.GetProperty("groups")[2].GetProperty("components").GetProperty("regions::roles::replicas::worker[0][2][2]");
+        worker.GetProperty("requires")[0].GetString().Should().Be("regions::roles::app[0][2]");
+        worker.GetProperty("body").GetProperty("labels").GetProperty("role").GetString().Should().Be("web");
     }
 
     [TestMethod]

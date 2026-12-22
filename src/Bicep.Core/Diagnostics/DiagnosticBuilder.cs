@@ -2174,6 +2174,10 @@ namespace Bicep.Core.Diagnostics
                 "BCP480",
                 "A component inheriting group labels cannot use an interpolated property name in its body. Declare component labels using the 'labels' property.");
 
+            internal Diagnostic NestedGroupLabelConflict(string name) => CoreError(
+                "BCP489",
+                $"The label \"{name}\" is already declared by an enclosing group.");
+
             public Diagnostic NestedStackLoopInGroupLoop() => CoreError(
                 "BCP481",
                 "A component cannot use a loop inside a looping group.");

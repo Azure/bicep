@@ -232,7 +232,8 @@ namespace Bicep.Core.Semantics
 
         public IEnumerable<StackSymbol> AllStackDeclarations => StackDeclarations.Concat(
             GroupDeclarations
-                .SelectMany(group => group.DeclaringGroup.TryGetBody()?.Stacks ?? [])
+                .SelectMany(group => group.DeclaringGroup.SelfAndDescendants())
+                .SelectMany(group => group.TryGetBody()?.Stacks ?? [])
                 .Select(stack => Context.Binder.GetSymbolInfo(stack))
                 .OfType<StackSymbol>());
 

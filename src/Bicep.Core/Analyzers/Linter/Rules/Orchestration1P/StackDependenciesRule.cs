@@ -5,7 +5,7 @@ using Bicep.Core.Diagnostics;
 using Bicep.Core.Semantics;
 using Bicep.Core.Syntax;
 using Bicep.Core.Text;
-using static Bicep.Core.Analyzers.Linter.Rules.Orchestration1P.OrchestrationEvaluator;
+using static Bicep.Core.Emit.OrchestrationEvaluator;
 
 namespace Bicep.Core.Analyzers.Linter.Rules.Orchestration1P;
 
@@ -46,6 +46,7 @@ public sealed class StackDependenciesRule : LinterRuleBase
         HashSet<string> Prerequisites(Instance instance) => instance.Dependencies
             .Where(name => postRegional.Contains(name) == postRegional.Contains(instance.Name))
             .Select(name => byName[name].Stack.SymbolicName)
+            .Concat(instance.LocalCollections)
             .ToHashSet(StringComparer.Ordinal);
 
         foreach (var declaration in graph.Regional.Concat(graph.PostRegional).GroupBy(s => s.Stack))

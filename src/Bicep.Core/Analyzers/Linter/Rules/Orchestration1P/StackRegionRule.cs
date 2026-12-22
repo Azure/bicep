@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Bicep.Core.Diagnostics;
+using Bicep.Core.Emit;
 using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
@@ -34,7 +35,7 @@ public sealed class StackRegionRule : LinterRuleBase
                 }
 
                 var region = body.TryGetPropertyByName("region")?.Value;
-                if (region is null || region is StringSyntax text && text.TryGetLiteralValue() is { } literal && string.IsNullOrWhiteSpace(literal))
+                if (region is StringSyntax text && text.TryGetLiteralValue() is { } literal && string.IsNullOrWhiteSpace(literal))
                 {
                     yield return CreateDiagnostic(diagnosticLevel, region?.Span ?? stack.NameSource.Span,
                         string.Format(CoreResources.StackRegionRequired, stack.SymbolicName));
@@ -47,9 +48,9 @@ public sealed class StackRegionRule : LinterRuleBase
             yield break;
         }
 
-        foreach (var instances in topology.Instances.GroupBy(instance => instance.Stack))
+        foreach (var instances in topology.Instances.GroupBy(instance => (instance.Stack, instance.InnerPath)))
         {
-            var stack = instances.Key;
+            var stack = instances.Key.Stack;
             var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (var instance in instances)
             {

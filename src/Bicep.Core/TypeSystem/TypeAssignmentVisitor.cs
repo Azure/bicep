@@ -66,6 +66,10 @@ namespace Bicep.Core.TypeSystem
         {
             // ensure we've visited all of the syntax nodes
             Visit(this.binder.FileSymbol.Syntax);
+            foreach (var group in binder.FileSymbol.GroupDeclarations.SelectMany(group => group.DeclaringGroup.SelfAndDescendants().Skip(1)))
+            {
+                Visit(group);
+            }
             foreach (var stack in this.binder.FileSymbol.AllStackDeclarations)
             {
                 Visit(stack.DeclaringStack);
@@ -536,7 +540,10 @@ namespace Bicep.Core.TypeSystem
                 }
             }
 
-            CollectLabelsFrom(symbol.DeclaringGroup?.TryGetBody());
+            foreach (var group in symbol.Groups)
+            {
+                CollectLabelsFrom(group.TryGetBody());
+            }
             CollectLabelsFrom(syntax.TryGetBody());
 
             var diagTarget = (SyntaxBase?)syntax.TryGetBody()?.TryGetPropertyByName("labels") ?? syntax.Name;
@@ -581,7 +588,20 @@ namespace Bicep.Core.TypeSystem
                         .Select(property => property.TryGetKeyText())
                         .WhereNotNull()
                         .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
-                    foreach (var stack in body.Stacks)
+                    foreach (var group in syntax.SelfAndDescendants().Skip(1))
+                    {
+                        if (group.TryGetBody()?.TryGetPropertyByName("labels")?.Value is ObjectSyntax nestedLabels)
+                        {
+                            foreach (var label in nestedLabels.Properties)
+                            {
+                                if (label.TryGetKeyText() is { } key && names.Contains(key))
+                                {
+                                    diagnostics.Write(DiagnosticBuilder.ForPosition(label.Key).NestedGroupLabelConflict(key));
+                                }
+                            }
+                        }
+                    }
+                    foreach (var stack in syntax.SelfAndDescendants().SelectMany(group => group.TryGetBody()?.Stacks ?? []))
                     {
                         if (stack.TryGetBody() is not { } stackBody)
                         {

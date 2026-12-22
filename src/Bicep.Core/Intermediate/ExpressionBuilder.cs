@@ -640,6 +640,10 @@ public class ExpressionBuilder
             return value;
         }
 
+        if (symbol.Groups.Skip(1).Any())
+        {
+            throw new Bicep.Core.Exceptions.BicepException("Nested orchestration groups require 'bicep orchestration build' with a parameter file.");
+        }
         if (symbol.DeclaringGroup is { } group)
         {
             Unwrap(group.Value);

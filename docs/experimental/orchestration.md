@@ -35,7 +35,7 @@ Setting `orchestration1p` without `orchestration` is a configuration error, even
 
 The `max-staged-rollout-rules` linter rule reports an error on each `StagedRollout` declaration after the first in an orchestrator file. It counts conditional declarations even when their conditions are mutually exclusive. Other rule types do not count.
 
-The `stack-region` rule requires a non-empty `region` for each active component. Instances of the same declaration must target distinct regions, ignoring case. Different declarations can share a region. For example, if `region: r` is inside a group loop over `regions`, `['eastus', 'westus']` is valid but `['eastus', 'EastUS']` is not.
+The `stack-region` rule checks an explicit `region` or, when omitted, the effective `region` label. A supplied region must be non-empty. Outer iterations of the same declaration must target distinct regions, ignoring case. Inner group positions can share a region. The deployment scope and location come from the child parameter file.
 
 The rule checks unconditional declarations for missing or blank literal regions in the orchestration file. Build the orchestration with a parameter file to check loop instances and conditions. The linter defers checks it cannot evaluate.
 
@@ -82,12 +82,16 @@ rule rollout 'stages' = {
 
 Components and groups support conditional bodies (`if (...) { ... }`) and loops (`[for ...: { ... }]`), including filtered loops. Groups can contain decorated component declarations alongside ordinary object properties. The declaration keywords remain usable as identifiers and property names.
 
+Groups can nest. Inner arrays may be computed from their parent, have different lengths or be empty. Labels are inherited through the hierarchy. A dependency on a sibling component selects the current instance; a parent component requiring `children::app` waits for all active `app` instances of `children` within that parent. Iteration order does not create dependencies.
+
 Earlier experiments used `stack` instead of `component`. Rename the declaration keyword only. The child parameter file still selects `mode: 'deployment'` or `mode: 'stack'`.
 
 The parser recognizes these declarations only when `orchestration` is enabled. With the feature off, parsing and error recovery are unchanged. With the feature on, the declarations are rejected outside the `orchestrator` target scope.
 
 ## Compilation and emission
 
-Orchestrator files resolve component `.bicepparam` references, bind `group::component` dependencies, validate labels, loops, and cycles, and emit symbolic ARM templates with `OrchestrationStack` resources targeting the synthesized local-deploy extension.
+Use `bicep orchestration build <file.bicepparam>` to emit schema `2.0`. This evaluates group and component loops, conditions, dependencies and rule selectors against the supplied parameters at build time. Rebuild to change those inputs.
+
+`template` contains the native orchestration, not an ARM template. Each scope contains `groups` and `components`. A component's `requires` lists concrete instance names; `collectionBarrier` distinguishes whole-collection dependencies from local group references. Loop indices retain source positions across filters, for example `sites::roles::app[2][0]`. `children` stores each declaration's deployment template and parameter file once. Only these child deployments use ARM templates. The older symbolic template emission path is not used by `orchestration build`.
 
 **Current limitation:** deployment-stack execution and the `bicep orchestrate` CLI commands are not yet enabled on this branch.

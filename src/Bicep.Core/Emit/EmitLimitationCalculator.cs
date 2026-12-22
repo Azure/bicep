@@ -1109,9 +1109,9 @@ namespace Bicep.Core.Emit
                 }
             }
 
-            foreach (var group in model.Root.GroupDeclarations)
+            foreach (var group in model.Root.GroupDeclarations.SelectMany(g => g.DeclaringGroup.SelfAndDescendants()))
             {
-                if (group.DeclaringGroup.TryGetBody() is not { } body)
+                if (group.TryGetBody() is not { } body)
                 {
                     continue;
                 }

@@ -146,7 +146,7 @@ namespace Bicep.Core.Emit
         public override void VisitStackDeclarationSyntax(StackDeclarationSyntax syntax)
         {
             if (syntax.Value is ForSyntax &&
-                this.semanticModel.Binder.GetNearestAncestor<GroupDeclarationSyntax>(syntax)?.Value is ForSyntax)
+                this.semanticModel.Binder.GetAllAncestors<GroupDeclarationSyntax>(syntax).Any(group => group.Value is ForSyntax))
             {
                 this.diagnosticWriter.Write(DiagnosticBuilder.ForPosition(syntax.Value).NestedStackLoopInGroupLoop());
             }

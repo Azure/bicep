@@ -13,7 +13,7 @@ using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Utils.Snapshots;
 using Newtonsoft.Json.Linq;
-using static Bicep.Core.Analyzers.Linter.Rules.Orchestration1P.OrchestrationEvaluator;
+using static Bicep.Core.Emit.OrchestrationEvaluator;
 
 namespace Bicep.Core.Analyzers.Linter.Rules.Orchestration1P;
 

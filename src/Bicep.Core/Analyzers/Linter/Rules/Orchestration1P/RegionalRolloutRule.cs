@@ -4,7 +4,7 @@
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Semantics;
 using Newtonsoft.Json.Linq;
-using static Bicep.Core.Analyzers.Linter.Rules.Orchestration1P.OrchestrationEvaluator;
+using static Bicep.Core.Emit.OrchestrationEvaluator;
 
 namespace Bicep.Core.Analyzers.Linter.Rules.Orchestration1P;
 
