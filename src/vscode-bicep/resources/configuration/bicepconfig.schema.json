@@ -893,7 +893,7 @@
                 "stack-deployment": {
                   "allOf": [
                     {
-                      "description": "First-party orchestration requires deployment-stack mode, valid deployment scopes and unique deployment-stack names. Only 'error' is supported. Defaults to 'Error'. See https://aka.ms/bicep/linter-diagnostics#stack-deployment",
+                      "description": "First-party orchestration requires deployment configuration, valid deployment scopes and unique deployment-stack names. Only 'error' is supported. Defaults to 'Error'. See https://aka.ms/bicep/linter-diagnostics#stack-deployment",
                       "properties": {
                         "level": { "enum": ["error"] }
                       }

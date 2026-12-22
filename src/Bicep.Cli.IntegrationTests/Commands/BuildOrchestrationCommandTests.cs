@@ -340,11 +340,11 @@ public class BuildOrchestrationCommandTests : TestBase
     }
 
     [TestMethod]
-    [DataRow(true, true, true, 1)]
+    [DataRow(true, true, true, 0)]
     [DataRow(true, true, false, 1)]
     [DataRow(true, false, false, 0)]
     [DataRow(false, true, false, 0)]
-    public async Task Only_active_first_party_stacks_require_stack_mode(bool firstParty, bool active, bool configured, int expected)
+    public async Task Only_active_first_party_components_require_deployment_configuration(bool firstParty, bool active, bool configured, int expected)
     {
         var outputDir = WriteRegionalOrchestration("""
             targetScope = 'orchestrator'
@@ -362,7 +362,7 @@ public class BuildOrchestrationCommandTests : TestBase
         exitCode.Should().Be(expected, stderr);
         if (expected != 0)
         {
-            stderr.Should().Contain("stack-deployment").And.Contain("mode 'stack'");
+            stderr.Should().Contain("stack-deployment").And.Contain("mode 'deployment' or 'stack'");
         }
     }
 

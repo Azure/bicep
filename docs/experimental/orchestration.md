@@ -39,7 +39,7 @@ The `stack-region` rule requires a non-empty `region` for each active component.
 
 The rule checks unconditional declarations for missing or blank literal regions in the orchestration file. Build the orchestration with a parameter file to check loop instances and conditions. The linter defers checks it cannot evaluate.
 
-The `stack-deployment` rule requires each active component's parameter file to use `using ... with` with `mode: 'stack'`. Enable `deployCommands` for these parameter files. The rule checks for a tenant, management group, subscription or resource group scope. When names are provided, they must be unique across active instances, ignoring case. Scopes and names can vary by region. Build with the orchestration parameter file to check values derived from configuration layers. The rule defers unresolved properties independently.
+The `stack-deployment` rule requires each active component's parameter file to use `using ... with` with `mode: 'deployment'` or `mode: 'stack'`. Enable `deployCommands` for these parameter files. The rule checks both modes for a tenant, management group, subscription or resource group scope. Deployment-stack names, when provided, must be unique across active stacks, ignoring case. Scopes and names can vary by region. Build with the orchestration parameter file to check values derived from configuration layers. The rule defers unresolved properties independently.
 
 The `stack-dependencies` rule checks active components even without a `StagedRollout`. A dependency on a whole collection (even one instance) or on another region starts the post-regional phase. Its dependents also run in that phase. An indexed dependency in the same region does not by itself start a new phase.
 

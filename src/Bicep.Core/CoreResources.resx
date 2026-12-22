@@ -676,10 +676,10 @@
     <value>Components '{0}' and '{1}' must have the same prerequisite declarations within their phase. Differing prerequisites: {2}.</value>
   </data>
   <data name="StackDeploymentDescription" xml:space="preserve">
-    <value>First-party orchestration requires deployment-stack mode, valid deployment scopes and unique deployment-stack names.</value>
+    <value>First-party orchestration requires deployment configuration, valid deployment scopes and unique deployment-stack names.</value>
   </data>
   <data name="StackDeploymentMode" xml:space="preserve">
-    <value>Component '{0}' requires a 'using ... with' configuration with mode 'stack' in its parameter file.</value>
+    <value>Component '{0}' requires a 'using ... with' configuration with mode 'deployment' or 'stack' in its parameter file.</value>
   </data>
   <data name="StackDeploymentScope" xml:space="preserve">
     <value>Component '{0}' requires a valid Azure deployment scope.</value>

@@ -56,16 +56,12 @@ public sealed class StackDeploymentRule : LinterRuleBase
             }
 
             var evaluator = new SettingsEvaluator(child, instance, model.SourceFile is BicepParamFile ? layers : null);
-            if (evaluator.Read(config, "mode") is { } mode && mode != "stack")
-            {
-                yield return CreateDiagnostic(diagnosticLevel, span, string.Format(CoreResources.StackDeploymentMode, instance.Name));
-                continue;
-            }
             if (evaluator.Read(config, "scope") is { } scope && !IsDeploymentScope(scope))
             {
                 yield return CreateDiagnostic(diagnosticLevel, span, string.Format(CoreResources.StackDeploymentScope, instance.Name));
             }
-            if (evaluator.Read(config, "name") is { Length: > 0 } name && !names.TryAdd(name, instance.Name))
+            if (evaluator.Read(config, "mode") != "deployment" &&
+                evaluator.Read(config, "name") is { Length: > 0 } name && !names.TryAdd(name, instance.Name))
             {
                 yield return CreateDiagnostic(diagnosticLevel, span, string.Format(CoreResources.StackDeploymentDuplicate, names[name], instance.Name));
             }
