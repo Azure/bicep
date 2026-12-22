@@ -4,12 +4,12 @@
 import type { RefObject } from "react";
 import type { PaletteDragState } from "../atoms";
 
+import { useGraphZoom } from "@vscode-bicep-ui/components";
 import { useAtomValue } from "jotai";
 import { useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import styled from "styled-components";
 import { ResourceNodePreview } from "@/features/canvas";
-import { useGraphZoom } from "@/lib/graph";
 import { paletteDragAtom } from "../atoms";
 
 const $Positioner = styled.div.attrs<{ $x: number; $y: number }>(({ $x, $y }) => ({

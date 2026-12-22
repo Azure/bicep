@@ -1,8 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { NodeClickModifiers } from "@/lib/graph";
-import type { Point } from "@/lib/math";
+import type { NodeClickModifiers } from "@vscode-bicep-ui/components";
+import type { Point } from "@vscode-bicep-ui/math";
 
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { useCallback, useEffect, useMemo } from "react";

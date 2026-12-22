@@ -1,11 +1,11 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { Box } from "@/lib/math";
+import type { Box } from "@vscode-bicep-ui/math";
 
+import { useGraphBounds } from "@vscode-bicep-ui/components";
 import { useAtomValue } from "jotai";
 import { styled } from "styled-components";
-import { useGraphBounds } from "@/lib/graph";
 import { exportPaddingAtom, isExportCanvasCoverVisibleAtom } from "../atoms";
 
 const $AreaCover = styled.div.attrs<{ $bounds: Box; $padding: number }>(({ $bounds, $padding }) => ({

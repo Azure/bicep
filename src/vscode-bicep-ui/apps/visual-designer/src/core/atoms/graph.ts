@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { GraphData, GraphPositions } from "@/lib/graph";
+import type { GraphData, GraphPositions } from "@vscode-bicep-ui/components";
 import type { GraphNode } from "../api";
 import type { ClientGraph } from "../graph-model";
 

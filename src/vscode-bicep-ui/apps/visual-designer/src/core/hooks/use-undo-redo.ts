@@ -6,9 +6,9 @@ import type { SourceGraphCoordinator } from "../source-graph-coordinator";
 import type { LayoutStep, ModuleCollapseStep, ResourceCreationStep } from "../undo-history";
 import type { ModuleCollapse } from "./use-module-collapse";
 
+import { useGraph } from "@vscode-bicep-ui/components";
 import { useStore } from "jotai";
 import { useCallback } from "react";
-import { useGraph } from "@/lib/graph";
 import { getErrorMessage } from "@/utils";
 import { useGraphApi } from "../api";
 import {

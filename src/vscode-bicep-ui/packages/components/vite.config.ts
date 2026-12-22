@@ -30,6 +30,7 @@ export default defineConfig({
         accordion: "src/accordion/index.ts",
         "azure-icon": "src/azure-icon/index.ts",
         codicon: "src/codicon/index.ts",
+        graph: "src/graph/index.ts",
         list: "src/list/index.ts",
         "pan-zoom": "src/pan-zoom/index.ts",
       },

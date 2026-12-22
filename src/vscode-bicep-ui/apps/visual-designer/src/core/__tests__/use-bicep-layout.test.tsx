@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { MeasuredGraph } from "@/lib/graph";
+import type { MeasuredGraph } from "@vscode-bicep-ui/components";
 import type { GetGraphResult, LayoutGraphParams, LayoutGraphResult } from "../api";
 import type { BicepNodeData } from "../atoms";
 

@@ -61,6 +61,7 @@
   },
   "dependencies": {
     "@react-hook/resize-observer": "^2.0.2",
+    "@vscode-bicep-ui/math": "^0.0.0",
     "jotai-family": "^1.1.0",
     "motion": "^13.2.0"
   }

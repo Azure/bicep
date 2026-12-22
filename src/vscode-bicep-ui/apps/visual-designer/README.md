@@ -141,7 +141,6 @@ filtered by the selected document target scope like the language server.
 | `src/app`      | App-wide store, host environment, synchronization, theme, and composition  |
 | `src/core`     | The graph of the Bicep file: host protocol, sync, layout, and undo history |
 | `src/features` | Product capabilities and their UI                                          |
-| `src/lib`      | Reusable graph and math libraries with no Bicep protocol knowledge         |
 | `src/ui`       | Workflow-neutral components, motion tokens, and theme                      |
 | `src/devtools` | Development-only fake host and controls                                    |
 | `src/utils`    | Small shared helpers that do not belong to a library                       |
@@ -149,12 +148,11 @@ filtered by the selected document target scope like the language server.
 Dependency direction is enforced by ESLint:
 
 ```text
-app       -> features, core, lib, ui, utils, devtools
-devtools  -> features, core, lib, ui, utils
-features  -> core, lib, ui, utils, other feature barrels
-core      -> lib, utils
-ui        -> lib, utils
-lib       -> lib, utils
+app       -> features, core, ui, utils, devtools
+devtools  -> features, core, ui, utils
+features  -> core, ui, utils, other feature barrels
+core      -> utils
+ui        -> utils
 utils     -> utils
 ```
 
@@ -189,9 +187,6 @@ src/
     palette/
     dock/
     status/
-  lib/
-    graph/
-    math/
   ui/
   utils/
 ```
@@ -212,9 +207,10 @@ Components use PascalCase filenames. Hooks, non-component files, and folders use
 
 ### Public boundaries
 
-Each feature, library, and `src/core` exposes one barrel:
+Each feature and `src/core` exposes one barrel:
 
-- Import other modules through `@/core`, `@/features/*`, `@/lib/*`, `@/ui`, or `@/utils`.
+- Import other modules through `@/core`, `@/features/*`, `@/ui`, or `@/utils`.
+- Import the shared graph from `@vscode-bicep-ui/components` and geometry types from `@vscode-bicep-ui/math`.
 - Use relative imports within the same module.
 - Export only symbols intended for other modules.
 
@@ -249,7 +245,7 @@ its own element and camera: `useCanvasDropTarget` converts a palette drop's clie
 point. It reads the canvas element from core's `canvasElementAtom`, so the palette can use it without
 `Canvas` being an ancestor; export reads the same atom to capture the canvas.
 
-`lib/graph` treats node IDs as opaque and knows nothing about Bicep, focus, or modules. Containment
+`Graph` treats node IDs as opaque and knows nothing about Bicep, focus, or modules. Containment
 comes from each node's `parentId`. `Graph` stacks nodes and edges as nested elements would be: a
 parent, then the edges between its children, then each child, so edges are below the nodes they join
 and above their parent's frame. The graph brings clicked, dragged or expanded nodes to the front, so
@@ -262,10 +258,12 @@ with `graphInteractiveProps`, so pressing one neither drags or focuses the node 
 
 ### Using the managed graph
 
-The [graph](./src/lib/graph/components/Graph.tsx) takes the full model, a node renderer and
+The [graph](../../packages/components/src/graph/components/Graph.tsx) takes the full model, a node renderer and
 a layout function. Mount it in a positioned parent with a size. For example:
 
 ```tsx
+import { Graph } from "@vscode-bicep-ui/components";
+
 <Graph
   nodes={[
     { id: "app", data: "Application" },
@@ -295,11 +293,11 @@ Children of `Graph` move and scale with the nodes. They can render even when the
 is empty or waiting for layout. Put screen-space controls beside `Graph` under a shared
 `GraphProvider`, with one graph per provider. `GraphNodeOverlay` is a screen-sized
 sibling that follows a node. For pointer events, `clientToGraph` takes browser client
-coordinates, not canvas-relative offsets. See the [public contracts](./src/lib/graph/types.ts).
+coordinates, not canvas-relative offsets. See the [public contracts](../../packages/components/src/graph/types.ts).
 
 ## Graph synchronization
 
-`src/core` keeps a client replica of the server graph. `src/lib/graph` owns measurement,
+`src/core` keeps a client replica of the server graph. `Graph` owns measurement,
 placement, camera framing and animation.
 
 | Module                        | Responsibility                                                        |

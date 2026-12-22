@@ -1,15 +1,15 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { GraphLayout, LayoutResult, MeasuredGraph } from "@/lib/graph";
-import type { Point } from "@/lib/math";
+import type { GraphLayout, LayoutResult, MeasuredGraph } from "@vscode-bicep-ui/components";
+import type { Point } from "@vscode-bicep-ui/math";
 import type { BicepLayoutGraph, GetGraphResult, LayoutGraphResult } from "../api";
 import type { BicepNodeData } from "../atoms";
 import type { SourceGraphCoordinator } from "../source-graph-coordinator";
 
+import { hasSameVisibleTopology } from "@vscode-bicep-ui/components";
 import { useStore } from "jotai";
 import { useCallback } from "react";
-import { hasSameVisibleTopology } from "@/lib/graph";
 import { useGraphApi } from "../api";
 import { graphDataAtom, sourceGraphRevisionAtom } from "../atoms";
 

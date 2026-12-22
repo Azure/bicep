@@ -1,8 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { GraphPositions as NodePositions } from "@/lib/graph";
-import type { Point } from "@/lib/math";
+import type { GraphPositions as NodePositions } from "@vscode-bicep-ui/components";
+import type { Point } from "@vscode-bicep-ui/math";
 import type { ReplayDirection, SourceStepReference } from "./api";
 import type { ResourceTypeReference } from "./types";
 

@@ -3,11 +3,11 @@
 
 import "styled-components";
 
-import type { GraphTheme } from "@/lib/graph";
+import type { GraphTheme } from "@vscode-bicep-ui/components";
 
 declare module "styled-components" {
   /**
-   * `GraphTheme` carries the tokens `lib/graph` requires. Extending it makes the app's theme the
+   * `GraphTheme` carries the tokens the shared graph requires. Extending it makes the app's theme the
    * thing that satisfies the engine's contract, so dropping a token the engine reads fails to
    * compile.
    */

@@ -1,9 +1,10 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+import type { NodeRenderProps } from "@vscode-bicep-ui/components";
 import type { BicepNodeData } from "@/core";
-import type { NodeRenderProps } from "@/lib/graph";
 
+import { Graph } from "@vscode-bicep-ui/components";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useMemo } from "react";
 import { styled, ThemeProvider, useTheme } from "styled-components";
@@ -17,7 +18,6 @@ import {
   useIsMotionReduced,
 } from "@/core";
 import { effectiveExportThemeAtom, ExportAreaCover, ExportPreviewLayer } from "@/features/export";
-import { Graph } from "@/lib/graph";
 import { getCursors } from "@/ui";
 import { isHandModeAtom } from "../atoms";
 import { useNavigationShortcuts } from "../hooks/use-navigation-shortcuts";

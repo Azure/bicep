@@ -1,10 +1,10 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+import { useIsNodeVisible } from "@vscode-bicep-ui/components";
 import { atom, useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { focusedNodeIdAtom, graphDataAtom, restoringModuleIdsAtom } from "@/core";
-import { useIsNodeVisible } from "@/lib/graph";
 
 /** Whether a node is focused. Re-renders only when this node gains or loses focus. */
 export function useIsNodeFocused(id: string): boolean {
