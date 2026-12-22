@@ -4,9 +4,10 @@
 using System.Collections.Immutable;
 using System.Text;
 using Bicep.Core;
+using Bicep.Core.Configuration;
 using Bicep.Core.Extensions;
 using Bicep.Core.Parsing;
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.PrettyPrint;
 using Bicep.Core.Resources;
 using Bicep.Core.Rewriters;
 using Bicep.Core.Semantics;
@@ -60,7 +61,7 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
 
         public TextEdit CreateInsertionEdit(BicepCompiler compiler, CompilationContext context)
         {
-            var formattingOptions = context.Compilation.GetEntrypointSemanticModel().Configuration.Formatting.Data;
+            var formattingOptions = context.Compilation.GetEntrypointSemanticModel().Configuration.Formatting;
             var newline = formattingOptions.NewlineKind.ToEscapeSequence();
             var text = Format(compiler, this.Declaration, formattingOptions).Trim(newline.ToCharArray());
 
@@ -73,7 +74,7 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
         public static TextEdit CreateInsertionEdit(CompilationContext context, string declarationText)
         {
             var (offset, leadingNewlines, trailingNewlines) = GetInsertionPoint(context.ProgramSyntax);
-            var newline = context.Compilation.GetEntrypointSemanticModel().Configuration.Formatting.Data.NewlineKind.ToEscapeSequence();
+            var newline = context.Compilation.GetEntrypointSemanticModel().Configuration.Formatting.NewlineKind.ToEscapeSequence();
 
             return new TextEdit
             {
@@ -98,7 +99,7 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
                 : (0, 0, declarations.Length > 0 ? 2 : 0);
         }
 
-        private static string Format(BicepCompiler compiler, ResourceDeclarationSyntax declaration, PrettyPrinterV2Options options)
+        private static string Format(BicepCompiler compiler, ResourceDeclarationSyntax declaration, FormattingConfiguration options)
         {
             // Rewrite and format a throwaway document holding only the new resource, matching InsertResourceHandler.
             var program = new ProgramSyntax([declaration], SyntaxFactory.EndOfFileToken);
@@ -123,7 +124,7 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
                 throw new VisualResourceCreationException("Generated resource declaration failed self-validation.");
             }
 
-            var printed = PrettyPrinterV2.PrintValid(bicepFile.ProgramSyntax, options);
+            var printed = PrettyPrinter.PrintValid(bicepFile.ProgramSyntax, options);
             printed = printed.Replace($" {RequiredPropertyPlaceholder}", string.Empty, StringComparison.Ordinal);
             if (printed.Contains(RequiredPropertyPlaceholder, StringComparison.Ordinal))
             {

@@ -3,21 +3,24 @@
 
 import type { PropsWithChildren } from "react";
 import type { Point } from "@/lib/math";
+import type { InteractionMode, NodeClickModifiers } from "../types";
 
 import { PanZoom, useGetPanZoomTransform, usePanZoomControl } from "@vscode-bicep-ui/components";
-import { useStore } from "jotai";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import styled, { useTheme } from "styled-components";
+import { styled } from "styled-components";
+import { gestureInProgressAtom, viewportElementAtom } from "../atoms";
+import { useGraphStore } from "../context/graph-store";
 import { MINIMUM_ZOOM } from "../hooks/use-fit-view";
 import { isGraphInteractiveTarget } from "../interactive";
 import { getNodeIdsInMarquee, getSelectableNodes } from "../selection";
+import { useGraphTheme } from "../theme";
 import { createWheelClassifier } from "../wheel";
 import { ViewportBackground } from "./ViewportBackground";
 
 const CURSOR_SIZE = 32;
 
 /** Total pointer travel, in pixels, at which a press stops being a click and becomes a drag. */
-export const DRAG_DISTANCE_THRESHOLD = 4;
+const DRAG_DISTANCE_THRESHOLD = 4;
 
 const PRIMARY_BUTTON = 0;
 const SECONDARY_BUTTON = 2;
@@ -35,13 +38,6 @@ const WHEEL_LINE_HEIGHT = 16;
  *
  * In `select` and `hand`, a right press pans, and a right click without travel is reported as a context menu request.
  */
-export type ViewportMode = "pan" | "select" | "hand";
-
-export interface NodeClickModifiers {
-  /** Shift, Ctrl, or Cmd was held: add to or remove from the selection rather than replace it. */
-  additive: boolean;
-}
-
 const $Container = styled.div<{ $cursor?: string; $grabbingCursor?: string }>`
   position: absolute;
   left: 0;
@@ -82,14 +78,14 @@ const $GrabCursor = styled.div<{ $background: string; $blur: number }>`
   z-index: 9999;
 `;
 
-const $Marquee = styled.div`
+const $Marquee = styled.div<{ $border: string; $background: string }>`
   position: absolute;
   left: 0;
   top: 0;
   display: none;
   box-sizing: border-box;
-  border: 1px solid ${({ theme }) => theme.marquee.border};
-  background: ${({ theme }) => theme.marquee.background};
+  border: 1px solid ${({ $border }) => $border};
+  background: ${({ $background }) => $background};
   pointer-events: none;
   z-index: 9998;
 `;
@@ -98,14 +94,7 @@ export interface ViewportProps extends PropsWithChildren {
   /** When false the dot-pattern background is hidden. Defaults to true. */
   showBackground?: boolean;
   /** What a left press does. Defaults to `pan`. */
-  mode?: ViewportMode;
-  /** A CSS cursor for the canvas and its nodes, or undefined for the default. */
-  cursor?: string;
-  /**
-   * A CSS cursor shown while panning. Without one, the pointer is hidden behind a translucent grab
-   * indicator instead.
-   */
-  grabbingCursor?: string;
+  mode?: InteractionMode;
   /**
    * A left press was released without travelling far enough to drag: on a node, with its ID, or on the
    * background, with null. Not reported in `hand` mode.
@@ -139,15 +128,15 @@ export function Viewport({
   children,
   showBackground = true,
   mode = "pan",
-  cursor,
-  grabbingCursor,
   onNodeClick = ignore,
   onNodeContextMenu = ignore,
   onMarqueeStart = ignore,
   onMarqueeChange = ignore,
 }: ViewportProps) {
-  const theme = useTheme();
-  const store = useStore();
+  const theme = useGraphTheme();
+  const cursor = mode === "hand" ? theme.cursors?.hand : theme.cursors?.arrow;
+  const grabbingCursor = theme.cursors?.grabbing;
+  const store = useGraphStore();
   const getPanZoomTransform = useGetPanZoomTransform();
   const panZoomControl = usePanZoomControl();
   const modeRef = useRef(mode);
@@ -160,6 +149,14 @@ export function Viewport({
   const marqueeRef = useRef<HTMLDivElement>(null);
   const grabbingCursorRef = useRef(grabbingCursor);
   const [classifyWheel] = useState(createWheelClassifier);
+
+  useLayoutEffect(() => {
+    store.set(viewportElementAtom, containerRef.current);
+    return () => {
+      store.set(viewportElementAtom, null);
+      store.set(gestureInProgressAtom, false);
+    };
+  }, [store]);
 
   useLayoutEffect(() => {
     modeRef.current = mode;
@@ -258,6 +255,7 @@ export function Viewport({
 
     const endGesture = () => {
       gesture = null;
+      store.set(gestureInProgressAtom, false);
       grabCursor.style.display = "none";
       marquee.style.display = "none";
       container.classList.remove("grabbing");
@@ -299,6 +297,7 @@ export function Viewport({
 
       if (!gesture.didDrag && travelled(event, gesture.start)) {
         gesture.didDrag = true;
+        store.set(gestureInProgressAtom, true);
         if (gesture.kind === "secondary") {
           showGrabCursor(event, gesture.rect);
         }
@@ -370,7 +369,13 @@ export function Viewport({
         {showBackground && <ViewportBackground />}
         {children}
       </$PanZoom>
-      <$Marquee ref={marqueeRef} data-testid="selection-marquee" data-export-exclude="" />
+      <$Marquee
+        ref={marqueeRef}
+        $border={theme.marquee.border}
+        $background={theme.marquee.background}
+        data-testid="selection-marquee"
+        data-export-exclude=""
+      />
       <$GrabCursor ref={cursorRef} $background={theme.grabCursor.background} $blur={theme.grabCursor.blur} />
     </$Container>
   );

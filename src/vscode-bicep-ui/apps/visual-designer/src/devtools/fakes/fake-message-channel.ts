@@ -230,11 +230,15 @@ export class FakeMessageChannel implements WebviewMessageChannelApi {
       creation.isInSource = !isUndo;
       this.isWithholdingUndoneRemoval =
         isUndo && new URLSearchParams(window.location.search).get("skipGraphUpdateAfterUndo") === "true";
-      return Promise.resolve({
+      const result = {
         version: 1,
         operationId: request.operationId,
         direction: request.direction,
-      } satisfies ReplaySourceStepResult as T);
+      } satisfies ReplaySourceStepResult as T;
+      const delay = Number(new URLSearchParams(window.location.search).get("replayDelay") ?? 0);
+      return delay > 0
+        ? new Promise<T>((resolve) => setTimeout(() => resolve(result), delay))
+        : Promise.resolve(result);
     }
 
     if (requestMessage.method === restoreModule.method) {

@@ -1622,10 +1622,6 @@ namespace Bicep.Core.Diagnostics
                 "BCP340",
                 $"Unable to parse literal YAML value. Please ensure that it is well-formed.");
 
-            public Diagnostic MultiDocumentYamlNotSupported() => CoreError(
-                "BCP467",
-                "Unable to parse literal YAML value. Multi-document YAML (documents separated by \"---\") is not supported; provide a single YAML document.");
-
             public Diagnostic RuntimeValueNotAllowedInFunctionDeclaration(string? accessedSymbolName, IEnumerable<string>? accessiblePropertyNames, IEnumerable<string>? variableDependencyChain)
             {
                 var variableDependencyChainClause = BuildVariableDependencyChainClause(variableDependencyChain);
@@ -2126,6 +2122,10 @@ namespace Bicep.Core.Diagnostics
                 "BCP466",
                 $"The reference \"{reference}\" names a registry artifact, so a load function can't read it. Use a relative path, a \"{ArtifactSchemes.File}:\" path, or a file alias.");
 
+            public Diagnostic MultiDocumentYamlNotSupported() => CoreError(
+                "BCP467",
+                "Unable to parse literal YAML value. Multi-document YAML (documents separated by \"---\") is not supported; provide a single YAML document.");
+
             public Diagnostic DeprecatedBicepConfigSetting(string propertyPath, IOUri configFileUri, string guidance) => CoreWarning(
                 "BCP468",
                 $"The \"{propertyPath}\" property in the Bicep configuration file \"{configFileUri}\" is deprecated. {guidance}");
@@ -2151,6 +2151,18 @@ namespace Bicep.Core.Diagnostics
             public Diagnostic RedirectNotSupportedForDirectory(string reference) => CoreError(
                 "BCP473",
                 $"The reference \"{reference}\" matches an entry in \"{BicepConfiguration.ArtifactsKey}.{ArtifactsConfiguration.RedirectsKey}\", but a redirect can't apply to a directory, because a redirect target must be a file. Remove the entry, or use a file alias to point the reference elsewhere.");
+
+            public Diagnostic YamlAliasExpansionLimitExceeded() => CoreError(
+                "BCP474",
+                "YAML aliases copy more than the allowed number of characters. Reduce the size or number of referenced values.");
+
+            public Diagnostic RemovedBicepConfigSetting(string propertyPath, IOUri configFileUri, string guidance) => CoreWarning(
+                "BCP476",
+                $"The \"{propertyPath}\" property in the Bicep configuration file \"{configFileUri}\" is no longer supported and is ignored. {guidance}");
+
+            public Diagnostic UnableToDetermineArtifactCacheDirectory() => CoreError(
+                "BCP477",
+                $"Unable to determine the default artifact cache directory because the user profile directory could not be resolved. Set the {BicepEnvironmentVariables.ArtifactCacheDir} environment variable to an absolute path.");
         }
 
         public static DiagnosticBuilderInternal ForPosition(TextSpan span)

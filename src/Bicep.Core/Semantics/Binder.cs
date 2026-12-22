@@ -111,6 +111,9 @@ namespace Bicep.Core.Semantics
         public SyntaxBase? GetParent(SyntaxBase syntax)
             => bicepFile.Hierarchy.GetParent(syntax);
 
+        public bool TryGetParent(SyntaxBase syntax, out SyntaxBase? parent)
+            => bicepFile.Hierarchy.TryGetParent(syntax, out parent);
+
         public bool IsDescendant(SyntaxBase node, SyntaxBase potentialAncestor)
             => bicepFile.Hierarchy.IsDescendant(node, potentialAncestor);
 

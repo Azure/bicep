@@ -1,25 +1,30 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+import type { BicepNodeData } from "@/core";
+import type { NodeRenderProps } from "@/lib/graph";
+
 import { useAtomValue, useSetAtom } from "jotai";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { styled, ThemeProvider, useTheme } from "styled-components";
 import {
   canvasElementAtom,
+  graphDataAtom,
   isGraphChangeInProgressAtom,
-  raisedNodeIdsAtom,
+  selectedNodeIdsAtom,
   useGraphActions,
   useGraphApi,
   useIsMotionReduced,
 } from "@/core";
 import { effectiveExportThemeAtom, ExportAreaCover, ExportPreviewLayer } from "@/features/export";
-import { Graph, Viewport } from "@/lib/graph";
+import { Graph } from "@/lib/graph";
 import { getCursors } from "@/ui";
 import { isHandModeAtom } from "../atoms";
 import { useNavigationShortcuts } from "../hooks/use-navigation-shortcuts";
 import { useSelectionGestures } from "../hooks/use-selection-gestures";
 import { NodeContextMenu } from "./NodeContextMenu";
-import { NodeContentProvider } from "./nodes/NodeContentProvider";
+import { ContainerNode } from "./nodes/ContainerNode";
+import { ResourceNode } from "./nodes/ResourceNode";
 import { NodeToolbar } from "./NodeToolbar";
 import { PendingResourceLayer } from "./PendingResourceLayer";
 import { ScopeIndicator } from "./ScopeIndicator";
@@ -41,9 +46,21 @@ const $CanvasWrapper = styled.div`
   }
 `;
 
+const containerPadding = { top: 50 };
+
+function renderNode({ id, isContainer, data, selected }: NodeRenderProps<BicepNodeData>) {
+  return data.nodeKind === "module" || data.canCollapse ? (
+    <ContainerNode id={id} expanded={isContainer} data={data} selected={selected} />
+  ) : (
+    <ResourceNode id={id} data={data} selected={selected} />
+  );
+}
+
 /** The surface that renders the graph. */
 export function Canvas() {
-  const { handleNodeDragStart, handleNodeDrag, handleNodeDragEnd } = useGraphActions();
+  const { layout, handleDraggingChange, handlePositionsChange } = useGraphActions();
+  const graphData = useAtomValue(graphDataAtom);
+  const selected = useAtomValue(selectedNodeIdsAtom);
   const api = useGraphApi();
   const selectionGestures = useSelectionGestures();
   const cursors = getCursors(useTheme());
@@ -53,44 +70,40 @@ export function Canvas() {
   const reduceMotion = useIsMotionReduced();
   const isGraphChangeInProgress = useAtomValue(isGraphChangeInProgressAtom);
   const exportTheme = useAtomValue(effectiveExportThemeAtom);
+  const graphTheme = useMemo(() => ({ ...exportTheme, containerPadding, cursors }), [exportTheme, cursors]);
   const setCanvasElement = useSetAtom(canvasElementAtom);
 
   return (
     <>
-      <NodeContentProvider>
-        <ThemeProvider theme={exportTheme}>
-          <$CanvasWrapper
-            ref={setCanvasElement}
-            role="region"
-            aria-label="Visual designer canvas"
-            aria-busy={isGraphChangeInProgress}
-            tabIndex={0}
+      <ThemeProvider theme={exportTheme}>
+        <$CanvasWrapper
+          ref={setCanvasElement}
+          role="region"
+          aria-label="Visual designer canvas"
+          aria-busy={isGraphChangeInProgress}
+          tabIndex={0}
+        >
+          <Graph
+            {...graphData}
+            layout={layout}
+            renderNode={renderNode}
+            theme={graphTheme}
+            selectedNodeIds={selected}
+            reduceMotion={reduceMotion}
+            draggable={!isGraphChangeInProgress}
+            onDraggingChange={handleDraggingChange}
+            onPositionsChange={handlePositionsChange}
+            onNodeDoubleClick={revealNode}
+            mode={handMode ? "hand" : "select"}
+            {...selectionGestures}
           >
-            <Viewport
-              mode={handMode ? "hand" : "select"}
-              cursor={handMode ? cursors.hand : cursors.arrow}
-              grabbingCursor={cursors.grabbing}
-              {...selectionGestures}
-            >
-              <PendingResourceLayer />
-              <Graph
-                raisedNodeIdsAtom={raisedNodeIdsAtom}
-                reduceMotion={reduceMotion}
-                panOnNodeDrag={handMode}
-                marqueeOnModifiedDrag={!handMode}
-                onNodeDragStart={handleNodeDragStart}
-                onNodeDrag={handleNodeDrag}
-                onNodeDragEnd={handleNodeDragEnd}
-                onNodeDoubleClick={revealNode}
-              >
-                <ExportAreaCover />
-              </Graph>
-            </Viewport>
-            <NodeToolbar />
-            <NodeContextMenu />
-          </$CanvasWrapper>
-        </ThemeProvider>
-      </NodeContentProvider>
+            <ExportAreaCover />
+            <PendingResourceLayer />
+          </Graph>
+          <NodeToolbar />
+          <NodeContextMenu />
+        </$CanvasWrapper>
+      </ThemeProvider>
       <ExportPreviewLayer />
       <ScopeIndicator />
     </>

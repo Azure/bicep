@@ -85,7 +85,7 @@ param foo: string
             services =>
             {
                 services = services
-                    .WithFeatureOverrides(new(CacheRootDirectory: cacheRoot))
+                    .WithArtifactCache(cacheRoot)
                     .WithContainerRegistryClientFactory(clientFactory)
                     .AddSingleton<IModuleRestoreScheduler, ModuleRestoreScheduler>();
 

@@ -25,10 +25,9 @@ namespace Bicep.Core.Configuration
             IBicepExtensionsConfiguration? extensions = null,
             IBicepImplicitExtensionsConfiguration? implicitExtensions = null,
             IBicepAnalyzersConfiguration? analyzers = null,
-            string? cacheRootDirectory = null,
             bool? experimentalFeaturesWarning = null,
             ExperimentalFeaturesEnabled? experimentalFeaturesEnabled = null,
-            IBicepFormattingConfiguration? formatting = null,
+            FormattingConfiguration? formatting = null,
             IBicepDocumentationConfiguration? documentation = null,
             IBicepCompilerConfiguration? compiler = null,
             IOUri? configFileIdentifier = null,
@@ -46,7 +45,6 @@ namespace Bicep.Core.Configuration
                 documentation: documentation ?? configuration.Documentation,
                 compiler: compiler ?? configuration.Compiler,
                 experimentalFeaturesEnabled: experimentalFeaturesEnabled ?? configuration.ExperimentalFeaturesEnabled,
-                cacheRootDirectory: cacheRootDirectory ?? configuration.CacheRootDirectory,
                 experimentalFeaturesWarning: experimentalFeaturesWarning ?? configuration.ExperimentalFeaturesWarning,
                 configFileUri: configFileIdentifier ?? configuration.ConfigFileUri,
                 diagnostics: diagnostics ?? configuration.GetDiagnostics());
@@ -71,7 +69,7 @@ namespace Bicep.Core.Configuration
                 writer.WritePropertyName(BicepConfiguration.ModuleAliasesMockKey);
                 ((IWritableConfigurationSection)configuration.ModuleAliasesMock).WriteTo(writer);
 
-                // Only written when configured, like "cacheRootDirectory". The predefined aliases are defined in code.
+                // Only written when configured. The predefined aliases are defined in code.
                 if (configuration.Artifacts.IsDeclared)
                 {
                     writer.WritePropertyName(BicepConfiguration.ArtifactsKey);
@@ -87,18 +85,13 @@ namespace Bicep.Core.Configuration
                 writer.WritePropertyName(BicepConfiguration.AnalyzersKey);
                 ((IWritableConfigurationSection)configuration.Analyzers).WriteTo(writer);
 
-                if (configuration.CacheRootDirectory is string cacheRootDir)
-                {
-                    writer.WriteString(BicepConfiguration.CacheRootDirectoryKey, cacheRootDir);
-                }
-
                 writer.WriteBoolean(BicepConfiguration.ExperimentalFeaturesWarningKey, configuration.ExperimentalFeaturesWarning);
 
                 writer.WritePropertyName(BicepConfiguration.ExperimentalFeaturesEnabledKey);
                 configuration.ExperimentalFeaturesEnabled.WriteTo(writer);
 
                 writer.WritePropertyName(BicepConfiguration.FormattingKey);
-                ((IWritableConfigurationSection)configuration.Formatting).WriteTo(writer);
+                configuration.Formatting.WriteTo(writer);
 
                 writer.WritePropertyName(BicepConfiguration.DocumentationKey);
                 ((IWritableConfigurationSection)configuration.Documentation).WriteTo(writer);

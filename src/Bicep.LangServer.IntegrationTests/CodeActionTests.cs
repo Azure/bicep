@@ -13,7 +13,6 @@ using Bicep.Core.Text;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.UnitTests.FileSystem;
-using Bicep.Core.UnitTests.PrettyPrintV2;
 using Bicep.Core.UnitTests.Utils;
 using Bicep.IO.FileSystem;
 using Bicep.LangServer.IntegrationTests.Assertions;
@@ -144,8 +143,12 @@ namespace Bicep.LangServer.IntegrationTests
                         }
 
                         var bicepFixes = allFixables.Where(SpansOverlapOrAbut).SelectMany(f => f.Fixes).ToHashSet();
-                        // "Fix all occurrences" actions aggregate several diagnostics and are covered by their own tests
-                        var quickFixList = quickFixes!.Where(x => x.CodeAction?.Kind == CodeActionKind.QuickFix && x.CodeAction.Title?.StartsWith(FixAllOccurrencesTitlePrefix) != true).ToList();
+                        // Provider-generated quick fixes (e.g., "Fix all occurrences", "Create parameter/variable") are covered by their own tests
+                        var quickFixList = quickFixes!.Where(x =>
+                            x.CodeAction?.Kind == CodeActionKind.QuickFix &&
+                            x.CodeAction.Title?.StartsWith(FixAllOccurrencesTitlePrefix) != true &&
+                            x.CodeAction.Title?.StartsWith("Create parameter '") != true &&
+                            x.CodeAction.Title?.StartsWith("Create variable '") != true).ToList();
 
                         var bicepFixTitles = bicepFixes.Select(f => f.Title);
                         var quickFixTitles = quickFixList.Select(f => f.CodeAction?.Title);

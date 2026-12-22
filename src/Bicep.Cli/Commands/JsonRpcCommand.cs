@@ -13,7 +13,6 @@ using Bicep.Cli.Services;
 using Bicep.Core;
 using Bicep.Core.Configuration;
 using Bicep.Core.Documentation;
-using Bicep.Core.Features;
 using Bicep.Core.Utils;
 using Microsoft.Extensions.DependencyInjection;
 using StreamJsonRpc;
@@ -23,7 +22,8 @@ namespace Bicep.Cli.Commands;
 public class JsonRpcCommand(
     BicepCompiler compiler,
     InputOutputArgumentsResolver inputOutputArgumentsResolver,
-    IEnvironment environment,
+    BicepVersionInfo bicepVersion,
+    BicepEnvironmentSettings environmentSettings,
     IBicepDocumentationGenerator documentationGenerator,
     DocsGenerationOptionsResolver docsOptionsResolver,
     ExplicitConfigurationScopeFactory explicitConfigurationScopeFactory,
@@ -62,7 +62,7 @@ public class JsonRpcCommand(
     private async Task RunServer(Stream inputStream, Stream outputStream, CancellationToken cancellationToken)
     {
         using var jsonRpc = new JsonRpc(CliJsonRpcServer.CreateMessageHandler(inputStream, outputStream));
-        if (FeatureProvider.TracingEnabled)
+        if (environmentSettings.TracingEnabled)
         {
             jsonRpc.TraceSource = new TraceSource("JsonRpc", SourceLevels.Verbose);
             jsonRpc.TraceSource.Listeners.AddRange(Trace.Listeners);
@@ -71,7 +71,7 @@ public class JsonRpcCommand(
         var server = new CliJsonRpcServer(
             compiler,
             inputOutputArgumentsResolver,
-            environment,
+            bicepVersion,
             documentationGenerator,
             docsOptionsResolver,
             explicitConfigurationScopeFactory,

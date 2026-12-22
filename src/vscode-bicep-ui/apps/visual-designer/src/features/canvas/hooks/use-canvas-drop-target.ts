@@ -4,32 +4,10 @@
 import type { ResourceTypeReference } from "@/core";
 import type { Point } from "@/lib/math";
 
-import { useGetPanZoomTransform } from "@vscode-bicep-ui/components";
 import { useAtomValue } from "jotai";
 import { useCallback, useMemo } from "react";
 import { canvasElementAtom, useGraphActions } from "@/core";
-
-function clientToGraphPoint(
-  clientPoint: Point,
-  canvasBounds: Pick<DOMRect, "left" | "top">,
-  transform: { x: number; y: number; scale: number },
-): Point | null {
-  if (
-    !Number.isFinite(clientPoint.x) ||
-    !Number.isFinite(clientPoint.y) ||
-    !Number.isFinite(transform.x) ||
-    !Number.isFinite(transform.y) ||
-    !Number.isFinite(transform.scale) ||
-    transform.scale <= 0
-  ) {
-    return null;
-  }
-
-  return {
-    x: (clientPoint.x - canvasBounds.left - transform.x) / transform.scale,
-    y: (clientPoint.y - canvasBounds.top - transform.y) / transform.scale,
-  };
-}
+import { useGraph } from "@/lib/graph";
 
 /** The canvas as a drop target for resources dragged from the palette. Points are client coordinates. */
 export interface CanvasDropTarget {
@@ -39,10 +17,10 @@ export interface CanvasDropTarget {
   dropResourceAt: (resourceType: ResourceTypeReference, clientPoint: Point) => Promise<void>;
 }
 
-/** Usable anywhere inside `PanZoomProvider` and `GraphActionsProvider`; the canvas need not be an ancestor. */
+/** Usable anywhere inside `GraphProvider` and `GraphActionsProvider`; the canvas need not be an ancestor. */
 export function useCanvasDropTarget(): CanvasDropTarget {
   const canvasElement = useAtomValue(canvasElementAtom);
-  const getPanZoomTransform = useGetPanZoomTransform();
+  const { clientToGraph } = useGraph();
   const { createResourceAt } = useGraphActions();
 
   const canDropResourceAt = useCallback(
@@ -72,12 +50,9 @@ export function useCanvasDropTarget(): CanvasDropTarget {
         return;
       }
 
-      const origin = clientToGraphPoint(clientPoint, canvasElement.getBoundingClientRect(), getPanZoomTransform());
-      if (origin) {
-        await createResourceAt(resourceType, origin);
-      }
+      await createResourceAt(resourceType, clientToGraph(clientPoint));
     },
-    [canvasElement, createResourceAt, getPanZoomTransform],
+    [canvasElement, createResourceAt, clientToGraph],
   );
 
   return useMemo(() => ({ canDropResourceAt, dropResourceAt }), [canDropResourceAt, dropResourceAt]);

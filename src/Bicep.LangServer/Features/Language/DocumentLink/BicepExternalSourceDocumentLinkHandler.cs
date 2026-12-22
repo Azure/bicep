@@ -10,6 +10,7 @@ using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Artifacts.Restore;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.SourceLink;
+using Bicep.Core.Utils;
 using Bicep.LanguageServer.Extensions;
 using OmniSharp.Extensions.JsonRpc.Server.Messages;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
@@ -145,7 +146,9 @@ namespace Bicep.LanguageServer.Features.Language.DocumentLink
 
             var data = request.Data;
 
-            if (!OciArtifactReference.TryParse(ExternalSourceReference.GetOciArtifactContext(remoteArtifactContextFactory), ArtifactType.Module, null, ArtifactSchemes.Br, data.TargetArtifactId).IsSuccess(out var targetArtifactReference, out var error))
+            if (!ExternalSourceReference.GetOciArtifactContext(remoteArtifactContextFactory)
+                .Transform(context => OciArtifactReference.TryParse(context, ArtifactType.Module, null, ArtifactSchemes.Br, data.TargetArtifactId))
+                .IsSuccess(out var targetArtifactReference, out var error))
             {
                 server.Window.ShowWarning($"Unable to parse the module source ID '{data.TargetArtifactId}': {error(DiagnosticBuilder.ForDocumentStart()).Message}");
                 return GetAlternateLink();

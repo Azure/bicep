@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using Bicep.Core;
 using Bicep.Core.Utils;
 
 namespace Bicep.Testing.Fakes;
@@ -11,10 +12,10 @@ public record FakeEnvironment(ImmutableDictionary<string, string?> Variables, st
 {
     public static readonly FakeEnvironment Default = new(
         [],
-        System.Environment.CurrentDirectory,
-        System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile));
+        Environment.CurrentDirectory,
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
-    private readonly IEnvironment realEnvironment = new Core.Utils.Environment();
+    private readonly IEnvironment realEnvironment = new BicepEnvironment();
 
     public IEnvironment WithVariables(params (string key, string? value)[] variables) =>
         this with { Variables = variables.ToImmutableDictionary(x => x.key, x => x.value) };
@@ -26,6 +27,4 @@ public record FakeEnvironment(ImmutableDictionary<string, string?> Variables, st
     public OSPlatform? CurrentPlatform => this.realEnvironment.CurrentPlatform;
 
     public Architecture CurrentArchitecture => this.realEnvironment.CurrentArchitecture;
-
-    public IEnvironment.BicepVersionInfo CurrentVersion => this.realEnvironment.CurrentVersion;
 }

@@ -41,7 +41,7 @@ namespace Bicep.Core.Samples
             TestContext testContext,
             FeatureProviderOverrides? features = null)
         {
-            features ??= new(testContext);
+            features ??= new();
             FileHelper.GetCacheRootDirectory(testContext).EnsureExists();
 
             var outputDirectory = dataSet.SaveFilesToTestDirectory(testContext);
@@ -49,6 +49,7 @@ namespace Bicep.Core.Samples
             await dataSet.PublishAllDataSetArtifacts(artifactManager, publishSource: true);
 
             var compiler = new ServiceBuilder()
+                .WithArtifactCache(testContext)
                 .WithFeatureOverrides(features)
                 .WithRegistration(s => s.WithAnalyzersCodesToDisableConfiguration(BicepTestConstants.TestAnalyzersToSkip))
                 .WithTestArtifactManager(artifactManager)

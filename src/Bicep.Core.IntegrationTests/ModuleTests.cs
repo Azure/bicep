@@ -38,9 +38,9 @@ namespace Bicep.Core.IntegrationTests
 
         private static ServiceBuilder Services => new ServiceBuilder().WithEmptyAzResources();
 
-        private ServiceBuilder ServicesWithResourceTyped => new ServiceBuilder().WithFeatureOverrides(new(TestContext, ResourceTypedParamsAndOutputsEnabled: true));
+        private ServiceBuilder ServicesWithResourceTyped => new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(ResourceTypedParamsAndOutputsEnabled: true));
 
-        private ServiceBuilder ServicesWithExtensionConfigs => new ServiceBuilder().WithFeatureOverrides(new FeatureProviderOverrides(TestContext, ModuleExtensionConfigsEnabled: true));
+        private ServiceBuilder ServicesWithExtensionConfigs => new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(ModuleExtensionConfigsEnabled: true));
 
         [NotNull]
         public TestContext? TestContext { get; set; }
@@ -198,7 +198,7 @@ module main 'main.bicep' = {
             var mockResolver = ArtifactReferenceResolver.Create(StrictMock.Of<IArtifactReferenceFactory>().Object, new ArtifactRedirectMatcher(BicepTestConstants.ConfigurationManager, BicepTestConstants.FeatureProviderFactory, fileExplorerMock.Object), fileExplorerMock.Object, BicepTestConstants.ConfigurationManager);
             var mockRestorer = StrictMock.Of<IRemoteArtifactRestorer>().Object;
 
-            Action buildAction = () => SourceFileGroupingBuilder.Build(fileExplorerMock.Object, mockResolver, mockRestorer, new ActiveSourceFileSet(), BicepTestConstants.SourceFileFactory, fileUri);
+            Action buildAction = () => SourceFileGroupingBuilder.Build(fileExplorerMock.Object, mockResolver, mockRestorer, new ActiveSourceFileSet(), BicepTestConstants.SourceFileFactory, BicepTestConstants.EmptyEnvironmentSettings, fileUri);
             buildAction.Should().Throw<DiagnosticException>()
                 .And.Diagnostic.Should().HaveCodeAndSeverity("BCP091", DiagnosticLevel.Error).And.HaveMessage("An error occurred reading file. Mock read failure!");
         }
@@ -365,7 +365,7 @@ module modulea 'modulea.bicep' = {
         [TestMethod]
         public void External_module_reference_with_unknown_scheme_should_be_rejected()
         {
-            var services = new ServiceBuilder().WithFeatureOverrides(new(TestContext, RegistryEnabled: true));
+            var services = new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(RegistryEnabled: true));
             var result = CompilationHelper.Compile(services, @"module test 'fake:totally-fake' = {}");
 
             result.Should().HaveDiagnostics(new[]
@@ -710,7 +710,7 @@ module mod './foo.bicepparam' = {
         [TestMethod]
         public void Module_name_is_generated_correctly_when_optional_module_names_enabled(string symbolicName, string symbolicNamePrefix)
         {
-            var services = new ServiceBuilder().WithFeatureOverrides(new FeatureProviderOverrides(TestContext));
+            var services = new ServiceBuilder().WithArtifactCache(TestContext);
             var result = CompilationHelper.Compile(
                 services,
 ("main.bicep", $@"
@@ -731,7 +731,7 @@ module {symbolicName} 'mod.bicep' = {{}}
         [TestMethod]
         public void Module_collection_name_is_generated_correctly_when_optional_module_names_enabled(string symbolicName, string symbolicNamePrefix)
         {
-            var services = new ServiceBuilder().WithFeatureOverrides(new FeatureProviderOverrides(TestContext));
+            var services = new ServiceBuilder().WithArtifactCache(TestContext);
             var result = CompilationHelper.Compile(
                 services,
 ("main.bicep", $@"
@@ -753,7 +753,7 @@ module {symbolicName} 'mod.bicep' = [for x in []: {{
         [TestMethod]
         public void Module_with_generated_name_can_be_referenced_correctly(string symbolicName, string symbolicNamePrefix)
         {
-            var services = new ServiceBuilder().WithFeatureOverrides(new FeatureProviderOverrides(TestContext));
+            var services = new ServiceBuilder().WithArtifactCache(TestContext);
             var result = CompilationHelper.Compile(services,
                 ("main.bicep", $$"""
                     module {{symbolicName}} 'mod1.bicep' = {}
@@ -775,7 +775,7 @@ module {symbolicName} 'mod.bicep' = [for x in []: {{
         [TestMethod]
         public void Module_collection_with_generated_name_can_be_referenced_correctly(string symbolicName, string symbolicNamePrefix)
         {
-            var services = new ServiceBuilder().WithFeatureOverrides(new FeatureProviderOverrides(TestContext));
+            var services = new ServiceBuilder().WithArtifactCache(TestContext);
             var result = CompilationHelper.Compile(services,
                 ("main.bicep", $$"""
                     module {{symbolicName}} 'mod.bicep' = [for _ in range(0, 10): {}]

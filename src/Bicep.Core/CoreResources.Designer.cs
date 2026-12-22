@@ -412,6 +412,24 @@ namespace Bicep.Core {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to A Bicep file should not load its own `bicep build` output..
+        /// </summary>
+        internal static string NoBuildOutputAsInputRule_Description {
+            get {
+                return ResourceManager.GetString("NoBuildOutputAsInputRule_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is the default build output of this file and will be overwritten by `bicep build`. Rename the file to avoid reading stale or overwritten content..
+        /// </summary>
+        internal static string NoBuildOutputAsInputRule_MessageFormat {
+            get {
+                return ResourceManager.GetString("NoBuildOutputAsInputRule_MessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Metadata properties whose value is set by a separate decorator should not be set via the &apos;@metadata()&apos; decorator..
         /// </summary>
         internal static string NoConflictingMetadataRuleDescription {

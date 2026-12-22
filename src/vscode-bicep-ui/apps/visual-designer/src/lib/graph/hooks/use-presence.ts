@@ -3,9 +3,9 @@
 
 import type { EdgeAtomValue, NodeState } from "../atoms";
 
-import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { edgesAtom, nodesByIdAtom } from "../atoms";
+import { useGraphValue } from "../context/graph-store";
 import { NODE_EXIT_TRANSITION } from "../motion";
 
 type NodesById = Readonly<Record<string, NodeState>>;
@@ -74,8 +74,8 @@ export function derivePresence(
  * motion is reduced.
  */
 export function usePresence(reduceMotion: boolean): Presence {
-  const nodes = useAtomValue(nodesByIdAtom);
-  const edges = useAtomValue(edgesAtom);
+  const nodes = useGraphValue(nodesByIdAtom);
+  const edges = useGraphValue(edgesAtom);
   const [tracked, setTracked] = useState({ nodes, edges, presence: NO_PRESENCE });
   let presence = tracked.presence;
 

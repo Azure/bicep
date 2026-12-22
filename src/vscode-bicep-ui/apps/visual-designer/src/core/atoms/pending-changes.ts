@@ -79,22 +79,3 @@ export const pendingPlacementsAtom = atom((get) => {
   }
   return placements;
 });
-
-// ── Pending removals ──
-
-/**
- * Nodes the designer expects a graph update to remove because the user undid their creation.
- *
- * Removing one must not trigger a layout, so the other nodes and the camera stay put. The graph
- * update can arrive late, so an ID stays here until a graph update sees that node change.
- */
-export const pendingRemovalNodeIdsAtom = atom<ReadonlySet<string>>(new Set<string>());
-
-export const expectNodeRemovalAtom = atom(null, (_get, set, nodeId: string) => {
-  set(pendingRemovalNodeIdsAtom, (nodeIds) => new Set([...nodeIds, nodeId]));
-});
-
-/** The node is coming back (redo or a new creation with the same ID), so it is no longer being removed. */
-export const cancelNodeRemovalAtom = atom(null, (_get, set, nodeId: string) => {
-  set(pendingRemovalNodeIdsAtom, (nodeIds) => new Set([...nodeIds].filter((id) => id !== nodeId)));
-});

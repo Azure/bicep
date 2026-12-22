@@ -231,14 +231,18 @@ public sealed class ArtifactReferenceFactory : IArtifactReferenceFactory
         {
             case ArtifactSchemes.Br:
             case ArtifactSchemes.Oci:
-                return OciArtifactReference.TryParse(this.remoteArtifactContextFactory.GetOciArtifactContext(referencingUri), artifactType, aliasContext, scheme, body).Transform(x => (ArtifactReference)x);
+                return this.remoteArtifactContextFactory.GetOciArtifactContext(referencingUri)
+                    .Transform(context => OciArtifactReference.TryParse(context, artifactType, aliasContext, scheme, body))
+                    .Transform(x => (ArtifactReference)x);
             case ArtifactSchemes.TemplateSpecs:
                 if (artifactType != ArtifactType.Module)
                 {
                     return new(x => x.UnsupportedArtifactType(artifactType));
                 }
 
-                return TemplateSpecArtifactReference.TryParse(this.remoteArtifactContextFactory.GetTemplateSpecArtifactContext(referencingUri), aliasContext, body).Transform(x => (ArtifactReference)x);
+                return this.remoteArtifactContextFactory.GetTemplateSpecArtifactContext(referencingUri)
+                    .Transform(context => TemplateSpecArtifactReference.TryParse(context, aliasContext, body))
+                    .Transform(x => (ArtifactReference)x);
             case ArtifactSchemes.File:
                 throw new UnreachableException("file: references are resolved as local paths.");
             default:

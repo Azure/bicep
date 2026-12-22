@@ -21,7 +21,7 @@ export interface DragListeners {
 
 /**
  * Reports drags of an element, except those that start on interactive content inside it, or that `canStart`
- * declines when the press begins.
+ * declines when the press begins or turns into a drag.
  */
 export function useDragListener(
   ref: RefObject<HTMLDivElement | null>,
@@ -40,22 +40,27 @@ export function useDragListener(
     }
 
     const selection = select(ref.current);
-    let hasMoved = false;
+    let phase: "pressed" | "dragging" | "idle" = "idle";
     const dragBehavior = drag<HTMLDivElement, unknown>()
       .filter(
         (event: MouseEvent) =>
           isStartAllowed(event) && !event.ctrlKey && !event.button && !isGraphInteractiveTarget(event.target),
       )
       .on("start", () => {
-        hasMoved = false;
+        phase = "pressed";
       })
-      .on("drag", ({ dx, dy }: D3DragEvent<HTMLDivElement, unknown, SubjectPosition>) => {
-        if (dx === 0 && dy === 0) {
+      .on("drag", ({ dx, dy, sourceEvent }: D3DragEvent<HTMLDivElement, unknown, SubjectPosition>) => {
+        if (phase === "idle" || (dx === 0 && dy === 0)) {
           return;
         }
 
-        if (!hasMoved) {
-          hasMoved = true;
+        if (phase === "pressed") {
+          // An edit or history replay may have started since pointer-down. Reject the entire gesture.
+          if (!isStartAllowed(sourceEvent)) {
+            phase = "idle";
+            return;
+          }
+          phase = "dragging";
           onDragStart();
         }
 
@@ -64,10 +69,8 @@ export function useDragListener(
         onDrag(dx / scale, dy / scale);
       })
       .on("end", () => {
-        if (hasMoved) {
-          hasMoved = false;
-          onDragEnd();
-        }
+        if (phase === "dragging") onDragEnd();
+        phase = "idle";
       });
 
     selection.call(dragBehavior);
@@ -76,10 +79,8 @@ export function useDragListener(
       selection.on(".drag", null);
 
       // A node removed mid-drag never sees the release, so end the drag here for whoever tracks it.
-      if (hasMoved) {
-        hasMoved = false;
-        onDragEnd();
-      }
+      if (phase === "dragging") onDragEnd();
+      phase = "idle";
     };
   }, [ref, getPanZoomTransform]);
 }

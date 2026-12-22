@@ -83,6 +83,22 @@ public class BicepCompilerToolsTests
     }
 
     [TestMethod]
+    public async Task BuildBicep_excludes_template_when_excludeOutput_is_true()
+    {
+        var bicepFilePath = FileHelper.SaveResultFile(TestContext, "main.bicep", """
+            param location string = 'westus'
+            var unused = 'hello'
+            output loc string = location
+            """);
+
+        var response = await tools.BuildBicep(bicepFilePath, excludeOutput: true);
+
+        response.Success.Should().BeTrue();
+        response.Template.Should().BeNull();
+        response.Diagnostics.Should().Contain(x => x.Code == "no-unused-vars");
+    }
+
+    [TestMethod]
     public async Task BuildBicep_returns_diagnostics_on_error()
     {
         var bicepFilePath = FileHelper.SaveResultFile(TestContext, "main.bicep", """
@@ -121,6 +137,30 @@ public class BicepCompilerToolsTests
         response.Template.Should().NotBeNullOrEmpty();
         response.Template.Should().Contain("\"$schema\"");
         response.Diagnostics.Should().NotContain(x => x.Level == "Error");
+    }
+
+    [TestMethod]
+    public async Task BuildBicepparam_excludes_output_when_excludeOutput_is_true()
+    {
+        var outputFolder = FileHelper.SaveResultFiles(TestContext, [
+            new("main.bicep", """
+                param location string
+                var unused = 'hello'
+                output loc string = location
+                """),
+            new("main.bicepparam", """
+                using 'main.bicep'
+
+                param location = 'westus'
+                """),
+        ]);
+
+        var response = await tools.BuildBicepparam(Path.Combine(outputFolder, "main.bicepparam"), excludeOutput: true);
+
+        response.Success.Should().BeTrue();
+        response.Parameters.Should().BeNull();
+        response.Template.Should().BeNull();
+        response.Diagnostics.Should().Contain(x => x.Code == "no-unused-vars");
     }
 
     [TestMethod]

@@ -5,20 +5,42 @@ CALSCALE:GREGORIAN
 METHOD:PUBLISH
 BEGIN:VEVENT
 UID:bicep-community-call-2027-11@github.com-azure-bicep
-DTSTAMP:20261123T194217Z
-SEQUENCE:0
+DTSTAMP:20261208T190855Z
+LAST-MODIFIED:20261208T190855Z
+SEQUENCE:1
 DTSTART:20271118T170000Z
 DTEND:20271118T180000Z
-SUMMARY:Bicep Community Call
-DESCRIPTION:Join us via https://aka.ms/bicepcc\nAdd topics or questions: ht
- tps://aka.ms/BicepCCMonthlyTopics
-LOCATION:YouTube - https://aka.ms/bicepcc
+SUMMARY:Bicep Community Call - November 2027
+DESCRIPTION:Hello Bicep Community!\n\nWe are hosting our November 2027 Bice
+ p Community Call on Thursday\, November 18\, 2027 at 9:00 AM PST (12:00 PM
+  EST / 17:00 GMT / 18:00 CET).\n\nPlease note the earlier date: this call 
+ is on the third Thursday of November (ahead of the US Thanksgiving holiday
+ ) and is our final community call of 2027.\n\nWatch live on YouTube (no Te
+ ams meeting or sign-up needed):\nhttps://aka.ms/bicepcc\n\nSign in to YouT
+ ube to ask questions in the live chat during the call. This is a YouTube l
+ ivestream\, so there is no microphone/audio join.\n\nTopics\, questions\, 
+ and demos:\nWe'd love to hear from you! Add topics\, questions\, updates\,
+  or demo requests on the monthly GitHub issue:\nhttps://aka.ms/BicepCCMont
+ hlyTopics\n\nWant to present at a future call? Sign up at least a week ahe
+ ad:\nhttps://aka.ms/BicepCCSpeakerSignup\n\nCan't make it live? Catch up a
+ nytime on the Azure Bicep YouTube channel:\n- Full recordings: https://www
+ .youtube.com/playlist?list=PLIIBXt9cyNDmpx9p3W_5NjpXL8ttlFMVJ\n- Topic hig
+ hlights: https://www.youtube.com/playlist?list=PLAw5eV9rqaJc\n- Channel: h
+ ttps://www.youtube.com/@AzureBicep\n\nMore links:\n- Full schedule and cal
+ endar updates: https://aka.ms/BicepCCSchedule\n- Anonymous feedback: https
+ ://aka.ms/BicepCCFeedback\n- Azure Bicep users LinkedIn group: https://www
+ .linkedin.com/groups/13004126/\n- Email updates: https://aka.ms/AzureBicep
+ \n\nFriendly reminder: If you still have the old recurring Teams invite fo
+ r "Bicep Community Call" (every last Thursday of the month)\, please delet
+ e that series. All calls now stream exclusively on YouTube Live.\n\nSee yo
+ u there!
+LOCATION:YouTube Live - https://aka.ms/bicepcc
 URL:https://aka.ms/bicepcc
 STATUS:CONFIRMED
 TRANSP:OPAQUE
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:Bicep Community Call
+DESCRIPTION:Bicep Community Call - November 2027
 TRIGGER:-PT15M
 END:VALARM
 END:VEVENT

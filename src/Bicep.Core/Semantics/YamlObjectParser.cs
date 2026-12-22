@@ -5,51 +5,80 @@ using Bicep.Core.Diagnostics;
 using Bicep.Core.Text;
 using Newtonsoft.Json.Linq;
 using SharpYaml;
-using SharpYaml.Model;
+using SharpYaml.Events;
+using SharpYaml.Serialization;
 
 namespace Bicep.Core.Semantics;
 
 public class YamlObjectParser : ObjectParser
 {
-    protected override ResultWithDiagnostic<JToken> ExtractTokenFromObject(string fileContent, IPositionable positionable)
+    // SharpYaml counts copied nodes, not the length of their scalar values.
+    private const int MaxCopiedScalarCharacters = 1024 * 1024;
+
+    private static readonly YamlSerializerOptions SerializerOptions = new()
     {
-        var (deserialized, isMultiDocument) = TryDeserialize(fileContent);
-        if (isMultiDocument)
-        {
-            return new(DiagnosticBuilder.ForPosition(positionable).MultiDocumentYamlNotSupported());
-        }
+        MaxAliasExpansion = 65_536,
+        MaxDepth = 64,
+        ReferenceHandling = YamlReferenceHandling.None,
+    };
 
-        if (deserialized is { })
-        {
-            return new(JToken.FromObject(deserialized));
-        }
-
-        return new(DiagnosticBuilder.ForPosition(positionable).UnparsableYamlType());
-    }
-
-    private static (object? Value, bool IsMultiDocument) TryDeserialize(string fileContent)
+    protected override ResultWithDiagnostic<JToken> ExtractTokenFromObject(string fileContent, IPositionable positionable)
     {
         try
         {
-            var yamlStream = YamlStream.Load(new StringReader(fileContent), null);
-            if (yamlStream.Count > 1)
+            if (ValidateAliasExpansion(fileContent, allowMultipleDocuments: false) is { } diagnostic)
             {
-                return (null, true);
+                return new(diagnostic(DiagnosticBuilder.ForPosition(positionable)));
             }
 
-            if (yamlStream.Count == 0 || yamlStream[0].Contents is not { } contents)
-            {
-                return (null, false);
-            }
+            var deserialized = YamlSerializer.Deserialize<object>(fileContent, SerializerOptions);
 
-            return (contents.ToObject<object>(new YamlSerializerOptions
-            {
-                ReferenceHandling = YamlReferenceHandling.Preserve,
-            }), false);
+            return deserialized is { } ? new(JToken.FromObject(deserialized)) : new(UnparsableYaml());
         }
-        catch
+        catch (Exception exception) when (exception is YamlException or ArgumentException)
         {
-            return (null, false);
+            return new(UnparsableYaml());
         }
+
+        Diagnostic UnparsableYaml() => DiagnosticBuilder.ForPosition(positionable).UnparsableYamlType();
+    }
+
+    public static DiagnosticBuilder.DiagnosticBuilderDelegate? ValidateAliasExpansion(string fileContent, bool allowMultipleDocuments)
+    {
+        // YamlReader expands aliases and skips document boundaries. Count the original text and documents first.
+        var parser = Parser.CreateParser(new StringReader(fileContent), SerializerOptions.MaxDepth);
+        long remainingCharacters = MaxCopiedScalarCharacters;
+        var hasAliases = false;
+        var documentCount = 0;
+
+        while (parser.MoveNext())
+        {
+            switch (parser.Current)
+            {
+                case DocumentStart when !allowMultipleDocuments && ++documentCount > 1:
+                    return builder => builder.MultiDocumentYamlNotSupported();
+                case Scalar scalar:
+                    remainingCharacters += scalar.Value.Length;
+                    break;
+                case AnchorAlias:
+                    hasAliases = true;
+                    break;
+            }
+        }
+
+        if (hasAliases)
+        {
+            var reader = YamlReader.Create(fileContent, SerializerOptions);
+            while (reader.Read())
+            {
+                remainingCharacters -= reader.ScalarValueSpan.Length;
+                if (remainingCharacters < 0)
+                {
+                    return builder => builder.YamlAliasExpansionLimitExceeded();
+                }
+            }
+        }
+
+        return null;
     }
 }

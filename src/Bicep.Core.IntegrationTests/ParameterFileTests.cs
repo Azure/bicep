@@ -303,7 +303,7 @@ param bar = getSecret(subId, rgName, kvName, secretName)
         {
             ["keyVault"] = new JObject
             {
-                ["id"] = "[resourceId(externalInputs('subId_0'), externalInputs('rgName_1'), 'Microsoft.KeyVault', 'vaults', externalInputs('kvName_2'))]"
+                ["id"] = "[resourceId(externalInputs('subId_0'), externalInputs('rgName_1'), 'Microsoft.KeyVault/vaults', externalInputs('kvName_2'))]"
             },
             ["secretName"] = "[externalInputs('secretName_3')]",
             ["secretVersion"] = "[externalInputs('secretVersion_4')]"
@@ -313,7 +313,7 @@ param bar = getSecret(subId, rgName, kvName, secretName)
         {
             ["keyVault"] = new JObject
             {
-                ["id"] = "[resourceId(externalInputs('subId_0'), externalInputs('rgName_1'), 'Microsoft.KeyVault', 'vaults', externalInputs('kvName_2'))]"
+                ["id"] = "[resourceId(externalInputs('subId_0'), externalInputs('rgName_1'), 'Microsoft.KeyVault/vaults', externalInputs('kvName_2'))]"
             },
             ["secretName"] = "[externalInputs('secretName_3')]"
         });
@@ -1046,7 +1046,7 @@ param foo = {
     [TestMethod]
     public void ExternalInput_alternative_functions_also_generate_external_inputs()
     {
-        var services = new ServiceBuilder().WithFeatureOverrides(new(TestContext, DeployCommandsEnabled: true));
+        var services = new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(DeployCommandsEnabled: true));
         var result = CompilationHelper.CompileParams(
             services,
             ("parameters.bicepparam", """

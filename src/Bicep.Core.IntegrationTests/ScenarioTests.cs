@@ -31,6 +31,48 @@ public class ScenarioTests
     [NotNull] public TestContext? TestContext { get; set; }
 
     [TestMethod]
+    [DataRow("min", "[]")]
+    [DataRow("max", "[]")]
+    [DataRow("min", "empty")]
+    [DataRow("max", "empty")]
+    [DataRow("min", "take([1], 0)")]
+    [DataRow("max", "take([1], 0)")]
+    [DataRow("min", "take(values, 0)")]
+    [DataRow("max", "take(values, 0)")]
+    public void Min_and_max_reject_statically_empty_arrays(string function, string argument)
+    {
+        var result = CompilationHelper.Compile($"""
+            param values int[]
+            var empty = []
+            output value int = {function}({argument})
+            """);
+
+        result.ExcludingLinterDiagnostics().Should().HaveDiagnostics(new[]
+        {
+            ("BCP333", DiagnosticLevel.Error, "The provided value (whose length will always be less than or equal to 0) is too short to assign to a target for which the minimum allowable length is 1."),
+        });
+    }
+
+    [TestMethod]
+    public void Min_and_max_accept_nonempty_and_unknown_length_arrays()
+    {
+        var result = CompilationHelper.Compile("""
+            param values int[]
+            param value int
+            output minLiteral 1 = min([1, 2])
+            output maxLiteral 2 = max([1, 2])
+            output minSingle int = min([value])
+            output maxSingle int = max([value])
+            output minValues int = min(values)
+            output maxValues int = max(values)
+            output minArguments int = min(1, value)
+            output maxArguments int = max(1, value)
+            """);
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+    }
+
+    [TestMethod]
     // https://github.com/azure/bicep/issues/3636
     public void Test_Issue3636()
     {
@@ -2871,7 +2913,7 @@ output contentVersion string = deployment().properties.template.contentVersion
     [TestMethod]
     public void Test_Issue6044()
     {
-        var services = new ServiceBuilder().WithFeatureOverrides(new(TestContext, SymbolicNameCodegenEnabled: true));
+        var services = new ServiceBuilder().WithArtifactCache(TestContext).WithFeatureOverrides(new(SymbolicNameCodegenEnabled: true));
 
         var result = CompilationHelper.Compile(services, @"
 var adminUsername = 'cooluser'
@@ -5840,7 +5882,7 @@ param foo2 string[]
     {
         var result = CompilationHelper.Compile(
             Services
-                .WithFeatureOverrides(new(TestContext))
+                .WithArtifactCache(TestContext)
                 .WithConfigurationPatch(x => x.WithAnalyzersConfiguration(((AnalyzersConfiguration)x.Analyzers).SetValue("core.rules.use-recent-api-versions.level", "error"))),
             ("main.bicep", """
                 extension kubernetes with {
@@ -7953,5 +7995,26 @@ output locations array = flatten(map(databases, database => database.properties.
           "alias": "10.0.0.0/17"
         }
         """);
+    }
+
+    [TestMethod]
+    // https://github.com/azure/bicep/issues/20722
+    public void Test_Issue20722_looped_parent_with_function_call_in_name_does_not_crash()
+    {
+        var result = CompilationHelper.Compile("""
+            param items { name: string }[]
+
+            resource accounts 'Microsoft.Storage/storageAccounts@2023-05-01' existing = [for item in items: {
+              name: replace(item.name, '-', '')
+            }]
+
+            resource blobServices 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = [for (item, idx) in items: {
+              parent: accounts[idx]
+              name: 'default'
+            }]
+            """);
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        result.Template.Should().HaveValueAtPath("$.resources.blobServices.name", "[format('{0}/{1}', replace(parameters('items')[copyIndex()].name, '-', ''), 'default')]");
     }
 }

@@ -118,7 +118,7 @@ namespace Bicep.Core.IntegrationTests.Semantics
 
         private async Task<ServiceBuilder> CreateServicesAsync()
             => new ServiceBuilder()
-                .WithFeatureOverrides(new(TestContext))
+                .WithArtifactCache(TestContext)
                 .WithEnvironmentVariables(
                     ("stringEnvVariableName", "test"),
                     ("intEnvVariableName", "100"),

@@ -9,6 +9,8 @@ import { describe, expect, it } from "vitest";
 import { PanZoom } from "../PanZoom";
 import { PanZoomProvider } from "../PanZoomProvider";
 import { PanZoomTransformed } from "../PanZoomTransformed";
+import { useGetPanZoomCommandRevision } from "../useGetPanZoomCommandRevision";
+import { useGetPanZoomTransform } from "../useGetPanZoomTransform";
 import { usePanZoomControl } from "../usePanZoomControl";
 import { renderPanZoomHook } from "./utils";
 
@@ -109,5 +111,23 @@ describe("usePanZoomControl", () => {
         transform: "translate(12px, 34px) scale(2)",
       });
     });
+  });
+
+  it("counts each command as soon as it is issued, before an animated one moves the camera", () => {
+    const { result } = renderPanZoomHook(() => ({
+      control: usePanZoomControl(),
+      getRevision: useGetPanZoomCommandRevision(),
+      getTransform: useGetPanZoomTransform(),
+    }));
+    const { control, getRevision, getTransform } = result.current;
+
+    control.zoomIn();
+    expect(getRevision()).toBe(1);
+    expect(getTransform().scale).toBe(1);
+
+    control.zoomOut();
+    control.reset();
+    control.transform(12, 34, 2, false);
+    expect(getRevision()).toBe(4);
   });
 });

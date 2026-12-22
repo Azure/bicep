@@ -1,0 +1,123 @@
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+<!-- VS Code Codicons by Microsoft and contributors, https://github.com/microsoft/vscode-codicons (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Scaled and colored for this mockup. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="968" height="468" viewBox="0 0 968 468" role="img" aria-labelledby="title desc">
+  <title id="title">Inspect a reference without editing the deployed account</title>
+  <desc id="desc">Two string parameters in main.bicep supply the name and scope. A solid logs module and a dashed sharedStorage node share a dashed group. A thicker blue dashed border marks the selected account. The inspector shows the two parameter bindings.</desc>
+  <defs>
+    <g id="folder"><defs><linearGradient id="ba550277-e5d9-459d-bfde-60aa3d6d8bb4" x1="9.252" y1="0.485" x2="8.842" y2="16.966" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffd400" /><stop offset="0.415" stop-color="#ffd000" /><stop offset="0.845" stop-color="#ffc301" /><stop offset="1" stop-color="#ffbd02" /></linearGradient></defs><g id="a2d6bd0e-ea40-44ec-b813-9a41f466150e"><g><path d="M17.579,3.283H9.727a.419.419,0,0,1-.233-.07L7.251,1.721a.42.42,0,0,0-.233-.071H.421A.42.42,0,0,0,0,2.07V15.93a.42.42,0,0,0,.421.42H17.579A.42.42,0,0,0,18,15.93V3.7A.42.42,0,0,0,17.579,3.283Z" fill="#dfa500" /><rect x="1.636" y="2.455" width="4.091" height="0.818" rx="0.172" fill="#fff" /><path d="M17.579,3.263H8.956a.421.421,0,0,0-.3.123L7.272,4.773a.42.42,0,0,1-.3.123H.421A.42.42,0,0,0,0,5.316V15.91a.42.42,0,0,0,.421.419H17.579A.42.42,0,0,0,18,15.91V3.683A.42.42,0,0,0,17.579,3.263Z" fill="url(#ba550277-e5d9-459d-bfde-60aa3d6d8bb4)" /></g></g></g>
+    <g id="scope"><g><g><path d="M.5,15.08a.16.16,0,0,0,.08.14l1.16.65L3.7,17a.17.17,0,0,0,.23-.06l.66-1.12a.16.16,0,0,0-.06-.21l-2.3-1.3a.17.17,0,0,1-.08-.14V3.85a.16.16,0,0,1,.08-.14l2.3-1.3a.16.16,0,0,0,.06-.21L3.93,1.08A.17.17,0,0,0,3.7,1L1.78,2.11l-1.2.67a.16.16,0,0,0-.08.14V15.08Z" fill="#949494" /><path d="M2.14,3.77l.06-.06,2.3-1.3a.14.14,0,0,0,.06-.21L3.9,1.08A.15.15,0,0,0,3.68,1L1.75,2.11.56,2.78s-.05,0-.06.06l.9.51Z" fill="#a3a3a3" /><path d="M4.5,15.59l-2.3-1.3a.22.22,0,0,1-.07-.09l-1.62,1,.05,0,1.15.65,2,1.11a.15.15,0,0,0,.22-.06l.66-1.12A.14.14,0,0,0,4.5,15.59Z" fill="#a3a3a3" /></g><path d="M17.5,15.08a.16.16,0,0,1-.08.14l-1.16.65L14.3,17a.17.17,0,0,1-.23-.06l-.66-1.12a.16.16,0,0,1,.06-.21l2.3-1.3a.17.17,0,0,0,.08-.14V3.85a.16.16,0,0,0-.08-.14l-2.3-1.3a.16.16,0,0,1-.06-.21l.66-1.12A.17.17,0,0,1,14.3,1l1.92,1.09,1.2.67a.16.16,0,0,1,.08.14V15.08Z" fill="#949494" /><path d="M15.86,3.77l-.06-.06-2.3-1.3a.14.14,0,0,1-.06-.21l.66-1.12A.15.15,0,0,1,14.32,1l1.93,1.09,1.19.67s0,0,.06.06l-.9.51Z" fill="#a3a3a3" /><path d="M13.5,15.59l2.3-1.3a.22.22,0,0,0,.07-.09l1.62,1,0,0-1.15.65-2,1.11a.15.15,0,0,1-.22-.06l-.66-1.12A.14.14,0,0,1,13.5,15.59Z" fill="#a3a3a3" /><polygon points="14.31 5.93 14.31 12.07 8.99 15.16 8.99 9.01 14.31 5.93" fill="#32bedd" /><polygon points="14.31 5.93 9 9.02 3.68 5.93 9 2.84 14.31 5.93" fill="#9cebff" /><polygon points="8.99 9.02 8.99 15.16 3.68 12.07 3.68 5.93 8.99 9.02" fill="#50e6ff" /><polygon points="3.68 12.07 8.99 9.01 8.99 15.16 3.68 12.07" fill="#9cebff" /><polygon points="14.31 12.07 8.99 9.01 8.99 15.16 14.31 12.07" fill="#50e6ff" /></g></g>
+    <g id="subscription"><defs><radialGradient id="a445c717-9d75-44c7-ba6b-0d8f2383e560" cx="-36.63" cy="17.12" r="11.18" gradientTransform="translate(41.88 -7.4) scale(0.94 0.94)" gradientUnits="userSpaceOnUse"><stop offset="0.27" stop-color="#ffd70f" /><stop offset="0.49" stop-color="#ffcb12" /><stop offset="0.88" stop-color="#feac19" /><stop offset="1" stop-color="#fea11b" /></radialGradient></defs><path id="e3d1e58c-f78e-4fb5-9857-0c9331da9979" d="M13.56,7.19a2.07,2.07,0,0,0,0-2.93h0L10,.69a2.06,2.06,0,0,0-2.92,0h0L3.52,4.26a2.09,2.09,0,0,0,0,2.93l3,3a.61.61,0,0,1,.17.41v5.52a.7.7,0,0,0,.2.5l1.35,1.35a.45.45,0,0,0,.66,0l1.31-1.31h0l.77-.77a.26.26,0,0,0,0-.38l-.55-.56a.29.29,0,0,1,0-.42l.55-.56a.26.26,0,0,0,0-.38L10.4,13a.28.28,0,0,1,0-.41L11,12a.26.26,0,0,0,0-.38l-.77-.78v-.28Zm-5-5.64A1.18,1.18,0,1,1,7.37,2.73,1.17,1.17,0,0,1,8.54,1.55Z" fill="url(#a445c717-9d75-44c7-ba6b-0d8f2383e560)" /><path id="a21a8f7a-61cc-4035-8449-e5c8fe4d4d5e" d="M7.62,16.21h0A.25.25,0,0,0,8,16V11.55a.27.27,0,0,0-.11-.22h0a.25.25,0,0,0-.39.22V16A.27.27,0,0,0,7.62,16.21Z" fill="#ff9300" opacity="0.75" /><rect id="ecd3189c-fb1e-4a0e-a2b6-ba2f11dda484" x="5.69" y="5.45" width="5.86" height="0.69" rx="0.32" fill="#ff9300" opacity="0.75" /><rect id="a1949a3c-4818-4bd1-b236-0d970b92fc62" x="5.69" y="6.57" width="5.86" height="0.69" rx="0.32" fill="#ff9300" opacity="0.75" /></g>
+    <g id="codicon-edit"><path d="M14.236 1.76386C13.2123 0.740172 11.5525 0.740171 10.5289 1.76386L2.65722 9.63549C2.28304 10.0097 2.01623 10.4775 1.88467 10.99L1.01571 14.3755C0.971767 14.5467 1.02148 14.7284 1.14646 14.8534C1.27144 14.9783 1.45312 15.028 1.62432 14.9841L5.00978 14.1151C5.52234 13.9836 5.99015 13.7168 6.36433 13.3426L14.236 5.47097C15.2596 4.44728 15.2596 2.78755 14.236 1.76386ZM11.236 2.47097C11.8691 1.8378 12.8957 1.8378 13.5288 2.47097C14.162 3.10413 14.162 4.1307 13.5288 4.76386L12.75 5.54269L10.4571 3.24979L11.236 2.47097ZM9.75002 3.9569L12.0429 6.24979L5.65722 12.6355C5.40969 12.883 5.10023 13.0595 4.76117 13.1465L2.19447 13.8053L2.85327 11.2386C2.9403 10.8996 3.1168 10.5901 3.36433 10.3426L9.75002 3.9569Z"/></g>
+    <g id="codicon-cursor"><path d="M4.00165 2.99863C4.00165 2.17447 4.94264 1.70412 5.60184 2.19877L13.5993 8.19993C14.3679 8.77665 13.96 9.99978 12.9991 9.99978H9.05388C8.74293 9.99978 8.44968 10.1444 8.26043 10.3911L5.7951 13.6051C5.21352 14.3633 4.00165 13.952 4.00165 12.9964V2.99863ZM12.9991 8.99978L5.00165 2.99863V12.9964L7.46698 9.78251C7.84548 9.28907 8.43199 8.99978 9.05388 8.99978L12.9991 8.99978Z"/></g>
+    <g id="codicon-library"><path d="M1 3.24941C1 2.55938 1.55917 2 2.24895 2H2.74852C3.4383 2 3.99747 2.55938 3.99747 3.24941V12.745C3.99747 13.435 3.4383 13.9944 2.74852 13.9944H2.24895C1.55917 13.9944 1 13.435 1 12.745V3.24941ZM2.24895 2.99953C2.11099 2.99953 1.99916 3.11141 1.99916 3.24941V12.745C1.99916 12.883 2.11099 12.9948 2.24895 12.9948H2.74852C2.88648 12.9948 2.99831 12.883 2.99831 12.745V3.24941C2.99831 3.11141 2.88648 2.99953 2.74852 2.99953H2.24895ZM4.99663 3.24941C4.99663 2.55938 5.5558 2 6.24557 2H6.74515C7.43492 2 7.9941 2.55938 7.9941 3.24941V12.745C7.9941 13.435 7.43492 13.9944 6.74515 13.9944H6.24557C5.5558 13.9944 4.99663 13.435 4.99663 12.745V3.24941ZM6.24557 2.99953C6.10762 2.99953 5.99578 3.11141 5.99578 3.24941V12.745C5.99578 12.883 6.10762 12.9948 6.24557 12.9948H6.74515C6.88311 12.9948 6.99494 12.883 6.99494 12.745V3.24941C6.99494 3.11141 6.88311 2.99953 6.74515 2.99953H6.24557ZM11.9723 4.77682C11.7231 4.15733 11.0311 3.84331 10.4011 4.06385L9.81888 4.26764C9.14658 4.50297 8.80684 5.25222 9.07268 5.91326L12.0098 13.2166C12.2589 13.8361 12.9509 14.1502 13.581 13.9296L14.1632 13.7258C14.8355 13.4904 15.1752 12.7412 14.9093 12.0802L11.9723 4.77682ZM10.7311 5.00729C10.8571 4.96318 10.9955 5.02598 11.0453 5.14988L13.9824 12.4532C14.0356 12.5854 13.9676 12.7353 13.8332 12.7823L13.251 12.9862C13.1249 13.0303 12.9865 12.9675 12.9367 12.8436L9.99964 5.5402C9.94647 5.40799 10.0144 5.25815 10.1489 5.21108L10.7311 5.00729Z"/></g>
+    <g id="codicon-close"><path d="M8.70701 8.00001L12.353 4.35401C12.548 4.15901 12.548 3.84201 12.353 3.64701C12.158 3.45201 11.841 3.45201 11.646 3.64701L8.00001 7.29301L4.35401 3.64701C4.15901 3.45201 3.84201 3.45201 3.64701 3.64701C3.45201 3.84201 3.45201 4.15901 3.64701 4.35401L7.29301 8.00001L3.64701 11.646C3.45201 11.841 3.45201 12.158 3.64701 12.353C3.74501 12.451 3.87301 12.499 4.00101 12.499C4.12901 12.499 4.25701 12.45 4.35501 12.353L8.00101 8.70701L11.647 12.353C11.745 12.451 11.873 12.499 12.001 12.499C12.129 12.499 12.257 12.45 12.355 12.353C12.55 12.158 12.55 11.841 12.355 11.646L8.70901 8.00001H8.70701Z"/></g>
+    <style>
+      text { font: 15px "Segoe UI", sans-serif; fill: #1a1c20 }
+      .strong { font-weight: 600 }
+      .hint { font-size: 13px; fill: #515c6d }
+      .label { font-size: 12px; font-weight: 600; letter-spacing: 1px; fill: #515c6d }
+      .surface { fill: #fff; stroke: #cdd0d6 }
+      .blue { fill: #005b9e }
+      .line { fill: none; stroke: #515c6d; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+    </style>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#d4d6db"/>
+    </pattern>
+    <filter id="shadow" x="-15%" y="-20%" width="130%" height="150%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#203451" flood-opacity=".12"/>
+    </filter>
+    <g id="next" transform="translate(-4.5 -2) scale(0.875)" fill="#4b5563"><path d="M6.14601 3.14579C5.95101 3.34079 5.95101 3.65779 6.14601 3.85279L10.292 7.99879L6.14601 12.1448C5.95101 12.3398 5.95101 12.6568 6.14601 12.8518C6.34101 13.0468 6.65801 13.0468 6.85301 12.8518L11.353 8.35179C11.548 8.15679 11.548 7.83979 11.353 7.64478L6.85301 3.14479C6.65801 2.94979 6.34101 2.95079 6.14601 3.14579Z"/></g>
+    <g id="down" transform="translate(-2 -4.5) scale(0.875)" fill="#4b5563"><path d="M3.14598 5.85423L7.64598 10.3542C7.84098 10.5492 8.15798 10.5492 8.35298 10.3542L12.853 5.85423C13.048 5.65923 13.048 5.34223 12.853 5.14723C12.658 4.95223 12.341 4.95223 12.146 5.14723L7.99998 9.29323L3.85398 5.14723C3.65898 4.95223 3.34198 4.95223 3.14698 5.14723C2.95198 5.34223 2.95098 5.65923 3.14598 5.85423Z"/></g>
+    <g id="code" transform="translate(1 0)" fill="#4b5563"><path fill-rule="evenodd" clip-rule="evenodd" d="M8.58594 1.00098C8.98394 1.00098 9.36646 1.15943 9.64746 1.44043L12.5605 4.35352C12.8415 4.63552 13.001 5.01704 13.001 5.41504V13.001C13.001 14.106 12.106 15.001 11.001 15.001H5.00098C3.89599 15.001 3.00098 14.106 3.00098 13.001V6.00098H4.00098V13.001C4.00098 13.553 4.44899 14.001 5.00098 14.001H11.001C11.553 14.001 12.001 13.553 12.001 13.001V6.00098H9.50098C8.67299 6.00096 8.00098 5.32897 8.00098 4.50098V2.00098C7.99198 1.97699 7.98265 1.9527 7.97266 1.92871C7.89674 1.74704 7.78717 1.5812 7.64746 1.44238L7.20605 1.00098H8.58594ZM9 4.5C9 4.776 9.224 5 9.5 5H11.793L9 2.20703V4.5Z"/><path d="M4.5 0C4.63299 0 4.75952 0.0534683 4.85352 0.147461L6.85352 2.14746C6.90042 2.19336 6.93789 2.24775 6.96289 2.30859C6.98789 2.36959 7.00097 2.43498 7.00098 2.50098C7.00098 2.56698 6.98789 2.63236 6.96289 2.69336C6.93789 2.75323 6.90043 2.80956 6.85352 2.85547L4.85352 4.85547C4.75956 4.94917 4.63278 5.00195 4.5 5.00195C4.36722 5.00195 4.24044 4.94917 4.14648 4.85547C4.05248 4.76147 3.99902 4.63398 3.99902 4.50098C3.99903 4.36799 4.05249 4.24146 4.14648 4.14746L5.29297 3.00098H2.5C2.10201 3.00098 1.72045 3.15944 1.43945 3.44043C1.15846 3.72242 1.00001 4.10298 1 4.50098V5.50098C1 5.63398 0.947516 5.76147 0.853516 5.85547C0.759563 5.94817 0.632774 6.00098 0.5 6.00098C0.367225 6.00098 0.240437 5.94917 0.146484 5.85547C0.0534844 5.76147 0 5.63398 0 5.50098V4.50098C6.17892e-06 3.83799 0.263427 3.20239 0.732422 2.7334C1.20142 2.26441 1.83701 2.00098 2.5 2.00098H5.29297L4.14648 0.855469C4.05248 0.761469 3.99902 0.633977 3.99902 0.500977C3.99903 0.367985 4.05249 0.241455 4.14648 0.147461C4.24048 0.0534683 4.36701 0 4.5 0Z"/></g>
+    <g id="storage" transform="scale(2)"><defs><linearGradient id="ad4c4f96-09aa-4f91-ba10-5cb8ad530f74" x1="9" y1="15.83" x2="9" y2="5.79" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#b3b3b3" /><stop offset="0.26" stop-color="#c1c1c1" /><stop offset="1" stop-color="#e6e6e6" /></linearGradient></defs><path d="M.5,5.79h17a0,0,0,0,1,0,0v9.48a.57.57,0,0,1-.57.57H1.07a.57.57,0,0,1-.57-.57V5.79A0,0,0,0,1,.5,5.79Z" fill="url(#ad4c4f96-09aa-4f91-ba10-5cb8ad530f74)" /><path d="M1.07,2.17H16.93a.57.57,0,0,1,.57.57V5.79a0,0,0,0,1,0,0H.5a0,0,0,0,1,0,0V2.73A.57.57,0,0,1,1.07,2.17Z" fill="#37c2b1" /><path d="M2.81,6.89H15.18a.27.27,0,0,1,.26.27v1.4a.27.27,0,0,1-.26.27H2.81a.27.27,0,0,1-.26-.27V7.16A.27.27,0,0,1,2.81,6.89Z" fill="#fff" /><path d="M2.82,9.68H15.19a.27.27,0,0,1,.26.27v1.41a.27.27,0,0,1-.26.27H2.82a.27.27,0,0,1-.26-.27V10A.27.27,0,0,1,2.82,9.68Z" fill="#37c2b1" /><path d="M2.82,12.5H15.19a.27.27,0,0,1,.26.27v1.41a.27.27,0,0,1-.26.27H2.82a.27.27,0,0,1-.26-.27V12.77A.27.27,0,0,1,2.82,12.5Z" fill="#258277" /></g>
+    <g id="binding">
+      <rect width="260" height="38" rx="6" class="surface"/>
+      <rect x="6" y="6" width="182" height="26" rx="5" fill="#e1f0ff" stroke="#b6d9fa"/>
+      <use href="#codicon-close" x="165" y="11" fill="#4b5563"/>
+      <use href="#down" x="236" y="17"/>
+    </g>
+  </defs>
+  <rect width="968" height="468" rx="12" fill="#f4f5f7"/>
+  <rect width="968" height="468" fill="url(#dots)"/>
+  <g transform="translate(12 12)">
+    <rect width="220" height="444" rx="12" class="surface"/>
+    <text x="16" y="31" class="strong">Declarations</text>
+    <path d="M190 19v14m12-13-6 6 6 6" class="line"/>
+    <path d="M0 48h220" stroke="#dce0e5"/>
+    <text x="16" y="76" class="hint">main.bicep</text>
+    <use href="#down" x="16" y="104"/>
+    <text x="36" y="112" class="strong">Parameters</text>
+    <text x="36" y="145">sharedGroup</text>
+    <text x="202" y="145" class="hint" text-anchor="end">string</text>
+    <text x="36" y="177">storageName</text>
+    <text x="202" y="177" class="hint" text-anchor="end">string</text>
+    <path d="M16 197h188" stroke="#dce0e5"/>
+    <use href="#next" x="18" y="219"/>
+    <text x="36" y="229">Variables</text>
+    <use href="#next" x="18" y="255"/>
+    <text x="36" y="265">Outputs</text>
+    <use href="#next" x="18" y="291"/>
+    <text x="36" y="301">Types</text>
+    <use href="#next" x="18" y="327"/>
+    <text x="36" y="337">Functions</text>
+    <use href="#next" x="18" y="363"/>
+    <text x="36" y="373">Imports</text>
+  </g>
+  <g transform="translate(266 60)">
+    <use href="#subscription" x="-6" y="-41"/>
+    <text x="21" y="-27" class="label">SUBSCRIPTION</text>
+    <rect width="356" height="326" rx="14" fill="#f9fafb" stroke="#858f9d" stroke-width="1.5"
+          pathLength="1334" stroke-dasharray="7.5 7" stroke-linecap="round"/>
+    <use href="#scope" transform="translate(22 20) scale(1.444444)"/>
+    <text x="62" y="29" class="strong">param: sharedGroup</text>
+    <text x="62" y="49" class="hint">This subscription</text>
+    <g transform="translate(60 82)">
+      <rect width="236" height="76" rx="8" class="surface" filter="url(#shadow)"/>
+      <use href="#folder" transform="translate(20 20) scale(2)"/>
+      <text x="70" y="35" class="strong">logs</text>
+      <text x="70" y="55" class="label">MODULE</text>
+    </g>
+    <g transform="translate(224 162)">
+      <rect width="72" height="34" rx="9" class="surface" filter="url(#shadow)"/>
+      <use href="#code" x="10" y="9"/>
+      <path d="M36 7v20" stroke="#cdd0d6"/>
+      <use href="#codicon-edit" x="46" y="9" fill="#4b5563"/>
+    </g>
+    <g transform="translate(60 208)">
+      <rect width="236" height="76" rx="8" fill="#fff" stroke="#0078d4" stroke-width="2"
+            pathLength="609" stroke-dasharray="7.5 7" stroke-dashoffset="10" stroke-linecap="round"/>
+      <use href="#storage" x="21" y="23"/>
+      <text x="70" y="35" class="strong">sharedStorage</text>
+      <text x="70" y="55" class="label">STORAGE ACCOUNTS</text>
+    </g>
+    <g transform="translate(118 344)">
+      <rect width="120" height="48" rx="15" class="surface" filter="url(#shadow)"/>
+      <rect x="8" y="8" width="32" height="32" rx="6" fill="#e7e9ed"/>
+      <use href="#codicon-cursor" transform="translate(15 15) scale(1.125)" fill="#4b5563"/>
+      <path transform="translate(47 15) scale(.75)" d="M8 13V7a1.5 1.5 0 0 1 3 0v5V5.5a1.5 1.5 0 0 1 3 0V12V7a1.5 1.5 0 0 1 3 0v6V10a1.5 1.5 0 0 1 3 0v5c0 4-2.5 6-6 6h-1c-2 0-3.5-1-4.5-2.5L4 13a1.5 1.5 0 0 1 2.5-1.5L8 13Z" fill="none" stroke="#4b5563" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <use href="#codicon-library" transform="translate(87 15) scale(1.125)" fill="#4b5563"/>
+      <path d="M76 12v24" stroke="#cdd0d6"/>
+    </g>
+  </g>
+  <g transform="translate(656 12)">
+    <rect width="300" height="444" rx="12" class="surface"/>
+    <text x="20" y="31" class="strong">Properties</text>
+    <use href="#codicon-close" x="267.5" y="16.5" fill="#4b5563"/>
+    <path d="M0 48h300M20 176h260M0 394h300" stroke="#dce0e5"/>
+    <use href="#storage" transform="translate(20 71) scale(.85)"/>
+    <text x="62" y="80" class="strong">sharedStorage</text>
+    <text x="62" y="100" class="hint">storageAccounts @ 2023-05-01</text>
+    <text x="20" y="133" class="hint">Existing resource. Changes here edit</text>
+    <text x="20" y="153" class="hint">the reference, not the Azure account.</text>
+    <text x="20" y="206" class="strong">Name</text>
+    <use href="#binding" x="20" y="217"/>
+    <text x="36" y="241" class="hint blue">param: storageName</text>
+    <text x="20" y="289" class="strong">Resource group</text>
+    <use href="#binding" x="20" y="300"/>
+    <text x="36" y="324" class="hint blue">param: sharedGroup</text>
+    <text x="20" y="362" class="hint">This subscription</text>
+    <use href="#code" x="20" y="411"/>
+    <text x="50" y="424" class="blue">Go to Source</text>
+    <text x="280" y="424" class="hint" text-anchor="end">main.bicep</text>
+  </g>
+</svg>

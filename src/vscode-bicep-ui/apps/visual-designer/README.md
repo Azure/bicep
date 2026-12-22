@@ -126,6 +126,7 @@ does not cover:
 | `motionPolicy=reduce`                    | Use reduced motion for graph layout and designer undo/redo in the fake host           |
 | `withholdGraphUpdatesAfterCreation=true` | Return empty graph updates while a designer-created resource is in source             |
 | `skipGraphUpdateAfterUndo=true`          | Withhold an undone creation's removal until the graph changes again                   |
+| `replayDelay=2000`                       | Delay the host's undo or redo acknowledgement to exercise gestures during replay      |
 | `sourceReplay=unavailable`               | Report every resource creation as no longer replayable, as if edited in the file      |
 | `catalogSize=2300`                       | Add N synthetic types shaped like the real Azure catalog, for profiling at scale      |
 | `matchColorTheme=true`                   | Start with `bicep.visualizer.matchColorTheme` on                                      |
@@ -174,10 +175,8 @@ src/
     hooks/
     __tests__/
     api.ts
-    graph-layout.ts
     graph-model.ts
-    graph-update-coordinator.ts
-    node-positions.ts
+    source-graph-coordinator.ts
     types.ts
     undo-history.ts
   features/
@@ -222,9 +221,9 @@ Each feature, library, and `src/core` exposes one barrel:
 ### App environment and state
 
 `AppEnvironment` owns the Jotai store, real or fake message channel, theme, and the app-wide host
-synchronization from `@/core`: the document, the resource-editing setting, and motion policy. `App` mounts `PanZoomProvider`, then `GraphActionsProvider` inside it, because graph
-layout reads the viewport size and frames a newly opened graph. `Canvas`, `Controls`, and `Dock` are siblings
-inside both.
+synchronization from `@/core`: the document, the resource-editing setting, and motion policy.
+`App` mounts `GraphProvider` so `GraphActionsProvider`, `Canvas`, `Controls`, and `Dock` share
+one `Graph` and camera. A standalone `Graph` creates its own provider.
 
 Use Jotai for shared observable state and local React state for component-local interaction. Prefer
 derived and action atoms over exposing writable atoms across feature boundaries.
@@ -237,9 +236,8 @@ interface GraphActions {
   resetGraphLayout(): Promise<void>;
   createResourceAt(resourceType, graphPoint): Promise<void>;
   toggleModuleCollapsed(moduleId): void;
-  handleNodeDragStart(nodeId): void;
-  handleNodeDrag(nodeId, dx, dy): void;
-  handleNodeDragEnd(nodeId): void;
+  handleDraggingChange(dragging): void;
+  handlePositionsChange(change): void;
   undo(): Promise<void>;
   redo(): Promise<void>;
 }
@@ -254,51 +252,79 @@ point. It reads the canvas element from core's `canvasElementAtom`, so the palet
 `lib/graph` treats node IDs as opaque and knows nothing about Bicep, focus, or modules. Containment
 comes from each node's `parentId`. `Graph` stacks nodes and edges as nested elements would be: a
 parent, then the edges between its children, then each child, so edges are below the nodes they join
-and above their parent's frame. It raises the nodes in `raisedNodeIdsAtom` above their siblings, the most
-recently raised on top; the canvas passes core's, which holds the nodes focused, dragged, or opened, so
+and above their parent's frame. The graph brings clicked, dragged or expanded nodes to the front, so
 dragging raises a node without focusing it. A node that sits on a sibling container (their target boxes overlap) has its edges
 drawn just above that container and below the nodes they join; only that node and the siblings it shares an edge
 with are lifted above the container. It reports
-gestures for the app to act on: `onNodeDragStart`, `onNodeDrag`, `onNodeDragEnd`, and
-`onNodeDoubleClick` on `Graph`, and `onNodeClick` on `Viewport`. Node content marks its own controls
+gestures for the app to act on: `onDraggingChange`, `onNodeDoubleClick` and
+`onNodeClick` on `Graph`. Node content marks its own controls
 with `graphInteractiveProps`, so pressing one neither drags or focuses the node nor pans the canvas.
 
-The app gives `lib/graph` a graph to show (`setGraphAtom`: nodes with a parent and data, and edges)
-and where its nodes go (`nodePositionsAtom`: node centers and whether to animate there). The library
-measures the nodes and owns how they are drawn on the way: springs to new positions, containers that
-follow their children, morphs when a node becomes a container or stops being one, and fades for the
-descendants of a container that opens or closes. A node keeps its state, and its element, while its ID
-and parent stay the same.
+### Using the managed graph
+
+The [graph](./src/lib/graph/components/Graph.tsx) takes the full model, a node renderer and
+a layout function. Mount it in a positioned parent with a size. For example:
+
+```tsx
+<Graph
+  nodes={[
+    { id: "app", data: "Application" },
+    { id: "db", data: "Database" },
+  ]}
+  edges={[{ id: "uses", sourceId: "app", targetId: "db" }]}
+  renderNode={({ data }) => <div>{data}</div>}
+  layout={({ nodes }) => new Map(nodes.map(({ id }, i) => [id, { x: i * 240, y: 0 }]))}
+/>
+```
+
+The library measures the rendered nodes, calls the layout function with the measured graph
+and an `AbortSignal`, and frames and animates the result. Layout may return a map of leaf
+centers or `{ positions, bounds }`, synchronously or asynchronously. Returning `null`
+withdraws a request. A reset resolves with `applied`, `cancelled` or `failed`. Changing only
+node data without changing dimensions or topology reuses an in-flight layout. The designer
+supplies a [Bicep layout adapter](./src/core/hooks/use-bicep-layout.ts).
+
+Use `parentId` for containment and `collapsed` to fold a container without removing its
+children. A node's optional `position` places it once, not on every render. Enable `draggable`
+for moves and `mode="select"` for click and marquee selection. Selection can be controlled with
+`selectedNodeIds` and `onSelectionChange`. `onPositionsChange` reports a completed drag or reset,
+not individual animation frames. `restorePositions` replays a history patch without recording
+another change. Use a ref or `useGraph()` under the provider for these commands, never graph atoms.
+
+Children of `Graph` move and scale with the nodes. They can render even when the graph
+is empty or waiting for layout. Put screen-space controls beside `Graph` under a shared
+`GraphProvider`, with one graph per provider. `GraphNodeOverlay` is a screen-sized
+sibling that follows a node. For pointer events, `clientToGraph` takes browser client
+coordinates, not canvas-relative offsets. See the [public contracts](./src/lib/graph/types.ts).
 
 ## Graph synchronization
 
-`src/core` keeps a client replica of the server graph and requests layout after React has measured
-node sizes.
+`src/core` keeps a client replica of the server graph. `src/lib/graph` owns measurement,
+placement, camera framing and animation.
 
 | Module                        | Responsibility                                                        |
 | ----------------------------- | --------------------------------------------------------------------- |
-| `graph-model.ts`              | Indexed client graph, collapse projection, render comparison          |
-| `graph-layout.ts`             | Layout invalidation, viewport centering, and layout centers           |
-| `node-positions.ts`           | The node positions map, including hidden nodes, and its pure rules    |
-| `show-graph.ts`               | Hands the shown graph to `lib/graph`, placing new nodes provisionally |
-| `graph-update-coordinator.ts` | Update/layout ordering, coalescing, and mutation serialization        |
+| `graph-model.ts`              | Indexed client graph and render comparison                            |
+| `use-bicep-layout.ts`         | Adapts measured nodes, revisions, host positions and bounds           |
+| `atoms/graph.ts`              | Source graph and graph data for rendering                             |
+| `source-graph-coordinator.ts` | Document update coalescing and source mutation serialization          |
 | `undo-history.ts`             | Pure undo/redo stacks of layout and source steps                      |
 | `GraphActionsProvider.tsx`    | Owns the coordinator, composes the hooks, and provides `GraphActions` |
-| `use-graph-sync.ts`           | Graph updates, layout, and Reset Layout                               |
-| `use-node-drag.ts`            | Moving dragged nodes and recording each drag                          |
+| `use-graph-sync.ts`           | Reconciles source declarations and document metadata                  |
 | `use-module-collapse.ts`      | Collapse and expand                                                   |
 | `use-resource-creation.ts`    | Placeholder, extension insertion, and creation history step           |
 | `use-undo-redo.ts`            | Undo/redo of layout and resource-creation steps                       |
 
-The coordinator enforces these rules:
+The source coordinator and graph enforce these rules:
 
 - Reconcile before layout.
 - A reset layout takes precedence over automatic layout.
-- A `graphChanged` layout response schedules reconciliation and retries the same layout mode.
+- A `graphChanged` response triggers reconciliation. If only hidden nodes changed, the adapter
+  retries the pending request with the new revision instead of losing the reset or reveal.
 - Source mutations run serially.
 - An update response that overlaps a mutation is discarded and fetched again.
 - A response superseded by a document notification is discarded, including its target-scope metadata.
-- Request promises settle when all currently pending work has completed.
+- A reset waits for pending document work and settles on completion, cancellation or failure.
 
 See [Architecture](./docs/architecture.md) for graph synchronization, layout, and resource creation.
 
@@ -320,5 +346,5 @@ Known issues are listed under [Errors and limitations](./docs/architecture.md#kn
 ## Further reading
 
 - [Architecture](./docs/architecture.md)
-- [Proposed roadmap](./docs/roadmap.md)
+- [Visual designer ideas](./docs/ideas.md)
 - [Project instructions](./.github/instructions/)

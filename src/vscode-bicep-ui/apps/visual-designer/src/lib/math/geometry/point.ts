@@ -4,8 +4,8 @@
 import { equal } from "../comparison";
 
 export interface Point {
-  x: number;
-  y: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export function pointsEqual(a: Point, b: Point): boolean {

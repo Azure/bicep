@@ -56,7 +56,7 @@ public class ServerTests
         await using var helper = await McpServerHelper.StartServer(TestContext);
 
         var instructions = helper.Client.ServerInstructions;
-        instructions.Should().StartWith("This MCP server exposes a number of tools to improve accuracy and quality when authoring Bicep files.");
+        instructions.Should().StartWith("# Bicep MCP server instructions");
     }
 
     [TestMethod]

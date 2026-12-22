@@ -1,0 +1,55 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "languageVersion": "2.0",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "__bicep_exported_variables!": [
+      {
+        "name": "greetingPrefix"
+      }
+    ]
+  },
+  "definitions": {
+    "person": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "age": {
+          "type": "int",
+          "nullable": true
+        }
+      },
+      "metadata": {
+        "__bicep_export!": true
+      }
+    }
+  },
+  "functions": [
+    {
+      "namespace": "__bicep",
+      "members": {
+        "greet": {
+          "parameters": [
+            {
+              "type": "string",
+              "name": "name"
+            }
+          ],
+          "output": {
+            "type": "string",
+            "value": "[format('{0}, {1}!', variables('greetingPrefix'), parameters('name'))]"
+          },
+          "metadata": {
+            "__bicep_export!": true
+          }
+        }
+      }
+    }
+  ],
+  "variables": {
+    "greetingPrefix": "Hello"
+  },
+  "resources": {}
+}

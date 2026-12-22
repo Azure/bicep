@@ -2,53 +2,63 @@
 // Licensed under the MIT License.
 
 import type { ReactNode } from "react";
+import type { PositionChange } from "@/lib/graph";
 import type { GetGraphResult } from "../api";
 import type { GraphActions } from "../context/GraphActionsContext";
 
-import { useGetPanZoomDimensions, useGetPanZoomTransform } from "@vscode-bicep-ui/components";
-import { useNotification } from "@vscode-bicep-ui/messaging";
+import { useStore } from "jotai";
 import { useCallback, useMemo, useState } from "react";
-import { useFitViewToBounds } from "@/lib/graph";
-import { documentDidChange } from "../api";
+import { useGraph } from "@/lib/graph";
+import { isDraggingNodesAtom, undoHistoryAtom } from "../atoms";
 import { GraphActionsContext } from "../context/GraphActionsContext";
-import { GraphUpdateCoordinator } from "../graph-update-coordinator";
+import { useBicepLayout } from "../hooks/use-bicep-layout";
 import { useGraphSync } from "../hooks/use-graph-sync";
 import { useModuleCollapse } from "../hooks/use-module-collapse";
-import { useNodeDrag } from "../hooks/use-node-drag";
 import { useResourceCreation } from "../hooks/use-resource-creation";
+import { useTrackGraphChange } from "../hooks/use-track-graph-change";
 import { useUndoRedo } from "../hooks/use-undo-redo";
 import { useUndoRedoShortcuts } from "../hooks/use-undo-redo-shortcuts";
+import { SourceGraphCoordinator } from "../source-graph-coordinator";
+import { recordLayoutChange } from "../undo-history";
 
 /**
  * Starts keeping the graph in step with the Bicep file and gives features the actions that change
- * it. Mounted once, by the app, inside `PanZoomProvider`: layout reads the viewport size and fits
- * the camera to a new graph.
+ * it. Mounted once, by the app, inside `GraphProvider`.
  *
  * The hooks share state only through atoms, and order their host requests through one
- * `GraphUpdateCoordinator`.
+ * `SourceGraphCoordinator`.
  */
 export function GraphActionsProvider({ children }: { children: ReactNode }) {
-  const getPanZoomDimensions = useGetPanZoomDimensions();
-  const getPanZoomTransform = useGetPanZoomTransform();
-  // The graph point at the middle of what the user sees, through the current pan and zoom.
-  const getViewportCenter = useCallback(() => {
-    const { width, height } = getPanZoomDimensions();
-    const { x, y, scale } = getPanZoomTransform();
-    return { x: (width / 2 - x) / scale, y: (height / 2 - y) / scale };
-  }, [getPanZoomDimensions, getPanZoomTransform]);
-  const fitViewToBounds = useFitViewToBounds();
-  const [coordinator] = useState(() => new GraphUpdateCoordinator<GetGraphResult>());
+  const store = useStore();
+  const [coordinator] = useState(() => new SourceGraphCoordinator<GetGraphResult>());
 
-  const { handleDocumentChange, resetGraphLayout } = useGraphSync(coordinator, getViewportCenter, fitViewToBounds);
-  const createResourceAt = useResourceCreation(coordinator);
-  const { toggleModuleCollapsed, setModuleCollapsed, restoreModule } = useModuleCollapse(
-    coordinator,
-    getViewportCenter,
+  useGraphSync(coordinator);
+  const layout = useBicepLayout(coordinator);
+  const graph = useGraph();
+  const trackGraphChange = useTrackGraphChange();
+  const resetGraphLayout = useCallback(
+    () =>
+      trackGraphChange(async () => {
+        await coordinator.whenIdle();
+        await graph.resetLayout();
+      }),
+    [coordinator, graph, trackGraphChange],
   );
-  const { handleNodeDragStart, handleNodeDrag, handleNodeDragEnd } = useNodeDrag();
+  const createResourceAt = useResourceCreation(coordinator);
+  const { toggleModuleCollapsed, setModuleCollapsed, restoreModule } = useModuleCollapse(coordinator);
+  const handleDraggingChange = useCallback(
+    (dragging: boolean) => {
+      store.set(isDraggingNodesAtom, dragging);
+    },
+    [store],
+  );
+  const handlePositionsChange = useCallback(
+    ({ before, after }: PositionChange) => {
+      store.set(undoHistoryAtom, (history) => recordLayoutChange(history, before, after));
+    },
+    [store],
+  );
   const { undo, redo } = useUndoRedo(coordinator, setModuleCollapsed);
-
-  useNotification(documentDidChange, handleDocumentChange);
 
   useUndoRedoShortcuts(undo, redo);
 
@@ -58,17 +68,17 @@ export function GraphActionsProvider({ children }: { children: ReactNode }) {
       createResourceAt,
       toggleModuleCollapsed,
       restoreModule,
-      handleNodeDragStart,
-      handleNodeDrag,
-      handleNodeDragEnd,
+      handleDraggingChange,
+      layout,
+      handlePositionsChange,
       undo,
       redo,
     }),
     [
       createResourceAt,
-      handleNodeDrag,
-      handleNodeDragEnd,
-      handleNodeDragStart,
+      layout,
+      handlePositionsChange,
+      handleDraggingChange,
       redo,
       resetGraphLayout,
       restoreModule,

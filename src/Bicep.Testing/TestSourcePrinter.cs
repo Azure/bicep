@@ -7,8 +7,9 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using Bicep.Core.Configuration;
 using Bicep.Core.Parsing;
-using Bicep.Core.PrettyPrintV2;
+using Bicep.Core.PrettyPrint;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
 using Bicep.Core.Text;
@@ -36,7 +37,7 @@ namespace Bicep.Testing
         {
             programSyntax.Should2().NotHaveAnySyntaxErrors();
 
-            return PrettyPrinterV2.PrintValid(programSyntax, PrettyPrinterV2Options.Default);
+            return PrettyPrinter.PrintValid(programSyntax, FormattingConfiguration.Default);
         }
 
         public static string Print(BicepSourceFile sourceFile) => sourceFile.ProgramSyntax.ToString(NewlineKind.LF);

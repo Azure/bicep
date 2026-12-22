@@ -1,9 +1,13 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using Bicep.Core.Configuration;
 using Bicep.Core.UnitTests.Assertions;
+using Bicep.IO.InMemory;
+using Bicep.Testing.Fakes;
 using FluentAssertions;
 using FluentAssertions.Execution;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bicep.Cli.IntegrationTests
@@ -38,6 +42,38 @@ namespace Bicep.Cli.IntegrationTests
                 output.Should().NotBeEmpty();
                 output.Should().StartWith("Bicep CLI version");
             }
+        }
+
+        [TestMethod]
+        public async Task Version_InvalidCacheEnvironmentVariable_StillPrintsVersion()
+        {
+            var settings = new InvocationSettings(Environment: FakeEnvironment.Default.WithVariables(
+                (BicepEnvironmentVariables.ArtifactCacheDir, "relative/cache")));
+
+            var (output, error, result) = await Bicep(settings, "--version");
+
+            result.Should().Be(0);
+            error.Should().BeEmpty();
+            output.Should().StartWith("Bicep CLI version");
+        }
+
+        [TestMethod]
+        public async Task Version_UnresolvableHomeDirectory_StillPrintsVersion()
+        {
+            var environment = FakeEnvironment.Default with { HomeDirectory = "" };
+            // Main resolves settings eagerly before running any command.
+            var environmentSettings = new BicepEnvironmentSettings(environment, new InMemoryFileExplorer());
+            environmentSettings.ArtifactCacheDirectory.IsSuccess().Should().BeFalse();
+
+            var (output, error, result) = await Bicep(
+                new InvocationSettings(Environment: environment),
+                services => services.AddSingleton(environmentSettings),
+                CancellationToken.None,
+                "--version");
+
+            result.Should().Be(0);
+            error.Should().BeEmpty();
+            output.Should().StartWith("Bicep CLI version");
         }
 
         [TestMethod]

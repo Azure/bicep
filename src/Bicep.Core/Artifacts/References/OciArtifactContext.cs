@@ -14,6 +14,6 @@ namespace Bicep.Core.Artifacts.References;
 public sealed record OciArtifactContext(IBicepCloudConfiguration Cloud, IDirectoryHandle CacheRootDirectory, bool UseOrasSdk)
     : RemoteArtifactContext(Cloud, CacheRootDirectory)
 {
-    public static OciArtifactContext Create(IBicepConfiguration configuration, IFeatureProvider features) =>
-        new(configuration.Cloud, features.CacheRootDirectory, features.OciEnabled);
+    public static OciArtifactContext Create(IBicepConfiguration configuration, IFeatureProvider features, IDirectoryHandle cacheRootDirectory) =>
+        new(configuration.Cloud, cacheRootDirectory, features.OciEnabled);
 }

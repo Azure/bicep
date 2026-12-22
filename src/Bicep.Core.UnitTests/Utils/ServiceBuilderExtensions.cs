@@ -21,11 +21,18 @@ using Bicep.IO.Abstraction;
 using Bicep.Testing;
 using Bicep.Testing.Fakes.TypeSystem;
 using Bicep.Testing.IO;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bicep.Core.UnitTests.Utils;
 
 public static class ServiceBuilderExtensions
 {
+    public static ServiceBuilder WithArtifactCache(this ServiceBuilder serviceBuilder, TestContext testContext)
+        => serviceBuilder.WithArtifactCache(FileHelper.GetCacheRootDirectory(testContext));
+
+    public static ServiceBuilder WithArtifactCache(this ServiceBuilder serviceBuilder, IDirectoryHandle directory)
+        => serviceBuilder.WithRegistration(x => x.WithArtifactCache(directory));
+
     public static TestCompiler WithAzOverrides(this TestCompiler compiler, IResourceTypeLoader resourceTypeLoader)
     {
         var resourceTypeProvider = new AzResourceTypeProvider(resourceTypeLoader);

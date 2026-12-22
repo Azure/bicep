@@ -1,52 +1,41 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
+
 using System.Collections.Immutable;
-using System.Runtime.CompilerServices;
-using System.Text;
 using Bicep.Core.Parsing;
+using Bicep.Core.Syntax;
 
 namespace Bicep.Core.PrettyPrint.Documents
 {
-    public class TextDocument : ILinkedDocument
+    public class TextDocument : Document
     {
-        private readonly string text;
+        private static readonly ImmutableDictionary<string, TextDocument> TextDocumentPool = Enum.GetValues<TokenType>()
+            .Select(SyntaxFacts.GetText)
+            .OfType<string>()
+            .Concat(LanguageConstants.DeclarationKeywords)
+            .ToImmutableDictionary(x => x, x => new TextDocument(x));
 
-        private readonly ImmutableArray<ILinkedDocument> successors;
-
-        public TextDocument(string text)
-            : this(text, [])
+        protected TextDocument(string value)
         {
+            this.Value = value;
         }
 
-        public TextDocument(string text, ImmutableArray<ILinkedDocument> successors)
+        public string Value { get; }
+
+        public override int Width => this.Value.Length;
+
+        public static TextDocument From(string value) =>
+            TextDocumentPool.TryGetValue(value, out var instance) ? instance : new TextDocument(value);
+
+        public static implicit operator string(TextDocument document) => document.Value;
+
+        public static implicit operator TextDocument(string content) => From(content);
+
+        public override string ToString() => this.Value;
+
+        public override IEnumerable<TextDocument> Flatten()
         {
-            this.text = text;
-            this.successors = successors;
-        }
-
-        public ILinkedDocument Concat(ILinkedDocument other)
-        {
-            return new TextDocument(this.text, this.successors.Add(other));
-        }
-
-        public ILinkedDocument Nest()
-        {
-            RuntimeHelpers.EnsureSufficientExecutionStack();
-
-            return new TextDocument(this.text, [.. successors.Select(s => s.Nest())]);
-        }
-
-        public void Layout(StringBuilder sb, string indent, string newline)
-        {
-            RuntimeHelpers.EnsureSufficientExecutionStack();
-
-            // Normalize newlines.
-            sb.Append(StringUtils.ReplaceNewlines(this.text, newline));
-
-            foreach (var successor in this.successors)
-            {
-                successor.Layout(sb, indent, newline);
-            }
+            yield return this;
         }
     }
 }

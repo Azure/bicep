@@ -139,8 +139,8 @@ public static class RegistryHelper
         ModuleToPublish module)
     {
         var fileExplorer = new FileSystemFileExplorer(fileSystem);
-        var configurationManager = new BicepConfigurationManager(fileExplorer, BicepTestConstants.TestCloudConfigurationTrustPolicy);
-        var featureProviderFactory = new OverriddenFeatureProviderFactory(new FeatureProviderFactory(configurationManager, fileExplorer), BicepTestConstants.FeatureOverrides);
+        var configurationManager = BicepTestConstants.CreateConfigurationManager(fileExplorer);
+        var featureProviderFactory = new OverriddenFeatureProviderFactory(BicepTestConstants.CreateFeatureProviderFactory(configurationManager, fileExplorer), BicepTestConstants.FeatureOverrides);
 
         serviceBuilder = ConfigureServiceBuilder(serviceBuilder)
             .WithDisabledAnalyzersConfiguration()
@@ -163,7 +163,7 @@ public static class RegistryHelper
             throw new InvalidOperationException($"Module {module.ModuleName} failed to produce a template.");
         }
 
-        BinaryData? sourcesStream = module.WithSource ? SourceArchive.CreateFrom(result.Compilation.SourceFileGrouping).PackIntoBinaryData() : null;
+        BinaryData? sourcesStream = module.WithSource ? SourceArchive.CreateFrom(result.Compilation).PackIntoBinaryData() : null;
         await ociRegistry.PublishModule(targetReference, ModuleArtifactPackage.FromTemplate(BinaryData.FromString(result.Template.ToString()), sourcesStream, module.DocumentationUri));
     }
 

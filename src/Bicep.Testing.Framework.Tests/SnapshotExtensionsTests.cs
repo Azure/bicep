@@ -16,7 +16,7 @@ public class SnapshotExtensionsTests
     public void Required_string_property_returns_strings(string json, string expected)
     {
         using var document = JsonDocument.Parse($$$"""{"properties":{"value":{{{json}}}}}""");
-        var resource = new SnapshotResource { Body = document.RootElement };
+        var resource = new SnapshotResource(document.RootElement);
 
         resource.GetRequiredStringProperty("/properties/value").Should().Be(expected);
     }
@@ -29,7 +29,7 @@ public class SnapshotExtensionsTests
     public void Required_string_property_rejects_non_strings(string json)
     {
         using var document = JsonDocument.Parse($$"""{"value":{{json}}}""");
-        var resource = new SnapshotResource { Body = document.RootElement };
+        var resource = new SnapshotResource(document.RootElement);
         var act = () => resource.GetRequiredStringProperty("/value");
 
         act.Should().Throw<InvalidOperationException>();
@@ -39,7 +39,7 @@ public class SnapshotExtensionsTests
     public void Required_string_property_rejects_null()
     {
         using var document = JsonDocument.Parse("""{"value":null}""");
-        var resource = new SnapshotResource { Body = document.RootElement };
+        var resource = new SnapshotResource(document.RootElement);
         var act = () => resource.GetRequiredStringProperty("/value");
 
         act.Should().Throw<JsonException>().WithMessage("*/value*non-null string*");
@@ -50,9 +50,9 @@ public class SnapshotExtensionsTests
     {
         using var document = JsonDocument.Parse("{}");
         ResourceId.TryParse("/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg/providers/Test/resources/first", out var id).Should().BeTrue();
-        var arm = new ArmSnapshotResource { Id = id!, Body = document.RootElement };
-        var generic = new SnapshotResource { Body = document.RootElement };
-        var snapshot = new SnapshotResult { PredictedResources = [generic, arm], Diagnostics = [], Outputs = [] };
+        var arm = new ArmSnapshotResource(document.RootElement, id!);
+        var generic = new SnapshotResource(document.RootElement);
+        var snapshot = new SnapshotResult([generic, arm], [], []);
 
         snapshot.GetArmResources().Should().Equal(arm);
         snapshot.GetArmResourceOfType("test/RESOURCES").Should().Equal(arm);
@@ -69,7 +69,7 @@ public class SnapshotExtensionsTests
         using var document = JsonDocument.Parse("""{"a/b":{"~key":[false,null]},"":42}""");
         using var expectedDocument = JsonDocument.Parse(expected);
 
-        var resource = new SnapshotResource { Body = document.RootElement };
+        var resource = new SnapshotResource(document.RootElement);
         var value = resource.GetProperty(pointer);
 
         JsonElement.DeepEquals(value, expectedDocument.RootElement).Should().BeTrue();
@@ -83,7 +83,7 @@ public class SnapshotExtensionsTests
     public void Invalid_json_pointers_fail_explicitly(string pointer)
     {
         using var document = JsonDocument.Parse("{}");
-        var resource = new SnapshotResource { Body = document.RootElement };
+        var resource = new SnapshotResource(document.RootElement);
         var act = () => resource.GetProperty(pointer);
 
         act.Should().Throw<ArgumentException>();
@@ -100,7 +100,7 @@ public class SnapshotExtensionsTests
     public void Missing_json_pointer_paths_do_not_produce_default_values(string pointer)
     {
         using var document = JsonDocument.Parse("""{"items":[false]}""");
-        var resource = new SnapshotResource { Body = document.RootElement };
+        var resource = new SnapshotResource(document.RootElement);
         var act = () => resource.GetProperty(pointer);
 
         act.Should().Throw<KeyNotFoundException>();
@@ -110,7 +110,7 @@ public class SnapshotExtensionsTests
     public void Nullable_accessors_return_null_only_for_JSON_null()
     {
         using var document = JsonDocument.Parse("""{"value":null}""");
-        var resource = new SnapshotResource { Body = document.RootElement };
+        var resource = new SnapshotResource(document.RootElement);
 
         resource.GetStringProperty("/value").Should().BeNull();
         resource.GetIntProperty("/value").Should().BeNull();
@@ -141,7 +141,7 @@ public class SnapshotExtensionsTests
     public void Integer_accessors_read_32_bit_integers(int expected)
     {
         using var document = JsonDocument.Parse(expected.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        var resource = new SnapshotResource { Body = document.RootElement };
+        var resource = new SnapshotResource(document.RootElement);
 
         resource.GetIntProperty("").Should().Be(expected);
         resource.GetRequiredIntProperty("").Should().Be(expected);
@@ -154,7 +154,7 @@ public class SnapshotExtensionsTests
     public void Integer_accessors_reject_fractional_and_out_of_range_values(string json)
     {
         using var document = JsonDocument.Parse(json);
-        var resource = new SnapshotResource { Body = document.RootElement };
+        var resource = new SnapshotResource(document.RootElement);
 
         var nullable = () => resource.GetIntProperty("");
         nullable.Should().Throw<FormatException>();
@@ -170,7 +170,7 @@ public class SnapshotExtensionsTests
     public void Integer_accessors_reject_other_JSON_types(string json)
     {
         using var document = JsonDocument.Parse(json);
-        var resource = new SnapshotResource { Body = document.RootElement };
+        var resource = new SnapshotResource(document.RootElement);
 
         var nullable = () => resource.GetIntProperty("");
         nullable.Should().Throw<InvalidOperationException>();
@@ -187,7 +187,7 @@ public class SnapshotExtensionsTests
     public void Long_accessors_read_64_bit_integers(long expected)
     {
         using var document = JsonDocument.Parse($$"""{"value":{{expected.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}""");
-        var resource = new SnapshotResource { Body = document.RootElement };
+        var resource = new SnapshotResource(document.RootElement);
 
         resource.GetLongProperty("/value").Should().Be(expected);
         resource.GetRequiredLongProperty("/value").Should().Be(expected);
@@ -200,7 +200,7 @@ public class SnapshotExtensionsTests
     public void Long_accessors_reject_fractional_and_out_of_range_values(string json)
     {
         using var document = JsonDocument.Parse(json);
-        var resource = new SnapshotResource { Body = document.RootElement };
+        var resource = new SnapshotResource(document.RootElement);
 
         var nullable = () => resource.GetLongProperty("");
         nullable.Should().Throw<FormatException>();
@@ -216,7 +216,7 @@ public class SnapshotExtensionsTests
     public void Long_accessors_reject_other_JSON_types(string json)
     {
         using var document = JsonDocument.Parse(json);
-        var resource = new SnapshotResource { Body = document.RootElement };
+        var resource = new SnapshotResource(document.RootElement);
 
         var nullable = () => resource.GetLongProperty("");
         nullable.Should().Throw<InvalidOperationException>();
@@ -230,7 +230,7 @@ public class SnapshotExtensionsTests
     public void Boolean_accessors_read_booleans(bool expected)
     {
         using var document = JsonDocument.Parse(expected ? "true" : "false");
-        var resource = new SnapshotResource { Body = document.RootElement };
+        var resource = new SnapshotResource(document.RootElement);
 
         resource.GetBoolProperty("").Should().Be(expected);
         resource.GetRequiredBoolProperty("").Should().Be(expected);
@@ -244,7 +244,7 @@ public class SnapshotExtensionsTests
     public void Boolean_accessors_reject_other_JSON_types(string json)
     {
         using var document = JsonDocument.Parse(json);
-        var resource = new SnapshotResource { Body = document.RootElement };
+        var resource = new SnapshotResource(document.RootElement);
 
         var nullable = () => resource.GetBoolProperty("");
         nullable.Should().Throw<InvalidOperationException>();

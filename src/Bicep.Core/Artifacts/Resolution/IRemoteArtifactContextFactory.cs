@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Bicep.Core.Artifacts.References;
+using Bicep.Core.Diagnostics;
 using Bicep.IO.Abstraction;
 
 namespace Bicep.Core.Artifacts.Resolution;
@@ -12,7 +13,7 @@ namespace Bicep.Core.Artifacts.Resolution;
 /// </summary>
 public interface IRemoteArtifactContextFactory
 {
-    OciArtifactContext GetOciArtifactContext(IOUri referencingUri);
+    ResultWithDiagnosticBuilder<OciArtifactContext> GetOciArtifactContext(IOUri referencingUri);
 
-    TemplateSpecArtifactContext GetTemplateSpecArtifactContext(IOUri referencingUri);
+    ResultWithDiagnosticBuilder<TemplateSpecArtifactContext> GetTemplateSpecArtifactContext(IOUri referencingUri);
 }

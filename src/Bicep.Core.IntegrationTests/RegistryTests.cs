@@ -55,13 +55,13 @@ namespace Bicep.Core.IntegrationTests
             var featureOverrides = BicepTestConstants.FeatureOverrides with
             {
                 RegistryEnabled = true,
-                CacheRootDirectory = badCacheDirectory,
             };
 
             var artifactManager = new TestExternalArtifactManager(TestCompiler.ForMockFileSystemCompilation().WithFeatureOverrides<FeatureProviderOverrides, OverriddenFeatureProviderFactory>(featureOverrides));
             await dataSet.PublishAllDataSetArtifacts(artifactManager, publishSource: true);
 
             var services = Services
+                .WithArtifactCache(badCacheDirectory)
                 .WithFeatureOverrides(featureOverrides)
                 .WithTestArtifactManager(artifactManager)
                 .Build();
@@ -160,12 +160,13 @@ namespace Bicep.Core.IntegrationTests
             var dataSet = DataSets.Registry_LF;
 
             var outputDirectory = dataSet.SaveFilesToTestDirectory(TestContext);
-            var features = new FeatureProviderOverrides(TestContext);
+            var features = new FeatureProviderOverrides();
 
             var artifactManager = new TestExternalArtifactManager(TestCompiler.ForMockFileSystemCompilation().WithFeatureOverrides<FeatureProviderOverrides, OverriddenFeatureProviderFactory>(features));
             await dataSet.PublishAllDataSetArtifacts(artifactManager, publishSource: true);
 
             var services = Services
+                .WithArtifactCache(TestContext)
                 .WithFeatureOverrides(features)
                 .WithTestArtifactManager(artifactManager)
                 .Build();
@@ -215,12 +216,13 @@ namespace Bicep.Core.IntegrationTests
             var outputDirectory = dataSet.SaveFilesToTestDirectory(TestContext);
 
             var cacheDirectory = FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
-            var features = new FeatureProviderOverrides(CacheRootDirectory: cacheDirectory);
+            var features = new FeatureProviderOverrides();
 
             var artifactManager = new TestExternalArtifactManager(TestCompiler.ForMockFileSystemCompilation().WithFeatureOverrides<FeatureProviderOverrides, OverriddenFeatureProviderFactory>(features));
             await dataSet.PublishAllDataSetArtifacts(artifactManager, publishSource: true);
 
             var services = Services
+                .WithArtifactCache(cacheDirectory)
                 .WithFeatureOverrides(features)
                 .WithTestArtifactManager(artifactManager)
                 .Build();
@@ -279,12 +281,13 @@ namespace Bicep.Core.IntegrationTests
 
             var outputDirectory = dataSet.SaveFilesToTestDirectory(TestContext);
             var cacheDirectory = FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
-            var features = new FeatureProviderOverrides(CacheRootDirectory: cacheDirectory);
+            var features = new FeatureProviderOverrides();
 
             var artifactManager = new TestExternalArtifactManager(TestCompiler.ForMockFileSystemCompilation().WithFeatureOverrides<FeatureProviderOverrides, OverriddenFeatureProviderFactory>(features));
             await dataSet.PublishAllDataSetArtifacts(artifactManager, publishSource: true);
 
             var services = Services
+                .WithArtifactCache(cacheDirectory)
                 .WithFeatureOverrides(features)
                 .WithTestArtifactManager(artifactManager)
                 .Build();
@@ -351,13 +354,13 @@ namespace Bicep.Core.IntegrationTests
             var outputDirectory = dataSet.SaveFilesToTestDirectory(TestContext);
 
             var cacheDirectory = FileHelper.GetCacheRootDirectory(TestContext).EnsureExists();
-            var features = new FeatureProviderOverrides(CacheRootDirectory: cacheDirectory);
+            var features = new FeatureProviderOverrides();
 
             var artifactManager = new TestExternalArtifactManager(TestCompiler.ForMockFileSystemCompilation().WithFeatureOverrides<FeatureProviderOverrides, OverriddenFeatureProviderFactory>(features));
             await dataSet.PublishAllDataSetArtifacts(artifactManager, publishSource: true);
 
             var services = Services
-                .WithFeatureOverrides(new(CacheRootDirectory: cacheDirectory))
+                .WithArtifactCache(cacheDirectory)
                 .WithTestArtifactManager(artifactManager)
                 .Build();
 

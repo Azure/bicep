@@ -2,24 +2,21 @@
 // Licensed under the MIT License.
 
 import type { DefaultTheme } from "styled-components";
-import type { CanvasNodeData } from "@/core";
-import type { NodeKind } from "@/lib/graph";
+import type { BicepNodeData } from "@/core";
 
 import { AzureIcon, Codicon } from "@vscode-bicep-ui/components";
 import { animate } from "motion";
 import { motion } from "motion/react";
 import { useId, useLayoutEffect, useRef } from "react";
 import { keyframes, styled, useTheme } from "styled-components";
-import { useIsMotionReduced } from "@/core";
-import { NODE_MORPH_TRANSITION } from "@/lib/graph";
+import { useContainerTransition } from "@/lib/graph";
 import { ICON_BUTTON_ICON_SIZE } from "@/ui";
 import { camelCaseToWords } from "@/utils";
-import { useIsModuleRestoring } from "../../hooks/use-is-module-restoring";
-import { useIsNodeFocused, useIsNodeSelected } from "../../hooks/use-node-selection";
+import { useIsModuleRestoring, useIsNodeFocused } from "../../hooks/use-node-state";
 
 /** Matches `ResourceNode`, so a collapsed container reads as one more node on the graph. */
-const ATOMIC_HEIGHT = 76;
-const ATOMIC_ICON_SIZE = 36;
+const COLLAPSED_HEIGHT = 76;
+const COLLAPSED_ICON_SIZE = 36;
 /** The header must fit above a compound node's children, inside its top padding. */
 export const HEADER_HEIGHT = 48;
 const HEADER_ICON_SIZE = 24;
@@ -27,49 +24,48 @@ const HEADER_ICON_SIZE = 24;
 const TYPE_LABEL_LINE_HEIGHT = 16;
 
 const LABEL_SHOWN = { height: TYPE_LABEL_LINE_HEIGHT, marginTop: 2, opacity: 1 } as const;
-const NO_TRANSITION = { duration: 0 } as const;
 
 export interface ContainerNodeProps {
+  selected: boolean;
   id: string;
-  /** `compound` frames the container's children; `atomic` stands in for them when they are hidden. */
-  kind: NodeKind;
-  data: CanvasNodeData;
+  expanded: boolean;
+  data: BicepNodeData;
 }
 
 type FrameProps = {
   $hasError?: boolean;
   $isCollection?: boolean;
   $isSelected?: boolean;
-  $kind: NodeKind;
+  $expanded: boolean;
 };
 
 /** Every container frame, module or resource, sits a step below the nodes inside it; collapsed, it is a node. */
-function getFrameBackground(kind: NodeKind, theme: DefaultTheme) {
-  return kind === "atomic" ? theme.node.background : theme.node.compoundBackground;
+function getFrameBackground(expanded: boolean, theme: DefaultTheme) {
+  return expanded ? theme.node.compoundBackground : theme.node.background;
 }
 
 /**
  * An expanded frame is a region rather than an object, so only nodes cast shadows and stand above the frames around
  * them. High-contrast themes cast none and mark hover with a ring, which frames keep.
  */
-function isFlat(kind: NodeKind, theme: DefaultTheme) {
-  return kind !== "atomic" && theme.node.shadow !== "none";
+function isFlat(expanded: boolean, theme: DefaultTheme) {
+  return expanded && theme.node.shadow !== "none";
 }
 
-function getRestingShadow({ $kind, $isSelected, $hasError, theme }: FrameProps & { theme: DefaultTheme }) {
+function getRestingShadow({ $expanded, $isSelected, $hasError, theme }: FrameProps & { theme: DefaultTheme }) {
   if ($isSelected) {
     return $hasError ? theme.node.selectedErrorShadow : theme.node.selectedShadow;
   }
 
-  return $kind === "atomic" ? theme.node.shadow : "none";
+  return $expanded ? "none" : theme.node.shadow;
 }
 
-function getHoverShadow({ $kind, $isSelected, $hasError, theme }: FrameProps & { theme: DefaultTheme }) {
+function getHoverShadow({ $expanded, $isSelected, $hasError, theme }: FrameProps & { theme: DefaultTheme }) {
   if ($isSelected) {
     return $hasError ? theme.node.selectedErrorShadow : theme.node.selectedShadow;
   }
 
-  if (isFlat($kind, theme)) {
+  if (isFlat($expanded, theme)) {
     return "none";
   }
 
@@ -83,14 +79,14 @@ const $Frame = styled.div<FrameProps>`
   flex-direction: column;
   margin: 4px;
   box-sizing: border-box;
-  min-width: ${({ $kind }) => ($kind === "atomic" ? "220px" : "0")};
-  /* An atomic node's height is fixed by its design, so it measures the same while its header animates. */
-  min-height: ${({ $kind }) => ($kind === "atomic" ? `${ATOMIC_HEIGHT}px` : "0")};
+  min-width: ${({ $expanded }) => ($expanded ? "0" : "220px")};
+  /* Keep the collapsed height stable while the header animates. */
+  min-height: ${({ $expanded }) => ($expanded ? "0" : `${COLLAPSED_HEIGHT}px`)};
   border: ${({ $hasError, theme }) => ($hasError ? theme.node.errorBorderWidth : theme.node.borderWidth)} solid
     ${({ $hasError, $isSelected, theme }) =>
       $hasError ? theme.error : $isSelected ? theme.node.focusBorder : theme.node.border};
   border-radius: 8px;
-  background-color: ${({ $kind, theme }) => getFrameBackground($kind, theme)};
+  background-color: ${({ $expanded, theme }) => getFrameBackground($expanded, theme)};
   box-shadow: ${getRestingShadow};
   transition:
     border-color 180ms ease,
@@ -102,7 +98,7 @@ const $Frame = styled.div<FrameProps>`
     box-shadow: ${getHoverShadow};
   }
 
-  ${({ $isCollection, $hasError, $isSelected, $kind, theme }) => {
+  ${({ $isCollection, $hasError, $isSelected, $expanded, theme }) => {
     const offset = theme.node.collectionOffset;
     return $isCollection
       ? `
@@ -117,9 +113,9 @@ const $Frame = styled.div<FrameProps>`
       bottom: -${offset}px;
       border: ${$hasError ? theme.node.errorBorderWidth : theme.node.borderWidth} solid ${$hasError ? theme.error : $isSelected ? theme.node.focusBorder : theme.node.border};
       border-radius: 10px;
-      background-color: ${getFrameBackground($kind, theme)};
+      background-color: ${getFrameBackground($expanded, theme)};
       z-index: -1;
-      box-shadow: ${getRestingShadow({ $kind, $isSelected, $hasError, theme })};
+      box-shadow: ${getRestingShadow({ $expanded, $isSelected, $hasError, theme })};
       transition: border-color 180ms ease, box-shadow 180ms ease;
     }
     &:hover::before {
@@ -236,16 +232,11 @@ const $ProgressRing = styled.div`
   animation: ${spin} 1s linear infinite;
 `;
 
-/** The row's height for each kind of node; the morph animates between them. */
-function getRowHeight(kind: NodeKind, borderWidth: string) {
-  return kind === "atomic" ? ATOMIC_HEIGHT - 2 * parseFloat(borderWidth) : HEADER_HEIGHT;
-}
-
 /**
  * A node that can be drawn around its children: a module, or a resource with child resources or declarations scoped to it.
  * Both kinds share one frame and differ only in the header's icon and type label.
  */
-export function ContainerNode({ id, kind, data }: ContainerNodeProps) {
+export function ContainerNode({ id, expanded, data, selected: isSelected }: ContainerNodeProps) {
   const {
     symbolicName,
     isCollection,
@@ -263,35 +254,32 @@ export function ContainerNode({ id, kind, data }: ContainerNodeProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const iconRef = useRef<HTMLDivElement>(null);
   const isFocused = useIsNodeFocused(id);
-  const isSelected = useIsNodeSelected(id);
-  const reduceMotion = useIsMotionReduced();
+  const transition = useContainerTransition();
   const isRestoring = useIsModuleRestoring(id);
-  const isAtomic = kind === "atomic";
   const borderWidth = hasError ? theme.node.errorBorderWidth : theme.node.borderWidth;
-  const rowHeight = getRowHeight(kind, borderWidth);
-  const iconSize = isAtomic ? ATOMIC_ICON_SIZE : HEADER_ICON_SIZE;
-  const transition = reduceMotion ? NO_TRANSITION : NODE_MORPH_TRANSITION;
+  const rowHeight = expanded ? HEADER_HEIGHT : COLLAPSED_HEIGHT - 2 * parseFloat(borderWidth);
+  const iconSize = expanded ? HEADER_ICON_SIZE : COLLAPSED_ICON_SIZE;
 
   // The graph morphs the node's box when the module opens or closes; the icon and background change
   // with it. The header and type label animate through their own props.
-  const previousKindRef = useRef(kind);
+  const wasExpandedRef = useRef(expanded);
   useLayoutEffect(() => {
-    const previousKind = previousKindRef.current;
-    previousKindRef.current = kind;
+    const wasExpanded = wasExpandedRef.current;
+    wasExpandedRef.current = expanded;
     const frame = frameRef.current;
     const icon = iconRef.current;
 
-    if (previousKind === kind || reduceMotion || !frame || !icon) {
+    if (wasExpanded === expanded || !transition.duration || !frame || !icon) {
       return;
     }
 
-    const background = (nodeKind: NodeKind) => getFrameBackground(nodeKind, theme);
-    const otherIconSize = isAtomic ? HEADER_ICON_SIZE : ATOMIC_ICON_SIZE;
-    const iconControls = animate(icon, { scale: [otherIconSize / iconSize, 1] }, NODE_MORPH_TRANSITION);
+    const background = (containerExpanded: boolean) => getFrameBackground(containerExpanded, theme);
+    const otherIconSize = expanded ? COLLAPSED_ICON_SIZE : HEADER_ICON_SIZE;
+    const iconControls = animate(icon, { scale: [otherIconSize / iconSize, 1] }, transition);
     const backgroundControls = animate(
       frame,
-      { backgroundColor: [background(previousKind), background(kind)] },
-      NODE_MORPH_TRANSITION,
+      { backgroundColor: [background(wasExpanded), background(expanded)] },
+      transition,
     );
     // Afterwards the theme sets the background again, so a theme change applies.
     void backgroundControls.then(() => {
@@ -303,7 +291,7 @@ export function ContainerNode({ id, kind, data }: ContainerNodeProps) {
       backgroundControls.stop();
       frame.style.backgroundColor = "";
     };
-  }, [iconSize, isAtomic, kind, reduceMotion, theme]);
+  }, [iconSize, expanded, transition, theme]);
 
   return (
     <$Frame
@@ -311,7 +299,7 @@ export function ContainerNode({ id, kind, data }: ContainerNodeProps) {
       $hasError={hasError}
       $isCollection={isCollection}
       $isSelected={isSelected}
-      $kind={kind}
+      $expanded={expanded}
       data-focused={isFocused}
       data-selected={isSelected}
       data-module-collapsed={isCollapsed}
@@ -324,12 +312,12 @@ export function ContainerNode({ id, kind, data }: ContainerNodeProps) {
             <AzureIcon resourceType={isResource ? resourceType : "folder"} size={iconSize} />
           )}
         </$Icon>
-        <$Text $isInline={!isAtomic}>
+        <$Text $isInline={expanded}>
           <$SymbolicName>{symbolicName}</$SymbolicName>
           {/* Every header names the kind of node, collapsed or not: a resource type, or "Module". */}
           <$TypeLabel
             initial={false}
-            animate={isAtomic ? LABEL_SHOWN : { ...LABEL_SHOWN, marginTop: 0 }}
+            animate={expanded ? { ...LABEL_SHOWN, marginTop: 0 } : LABEL_SHOWN}
             transition={transition}
           >
             {typeLabel}

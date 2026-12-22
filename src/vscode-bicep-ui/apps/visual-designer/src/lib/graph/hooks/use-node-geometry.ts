@@ -6,13 +6,19 @@ import type { Box, Point } from "@/lib/math";
 import type { NodeState, Size } from "../atoms";
 
 import useResizeObserver from "@react-hook/resize-observer";
-import { atom, useStore } from "jotai";
+import { atom } from "jotai";
 import { animate } from "motion";
 import { useContext, useLayoutEffect, useRef } from "react";
 import { getBoxCenter, pointsEqual } from "@/lib/math";
-import { encloseWithPadding, nodeConfigAtom, nodePositionsAtom, nodesByIdAtom } from "../atoms";
-import { GraphContext } from "../context/GraphContext";
-import { NODE_MORPH_TRANSITION, NODE_MOVE_TRANSITION } from "../motion";
+import {
+  encloseWithPadding,
+  intrinsicSizeRevisionAtom,
+  nodePaddingAtom,
+  nodePositionsAtom,
+  nodesByIdAtom,
+} from "../atoms";
+import { useGraphStore } from "../context/graph-store";
+import { NODE_MORPH_TRANSITION, NODE_MOVE_TRANSITION, ReducedMotionContext } from "../motion";
 import { cancelWrite, scheduleWrite } from "./batched-writes";
 
 function lerp(from: number, to: number, progress: number): number {
@@ -60,8 +66,8 @@ export function useNodeGeometry(
   isContainer: boolean,
   isFrozen: boolean,
 ) {
-  const store = useStore();
-  const { reduceMotion } = useContext(GraphContext);
+  const store = useGraphStore();
+  const reduceMotion = useContext(ReducedMotionContext);
   const reduceMotionRef = useRef(reduceMotion);
   const isFrozenRef = useRef(isFrozen);
   /** Whether the element is sized by the drawn box rather than by its content. */
@@ -112,6 +118,7 @@ export function useNodeGeometry(
     const size = { width: Math.round(borderBoxSize.inlineSize), height: Math.round(borderBoxSize.blockSize) };
     if (!sizesEqual(store.get(node.sizeAtom), size)) {
       store.set(node.sizeAtom, size);
+      store.set(intrinsicSizeRevisionAtom, (revision) => revision + 1);
     }
   });
 
@@ -152,7 +159,7 @@ export function useNodeGeometry(
           return box ? [box] : [];
         });
 
-        return encloseWithPadding(childBoxes, get(nodeConfigAtom).padding);
+        return encloseWithPadding(childBoxes, get(nodePaddingAtom));
       });
 
       let progress = morphFrom ? 0 : 1;
