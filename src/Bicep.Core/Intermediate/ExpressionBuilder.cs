@@ -1316,8 +1316,9 @@ public class ExpressionBuilder
             // variable copy index has the name of the variable
             VariableDeclarationSyntax variable when variable.Name.IsValid => variable.Name.IdentifierName,
 
-            // parameter assignment copy index has the name of the parameter
+            // parameter and config loops use the declaration name
             ParameterAssignmentSyntax parameter when parameter.Name.IsValid => parameter.Name.IdentifierName,
+            ConfigDeclarationSyntax config when config.Name.IsValid => config.Name.IdentifierName,
 
             // output loops are only allowed at the top level and don't have names, either
             OutputDeclarationSyntax => null,

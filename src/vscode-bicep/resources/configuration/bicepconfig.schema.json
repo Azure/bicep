@@ -807,7 +807,7 @@
                 "regional-rollout": {
                   "allOf": [
                     {
-                      "description": "First-party orchestration requires all regional stacks in a region to share one rollout wave. Only 'error' is supported. Defaults to 'Error'. See https://aka.ms/bicep/linter-diagnostics#regional-rollout",
+                      "description": "First-party orchestration requires all regional components in a region to share one rollout wave. Only 'error' is supported. Defaults to 'Error'. See https://aka.ms/bicep/linter-diagnostics#regional-rollout",
                       "properties": {
                         "level": { "enum": ["error"] }
                       }
@@ -880,7 +880,7 @@
                 "stack-dependencies": {
                   "allOf": [
                     {
-                      "description": "First-party orchestration requires consistent stack dependencies and a single region for post-regional work. Only 'error' is supported. Defaults to 'Error'. See https://aka.ms/bicep/linter-diagnostics#stack-dependencies",
+                      "description": "First-party orchestration requires consistent component dependencies and a single region for post-regional work. Only 'error' is supported. Defaults to 'Error'. See https://aka.ms/bicep/linter-diagnostics#stack-dependencies",
                       "properties": {
                         "level": { "enum": ["error"] }
                       }

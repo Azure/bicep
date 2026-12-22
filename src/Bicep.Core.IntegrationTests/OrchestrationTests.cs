@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Bicep.Core.Diagnostics;
+using Bicep.Core.Emit;
 using Bicep.Core.Exceptions;
 using Bicep.Core.Semantics;
 using Bicep.Core.TypeSystem;
@@ -137,17 +138,20 @@ public class OrchestrationTests : TestBase
             .Which.Should().Contain("copyIndex()");
     }
 
-    [TestMethod]
-    public void Configurations_and_conditional_rules_compile_cleanly()
-    {
-        var result = CompilationHelper.Compile(
-            ServicesWithOrchestration,
-            ("stack.bicep", ""),
-            ("stack.bicepparam", "using './stack.bicep'"),
-            ("main.bicep", """
-                targetScope = 'orchestrator'
-                param regions array = ['westus', 'eastus']
-                param isDogfood bool = false
+    private static (string, string)[] RegionalFiles => [
+            ("stack.bicep", """
+                param environment string
+                param location string
+                """),
+            ("stack.bicepparam", """
+                using './stack.bicep'
+                var cfg = config<{ environment: string, location: string }>()
+                param environment = cfg.environment
+                param location = cfg.location
+                """),
+            ("parameters.bicepparam", """
+                using './main.bicep'
+                param regions = ['westus', 'eastus']
 
                 config global = {
                   labels: {}
@@ -157,66 +161,49 @@ public class OrchestrationTests : TestBase
                   labels: { region: region }
                   values: { location: region }
                 }]
-                group apps = [for (region, i) in regions: {
+                """),
+            ("main.bicep", """
+                targetScope = 'orchestrator'
+                param regions array
+                param isDogfood bool = false
+                group apps = [for region in regions: {
                   labels: { region: region }
-                  component backend './stack.bicepparam' = {
-                    inputs: {
-                      environment: config.environment
-                      location: config.location
-                    }
-                  }
+                  component backend './stack.bicepparam' = {}
                 }]
                 rule changeApproval 'Approval' = if (!isDogfood) {
                   provider: 'SafeFly'
-                  matcher: (x) => x == 'prod'
+                  selector: (x) => x.labels.region == 'westus'
                 }
-                """));
+                """),
+    ];
 
-        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
-        result.Template!["resources"]!["__bicepConfig_global"]!["type"]!.Value<string>().Should().Be("OrchestrationConfig");
-        result.Template["resources"]!["__bicepConfig_regional"]!["copy"]!["name"]!.Value<string>().Should().Be("__bicepConfig_regional");
-        var inputs = result.Template["resources"]!["apps::backend"]!["properties"]!["body"]!["inputs"]!;
-        inputs["environment"]!.Value<string>().Should().Contain("__bicep.__resolveConfig");
-        inputs["location"]!.Value<string>().Should().Contain("__bicep.__resolveConfig");
+    [TestMethod]
+    public void Configurations_and_conditional_rules_compile_cleanly()
+    {
+        var parameters = CompilationHelper.CompileParams(ServicesWithOrchestration, RegionalFiles);
+        parameters.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        var emitted = OrchestrationEmitter.Emit(parameters.Compilation);
+        emitted.Rules.Values<string>("name").Should().Equal("changeApproval");
+        var layers = OrchestrationConfigResolver.ParseLayersFromParametersJson(emitted.Parameters);
+        layers.Should().HaveCount(3);
+        layers[0].Values.Value<string>("environment").Should().Be("production");
+        layers.Skip(1).Select(layer => layer.Labels["region"]).Should().Equal("westus", "eastus");
+        layers.Skip(1).Select(layer => layer.Values.Value<string>("location")).Should().Equal("westus", "eastus");
     }
 
     [TestMethod]
     public async Task Orchestration_snapshot_expands_stacks_with_optional_symbolic_names()
     {
-        var result = CompilationHelper.Compile(
-            ServicesWithOrchestration,
-            ("stack.bicep", ""),
-            ("stack.bicepparam", "using './stack.bicep'"),
-            ("main.bicep", """
-                targetScope = 'orchestrator'
-                param regions array = ['westus', 'eastus']
-
-                config global = {
-                  labels: {}
-                  values: { environment: 'production' }
-                }
-                config regional = [for region in regions: {
-                  labels: { region: region }
-                  values: { location: region }
-                }]
-                group apps = [for (region, i) in regions: {
-                  labels: { region: region }
-                  component backend './stack.bicepparam' = {
-                    inputs: {
-                      environment: config.environment
-                      location: config.location
-                    }
-                  }
-                }]
-                """));
-
+        var result = CompilationHelper.Compile(ServicesWithOrchestration, RegionalFiles);
         result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
-        const string emptyParams = """{"$schema":"https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#","contentVersion":"1.0.0.0","parameters":{}}""";
+        var parameters = CompilationHelper.CompileParams(ServicesWithOrchestration, RegionalFiles);
+        parameters.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+        var parametersJson = parameters.Parameters!.ToString();
 
         var withSymbolicNames = await SnapshotHelper.GetSnapshot(
             ResourceScope.Orchestrator,
             result.Template!.ToString(),
-            emptyParams,
+            parametersJson,
             null, null, null, null, null, null,
             [],
             includeSymbolicNames: true,
@@ -230,12 +217,19 @@ public class OrchestrationTests : TestBase
             .Select(r => r.GetProperty("properties").GetProperty("body").GetProperty("labels"))
             .ToArray();
         resolvedLabels.Select(l => l.GetProperty("region").GetString()).Should().Equal("westus", "eastus");
-        resolvedLabels.Select(l => l.GetProperty("environment").GetString()).Should().OnlyContain(v => v == "production");
+        var layers = OrchestrationConfigResolver.ParseLayersFromParametersJson(parametersJson);
+        foreach (var labels in resolvedLabels)
+        {
+            var target = OrchestrationConfigResolver.ParseLabels(JObject.Parse(labels.GetRawText()));
+            var config = OrchestrationConfigResolver.Resolve(layers, "", target, "backend");
+            config.Value<string>("environment").Should().Be("production");
+            config.Value<string>("location").Should().Be(target["region"]);
+        }
 
         var withoutSymbolicNames = await SnapshotHelper.GetSnapshot(
             ResourceScope.Orchestrator,
             result.Template.ToString(),
-            emptyParams,
+            parametersJson,
             null, null, null, null, null, null,
             [],
             CancellationToken.None);
