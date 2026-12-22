@@ -209,6 +209,8 @@ namespace Bicep.Core.TypeSystem.Providers.Extensibility
             {
                 case Azure.Bicep.Types.Concrete.AnyType:
                     return LanguageConstants.Any;
+                case Azure.Bicep.Types.Concrete.ResourceParentType parentType:
+                    return new ExtensionResourceParentType(parentType.ResourceType, parentType.IdentifierBindings);
                 case Azure.Bicep.Types.Concrete.NullType:
                     return LanguageConstants.Null;
                 case Azure.Bicep.Types.Concrete.BooleanType:

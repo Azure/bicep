@@ -697,9 +697,20 @@ public class ExpressionBuilder
         var (condition, loop, body) = GetResourceBody(resource);
 
         var propertiesToOmit = resource.IsAzResource ? AzResourcePropertiesToOmit : NonAzResourcePropertiesToOmit;
+        var parentType = ExtensionResourceParentType.TryGet(resource.Type);
         var properties = ((ObjectSyntax)body).Properties
             .Where(x => x.TryGetKeyText() is not { } key || !propertiesToOmit.Contains(key))
+            .Where(x => parentType is null || x.TryGetKeyText() != LanguageConstants.ResourceParentPropertyName)
             .Select(ConvertObjectProperty);
+        if (parentType is not null && resource.Parent is { Metadata: DeclaredResourceMetadata parent } relationship)
+        {
+            properties = properties.Concat(parentType.IdentifierBindings.OrderBy(binding => binding.Key, StringComparer.Ordinal).Select(binding =>
+            {
+                var identifier = parent.Symbol.GetBodyPropertyValue(binding.Value);
+                var movedIdentifier = MoveSyntax(Context.SemanticModel, identifier, relationship.IndexExpression, body);
+                return new ObjectPropertyExpression(null, new StringLiteralExpression(null, binding.Key), ConvertWithoutLowering(movedIdentifier));
+            }));
+        }
         Expression bodyExpression = new ObjectExpression(body, [.. properties]);
 
         if (condition is not null)

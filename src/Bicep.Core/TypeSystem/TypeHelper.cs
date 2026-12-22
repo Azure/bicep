@@ -734,6 +734,18 @@ namespace Bicep.Core.TypeSystem
                 return new(errorBuilder);
             }
 
+            if (typeGenerationFlags.HasFlag(ResourceTypeGenerationFlags.NestedResource) &&
+                parentResourceType is { } parent && !parent.IsAzResource())
+            {
+                var parentNamespace = parent.DeclaringNamespace;
+                if (parentNamespace.ResourceTypeProvider.TryGetDefinedType(parentNamespace, typeRef, typeGenerationFlags) is { } nested &&
+                    ExtensionResourceParentType.TryGet(nested) is not null)
+                {
+                    return new(nested);
+                }
+                // Keep historical namespace ambiguity and fallback behavior for unopted types.
+            }
+
             var resourceTypes = binder.NamespaceResolver.GetMatchingResourceTypes(typeRef, typeGenerationFlags);
             return resourceTypes.Length switch
             {

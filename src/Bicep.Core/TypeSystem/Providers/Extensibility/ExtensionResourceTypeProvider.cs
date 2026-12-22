@@ -52,6 +52,33 @@ namespace Bicep.Core.TypeSystem.Providers.Extensibility
 
             properties = MicrosoftGraphExtensionCompatibilityManager.PatchResourceProperties(namespaceType, resourceType, properties);
 
+            if (properties.TryGetValue(LanguageConstants.ResourceParentPropertyName, out var parentProperty) &&
+                parentProperty.TypeReference.Type is ExtensionResourceParentType parentType)
+            {
+                var parentFlags = (parentProperty.Flags | TypePropertyFlags.WriteOnly | TypePropertyFlags.ResourceIdentifier |
+                    TypePropertyFlags.DisallowAny | TypePropertyFlags.DeployTimeConstant | TypePropertyFlags.SystemProperty)
+                    & ~TypePropertyFlags.AllowImplicitNull;
+                if (flags.HasFlag(ResourceTypeGenerationFlags.NestedResource))
+                {
+                    // The lexical relationship supplies parent; authors cannot override it.
+                    parentFlags = (parentFlags & ~TypePropertyFlags.Required) | TypePropertyFlags.ReadOnly;
+                }
+                properties = properties.SetItem(parentProperty.Name, new(parentProperty.Name, parentType, parentFlags, parentProperty.Description));
+                foreach (var target in parentType.IdentifierBindings.Keys)
+                {
+                    if (target is LanguageConstants.ResourceParentPropertyName or LanguageConstants.ResourceDependsOnPropertyName)
+                    {
+                        // Invalid contracts are diagnosed before emission; do not corrupt the compiler properties.
+                        continue;
+                    }
+                    if (properties.TryGetValue(target, out var targetProperty))
+                    {
+                        properties = properties.SetItem(target, UpdateFlags(targetProperty,
+                            (targetProperty.Flags | TypePropertyFlags.ReadOnly) & ~TypePropertyFlags.Required));
+                    }
+                }
+            }
+
             if (!isExistingResource)
             {
                 // TODO: Support "dependsOn" for "existing" resources

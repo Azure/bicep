@@ -98,6 +98,9 @@ namespace Bicep.Core.TypeSystem
                     // Assigning a resource to a parent property.
                     return sourceResourceType.TypeReference.IsParentOf(targetResourceParentType.ChildTypeReference);
 
+                case (ResourceType sourceResourceType, ExtensionResourceParentType targetParentType):
+                    return LanguageConstants.ResourceTypeComparer.Equals(sourceResourceType.TypeReference.Type, targetParentType.ResourceType);
+
                 case (ResourceType sourceResourceType, ResourceParameterType resourceParameterType):
                     // Assigning a resource to a parameter ignores the API Version
                     return sourceResourceType.TypeReference.FormatType().Equals(resourceParameterType.TypeReference.FormatType(), StringComparison.OrdinalIgnoreCase);
@@ -317,8 +320,9 @@ namespace Bicep.Core.TypeSystem
                 return targetType;
             }
 
-            if (targetType is ResourceParameterType)
+            if (targetType is ResourceParameterType or ExtensionResourceParentType)
             {
+                // Parent bindings are compiler metadata, not the narrowed value of the parent's body.
                 return targetType;
             }
 

@@ -100,7 +100,7 @@ namespace Bicep.Core.TypeSystem
             var (parent, immediateChild) = GetParentAndChildIgnoringNonNullAssertions(syntax);
             if (this.DeployTimeConstantContainer is ObjectPropertySyntax property &&
                 property.TryGetTypeProperty(this.SemanticModel) is { } typeProperty &&
-                typeProperty.TypeReference is ResourceParentType or ResourceScopeType)
+                typeProperty.TypeReference is ResourceParentType or ExtensionResourceParentType or ResourceScopeType)
             {
                 switch (parent)
                 {

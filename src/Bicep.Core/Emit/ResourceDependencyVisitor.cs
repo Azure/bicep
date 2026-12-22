@@ -170,7 +170,10 @@ namespace Bicep.Core.Emit
         /// <param name="syntax">The referencing syntax.</param>
         /// <param name="resourceSymbol">The referenced resource.</param>
         private bool IsWeakReference(SyntaxBase syntax, ResourceSymbol resourceSymbol)
-            => resourceSymbol.TryGetResourceType()?.IsAzResource() is true && (
+            => (currentDeclaration is ResourceSymbol child &&
+                ExtensionResourceParentType.TryGet(child.TryGetResourceType()) is not null &&
+                IsWithinExplicitParentDeclaration(syntax)) ||
+                resourceSymbol.TryGetResourceType()?.IsAzResource() is true && (
                 IsResourceInfoAccessBase(syntax, resourceSymbol) ||
                 IsResourceFunctionCallBase(syntax) ||
                 IsWithinExplicitParentDeclaration(syntax) ||
