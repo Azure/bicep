@@ -112,9 +112,10 @@ Before any AI work, `node scripts/docs-labeler.mjs decide` picks a mode:
 The agent reads this skill and the PR through read-only GitHub access, never
 checks out or runs PR code, and can only request writes through gh-aw safe
 outputs. Before those writes, `node scripts/docs-labeler.mjs verify` rereads the
-live PR and its comments and rejects anything outside the rules above. For
-`pull_request_target` runs it also rejects the write if the PR head moved past
-the event's commit; manual runs have no event SHA, so that check is skipped.
+live PR and its comments and rejects anything outside the rules above. `decide`
+records the PR head SHA before classification (for both automatic and manual
+runs), and `verify` refuses to write if that SHA is missing or the PR head has
+moved since.
 Writes use the Bicep App
 token (shared with `external-pr-review-assignment.yml`) so label events trigger
 PR Compliance; `GITHUB_TOKEN`-authored events do not start other workflows.

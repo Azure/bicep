@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ADVISORY_MARKER, DOCS_NEEDED, DOCS_NOT_NEEDED, decideMode, verifyOutput } from './docs-labeler.mjs';
 
-const pullRequest = overrides => ({ state: 'open', draft: false, base: { ref: 'main' }, labels: [], ...overrides });
+const pullRequest = overrides => ({ state: 'open', draft: false, base: { ref: 'main' }, head: { sha: 'aaa' }, labels: [], ...overrides });
 const withLabels = (...names) => pullRequest({ labels: names.map(name => ({ name })) });
 const label = (name, item_number = 42) => ({ type: 'add_labels', labels: [name], item_number });
 const comment = (item_number = 42) => ({ type: 'add_comment', body: 'Docs may be needed.', item_number });
+const verify = (items, pr, options = {}) => verifyOutput({ items }, pr, 42, { expectedHeadSha: 'aaa', ...options });
 
 test('labels open, ready PRs targeting main that have no documentation label', () => {
   assert.equal(decideMode(pullRequest(), []).mode, 'label');
@@ -42,16 +43,16 @@ test('advises once on PRs labeled Docs Not Needed', () => {
   assert.equal(decideMode(pr, [{ body: '<!-- gh-aw-workflow-id: docs-label -->', user: { type: 'Bot' } }]).mode, 'advisory');
 });
 
-test('allows no-op output and a single documentation label in label mode', () => {
+test('allows no-op output without a head SHA and a single documentation label in label mode', () => {
   assert.deepEqual(verifyOutput({ items: [] }, pullRequest(), 42), []);
   assert.deepEqual(verifyOutput({ items: [{ type: 'noop', message: 'Uncertain' }] }, pullRequest(), 42), []);
-  assert.deepEqual(verifyOutput({ items: [label(DOCS_NEEDED)] }, pullRequest(), 42), []);
-  assert.deepEqual(verifyOutput({ items: [label(DOCS_NOT_NEEDED)] }, pullRequest(), 42), []);
+  assert.deepEqual(verify([label(DOCS_NEEDED)], pullRequest()), []);
+  assert.deepEqual(verify([label(DOCS_NOT_NEEDED)], pullRequest()), []);
 });
 
 test('allows one advisory comment only while the PR is labeled Docs Not Needed', () => {
-  assert.deepEqual(verifyOutput({ items: [comment()] }, withLabels(DOCS_NOT_NEEDED), 42), []);
-  assert.match(verifyOutput({ items: [comment()] }, pullRequest(), 42).join(), /Refusing to comment/);
+  assert.deepEqual(verify([comment()], withLabels(DOCS_NOT_NEEDED)), []);
+  assert.match(verify([comment()], pullRequest()).join(), /Refusing to comment/);
 });
 
 test('rejects writes to other PRs, extra writes, and labels outside the allowed set', () => {
@@ -63,24 +64,25 @@ test('rejects writes to other PRs, extra writes, and labels outside the allowed 
     [[{ type: 'add_labels', labels: [DOCS_NEEDED, DOCS_NOT_NEEDED], item_number: 42 }], /Unexpected labels/],
   ];
   for (const [items, expected] of cases) {
-    assert.match(verifyOutput({ items }, pullRequest(), 42).join(), expected);
+    assert.match(verify(items, pullRequest()).join(), expected);
   }
   assert.match(verifyOutput({}, pullRequest(), 42).join(), /no items array/);
 });
 
 test('refuses to label when the live PR changed after the agent started', () => {
   for (const pr of [withLabels(DOCS_NOT_NEEDED), pullRequest({ state: 'closed' }), pullRequest({ draft: true })]) {
-    assert.match(verifyOutput({ items: [label(DOCS_NEEDED)] }, pr, 42).join(), /Refusing to label/);
+    assert.match(verify([label(DOCS_NEEDED)], pr).join(), /Refusing to label/);
   }
 });
 
-test('refuses writes when the PR head moved past the classified commit', () => {
-  const pr = pullRequest({ head: { sha: 'bbb' } });
-  assert.deepEqual(verifyOutput({ items: [label(DOCS_NEEDED)] }, pr, 42, { expectedHeadSha: 'bbb' }), []);
-  assert.match(verifyOutput({ items: [label(DOCS_NEEDED)] }, pr, 42, { expectedHeadSha: 'aaa' }).join(), /head moved/);
+test('refuses writes when the head SHA recorded before classification is missing or moved', () => {
+  const moved = pullRequest({ head: { sha: 'bbb' } });
+  assert.match(verify([label(DOCS_NEEDED)], moved).join(), /head moved from aaa to bbb/);
+  assert.match(verify([comment()], withLabels(DOCS_NOT_NEEDED), { expectedHeadSha: '' }).join(), /No classified head SHA/);
+  assert.match(verifyOutput({ items: [label(DOCS_NEEDED)] }, pullRequest(), 42).join(), /No classified head SHA/);
 });
 
 test('refuses a second advisory when one was already posted', () => {
   const comments = [{ body: `Docs may be needed.\n\n${ADVISORY_MARKER}`, user: { type: 'Bot' } }];
-  assert.match(verifyOutput({ items: [comment()] }, withLabels(DOCS_NOT_NEEDED), 42, { comments }).join(), /Refusing to comment/);
+  assert.match(verify([comment()], withLabels(DOCS_NOT_NEEDED), { comments }).join(), /Refusing to comment/);
 });

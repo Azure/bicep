@@ -57,8 +57,10 @@ export function verifyOutput(output, pr, prNumber, { comments = [], expectedHead
   if (labelItems.length > 0 && commentItems.length > 0) errors.push('Agent requested both a label and a comment.');
   if (labelItems.length > 1 || commentItems.length > 1) errors.push('Agent requested more than one write.');
 
-  // Only pull_request_target runs carry the classified SHA; manual runs skip this check.
-  if (expectedHeadSha && pr.head?.sha !== expectedHeadSha) {
+  // decide records the head SHA it saw; refuse when it is missing or the PR moved since then.
+  if (!expectedHeadSha) {
+    errors.push('No classified head SHA was provided; refusing to write.');
+  } else if (pr.head?.sha !== expectedHeadSha) {
     errors.push(`PR head moved from ${expectedHeadSha} to ${pr.head?.sha}; refusing a stale result.`);
   }
 
@@ -107,7 +109,7 @@ async function main(command) {
   if (command === 'decide') {
     const { mode, reason } = decideMode(pr, await listComments(prNumber));
     console.log(`PR #${prNumber}: mode=${mode} (${reason})`);
-    await appendFile(process.env.GITHUB_OUTPUT, `mode=${mode}\n`);
+    await appendFile(process.env.GITHUB_OUTPUT, `mode=${mode}\nhead_sha=${pr.head.sha}\n`);
     await appendFile(process.env.GITHUB_STEP_SUMMARY, `Docs labeler for PR #${prNumber}: **${mode}**. ${reason}\n`);
     return;
   }

@@ -42,6 +42,19 @@ jobs:
   pre-activation:
     outputs:
       mode: ${{ steps.decide.outputs.mode }}
+      head_sha: ${{ steps.decide.outputs.head_sha }}
+  # Forwards the head SHA that decide saw, because safe_outputs cannot depend on pre_activation directly.
+  classified-head:
+    needs: [pre_activation]
+    if: needs.pre_activation.outputs.mode == 'label' || needs.pre_activation.outputs.mode == 'advisory'
+    runs-on: ubuntu-slim
+    permissions: {}
+    outputs:
+      head_sha: ${{ needs.pre_activation.outputs.head_sha }}
+    steps:
+      - run: echo "Classifying head $HEAD_SHA"
+        env:
+          HEAD_SHA: ${{ needs.pre_activation.outputs.head_sha }}
 # Automatic runs stay off until a maintainer sets the DOCS_LABELER_ENABLED repository variable to 'true'.
 if: >-
   github.repository == 'Azure/bicep' &&
@@ -74,6 +87,7 @@ tools:
     # and its writes are limited to one allowed label or one advisory comment.
     min-integrity: none
 safe-outputs:
+  needs: [classified-head]
   # Bicep App token (shared with external-pr-review-assignment.yml) so label events trigger PR Compliance;
   # GITHUB_TOKEN-authored events don't start other workflows.
   github-app:
@@ -107,7 +121,7 @@ safe-outputs:
       env:
         GH_TOKEN: ${{ github.token }}
         PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
-        EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        EXPECTED_HEAD_SHA: ${{ needs.classified-head.outputs.head_sha }}
       run: node scripts/docs-labeler.mjs verify
 ---
 
