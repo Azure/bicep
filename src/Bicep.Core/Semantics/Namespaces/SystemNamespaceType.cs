@@ -1345,7 +1345,7 @@ namespace Bicep.Core.Semantics.Namespaces
                 if (featureProvider.OrchestrationEnabled)
                 {
                     yield return new FunctionOverloadBuilder("labels")
-                        .WithGenericDescription("Returns the orchestration stack's resolved labels object.")
+                        .WithGenericDescription("Returns the orchestration component's resolved labels object.")
                         .WithFlags(FunctionFlags.RequiresExternalInput)
                         .WithEvaluator(exp => new FunctionCallExpression(
                             exp.SourceSyntax,
@@ -1355,7 +1355,7 @@ namespace Bicep.Core.Semantics.Namespaces
                         .Build();
 
                     yield return new FunctionOverloadBuilder(LanguageConstants.ConfigKeyword)
-                        .WithGenericDescription("Returns the orchestration configuration resolved for this stack's labels (or the supplied label set).")
+                        .WithGenericDescription("Returns the orchestration configuration resolved for this component's labels (or the supplied label set).")
                         .WithOptionalParameter("labels", LanguageConstants.Object, "Optional explicit label set for cross-scope configuration lookup.")
                         .WithFlags(FunctionFlags.RequiresExternalInput)
                         .WithEvaluator(exp => new FunctionCallExpression(

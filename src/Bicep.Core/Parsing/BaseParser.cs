@@ -1280,9 +1280,9 @@ namespace Bicep.Core.Parsing
 
                 if (HasExpressionFlag(expressionFlags, ExpressionFlags.AllowStackDeclarations) &&
                     (Check(TokenType.At) ||
-                     (CheckKeyword(LanguageConstants.StackKeyword) && Check(this.reader.PeekAhead(), TokenType.Identifier))))
+                     (CheckKeyword(LanguageConstants.ComponentKeyword) && Check(this.reader.PeekAhead(), TokenType.Identifier))))
                 {
-                    return this.Declaration(LanguageConstants.StackKeyword);
+                    return this.Declaration(LanguageConstants.ComponentKeyword);
                 }
 
                 if (current.Type == TokenType.Ellipsis)

@@ -70,6 +70,8 @@ namespace Bicep.Core
         public const string VariableKeyword = "var";
         public const string ResourceKeyword = "resource";
         public const string ModuleKeyword = "module";
+        public const string ComponentKeyword = "component";
+        [System.Obsolete("Use ComponentKeyword for orchestration declarations.")]
         public const string StackKeyword = "stack";
         public const string GroupKeyword = "group";
         public const string RuleKeyword = "rule";
@@ -419,7 +421,7 @@ namespace Bicep.Core
         {
             return new ObjectType(typeName, TypeSymbolValidationFlags.Default,
                 [
-                    new("labels", CreateLabelsType(), TypePropertyFlags.None, "String-valued labels used to select stacks for orchestration."),
+                    new("labels", CreateLabelsType(), TypePropertyFlags.None, "String-valued labels used to select components for orchestration."),
                     new("version", TypeFactory.CreateStringType(minLength: 1, maxLength: 256), TypePropertyFlags.None, "Version persisted in the deployment stack's version tag."),
                 ],
                 new TypeProperty(Any, TypePropertyFlags.None));
@@ -428,14 +430,14 @@ namespace Bicep.Core
         public static TypeSymbol CreateGroupType() => new ObjectType(
             GroupKeyword,
             TypeSymbolValidationFlags.Default,
-            [new("labels", CreateLabelsType(), TypePropertyFlags.None, "String-valued labels shared by stacks in the group.")]);
+            [new("labels", CreateLabelsType(), TypePropertyFlags.None, "String-valued labels shared by components in the group.")]);
 
         public static ObjectType CreateConfigLayerType() => new(
             ConfigKeyword,
             TypeSymbolValidationFlags.Default,
             [
                 new("namespace", String, TypePropertyFlags.None, "Optional namespace identifier for this configuration layer."),
-                new("labels", CreateLabelsType(), TypePropertyFlags.None, "String-valued labels controlling which stacks this layer applies to."),
+                new("labels", CreateLabelsType(), TypePropertyFlags.None, "String-valued labels controlling which components this layer applies to."),
                 new("values", Object, TypePropertyFlags.Required, "Configuration key-value pairs contributed by this layer."),
             ]);
 

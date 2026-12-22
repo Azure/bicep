@@ -21,28 +21,28 @@ namespace Bicep.Core.UnitTests.PrettyPrintV2
         public void Print_OrchestrationDeclarations_PreservesSyntaxAndIsIdempotent(bool legacy)
         {
             const string text = """
-                configuration  settings={ enabled:true }
+                config  settings={ enabled:true }
                 group  apps=[for region in ['eastus']:if(true){
-                stack  app  'app.bicepparam'=if(true){
+                component  app  'app.bicepparam'=if(true){
                 labels:{ stage:'canary' }
                 }
                 }]
                 rule  rollout  'stages'={ stages:['canary'] }
                 """;
             var expected = legacy ? """
-                configuration settings = { enabled: true }
+                config settings = { enabled: true }
                 group apps = [for region in [ 'eastus' ]: if (true) {
-                  stack app 'app.bicepparam' = if (true) {
+                  component app 'app.bicepparam' = if (true) {
                     labels: { stage: 'canary' }
                   }
                 }]
                 rule rollout 'stages' = { stages: [ 'canary' ] }
 
                 """ : """
-                configuration settings = { enabled: true }
+                config settings = { enabled: true }
                 group apps = [
                   for region in ['eastus']: if (true) {
-                    stack app 'app.bicepparam' = if (true) {
+                    component app 'app.bicepparam' = if (true) {
                       labels: { stage: 'canary' }
                     }
                   }
@@ -68,7 +68,7 @@ namespace Bicep.Core.UnitTests.PrettyPrintV2
                 // group condition
                 if (true) {
                   @description('app')
-                  stack app 'app.bicepparam' = // inline stack comment
+                  component app 'app.bicepparam' = // inline stack comment
                   // stack condition
                   if (true) {}
                 }

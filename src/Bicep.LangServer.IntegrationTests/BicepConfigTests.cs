@@ -33,7 +33,7 @@ namespace Bicep.LangServer.IntegrationTests
         {
             var diagsListener = GetDiagnosticListener();
             using var helper = await StartServerWithClientConnectionAsync(diagsListener);
-            const string text = "stack app 'app.bicepparam' = {}";
+            const string text = "component app 'app.bicepparam' = {}";
             var mainUri = SaveFile("main.bicep", text);
             SaveFile("app.bicepparam", "using none");
             var configUri = SaveFile("bicepconfig.json", Config(initiallyEnabled));

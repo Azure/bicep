@@ -83,8 +83,8 @@ public class BuildOrchestrationCommandTests : TestBase
     }
 
     [TestMethod]
-    [DataRow(true, "['eastus', 'EASTUS']", "Instances 0 and 1 of stack 'regional::app' target the same region")]
-    [DataRow(true, "['eastus', '  ']", "Stack 'regional::app' requires a non-empty deployment region")]
+    [DataRow(true, "['eastus', 'EASTUS']", "Instances 0 and 1 of component 'regional::app' target the same region")]
+    [DataRow(true, "['eastus', '  ']", "Component 'regional::app' requires a non-empty deployment region")]
     [DataRow(true, "['skip', 'skip']", null)]
     [DataRow(false, "['eastus', 'eastus']", null)]
     public async Task Stack_regions_are_validated_per_active_declaration(bool firstParty, string regions, string? error)
@@ -93,11 +93,11 @@ public class BuildOrchestrationCommandTests : TestBase
             targetScope = 'orchestrator'
             param regions string[]
             group regional = [for region in regions: {
-              stack app './app.bicepparam' = if (region != 'skip') {
+              component app './app.bicepparam' = if (region != 'skip') {
                 region: region
               }
             }]
-            stack other './app.bicepparam' = { region: 'eastus' }
+            component other './app.bicepparam' = { region: 'eastus' }
             """, firstParty);
         var validPath = Path.Combine(outputDir, "valid.bicepparam");
         File.WriteAllText(validPath, "using './main.bicep'\nparam regions = ['eastus', 'westus']");
@@ -131,7 +131,7 @@ public class BuildOrchestrationCommandTests : TestBase
         var outputDir = WriteRegionalOrchestration($$"""
             targetScope = 'orchestrator'
             {{declarations}}
-            stack app './app.bicepparam' = {{body}}
+            component app './app.bicepparam' = {{body}}
             """);
         var path = Path.Combine(outputDir, "main.bicepparam");
         File.WriteAllText(path, $"using './main.bicep'\n{assignments}");
@@ -162,17 +162,17 @@ public class BuildOrchestrationCommandTests : TestBase
             param enabled bool
             group regional = [for region in ['eastus', 'westus']: {
               labels: { area: region }
-              stack database './app.bicepparam' = {
+              component database './app.bicepparam' = {
                 region: region
                 labels: { kind: 'database' }
               }
-              stack app './app.bicepparam' = {
+              component app './app.bicepparam' = {
                 region: region
                 labels: { kind: 'app' }
                 requires: [database]
               }
             }]
-            stack global './app.bicepparam' = {
+            component global './app.bicepparam' = {
               region: 'eastus'
               labels: { kind: 'global', area: 'global' }
               requires: [regional::app]
@@ -206,8 +206,8 @@ public class BuildOrchestrationCommandTests : TestBase
     {
         var outputDir = WriteRegionalOrchestration($$"""
             targetScope = 'orchestrator'
-            stack first './app.bicepparam' = { region: 'eastus' }
-            stack second './app.bicepparam' = {
+            component first './app.bicepparam' = { region: 'eastus' }
+            component second './app.bicepparam' = {
               region: 'eastus'
               requires: [first]
             }
@@ -236,11 +236,11 @@ public class BuildOrchestrationCommandTests : TestBase
     {
         var outputDir = WriteRegionalOrchestration($$"""
             targetScope = 'orchestrator'
-            stack a './app.bicepparam' = { region: 'eastus', labels: { tier: 'a' } }
-            stack b './app.bicepparam' = { region: 'eastus', labels: { tier: 'b' } }
-            stack c './app.bicepparam' = { region: 'westus', labels: { tier: 'a' } }
-            stack shared './app.bicepparam' = { region: 'eastus', requires: [c] }
-            stack final './app.bicepparam' = { region: 'eastus', requires: [shared] }
+            component a './app.bicepparam' = { region: 'eastus', labels: { tier: 'a' } }
+            component b './app.bicepparam' = { region: 'eastus', labels: { tier: 'b' } }
+            component c './app.bicepparam' = { region: 'westus', labels: { tier: 'a' } }
+            component shared './app.bicepparam' = { region: 'eastus', requires: [c] }
+            component final './app.bicepparam' = { region: 'eastus', requires: [shared] }
             rule stages 'StagedRollout' = {
               groups: [
                 { order: {{first}}, selector: { tier: ['a'] } }
@@ -270,10 +270,10 @@ public class BuildOrchestrationCommandTests : TestBase
         var outputDir = WriteRegionalOrchestration($$"""
             targetScope = 'orchestrator'
             param regions string[]
-            stack bootstrap './app.bicepparam' = { region: 'eastus' }
+            component bootstrap './app.bicepparam' = { region: 'eastus' }
             group regional = [for region in regions: {
-              stack backend './app.bicepparam' = if ({{condition}}) { region: region }
-              stack app './app.bicepparam' = {
+              component backend './app.bicepparam' = if ({{condition}}) { region: region }
+              component app './app.bicepparam' = {
                 region: region
                 {{requires}}
               }
@@ -300,10 +300,10 @@ public class BuildOrchestrationCommandTests : TestBase
         var outputDir = WriteRegionalOrchestration($$"""
             targetScope = 'orchestrator'
             group regional = [for region in ['eastus']: {
-              stack app './app.bicepparam' = { region: region }
+              component app './app.bicepparam' = { region: region }
             }]
-            stack shared './app.bicepparam' = { region: 'eastus', requires: [{{prerequisite}}] }
-            stack final './app.bicepparam' = { region: '{{finalRegion}}', requires: [shared] }
+            component shared './app.bicepparam' = { region: 'eastus', requires: [{{prerequisite}}] }
+            component final './app.bicepparam' = { region: '{{finalRegion}}', requires: [shared] }
             """);
         var path = Path.Combine(outputDir, "main.bicepparam");
         File.WriteAllText(path, "using './main.bicep'");
@@ -323,11 +323,11 @@ public class BuildOrchestrationCommandTests : TestBase
     {
         var outputDir = WriteRegionalOrchestration("""
             targetScope = 'orchestrator'
-            stack base './app.bicepparam' = { region: 'eastus' }
-            stack shared './app.bicepparam' = { region: 'westus', requires: [base] }
+            component base './app.bicepparam' = { region: 'eastus' }
+            component shared './app.bicepparam' = { region: 'westus', requires: [base] }
             group regional = [for r in ['eastus', 'westus']: {
-              stack relay './app.bicepparam' = if (r == 'westus') { region: r, requires: [shared] }
-              stack app './app.bicepparam' = { region: r, requires: [relay] }
+              component relay './app.bicepparam' = if (r == 'westus') { region: r, requires: [shared] }
+              component app './app.bicepparam' = { region: r, requires: [relay] }
             }]
             """);
         var path = Path.Combine(outputDir, "main.bicepparam");
@@ -349,7 +349,7 @@ public class BuildOrchestrationCommandTests : TestBase
         var outputDir = WriteRegionalOrchestration("""
             targetScope = 'orchestrator'
             param active bool
-            stack child './app.bicepparam' = if (active) { region: 'eastus' }
+            component child './app.bicepparam' = if (active) { region: 'eastus' }
             """, firstParty, configured);
         File.WriteAllText(Path.Combine(outputDir, "app.bicepparam"), configured
             ? "using './app.bicep' with { mode: 'deployment', scope: '/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg' }"
@@ -374,7 +374,7 @@ public class BuildOrchestrationCommandTests : TestBase
     {
         var outputDir = WriteRegionalOrchestration("""
             targetScope = 'orchestrator'
-            stack app './app.bicepparam' = [for r in ['eastus', 'westus']: {
+            component app './app.bicepparam' = [for r in ['eastus', 'westus']: {
               region: r
               labels: { region: r }
             }]
@@ -423,7 +423,7 @@ public class BuildOrchestrationCommandTests : TestBase
     {
         var outputDir = WriteRegionalOrchestration("""
             targetScope = 'orchestrator'
-            stack child './app.bicepparam' = { region: 'eastus' }
+            component child './app.bicepparam' = { region: 'eastus' }
             """);
         File.WriteAllText(Path.Combine(outputDir, "app.bicepparam"), $$"""
             using './app.bicep' with {
@@ -451,8 +451,8 @@ public class BuildOrchestrationCommandTests : TestBase
     {
         var outputDir = WriteRegionalOrchestration("""
             targetScope = 'orchestrator'
-            stack first './app.bicepparam' = { region: 'eastus', labels: { id: 'Alpha' } }
-            stack second './app.bicepparam' = { region: 'westus', labels: { id: 'alpha' } }
+            component first './app.bicepparam' = { region: 'eastus', labels: { id: 'Alpha' } }
+            component second './app.bicepparam' = { region: 'westus', labels: { id: 'alpha' } }
             """);
         File.WriteAllText(Path.Combine(outputDir, "app.bicepparam"), """
             type Labels = { id: string }
@@ -499,12 +499,12 @@ public class BuildOrchestrationCommandTests : TestBase
         File.WriteAllText(Path.Combine(outputDir, "main.bicep"), """
             targetScope = 'orchestrator'
 
-            stack base './app.bicepparam' = {
+            component base './app.bicepparam' = {
               region: 'eastus'
               labels: { tier: 'base' }
             }
 
-            stack app './app.bicepparam' = {
+            component app './app.bicepparam' = {
               region: 'westus'
               labels: { tier: 'app' }
               requires: [base]
@@ -593,12 +593,12 @@ public class BuildOrchestrationCommandTests : TestBase
             param enableApproval bool
             param stageMappings array
 
-            stack east './app.bicepparam' = {
+            component east './app.bicepparam' = {
               region: 'eastus'
               labels: { region: 'eastus', tier: 'canary' }
             }
 
-            stack west './app.bicepparam' = {
+            component west './app.bicepparam' = {
               region: 'westus'
               labels: { region: 'westus', tier: 'broad' }
             }

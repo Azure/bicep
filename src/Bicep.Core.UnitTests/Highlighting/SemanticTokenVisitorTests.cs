@@ -17,9 +17,9 @@ public class SemanticTokenVisitorTests
     {
         const string text = """
             targetScope = 'orchestrator'
-            configuration settings = {}
+            config settings = {}
             group apps = {
-              stack app 'app.bicepparam' = {}
+              component app 'app.bicepparam' = {}
             }
             rule rollout 'stages' = {}
             """;
@@ -30,7 +30,7 @@ public class SemanticTokenVisitorTests
 
         tokens.Where(token => token.TokenType == SemanticTokenType.Keyword)
             .Select(token => text.Substring(token.Positionable.Span.Position, token.Positionable.Span.Length))
-            .Should().Contain(["stack", "group", "rule", "configuration"]);
+            .Should().Contain(["component", "group", "rule", "config"]);
         tokens.Where(token => token.TokenType == SemanticTokenType.Variable)
             .Select(token => text.Substring(token.Positionable.Span.Position, token.Positionable.Span.Length))
             .Should().Contain(["app", "apps", "rollout", "settings"]);

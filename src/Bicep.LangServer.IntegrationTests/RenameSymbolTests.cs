@@ -40,10 +40,10 @@ public class RenameSymbolTests : TestBase
         var (contents, cursor) = ParserHelper.GetFileWithSingleCursor("""
             targetScope = 'orchestrator'
             group apps = {
-              stack backend './stack.bicepparam' = {}
-              stack frontend './stack.bicepparam' = { requires: [backend] }
+              component backend './stack.bicepparam' = {}
+              component frontend './stack.bicepparam' = { requires: [backend] }
             }
-            stack global './stack.bicepparam' = { requires: [apps::ba|ckend] }
+            component global './stack.bicepparam' = { requires: [apps::ba|ckend] }
             """);
         var file = await new ServerRequestHelper(TestContext, OrchestrationServer).OpenFile(contents);
 
@@ -53,10 +53,10 @@ public class RenameSymbolTests : TestBase
         updated.Should().EqualIgnoringTrailingWhitespace("""
             targetScope = 'orchestrator'
             group apps = {
-              stack service './stack.bicepparam' = {}
-              stack frontend './stack.bicepparam' = { requires: [service] }
+              component service './stack.bicepparam' = {}
+              component frontend './stack.bicepparam' = { requires: [service] }
             }
-            stack global './stack.bicepparam' = { requires: [apps::service] }
+            component global './stack.bicepparam' = { requires: [apps::service] }
             """);
     }
 

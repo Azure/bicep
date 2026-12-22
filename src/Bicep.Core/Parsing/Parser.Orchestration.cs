@@ -10,7 +10,7 @@ public partial class Parser
 {
     private StackDeclarationSyntax StackDeclaration(IEnumerable<SyntaxBase> leadingNodes)
     {
-        var keyword = ExpectKeyword(LanguageConstants.StackKeyword);
+        var keyword = ExpectKeyword(LanguageConstants.ComponentKeyword);
         var name = IdentifierWithRecovery(b => b.ExpectedOrchestrationIdentifier(keyword.Text), RecoveryFlags.None,
             TokenType.StringComplete, TokenType.StringLeftPiece, TokenType.NewLine);
         var path = WithRecovery(

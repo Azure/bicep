@@ -139,7 +139,7 @@ public static class SnapshotHelper
             if (groupLabels is not JObject groupObject ||
                 stackLabels is not JObject stackObject)
             {
-                throw new BicepException($"Labels for stack '{resource.SymbolicName}' must be resolvable before deployment.");
+                throw new BicepException($"Labels for component '{resource.SymbolicName}' must be resolvable before deployment.");
             }
 
             var groupNames = groupObject.Properties().Select(property => property.Name)
@@ -149,14 +149,14 @@ public static class SnapshotHelper
             {
                 if (!stackNames.Add(label.Name))
                 {
-                    throw new BicepException($"Label '{label.Name}' differs only in casing from another label on stack '{resource.SymbolicName}'. Stack labels combined with group labels must have distinct names ignoring case.");
+                    throw new BicepException($"Label '{label.Name}' differs only in casing from another label on component '{resource.SymbolicName}'. Component labels combined with group labels must have distinct names ignoring case.");
                 }
             }
 
             var duplicate = stackObject.Properties().FirstOrDefault(property => groupNames.Contains(property.Name));
             if (duplicate is not null)
             {
-                throw new BicepException($"Label '{duplicate.Name}' is defined on both the group and stack '{resource.SymbolicName}'. Label names must be distinct.");
+                throw new BicepException($"Label '{duplicate.Name}' is defined on both the group and component '{resource.SymbolicName}'. Label names must be distinct.");
             }
         }
     }

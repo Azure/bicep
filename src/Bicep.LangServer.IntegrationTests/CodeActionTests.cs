@@ -53,7 +53,7 @@ namespace Bicep.LangServer.IntegrationTests
             var mainFile = new LanguageClientFile("/example/main.bicep", """
                 targetScope = 'orchestrator'
                 var unused = 'test'
-                stack example './stack.bicepparam' = {
+                component example './stack.bicepparam' = {
                   inputs: {}
                 }
                 """);

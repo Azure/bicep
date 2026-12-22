@@ -2152,35 +2152,35 @@ namespace Bicep.Core.Diagnostics
 
             public Diagnostic GroupStackNotFound(string group, string stack) => CoreError(
                 "BCP475",
-                $"""The group "{group}" does not contain a stack named "{stack}".""");
+                $"""The group "{group}" does not contain a component named "{stack}".""");
 
             public Diagnostic GroupLabelConflict(string label, string group, string stack) => CoreError(
                 "BCP476",
-                $"""The label "{label}" is defined on both group "{group}" and stack "{stack}". Label names must be distinct.""");
+                $"""The label "{label}" is defined on both group "{group}" and component "{stack}". Label names must be distinct.""");
 
             public Diagnostic GroupCanOnlyBeUsedForStackAccess() => CoreError(
                 "BCP477",
-                "A group can only be used to access one of its stacks with the :: operator.");
+                "A group can only be used to access one of its components with the :: operator.");
 
             public Diagnostic GroupStackCanOnlyBeUsedInRequires() => CoreError(
                 "BCP478",
-                "A stack in a group can only be referenced directly in a stack's 'requires' array.");
+                "A component in a group can only be referenced directly in a component's 'requires' array.");
 
             public Diagnostic StackLabelsDifferOnlyInCasing(string label, string stack) => CoreError(
                 "BCP479",
-                $"""The label "{label}" differs only in casing from another label on stack "{stack}". Stack labels combined with group labels must have distinct names ignoring case.""");
+                $"""The label "{label}" differs only in casing from another label on component "{stack}". Component labels combined with group labels must have distinct names ignoring case.""");
 
             public Diagnostic InterpolatedGroupedStackProperty() => CoreError(
                 "BCP480",
-                "A stack inheriting group labels cannot use an interpolated property name in its body. Declare stack labels using the 'labels' property.");
+                "A component inheriting group labels cannot use an interpolated property name in its body. Declare component labels using the 'labels' property.");
 
             public Diagnostic NestedStackLoopInGroupLoop() => CoreError(
                 "BCP481",
-                "A stack cannot use a loop inside a looping group.");
+                "A component cannot use a loop inside a looping group.");
 
             public Diagnostic ConfigReferenceNotAllowedInLabels(string name) => CoreError(
                 "BCP482",
-                $"""Configuration "{name}" cannot be referenced inside a stack or group 'labels' property.""");
+                $"""Configuration "{name}" cannot be referenced inside a component or group 'labels' property.""");
 
             public Diagnostic ConfigNamespaceMustBeConstantIdentifier() => CoreError(
                 "BCP483",
@@ -2196,11 +2196,11 @@ namespace Bicep.Core.Diagnostics
 
             public Diagnostic StackMissingRequiredLabels(string stackName, IEnumerable<string> missingLabels) => CoreError(
                 "BCP486",
-                $"""Stack "{stackName}" is missing required label(s): {string.Join(", ", missingLabels.Select(l => $"\"{l}\""))}.""");
+                $"""Component "{stackName}" is missing required label(s): {string.Join(", ", missingLabels.Select(l => $"\"{l}\""))}.""");
 
             public Diagnostic StackLabelTypeMismatch(string stackName, string labelName, TypeSymbol expected, TypeSymbol actual) => CoreError(
                 "BCP487",
-                $"""Label "{labelName}" on stack "{stackName}" has type "{actual}", which is not assignable to expected type "{expected}".""");
+                $"""Label "{labelName}" on component "{stackName}" has type "{actual}", which is not assignable to expected type "{expected}".""");
 
             public Diagnostic GenericTypeArgumentNotSupportedOnFunction(string functionName) => CoreError(
                 "BCP488",

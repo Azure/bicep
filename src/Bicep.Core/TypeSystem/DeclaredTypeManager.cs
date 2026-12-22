@@ -2282,7 +2282,7 @@ namespace Bicep.Core.TypeSystem
                 return ErrorType.Create(failureDiagnostic);
             }
 
-            return LanguageConstants.CreateStackType(LanguageConstants.StackKeyword);
+            return LanguageConstants.CreateStackType(LanguageConstants.ComponentKeyword);
         }
 
         private TypeSymbol GetDeclaredRuleType(RuleDeclarationSyntax syntax)

@@ -168,7 +168,7 @@ public class BuildOrchestrationCommand(
                 layers,
                 namespaceName: string.Empty,
                 targetLabels,
-                $"stack '{stackName}'");
+                $"component '{stackName}'");
 
             var baseName = System.Text.RegularExpressions.Regex.Replace(stackName, @"\[\d+\]", string.Empty);
             if (contractsByStack.TryGetValue(baseName, out var contracts))
@@ -181,7 +181,7 @@ public class BuildOrchestrationCommand(
                             resolved.Property(propName, StringComparison.OrdinalIgnoreCase) is null)
                         {
                             throw new CommandLineException(
-                                $"Configuration for stack '{stackName}' is missing required property '{propName}' (required by '{contract.Name}').");
+                                $"Configuration for component '{stackName}' is missing required property '{propName}' (required by '{contract.Name}').");
                         }
                     }
                 }
@@ -194,7 +194,7 @@ public class BuildOrchestrationCommand(
             var unused = definedKeys.Where(k => !referencedKeys.Contains(k)).Order(StringComparer.Ordinal).ToArray();
             if (unused.Length > 0)
             {
-                logger.LogWarning("Unused configuration key(s) not referenced by any stack config<T>() contract: {Keys}", string.Join(", ", unused));
+                logger.LogWarning("Unused configuration key(s) not referenced by any component config<T>() contract: {Keys}", string.Join(", ", unused));
             }
         }
     }

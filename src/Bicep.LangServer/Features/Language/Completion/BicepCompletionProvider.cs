@@ -157,7 +157,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
 
                         if (model.TargetScope == ResourceScope.Orchestrator && model.Features.OrchestrationEnabled)
                         {
-                            yield return CreateKeywordCompletion(LanguageConstants.StackKeyword, "Stack keyword", context.ReplacementRange, priority: CompletionPriority.High);
+                            yield return CreateKeywordCompletion(LanguageConstants.ComponentKeyword, "Component keyword", context.ReplacementRange, priority: CompletionPriority.High);
                             yield return CreateKeywordCompletion(LanguageConstants.GroupKeyword, "Group keyword", context.ReplacementRange, priority: CompletionPriority.High);
                             yield return CreateKeywordCompletion(LanguageConstants.RuleKeyword, "Rule keyword", context.ReplacementRange, priority: CompletionPriority.High);
                             yield return CreateKeywordCompletion(LanguageConstants.ConfigKeyword, "Config keyword", context.ReplacementRange, priority: CompletionPriority.High);
@@ -242,7 +242,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
 
             if (context.Kind.HasFlag(BicepCompletionContextKind.NestedStackDeclarationStart) && model.Features.OrchestrationEnabled)
             {
-                yield return CreateKeywordCompletion(LanguageConstants.StackKeyword, "Stack keyword", context.ReplacementRange);
+                yield return CreateKeywordCompletion(LanguageConstants.ComponentKeyword, "Component keyword", context.ReplacementRange);
             }
         }
 

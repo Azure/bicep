@@ -658,43 +658,43 @@
     <value>Deployment script is using AzPowerShell version '{0}' which is below the recommended minimum version '{1}'. Consider upgrading to version {1} or higher to avoid Ubuntu or PowerShell EOL.</value>
   </data>
   <data name="RegionalRolloutDescription" xml:space="preserve">
-    <value>First-party orchestration requires all regional stacks in a region to share one rollout wave.</value>
+    <value>First-party orchestration requires all regional components in a region to share one rollout wave.</value>
   </data>
   <data name="RegionalRolloutSplit" xml:space="preserve">
-    <value>Stacks '{0}' and '{1}' in region '{2}' are scheduled in different waves. Adjust the stage selectors or order to keep the region together.</value>
+    <value>Components '{0}' and '{1}' in region '{2}' are scheduled in different waves. Adjust the stage selectors or order to keep the region together.</value>
   </data>
   <data name="StackDependenciesDescription" xml:space="preserve">
-    <value>First-party orchestration requires consistent stack dependencies and a single region for post-regional work.</value>
+    <value>First-party orchestration requires consistent component dependencies and a single region for post-regional work.</value>
   </data>
   <data name="StackDependenciesRegions" xml:space="preserve">
-    <value>Post-regional stacks '{0}' in '{1}' and '{2}' in '{3}' must target the same region.</value>
+    <value>Post-regional components '{0}' in '{1}' and '{2}' in '{3}' must target the same region.</value>
   </data>
   <data name="StackDependenciesPhases" xml:space="preserve">
-    <value>Stack '{0}' is regional but '{1}' is post-regional. All instances of a declaration must run in the same phase.</value>
+    <value>Component '{0}' is regional but '{1}' is post-regional. All instances of a declaration must run in the same phase.</value>
   </data>
   <data name="StackDependenciesMismatch" xml:space="preserve">
-    <value>Stacks '{0}' and '{1}' must have the same prerequisite declarations within their phase. Differing prerequisites: {2}.</value>
+    <value>Components '{0}' and '{1}' must have the same prerequisite declarations within their phase. Differing prerequisites: {2}.</value>
   </data>
   <data name="StackDeploymentDescription" xml:space="preserve">
     <value>First-party orchestration requires deployment-stack mode, valid deployment scopes and unique deployment-stack names.</value>
   </data>
   <data name="StackDeploymentMode" xml:space="preserve">
-    <value>Stack '{0}' requires a 'using ... with' configuration with mode 'stack' in its parameter file.</value>
+    <value>Component '{0}' requires a 'using ... with' configuration with mode 'stack' in its parameter file.</value>
   </data>
   <data name="StackDeploymentScope" xml:space="preserve">
-    <value>Stack '{0}' requires a valid Azure deployment scope.</value>
+    <value>Component '{0}' requires a valid Azure deployment scope.</value>
   </data>
   <data name="StackDeploymentDuplicate" xml:space="preserve">
-    <value>Stacks '{0}' and '{1}' have the same deployment-stack name. Choose distinct names ignoring case.</value>
+    <value>Components '{0}' and '{1}' have the same deployment-stack name. Choose distinct names ignoring case.</value>
   </data>
   <data name="StackRegionRuleDescription" xml:space="preserve">
-    <value>First-party orchestration requires a non-empty region and at most one instance of each stack declaration per region.</value>
+    <value>First-party orchestration requires a non-empty region and at most one instance of each component declaration per region.</value>
   </data>
   <data name="StackRegionRequired" xml:space="preserve">
-    <value>Stack '{0}' requires a non-empty deployment region.</value>
+    <value>Component '{0}' requires a non-empty deployment region.</value>
   </data>
   <data name="StackRegionDuplicate" xml:space="preserve">
-    <value>Instances {1} and {2} of stack '{0}' target the same region. Each instance of this declaration must target a distinct region.</value>
+    <value>Instances {1} and {2} of component '{0}' target the same region. Each instance of this declaration must target a distinct region.</value>
   </data>
   <data name="StacksExtensibilityCompatibilityRuleDescription" xml:space="preserve">
     <value>Extensibility for deployments has additional constraints for Deployment stack deployments.</value>

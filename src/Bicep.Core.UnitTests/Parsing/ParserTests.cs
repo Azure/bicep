@@ -19,15 +19,15 @@ namespace Bicep.Core.UnitTests.Parsing
             ExperimentalFeaturesEnabled.AllDisabled with { Orchestration = true });
 
         [TestMethod]
-        [DataRow("stack sample 'app.bicepparam' = {}", typeof(StackDeclarationSyntax))]
-        [DataRow("@description('sample')\nstack sample 'app.bicepparam' = if (true) {}", typeof(StackDeclarationSyntax))]
-        [DataRow("stack sample 'app.bicepparam' = [for name in ['app']: if (true) { name: name }]", typeof(StackDeclarationSyntax))]
+        [DataRow("component sample 'app.bicepparam' = {}", typeof(StackDeclarationSyntax))]
+        [DataRow("@description('sample')\ncomponent sample 'app.bicepparam' = if (true) {}", typeof(StackDeclarationSyntax))]
+        [DataRow("component sample 'app.bicepparam' = [for name in ['app']: if (true) { name: name }]", typeof(StackDeclarationSyntax))]
         [DataRow("group sample = {}", typeof(GroupDeclarationSyntax))]
-        [DataRow("group sample =\n// keep this comment\nif (true) {\n  stack app 'app.bicepparam' = {}\n}", typeof(GroupDeclarationSyntax))]
-        [DataRow("group sample = [for region in ['eastus']: if (true) {\n@description('sample')\nstack app 'app.bicepparam' = { region: region }\n}]", typeof(GroupDeclarationSyntax))]
+        [DataRow("group sample =\n// keep this comment\nif (true) {\n  component app 'app.bicepparam' = {}\n}", typeof(GroupDeclarationSyntax))]
+        [DataRow("group sample = [for region in ['eastus']: if (true) {\n@description('sample')\ncomponent app 'app.bicepparam' = { region: region }\n}]", typeof(GroupDeclarationSyntax))]
         [DataRow("rule sample 'stages' = { stages: ['canary', 'production'] }", typeof(RuleDeclarationSyntax))]
         [DataRow("rule sample 'stages' = if (true) {}", typeof(RuleDeclarationSyntax))]
-        [DataRow("configuration sample = { regions: ['eastus', 'westus'] }", typeof(VariableDeclarationSyntax))]
+        [DataRow("config sample = { regions: ['eastus', 'westus'] }", typeof(ConfigDeclarationSyntax))]
         public void Orchestration_declarations_parse_and_round_trip(string text, Type expectedType)
         {
             var parser = new Parser(text, OrchestrationFeatures);
@@ -41,10 +41,10 @@ namespace Bicep.Core.UnitTests.Parsing
         }
 
         [TestMethod]
-        [DataRow("stack sample 'app.bicepparam' = {}")]
+        [DataRow("component sample 'app.bicepparam' = {}")]
         [DataRow("group sample = {}")]
         [DataRow("rule sample 'stages' = {}")]
-        [DataRow("configuration sample = {}")]
+        [DataRow("config sample = {}")]
         public void Orchestration_parsing_preserves_disabled_behavior(string text)
         {
             var original = new Parser(text);
@@ -58,8 +58,8 @@ namespace Bicep.Core.UnitTests.Parsing
         }
 
         [TestMethod]
-        [DataRow("stack sample 'app.bicepparam' =\n// keep\nif (true) { name: 'app' }")]
-        [DataRow("group sample =\n// keep\nif (true) {\nstack sample 'app.bicepparam' = {}\n}")]
+        [DataRow("component sample 'app.bicepparam' =\n// keep\nif (true) { name: 'app' }")]
+        [DataRow("group sample =\n// keep\nif (true) {\ncomponent sample 'app.bicepparam' = {}\n}")]
         [DataRow("rule sample 'stages' = { stages: ['canary'] }")]
         public void Orchestration_rewriting_preserves_other_tokens_and_comments(string text)
         {
@@ -75,14 +75,14 @@ namespace Bicep.Core.UnitTests.Parsing
         }
 
         [TestMethod]
-        [DataRow("stack")]
-        [DataRow("stack app")]
-        [DataRow("stack app 'app.bicepparam' =")]
+        [DataRow("component")]
+        [DataRow("component app")]
+        [DataRow("component app 'app.bicepparam' =")]
         [DataRow("group")]
         [DataRow("group apps =")]
         [DataRow("rule")]
         [DataRow("rule rollout")]
-        [DataRow("configuration")]
+        [DataRow("config")]
         public void Incomplete_orchestration_declarations_recover_at_the_next_line(string declaration)
         {
             var text = $"{declaration}\nparam after string";
@@ -96,9 +96,19 @@ namespace Bicep.Core.UnitTests.Parsing
         }
 
         [TestMethod]
+        [DataRow("stack app 'app.bicepparam' = {}")]
+        [DataRow("group apps = {\n  stack app 'app.bicepparam' = {}\n}")]
+        public void Orchestration_rejects_the_previous_stack_keyword(string text)
+        {
+            var parser = new Parser(text, OrchestrationFeatures);
+            parser.Program();
+            parser.ParsingErrorLookup.Should().NotBeEmpty();
+        }
+
+        [TestMethod]
         public void Group_properties_do_not_become_nested_declarations()
         {
-            var parser = new Parser("group apps = { stack: true, group: true, rule: true, configuration: true }", OrchestrationFeatures);
+            var parser = new Parser("group apps = { component: true, group: true, rule: true, configuration: true }", OrchestrationFeatures);
             var program = parser.Program();
 
             parser.ParsingErrorLookup.Should().BeEmpty();

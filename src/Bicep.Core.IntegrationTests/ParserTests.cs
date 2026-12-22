@@ -27,13 +27,13 @@ namespace Bicep.Core.IntegrationTests
         public void Orchestration_syntax_should_round_trip_with_consistent_spans()
         {
             const string text = """
-                configuration settings = { enabled: true }
+                config settings = { enabled: true }
                 @description('apps')
                 group apps =
                 // preserve condition
                 if (settings.enabled) {
                   @description('app')
-                  stack app 'app.bicepparam' = [for region in ['eastus']: if (true) {
+                  component app 'app.bicepparam' = [for region in ['eastus']: if (true) {
                     inputs: { location: region }
                   }]
                 }

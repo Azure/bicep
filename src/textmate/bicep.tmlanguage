@@ -431,7 +431,7 @@
         <key>name</key>
         <string>keyword.control.declaration.bicep</string>
         <key>match</key>
-        <string>^[ \t]*\K\b(stack|group|rule|configuration)\b(?=(?:[ \t\r\n]|\/\*(?:\*(?!\/)|[^*])*\*\/)*\b[_$[:alpha:]][_$[:alnum:]]*\b)</string>
+        <string>^[ \t]*\K\b(component|group|rule|configuration)\b(?=(?:[ \t\r\n]|\/\*(?:\*(?!\/)|[^*])*\*\/)*\b[_$[:alpha:]][_$[:alnum:]]*\b)</string>
       </dict>
       <key>string-literal</key>
       <dict>

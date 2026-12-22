@@ -300,7 +300,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
         StackPath = 1UL << 55,
 
         /// <summary>
-        /// The current location could be the start of a stack declaration inside a group.
+        /// The current location could be the start of a component declaration inside a group.
         /// </summary>
         NestedStackDeclarationStart = 1UL << 56,
     }

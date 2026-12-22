@@ -184,8 +184,8 @@ for (const filePath of baselineFiles) {
 
 describe('Test suite', () => {
   it.each([
-    ["stack app 'app.bicepparam' = {}", "stack"],
-    ["  stack app 'app.bicepparam' = {}", "stack"],
+    ["component app 'app.bicepparam' = {}", "component"],
+    ["  component app 'app.bicepparam' = {}", "component"],
     ["group apps = {}", "group"],
     ["rule rollout 'stages' = {}", "rule"],
     ["configuration settings = {}", "configuration"],
@@ -196,7 +196,7 @@ describe('Test suite', () => {
     expect(keywordToken?.scopes).toContain('keyword.control.declaration.bicep');
   });
 
-  it.each(["stack", "group", "rule", "configuration"])('keeps %s usable as an identifier', async name => {
+  it.each(["component", "group", "rule", "configuration"])('keeps %s usable as an identifier', async name => {
     const source = `param ${name} string`;
     const [line] = await getTokensByLine(source);
     const nameToken = line.tokens.find(token => source.slice(token.startIndex, token.endIndex) === name);

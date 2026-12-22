@@ -36,20 +36,20 @@ public class OrchestrationTests : TestBase
                   values: { region: 'eastus' }
                 }
 
-                stack global 'app.bicepparam' = {
+                component global 'app.bicepparam' = {
                   labels: { tier: 'global' }
                   version: '1.0.0'
                 }
 
                 group regional = [for region in ['eastus', 'westus']: {
                   labels: { region: region }
-                  stack app 'app.bicepparam' = {
+                  component app 'app.bicepparam' = {
                     labels: { tier: 'app' }
                     requires: [global]
                   }
                 }]
 
-                stack final 'app.bicepparam' = {
+                component final 'app.bicepparam' = {
                   requires: [regional::app, regional[0]::app]
                 }
 
@@ -82,13 +82,13 @@ public class OrchestrationTests : TestBase
                     region: 'westus'
                     stamp: '0'
                   }
-                  stack backendApp 'stack.bicepparam' = {}
-                  stack frontendApp 'stack.bicepparam' = {
+                  component backendApp 'stack.bicepparam' = {}
+                  component frontendApp 'stack.bicepparam' = {
                     labels: { kind: 'frontend' }
                     requires: [backendApp]
                   }
                 }
-                stack global './stack.bicepparam' = {
+                component global './stack.bicepparam' = {
                   requires: [apps::frontendApp]
                 }
                 """));
@@ -120,9 +120,9 @@ public class OrchestrationTests : TestBase
 
                 group apps = [for region in ['westus', 'eastus']: if (deployGroup) {
                   @description('Backend stack')
-                  stack backend './stack.bicepparam' = {}
+                  component backend './stack.bicepparam' = {}
                   @sys.description('Frontend stack')
-                  stack frontend './stack.bicepparam' = if (deployFrontend) {
+                  component frontend './stack.bicepparam' = if (deployFrontend) {
                     requires: [backend]
                   }
                 }]
@@ -159,7 +159,7 @@ public class OrchestrationTests : TestBase
                 }]
                 group apps = [for (region, i) in regions: {
                   labels: { region: region }
-                  stack backend './stack.bicepparam' = {
+                  component backend './stack.bicepparam' = {
                     inputs: {
                       environment: config.environment
                       location: config.location
@@ -201,7 +201,7 @@ public class OrchestrationTests : TestBase
                 }]
                 group apps = [for (region, i) in regions: {
                   labels: { region: region }
-                  stack backend './stack.bicepparam' = {
+                  component backend './stack.bicepparam' = {
                     inputs: {
                       environment: config.environment
                       location: config.location
@@ -257,7 +257,7 @@ public class OrchestrationTests : TestBase
 
                 group apps = {
                   labels: { region: 'westus' }
-                  stack backend './stack.bicepparam' = {
+                  component backend './stack.bicepparam' = {
                     labels: stackLabels
                   }
                 }
@@ -275,7 +275,7 @@ public class OrchestrationTests : TestBase
             includeSymbolicNames: true,
             CancellationToken.None);
 
-        await act.Should().ThrowAsync<BicepException>().WithMessage("*defined on both the group and stack*");
+        await act.Should().ThrowAsync<BicepException>().WithMessage("*defined on both the group and component*");
     }
 
     [TestMethod]
@@ -288,7 +288,7 @@ public class OrchestrationTests : TestBase
                 targetScope = 'orchestrator'
 
                 group regional = [for region in ['eastus', 'westus']: {
-                  stack app 'app.bicepparam' = [for i in range(0, 2): {
+                  component app 'app.bicepparam' = [for i in range(0, 2): {
                     labels: { region: region }
                   }]
                 }]
@@ -307,9 +307,9 @@ public class OrchestrationTests : TestBase
             ("main.bicep", """
                 targetScope = 'orchestrator'
 
-                stack missing 'missing.bicepparam' = {}
-                stack wrongType 'other.bicep' = {}
-                stack broken 'broken.bicepparam' = {}
+                component missing 'missing.bicepparam' = {}
+                component wrongType 'other.bicep' = {}
+                component broken 'broken.bicepparam' = {}
                 """));
 
         result.Diagnostics.Should().Contain(d => d.Code == "BCP091");
@@ -326,21 +326,21 @@ public class OrchestrationTests : TestBase
                 targetScope = 'orchestrator'
 
                 group apps = {
-                  stack app 'app.bicepparam' = {}
-                  stack other 'app.bicepparam' = {
+                  component app 'app.bicepparam' = {}
+                  component other 'app.bicepparam' = {
                     extra: app
                   }
                 }
 
-                stack badMissing 'app.bicepparam' = {
+                component badMissing 'app.bicepparam' = {
                   requires: [apps::doesNotExist]
                 }
 
-                stack badGroupValue 'app.bicepparam' = {
+                component badGroupValue 'app.bicepparam' = {
                   requires: [apps]
                 }
 
-                stack badGroupedRef 'app.bicepparam' = {
+                component badGroupedRef 'app.bicepparam' = {
                   extra: apps::app
                 }
                 """));
@@ -365,7 +365,7 @@ public class OrchestrationTests : TestBase
                   labels: {
                     env: 'prod'
                   }
-                  stack app 'app.bicepparam' = {
+                  component app 'app.bicepparam' = {
                     '${key}': 'v'
                     labels: {
                       env: 'dev'
@@ -424,11 +424,11 @@ public class OrchestrationTests : TestBase
             ("main.bicep", """
                 targetScope = 'orchestrator'
 
-                stack a 'app.bicepparam' = {
+                component a 'app.bicepparam' = {
                   requires: [b]
                 }
 
-                stack b 'app.bicepparam' = {
+                component b 'app.bicepparam' = {
                   requires: [a]
                 }
                 """));

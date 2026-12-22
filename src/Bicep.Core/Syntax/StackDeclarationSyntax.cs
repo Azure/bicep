@@ -14,7 +14,7 @@ public class StackDeclarationSyntax : StatementSyntax, ITopLevelNamedDeclaration
     public StackDeclarationSyntax(IEnumerable<SyntaxBase> leadingNodes, Token keyword, IdentifierSyntax name, SyntaxBase path, SyntaxBase assignment, ImmutableArray<Token> newlines, SyntaxBase value)
         : base(leadingNodes)
     {
-        AssertKeyword(keyword, nameof(keyword), LanguageConstants.StackKeyword);
+        AssertKeyword(keyword, nameof(keyword), LanguageConstants.ComponentKeyword);
         AssertSyntaxType(path, nameof(path), typeof(StringSyntax), typeof(SkippedTriviaSyntax));
         AssertSyntaxType(assignment, nameof(assignment), typeof(Token), typeof(SkippedTriviaSyntax));
         AssertTokenType(assignment as Token, nameof(assignment), TokenType.Assignment);

@@ -78,7 +78,7 @@ const keywordExpression: MatchRule = {
 const orchestrationKeywordExpression: MatchRule = {
   key: "orchestration-keyword",
   scope: "keyword.control.declaration.bicep",
-  match: `^[ \\t]*\\K${bounded("(stack|group|rule|configuration)")}${before(`${ws}${identifier}`)}`,
+  match: `^[ \\t]*\\K${bounded("(component|group|rule|configuration)")}${before(`${ws}${identifier}`)}`,
 };
 
 const lineComment: MatchRule = {

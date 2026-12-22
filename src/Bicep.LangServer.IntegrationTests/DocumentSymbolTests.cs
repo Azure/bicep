@@ -48,10 +48,10 @@ namespace Bicep.LangServer.IntegrationTests
             await helper.OpenFileOnceAsync(TestContext, """
                 targetScope = 'orchestrator'
                 group apps = {
-                  stack backend './stack.bicepparam' = {}
-                  stack frontend './stack.bicepparam' = {}
+                  component backend './stack.bicepparam' = {}
+                  component frontend './stack.bicepparam' = {}
                 }
-                stack global './stack.bicepparam' = {}
+                component global './stack.bicepparam' = {}
                 rule rollout 'stages' = {}
                 """, documentUri);
 

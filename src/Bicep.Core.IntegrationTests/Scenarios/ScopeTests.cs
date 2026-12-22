@@ -18,14 +18,14 @@ namespace Bicep.Core.IntegrationTests.Scenarios
     public class ScopeTests
     {
         [TestMethod]
-        [DataRow("stack app 'app.bicepparam' = {}", "stack")]
+        [DataRow("component app 'app.bicepparam' = {}", "component")]
         [DataRow("group apps = {}", "group")]
         [DataRow("rule rollout 'stages' = {}", "rule")]
-        [DataRow("configuration settings = { values: {} }", "configuration")]
-        [DataRow("stack app 'app.bicepparam' = [for name in ['app']: if (true) { name: name }]", "stack")]
-        [DataRow("group apps = [for region in ['eastus']: { stack app 'app.bicepparam' = {} }]", "group")]
-        [DataRow("@description('app')\nstack app 'app.bicepparam' = {}", "stack")]
-        [DataRow("group apps = if (true) {\n@description('app')\nstack app 'app.bicepparam' = {}\n}", "group")]
+        [DataRow("config settings = { values: {} }", "config")]
+        [DataRow("component app 'app.bicepparam' = [for name in ['app']: if (true) { name: name }]", "component")]
+        [DataRow("group apps = [for region in ['eastus']: { component app 'app.bicepparam' = {} }]", "group")]
+        [DataRow("@description('app')\ncomponent app 'app.bicepparam' = {}", "component")]
+        [DataRow("group apps = if (true) {\n@description('app')\ncomponent app 'app.bicepparam' = {}\n}", "group")]
         [DataRow("rule rollout 'stages' = if (true) {}", "rule")]
         public void Orchestration_syntax_is_blocked_outside_orchestrator_scope_and_emits_inside(string declaration, string keyword)
         {
@@ -65,7 +65,7 @@ namespace Bicep.Core.IntegrationTests.Scenarios
                 ("app.bicepparam", "using './app.bicep'"),
                 ("main.bicep", """
                     targetScope = 'orchestrator'
-                    stack app 'app.bicepparam' = {}
+                    component app 'app.bicepparam' = {}
                     """));
 
             result.BicepFile.ProgramSyntax.Declarations.OfType<StackDeclarationSyntax>().Should().HaveCount(enabled ? 1 : 0);

@@ -968,11 +968,11 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             SyntaxMatcher.IsTailMatch<ModuleDeclarationSyntax, SkippedTriviaSyntax, Token>(matchingNodes, (module, skipped, _) => module.Path == skipped);
 
         private static bool IsStackPathContext(IList<SyntaxBase> matchingNodes, int offset) =>
-            // stack foo | =
+            // component foo | =
             SyntaxMatcher.IsTailMatch<StackDeclarationSyntax>(matchingNodes, stack => IsBetweenNodes(offset, stack.Name, stack.Path)) ||
-            // stack foo 'f|oo'
+            // component foo 'f|oo'
             SyntaxMatcher.IsTailMatch<StackDeclarationSyntax, StringSyntax, Token>(matchingNodes, (stack, @string, _) => stack.Path == @string) ||
-            // stack foo fo|o
+            // component foo fo|o
             SyntaxMatcher.IsTailMatch<StackDeclarationSyntax, SkippedTriviaSyntax, Token>(matchingNodes, (stack, skipped, _) => stack.Path == skipped);
 
         private static bool IsResourceTypeContext(IList<SyntaxBase> matchingNodes, int offset) =>
