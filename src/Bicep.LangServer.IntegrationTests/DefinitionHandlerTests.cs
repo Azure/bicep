@@ -3,6 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Bicep.Core;
+using Bicep.Core.Artifacts.Catalog.Brm;
 using Bicep.Core.Emit;
 using Bicep.Core.Extensions;
 using Bicep.Core.Navigation;
@@ -16,6 +17,7 @@ using Bicep.Core.Text;
 using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.UnitTests.FileSystem;
+using Bicep.Core.UnitTests.Mock.Artifacts.Catalog.Brm;
 using Bicep.Core.UnitTests.Utils;
 using Bicep.IO.Abstraction;
 using Bicep.IO.FileSystem;
@@ -23,10 +25,12 @@ using Bicep.IO.InMemory;
 using Bicep.LangServer.IntegrationTests.Extensions;
 using Bicep.LangServer.IntegrationTests.Helpers;
 using Bicep.LanguageServer.Extensions;
+using Bicep.LanguageServer.Features.Custom.ModuleRestore;
 using Bicep.LanguageServer.Utils;
 using Bicep.Testing.IO;
 using FluentAssertions;
 using FluentAssertions.Execution;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client;
@@ -199,6 +203,260 @@ namespace Bicep.LangServer.IntegrationTests
         }
 
         [TestMethod]
+        public async Task Goto_definition_follows_local_type_properties()
+        {
+            var text = """
+                type Person = {
+                  name: Name
+                }
+                type Name = {
+                  value: string
+                }
+                param person Person = {
+                  na|me: { val|ue: 'Alice' }
+                }
+                output result string = person.na|me.val|ue
+                """;
+
+            await RunDefinitionScenarioTest(TestContext, text, '|', results => results.Should().SatisfyRespectively(
+                x => CheckPropertyDefinition(x, 1, 4),
+                x => CheckPropertyDefinition(x, 4, 5),
+                x => CheckPropertyDefinition(x, 1, 4),
+                x => CheckPropertyDefinition(x, 4, 5)));
+        }
+
+        [TestMethod]
+        public async Task Goto_definition_does_not_apply_output_type_to_function_arguments()
+        {
+            var text = """
+                type Person = {
+                  name: string
+                }
+                output person Person = union({ na|me: 'Alice' }, {})
+                """;
+
+            await RunDefinitionScenarioTest(TestContext, text, '|', results => results.Should().ContainSingle().Which.Should().BeEmpty());
+        }
+
+        [TestMethod]
+        public async Task Goto_definition_follows_recursive_properties_but_stops_at_circular_aliases()
+        {
+            var text = """
+                type Node = {
+                  name: string
+                  child: Node?
+                }
+                param root Node
+                output leaf string = root.child!.child!.na|me
+
+                type A = B
+                type B = A
+                param invalid A = { na|me: 'Alice' }
+                """;
+
+            await RunDefinitionScenarioTest(TestContext, text, '|', results => results.Should().SatisfyRespectively(
+                x => CheckPropertyDefinition(x, 1, 4),
+                x => x.Should().BeEmpty()));
+        }
+
+        [TestMethod]
+        public async Task Goto_definition_selects_the_discriminated_variant_for_object_keys()
+        {
+            var text = """
+                type Cat = {
+                  kind: 'cat'
+                  name: string
+                }
+                type Dog = {
+                  kind: 'dog'
+                  name: string
+                }
+                @discriminator('kind')
+                type Pet = Cat | Dog
+                param pets Pet[] = [
+                  { kind: 'dog', na^me: 'Fido' }
+                  { ki^nd: 'cat', na^me: 'Milo' }
+                ]
+                """;
+
+            await RunDefinitionScenarioTest(TestContext, text, '^', results => results.Should().SatisfyRespectively(
+                x => CheckPropertyDefinition(x, 6, 4),
+                x => CheckPropertyDefinition(x, 1, 4),
+                x => CheckPropertyDefinition(x, 2, 4)));
+        }
+
+        [TestMethod]
+        public async Task Goto_definition_returns_all_matching_properties_for_unknown_variant()
+        {
+            var text = """
+                @discriminator('kind')
+                type Pet = {
+                  kind: 'cat'
+                  name: string
+                } | {
+                  kind: 'dog'
+                  name: string
+                }
+                param pet Pet
+                output name string = pet.na^me
+                output kind string = pet.ki^nd
+                """;
+
+            await RunDefinitionScenarioTest(TestContext, text, '^', results => results.Should().SatisfyRespectively(
+                x => x.Select(link => link.LocationLink!.TargetSelectionRange.Start.Line).Should().BeEquivalentTo([3, 6]),
+                x => x.Select(link => link.LocationLink!.TargetSelectionRange.Start.Line).Should().BeEquivalentTo([2, 5])));
+        }
+
+        [TestMethod]
+        public async Task Goto_definition_follows_nullable_array_item_types()
+        {
+            var text = """
+                type Person = {
+                  name: string
+                }
+                type People = Person[]?
+                param people People
+                output first string = people![0].na|me
+                output others People = [
+                  { na|me: 'Alice' }
+                ]
+                """;
+
+            await RunDefinitionScenarioTest(TestContext, text, '|', results => results.Should().SatisfyRespectively(
+                x => CheckPropertyDefinition(x, 1, 4),
+                x => CheckPropertyDefinition(x, 1, 4)));
+        }
+
+        [TestMethod]
+        [DataRow("param p Person!\noutput o string = p.na~me", 1)]
+        [DataRow("param p Person\noutput o string = p['name'].val~ue", 4)]
+        [DataRow("param p Person\noutput o object = p['na~me']", 1)]
+        [DataRow("param p Person = {\n  'na~me': { value: '' }\n}", 1)]
+        [DataRow("param v Person.na~me", 1)]
+        [DataRow("param v Person.name\noutput o string = v.val~ue", 4)]
+        [DataRow("param d { *: Person }\noutput o object = d.foo.na~me", 1)]
+        [DataRow("param d { *: Person }\nparam k string\noutput o object = d[k].na~me", 1)]
+        [DataRow("param d {\n  *: Person\n}\noutput o object = d.fo~o", 7)]
+        [DataRow("param c bool\noutput o Person = c ? { name: { value: '' } } : { na~me: { value: '' } }", 1)]
+        [DataRow("output o Person[] = [for i in range(0, 2): { na~me: { value: '' } }]", 1)]
+        [DataRow("param ps (Person?)[] = [{ na~me: { value: '' } }]", 1)]
+        [DataRow("param ps Person[]\noutput o array = [for p in ps: p.na~me]", 1)]
+        [DataRow("param ps Person[]\noutput o array = [for (p, i) in ps: p.name.val~ue]", 4)]
+        [DataRow("param ps Person[]\noutput o array = [for (p, i) in ps: i.na~me]")]
+        [DataRow("param gs { members: Person[] }[]\noutput o array = [for g in gs: map(g.members, m => g.members[0].na~me)]", 1)]
+        [DataRow("var v Person = { na~me: { value: '' } }", 1)]
+        [DataRow("func f(p Person) string => p.name.val~ue", 4)]
+        [DataRow("func f() Person => { na~me: { value: '' } }", 1)]
+        [DataRow("@metadata({ na~me: '' })\nparam p Person")]
+        public async Task Goto_definition_finds_type_properties_from_any_typed_position(string usage, params int[] expectedLines)
+        {
+            var text = """
+                type Person = {
+                  name: Name
+                }
+                type Name = {
+                  value: string
+                }
+
+                """ + usage;
+
+            await RunDefinitionScenarioTest(TestContext, text, '~', results => results.Should().ContainSingle().Which
+                .Select(link => link.LocationLink!.TargetSelectionRange.Start.Line).Should().Equal(expectedLines));
+        }
+
+        [TestMethod]
+        [DataRow("module m 'mod.bicep' = { params: { config: { name: '' } } }\noutput o string = m.outputs.identity.princ|ipalId", 1)]
+        [DataRow("module m 'mod.bicep' = { params: { config: { name: '' } } }\noutput o string? = m.outputs.identity.?resou|rceId", 2)]
+        [DataRow("module m 'mod.bicep' = [for i in range(0, 2): { params: { config: { name: '' } } }]\noutput o string = m[0].outputs.identity.princ|ipalId", 1)]
+        [DataRow("module m 'mod.bicep' = { params: { config: { na|me: '' } } }", 5)]
+        [DataRow("module m 'mod.bicep' = if (true) { params: { config: { na|me: '' } } }", 5)]
+        [DataRow("module m 'mod.bicep' = [for i in range(0, 2): { params: { config: { na|me: '' } } }]", 5)]
+        public async Task Goto_definition_follows_type_properties_of_module_params_and_outputs(string text, int expectedLine)
+        {
+            using var server = await MultiFileLanguageServerHelper.StartLanguageServer(TestContext);
+            var helper = new ServerRequestHelper(TestContext, server);
+            await helper.OpenFile("/mod.bicep", """
+                type Identity = {
+                  principalId: string
+                  resourceId: string?
+                }
+                param config {
+                  name: string
+                }
+                output identity Identity = { principalId: config.name }
+                """);
+            var (contents, cursors) = ParserHelper.GetFileWithCursors(text);
+
+            var link = await (await helper.OpenFile("/main.bicep", contents)).GotoDefinition(cursors[0]);
+
+            link.TargetUri.Path.Should().Be("/mod.bicep");
+            link.TargetSelectionRange.Start.Line.Should().Be(expectedLine);
+        }
+
+        [TestMethod]
+        [Timeout(60000)]
+        public async Task Goto_definition_handles_long_chains_of_index_accesses()
+        {
+            var text = $$"""
+                type Node = {
+                  child: Node?
+                }
+                param node Node
+                output o object = node{{string.Concat(Enumerable.Repeat("['child']!", 40))}}.chi|ld!
+                """;
+
+            await RunDefinitionScenarioTest(TestContext, text, '|', results => CheckPropertyDefinition(results.Should().ContainSingle().Which, 1, 5));
+        }
+
+        [TestMethod]
+        public async Task Goto_definition_follows_type_properties_from_parameters_file()
+        {
+            using var server = await MultiFileLanguageServerHelper.StartLanguageServer(TestContext);
+            var helper = new ServerRequestHelper(TestContext, server);
+            await helper.OpenFile("/main.bicep", """
+                param person {
+                  name: string
+                }
+                """);
+            var (contents, cursors) = ParserHelper.GetFileWithCursors("""
+                using 'main.bicep'
+                param person = { na|me: 'Alice' }
+                """);
+
+            var link = await (await helper.OpenFile("/main.bicepparam", contents)).GotoDefinition(cursors[0]);
+
+            link.TargetUri.Path.Should().Be("/main.bicep");
+            link.TargetSelectionRange.Start.Line.Should().Be(1);
+        }
+
+        [TestMethod]
+        [DataRow("param pet Pet? = { kind: 'dog', na^me: '' }")]
+        [DataRow("output pet Pet? = { kind: 'dog', na^me: '' }")]
+        public async Task Goto_definition_selects_the_discriminated_variant_for_nullable_unions(string usage)
+        {
+            var text = """
+                @discriminator('kind')
+                type Pet = {
+                  kind: 'cat'
+                  name: string
+                } | {
+                  kind: 'dog'
+                  name: string
+                }
+
+                """ + usage;
+
+            await RunDefinitionScenarioTest(TestContext, text, '^', results => CheckPropertyDefinition(results.Should().ContainSingle().Which, 6, 4));
+        }
+
+        private static void CheckPropertyDefinition(LocationOrLocationLinks results, int line, int length)
+        {
+            var link = results.Should().ContainSingle().Which.LocationLink!;
+            link.TargetUri.Path.Should().EndWith("main.bicep");
+            link.TargetSelectionRange.Should().Be(new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(line, 2, line, 2 + length));
+        }
+
+        [TestMethod]
         public async Task GoToDefinitionOnInvalidModuleShouldNotThrow()
         {
             var text = @"
@@ -363,6 +621,72 @@ param |foo| string
                 response.TargetUri.Path.Should().Be("/main.bicep");
                 response.TargetRange.Should().Be(expectedRange);
             }
+        }
+
+        [TestMethod]
+        [DataRow("{ Person as P }", "P")]
+        [DataRow("* as types", "types.Person")]
+        public async Task Goto_definition_follows_imported_type_properties(string import, string type)
+        {
+            using var server = await MultiFileLanguageServerHelper.StartLanguageServer(TestContext);
+            var helper = new ServerRequestHelper(TestContext, server);
+            var (source, target) = ParserHelper.GetFileWithCursors("""
+                type Name = {
+                  |value|: string
+                }
+                @export()
+                type Person = { name: Name }
+                """);
+            var (contents, cursors) = ParserHelper.GetFileWithCursors($$"""
+                import {{import}} from './types.bicep'
+                param person {{type}} = {
+                  name: { val|ue: 'Alice' }
+                }
+                output result string = person.name.val|ue
+                """);
+
+            await helper.OpenFile("/types.bicep", source);
+            var file = await helper.OpenFile("/main.bicep", contents);
+            foreach (var cursor in cursors)
+            {
+                var link = await file.GotoDefinition(cursor);
+                link.TargetUri.Path.Should().Be("/types.bicep");
+                link.TargetSelectionRange.Should().Be(PositionHelper.GetRange(TextCoordinateConverter.GetLineStarts(source), target[0], target[1]));
+            }
+        }
+
+        [TestMethod]
+        public async Task Goto_definition_follows_imported_type_properties_in_registry_source()
+        {
+            const string reference = "br:mockregistry.io/test/types:v1";
+            var (source, target) = ParserHelper.GetFileWithCursors("""
+                @export()
+                type Person = {
+                  |name|: string
+                }
+                """);
+            var factory = await RegistryHelper.CreateMockRegistryClientWithPublishedModulesAsync(
+                BicepTestConstants.FileSystem, [new(reference, source, WithSource: true)]);
+            using var server = await MultiFileLanguageServerHelper.StartLanguageServer(TestContext, services =>
+            {
+                services.WithArtifactCache(FileHelper.GetCacheRootDirectory(TestContext))
+                    .WithContainerRegistryClientFactory(factory)
+                    .AddSingleton<IModuleRestoreScheduler, ModuleRestoreScheduler>();
+                services.AddHttpClient<IBrmIndexHttpClient, MockBrmIndexHttpClient>();
+            });
+            var (contents, cursors) = ParserHelper.GetFileWithCursors($$"""
+                import { Person } from '{{reference}}'
+                param person Per|son
+                output result string = person.na|me
+                """);
+            var uri = new Uri("file:///main.bicep");
+            var file = await new ServerRequestHelper(TestContext, server).OpenFile(uri, contents);
+            await server.WaitForDiagnostics(uri);
+
+            var declaration = await file.GotoDefinition(cursors[0]);
+            var property = await file.GotoDefinition(cursors[1]);
+            property.TargetUri.Should().Be(declaration.TargetUri);
+            property.TargetSelectionRange.Should().Be(PositionHelper.GetRange(TextCoordinateConverter.GetLineStarts(source), target[0], target[1]));
         }
 
         [TestMethod]
@@ -763,7 +1087,7 @@ param |foo| string
         private static async Task RunDefinitionScenarioTest(TestContext testContext, string fileWithCursors, char cursor, Action<List<LocationOrLocationLinks>> assertAction)
         {
             var (file, cursors) = ParserHelper.GetFileWithCursors(fileWithCursors, cursor);
-            var bicepFile = new LanguageClientFile($"{testContext.TestName}/path/to/main.bicep", file);
+            var bicepFile = new LanguageClientFile($"{testContext.TestName}/{Guid.NewGuid():D}/path/to/main.bicep", file);
 
             var helper = await DefaultServer.GetAsync();
             await helper.OpenFileOnceAsync(testContext, file, bicepFile.Uri);
