@@ -61,7 +61,7 @@ The following registries are trusted by default and cannot be removed:
 - `ghcr.io` (GitHub Container Registry)
 
 > [!WARNING]
-> Only add registries that you own or trust. Bicep sends your credentials to any registry on this allowlist, so adding an attacker-controlled or untrusted host could allow your registry credentials to be stolen.
+> Only add registries that you own or trust. Adding a hostname to the allowlist permits connections but does not authorize Azure authentication for a custom domain.
 
 To allow additional registries, set the `BICEP_TRUSTED_REGISTRIES` environment variable to a comma- (or semicolon-) separated list of hostnames. Entries may be exact hostnames or `*.suffix` wildcards:
 
@@ -79,7 +79,7 @@ $env:BICEP_TRUSTED_REGISTRIES = "harbor.contoso.com,*.contoso.io"
 
 - **ACR registries** (`*.azurecr.io`, etc.) use your Azure credentials, following the `cloud.credentialPrecedence` setting in `bicepconfig.json`. No extra configuration is required.
   With `ociEnabled` enabled, Bicep uses the ACR SDK only to exchange an Azure access token for an ACR refresh token, following the [ORAS Azure authentication example](https://github.com/oras-project/oras-dotnet/blob/v0.8.0/examples/OrasProject.Oras.Examples.Azure/AzureCredentialProvider.cs). ORAS uses that refresh token to obtain repository-scoped access tokens and handles all artifact and catalog operations. Azure tokens are only exchanged with the target ACR registry.
-- **Other registries** use Docker credentials. The simplest option is to log in with the Docker CLI, which writes credentials that Bicep reads from your Docker `config.json`:
+- **Non-ACR registries and custom ACR domains** support anonymous reads only with the default ACR SDK. For Azure authentication, use the ACR login server (for example, `contoso.azurecr.io`) instead of a custom domain. If the endpoint supports Docker authentication, enable `ociEnabled` and use Docker credentials. The simplest option is to log in with the Docker CLI, which writes credentials that Bicep reads from your Docker `config.json`:
 
   ```sh
   docker login ghcr.io

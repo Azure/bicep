@@ -101,7 +101,7 @@ namespace Bicep.Core.UnitTests.Utils
             var clientFactory = StrictMock.Of<IContainerRegistryClientFactory>();
             clientFactory.Setup(m => m.CreateAuthenticatedBlobClient(It.IsAny<CloudConfiguration>(), registryUri, repository)).Returns(client);
 
-            var containerRegistryManager = new AzureContainerRegistryManager(clientFactory.Object);
+            var containerRegistryManager = new AzureContainerRegistryManager(clientFactory.Object, BicepTestConstants.TestRegistryTrustPolicy);
             var configuration = BicepConfiguration.BuiltIn;
 
             var moduleReference = CreateModuleReference(registry, repository, "v1", null);

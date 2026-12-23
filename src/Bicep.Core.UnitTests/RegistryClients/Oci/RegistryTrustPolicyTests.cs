@@ -15,6 +15,46 @@ namespace Bicep.Core.UnitTests.RegistryClients.Oci
     public class RegistryTrustPolicyTests
     {
         [TestMethod]
+        [DataRow("example.azurecr.io")]
+        [DataRow("example.azurecr.cn")]
+        [DataRow("example.azurecr.us")]
+        [DataRow("EXAMPLE.azurecr.io:443")]
+        public void CanUseAzureCredentials_TrustedAcrHost_ReturnsTrue(string host)
+        {
+            BicepTestConstants.BuiltInRegistryTrustPolicy.CanUseAzureCredentials(host).Should().BeTrue();
+        }
+
+        [TestMethod]
+        [DataRow("example.azurecr.de")]
+        [DataRow("example.azurecr.gov")]
+        [DataRow("ghcr.io")]
+        [DataRow("localhost:5000")]
+        [DataRow("docker.io")]
+        [DataRow("mcr.microsoft.com")]
+        [DataRow("mcr.azure.cn")]
+        [DataRow("example.azurecr.io.attacker.example")]
+        public void CanUseAzureCredentials_UntrustedOrNonAcrHost_ReturnsFalse(string host)
+        {
+            BicepTestConstants.BuiltInRegistryTrustPolicy.CanUseAzureCredentials(host).Should().BeFalse();
+        }
+
+        [TestMethod]
+        [DataRow("example.azurecr.de")]
+        [DataRow("example.azurecr.gov")]
+        [DataRow("registry.contoso.io")]
+        public void CanUseAzureCredentials_AdditionalTrustedHost_ReturnsFalse(string host)
+        {
+            using var services = new ServiceCollection()
+                .AddSingleton(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.TrustedRegistries, "example.azurecr.de; example.azurecr.gov; *.contoso.io")))
+                .AddBicepCore()
+                .BuildServiceProvider();
+            var policy = services.GetRequiredService<RegistryTrustPolicy>();
+
+            policy.IsRegistryTrusted(host).Should().BeTrue();
+            policy.CanUseAzureCredentials(host).Should().BeFalse();
+        }
+
+        [TestMethod]
         public void IsRegistryTrusted_RegisteredPolicy_CombinesBuiltInAndConfiguredHosts()
         {
             using var services = new ServiceCollection()
