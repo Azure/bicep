@@ -42,7 +42,7 @@ namespace Bicep.Core.Configuration
                 : $"{Registry}";
     }
 
-    public partial class ModuleAliasesConfiguration : ConfigurationSection<ModuleAliases>, IBicepModuleAliasesConfiguration
+    public partial class ModuleAliasesConfiguration : ConfigurationSection<ModuleAliases>
     {
         private const string TemplateSpecKey = "ts";
 

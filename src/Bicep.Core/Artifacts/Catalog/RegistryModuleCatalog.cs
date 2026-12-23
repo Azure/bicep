@@ -36,7 +36,7 @@ public class RegistryModuleCatalog : IRegistryModuleCatalog
         registryProviders[("mcr.microsoft.com", true)] = publicModuleMetadataProvider;
     }
 
-    public IRegistryModuleMetadataProvider GetProviderForRegistry(IBicepCloudConfiguration cloud, string registry, bool useOrasSdk)
+    public IRegistryModuleMetadataProvider GetProviderForRegistry(CloudConfiguration cloud, string registry, bool useOrasSdk)
     {
         lock (lockObject)
         {

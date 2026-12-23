@@ -10,7 +10,7 @@ namespace Bicep.Core.RegistryClients.TemplateSpecs
 {
     public class TemplateSpecClientFactory(IArmClientProvider armClientProvider) : ITemplateSpecClientFactory
     {
-        public ITemplateSpecClient CreateClient(IBicepCloudConfiguration cloud, string subscriptionId)
+        public ITemplateSpecClient CreateClient(CloudConfiguration cloud, string subscriptionId)
         {
             var armClient = armClientProvider.CreateArmClient(cloud, subscriptionId);
 

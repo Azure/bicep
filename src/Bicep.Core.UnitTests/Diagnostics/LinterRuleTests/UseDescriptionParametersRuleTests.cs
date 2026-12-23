@@ -17,9 +17,9 @@ public class UseDescriptionParametersRuleTests : LinterRuleTestsBase
 {
     private static readonly Options RuleOptions = new(ConfigurationPatch: EnableRule);
 
-    private static IBicepConfiguration EnableRule(IBicepConfiguration configuration) =>
+    private static BicepConfiguration EnableRule(BicepConfiguration configuration) =>
         configuration.WithAnalyzersConfiguration(
-            ((AnalyzersConfiguration)configuration.Analyzers).SetValue($"core.rules.{UseDescriptionParametersRule.Code}.level", "warning"));
+            configuration.Analyzers.SetValue($"core.rules.{UseDescriptionParametersRule.Code}.level", "warning"));
 
     private void AssertDiagnostics(string inputFile, int expectedCount = 1)
         => AssertLinterRuleDiagnostics(UseDescriptionParametersRule.Code, inputFile, expectedCount, RuleOptions);

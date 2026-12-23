@@ -11,14 +11,14 @@ namespace Bicep.Testing.Extensions;
 public static class BicepConfigurationManagerExtensions
 {
     /// <summary>Wraps this configuration in an <see cref="IBicepConfigurationManager"/> that always returns it.</summary>
-    public static IBicepConfigurationManager WithStaticConfiguration(this IBicepConfiguration configuration)
+    public static IBicepConfigurationManager WithStaticConfiguration(this BicepConfiguration configuration)
         => new ConstantBicepConfigurationManager(configuration);
 
     private sealed class ConstantBicepConfigurationManager : IBicepConfigurationManager
     {
-        private readonly IBicepConfiguration configuration;
+        private readonly BicepConfiguration configuration;
 
-        internal ConstantBicepConfigurationManager(IBicepConfiguration configuration)
+        internal ConstantBicepConfigurationManager(BicepConfiguration configuration)
         {
             this.configuration = configuration;
         }
@@ -28,9 +28,9 @@ public static class BicepConfigurationManagerExtensions
         public void InvalidateAll() { }
     }
 
-    private sealed class ConstantChain(IBicepConfiguration configuration) : IBicepConfigurationChain
+    private sealed class ConstantChain(BicepConfiguration configuration) : IBicepConfigurationChain
     {
-        public IBicepConfiguration GetEffectiveConfiguration() => configuration;
+        public BicepConfiguration GetEffectiveConfiguration() => configuration;
         public IEnumerable<KeyValuePair<IOUri, ImmutableArray<IDiagnostic>>> EnumerateDiagnosticsPerFile() => [];
         public int LayerCount => 1;
     }

@@ -335,7 +335,7 @@ namespace Bicep.Core.UnitTests.Artifacts.Catalog.PrivateRegistries
         class PrivateAcrModuleMetadataProviderThatThrows : PrivateAcrModuleMetadataProvider
         {
             public PrivateAcrModuleMetadataProviderThatThrows(
-                IBicepCloudConfiguration cloud,
+                CloudConfiguration cloud,
                 string registry,
                 IOciRegistryTransportFactory transportFactory)
                 : base(cloud, registry, transportFactory, useOrasSdk: false) { }

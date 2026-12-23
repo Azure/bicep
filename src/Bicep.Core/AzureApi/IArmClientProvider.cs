@@ -11,6 +11,6 @@ public interface IArmClientProvider
 {
     ArmClient CreateArmClient(TokenCredential credential, string? defaultSubscriptionId, ArmClientOptions options);
 
-    ArmClient CreateArmClient(IBicepCloudConfiguration cloud, string? defaultSubscriptionId);
+    ArmClient CreateArmClient(CloudConfiguration cloud, string? defaultSubscriptionId);
 }
 

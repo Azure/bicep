@@ -212,7 +212,7 @@ namespace Bicep.Core.Semantics
                 new(f.Overload.TypeSignatureSymbol, null),
                 DescriptionHelper.TryGetFromDecorator(this, f.DeclaringFunction)));
 
-        private static void TraceBuildOperation(BicepSourceFile sourceFile, IFeatureProvider features, IBicepConfiguration configuration)
+        private static void TraceBuildOperation(BicepSourceFile sourceFile, IFeatureProvider features, BicepConfiguration configuration)
         {
             var sb = new StringBuilder();
 
@@ -245,7 +245,7 @@ namespace Bicep.Core.Semantics
 
         public BicepSourceFileKind SourceFileKind => this.SourceFile.FileKind;
 
-        public IBicepConfiguration Configuration { get; }
+        public BicepConfiguration Configuration { get; }
 
         public IFeatureProvider Features { get; }
 

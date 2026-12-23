@@ -43,7 +43,7 @@ public class LinterRuleTestsBase
     public record Options(
         OnCompileErrors OnCompileErrors = OnCompileErrors.Default,
         IncludePosition IncludePosition = IncludePosition.Default,
-        Func<IBicepConfiguration, IBicepConfiguration>? ConfigurationPatch = null,
+        Func<BicepConfiguration, BicepConfiguration>? ConfigurationPatch = null,
         IResourceTypeLoader? AzResourceTypeLoader = null,
         (string path, string contents)[]? AdditionalFiles = null,
         FeatureProviderOverrides? FeatureOverrides = null

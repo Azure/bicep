@@ -132,7 +132,7 @@ public class BicepConfigurationManager : IBicepConfigurationManager
     private IBicepConfigurationChain GetBuiltInChain(ImmutableArray<IOUri> configFileUris, ImmutableArray<ConfigurationDiagnostic> diagnostics) =>
         CreateChain(BicepConfiguration.BuiltIn, configFileUris, diagnostics);
 
-    private IBicepConfigurationChain CreateChain(IBicepConfiguration configuration, ImmutableArray<IOUri> configFileUris, ImmutableArray<ConfigurationDiagnostic> diagnostics) =>
+    private IBicepConfigurationChain CreateChain(BicepConfiguration configuration, ImmutableArray<IOUri> configFileUris, ImmutableArray<ConfigurationDiagnostic> diagnostics) =>
         new BicepConfigurationChain(configuration, configFileUris, [.. diagnostics, .. this.environmentDiagnostics]);
 
     private ChainCacheEntry LoadChain(IFileHandle leafFileHandle)
@@ -172,7 +172,7 @@ public class BicepConfigurationManager : IBicepConfigurationManager
 
         var merged = ConfigurationMerger.Merge(BicepConfiguration.BuiltInConfigurationElement, resolution.Files);
 
-        IBicepConfiguration configuration;
+        BicepConfiguration configuration;
         try
         {
             configuration = BicepConfiguration.Bind(merged.Root, leafUri, merged.Provenance);

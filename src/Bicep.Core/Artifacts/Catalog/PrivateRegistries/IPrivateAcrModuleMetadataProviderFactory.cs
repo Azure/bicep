@@ -13,5 +13,5 @@ namespace Bicep.Core.Artifacts.Catalog.PrivateRegistries;
 /// </summary>
 public interface IPrivateAcrModuleMetadataProviderFactory
 {
-    public IRegistryModuleMetadataProvider Create(IBicepCloudConfiguration cloud, string registry, IOciRegistryTransportFactory transportFactory, bool useOrasSdk);
+    public IRegistryModuleMetadataProvider Create(CloudConfiguration cloud, string registry, IOciRegistryTransportFactory transportFactory, bool useOrasSdk);
 }

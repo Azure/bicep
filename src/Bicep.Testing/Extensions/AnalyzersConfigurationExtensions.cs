@@ -38,19 +38,19 @@ namespace Bicep.Testing.Extensions
             return config;
         }
 
-        public static IBicepConfiguration WithAnalyzersConfiguration(this IBicepConfiguration current, AnalyzersConfiguration analyzersConfiguration) =>
+        public static BicepConfiguration WithAnalyzersConfiguration(this BicepConfiguration current, AnalyzersConfiguration analyzersConfiguration) =>
             current.With(analyzers: analyzersConfiguration);
 
-        public static IBicepConfiguration WithAllAnalyzersDisabled(this IBicepConfiguration current) =>
-            current.WithAnalyzersConfiguration(((AnalyzersConfiguration)current.Analyzers).WithAllAnalyzersDisabled());
+        public static BicepConfiguration WithAllAnalyzersDisabled(this BicepConfiguration current) =>
+            current.WithAnalyzersConfiguration(current.Analyzers.WithAllAnalyzersDisabled());
 
-        public static IBicepConfiguration WithAnalyzersDisabled(this IBicepConfiguration current, params string[] analyzerCodesToDisable) =>
-            current.WithAnalyzersConfiguration(((AnalyzersConfiguration)current.Analyzers).WithAnalyzersDisabled(analyzerCodesToDisable));
+        public static BicepConfiguration WithAnalyzersDisabled(this BicepConfiguration current, params string[] analyzerCodesToDisable) =>
+            current.WithAnalyzersConfiguration(current.Analyzers.WithAnalyzersDisabled(analyzerCodesToDisable));
 
-        public static IBicepConfiguration WithAllAnalyzers(this IBicepConfiguration current) =>
-            current.WithAnalyzersConfiguration(((AnalyzersConfiguration)current.Analyzers).WithAllAnalyzers());
+        public static BicepConfiguration WithAllAnalyzers(this BicepConfiguration current) =>
+            current.WithAnalyzersConfiguration(current.Analyzers.WithAllAnalyzers());
 
-        public static IBicepConfiguration WithCloudConfiguration(this IBicepConfiguration current, CloudConfiguration cloudConfiguration) =>
+        public static BicepConfiguration WithCloudConfiguration(this BicepConfiguration current, CloudConfiguration cloudConfiguration) =>
             current.With(cloud: cloudConfiguration);
 
     }

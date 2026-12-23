@@ -67,13 +67,13 @@ public static class ServiceBuilderExtensions
     public static ServiceBuilder WithNamespaceProvider(this ServiceBuilder serviceBuilder, INamespaceProvider namespaceProvider)
         => serviceBuilder.WithRegistration(x => x.WithNamespaceProvider(namespaceProvider));
 
-    public static ServiceBuilder WithConfigurationPatch(this ServiceBuilder serviceBuilder, Func<IBicepConfiguration, IBicepConfiguration> patchFunc)
+    public static ServiceBuilder WithConfigurationPatch(this ServiceBuilder serviceBuilder, Func<BicepConfiguration, BicepConfiguration> patchFunc)
         => serviceBuilder.WithRegistration(x => x.WithConfigurationPatch(patchFunc));
 
     public static ServiceBuilder WithDisabledAnalyzersConfiguration(this ServiceBuilder serviceBuilder)
         => serviceBuilder.WithRegistration(x => x.WithDisabledAnalyzersConfiguration());
 
-    public static ServiceBuilder WithConfiguration(this ServiceBuilder serviceBuilder, IBicepConfiguration configuration)
+    public static ServiceBuilder WithConfiguration(this ServiceBuilder serviceBuilder, BicepConfiguration configuration)
         => serviceBuilder.WithRegistration(x => x.WithConfiguration(configuration));
 
     public static ServiceBuilder WithBicepAnalyzer(this ServiceBuilder serviceBuilder, IBicepAnalyzer bicepAnalyzer)

@@ -32,7 +32,7 @@ namespace Bicep.Core.Configuration
     [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
     internal partial class CloudSerializationContext : JsonSerializerContext { }
 
-    public class CloudConfiguration : ConfigurationSection<Cloud>, IBicepCloudConfiguration, IEquatable<CloudConfiguration>
+    public class CloudConfiguration : ConfigurationSection<Cloud>, IEquatable<CloudConfiguration>
     {
         private static readonly ConfigurationPropertyPath ManagedIdentityPath = ConfigurationPropertyPath.Create("credentialOptions", "managedIdentity");
 

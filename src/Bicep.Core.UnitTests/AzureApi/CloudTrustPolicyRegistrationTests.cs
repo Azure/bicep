@@ -39,7 +39,7 @@ public class CloudTrustPolicyRegistrationTests
         var policy = BuildPolicy((variableName, CustomCloudTrustJson));
 
         policy.IsTrusted(CreateCustomCloud("https://management.example.invalid", "https://login.example.invalid")).Should().BeFalse();
-        policy.IsTrusted((CloudConfiguration)BicepConfiguration.BuiltIn.Cloud).Should().BeTrue();
+        policy.IsTrusted(BicepConfiguration.BuiltIn.Cloud).Should().BeTrue();
     }
 
     [TestMethod]
@@ -48,7 +48,7 @@ public class CloudTrustPolicyRegistrationTests
         var policy = BuildPolicy();
 
         policy.IsTrusted(CreateCustomCloud("https://management.example.invalid", "https://login.example.invalid")).Should().BeFalse();
-        policy.IsTrusted((CloudConfiguration)BicepConfiguration.BuiltIn.Cloud).Should().BeTrue();
+        policy.IsTrusted(BicepConfiguration.BuiltIn.Cloud).Should().BeTrue();
     }
 
     [TestMethod]
@@ -56,7 +56,7 @@ public class CloudTrustPolicyRegistrationTests
     {
         var policy = BuildPolicy((BicepEnvironmentVariables.TrustedClouds, "{ not json"));
 
-        policy.IsTrusted((CloudConfiguration)BicepConfiguration.BuiltIn.Cloud).Should().BeTrue();
+        policy.IsTrusted(BicepConfiguration.BuiltIn.Cloud).Should().BeTrue();
         policy.IsTrusted(CreateCustomCloud("https://management.example.invalid", "https://login.example.invalid")).Should().BeFalse();
     }
 

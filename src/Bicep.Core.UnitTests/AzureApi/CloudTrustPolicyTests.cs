@@ -121,7 +121,7 @@ public class CloudTrustPolicyTests
         var policy = BicepTestConstants.CreateCloudTrustPolicy(value);
         var cloud = CreateCloud("Custom", new("https://management.example.invalid", "https://login.example.invalid"));
 
-        policy.IsTrusted((CloudConfiguration)BicepConfiguration.BuiltIn.Cloud).Should().BeTrue();
+        policy.IsTrusted(BicepConfiguration.BuiltIn.Cloud).Should().BeTrue();
         policy.IsTrusted(cloud).Should().BeFalse();
         policy.IsAuthorityTrusted(cloud.ActiveDirectoryAuthorityUri).Should().BeFalse();
         policy.TryGetIsTrusted(cloud).IsSuccess(out _, out var diagnostic).Should().BeFalse();
@@ -161,7 +161,7 @@ public class CloudTrustPolicyTests
         var policy = BicepTestConstants.CreateCloudTrustPolicy(value);
         var cloud = CreateCloud("Custom", new("https://management.example.invalid", "https://login.example.invalid"));
 
-        policy.IsTrusted((CloudConfiguration)BicepConfiguration.BuiltIn.Cloud).Should().BeTrue();
+        policy.IsTrusted(BicepConfiguration.BuiltIn.Cloud).Should().BeTrue();
         policy.IsTrusted(cloud).Should().BeFalse();
         policy.IsAuthorityTrusted(cloud.ActiveDirectoryAuthorityUri).Should().BeFalse();
     }

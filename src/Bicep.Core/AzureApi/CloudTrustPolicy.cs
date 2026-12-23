@@ -11,10 +11,10 @@ public sealed class CloudTrustPolicy(BicepEnvironmentSettings settings)
 {
     private static readonly ImmutableHashSet<CloudProfileTrustPair> BuiltInTrustedProfiles = CreateBuiltInPairs();
 
-    public bool IsTrusted(IBicepCloudConfiguration cloud) =>
+    public bool IsTrusted(CloudConfiguration cloud) =>
         TryGetIsTrusted(cloud).IsSuccess(out var trusted) && trusted;
 
-    public ResultWithDiagnostic<bool> TryGetIsTrusted(IBicepCloudConfiguration cloud)
+    public ResultWithDiagnostic<bool> TryGetIsTrusted(CloudConfiguration cloud)
     {
         var pair = new CloudProfileTrustPair(
             cloud.ResourceManagerEndpointUri,
@@ -34,7 +34,7 @@ public sealed class CloudTrustPolicy(BicepEnvironmentSettings settings)
         BuiltInTrustedProfiles.Any(pair => pair.ActiveDirectoryAuthority == authorityUri) ||
         (settings.TrustedClouds.IsSuccess(out var profiles) && profiles.Any(pair => pair.ActiveDirectoryAuthority == authorityUri));
 
-    public void ThrowIfCloudIsUntrusted(IBicepCloudConfiguration cloud)
+    public void ThrowIfCloudIsUntrusted(CloudConfiguration cloud)
     {
         if (!IsTrusted(cloud))
         {
@@ -52,7 +52,7 @@ public sealed class CloudTrustPolicy(BicepEnvironmentSettings settings)
 
     private static ImmutableHashSet<CloudProfileTrustPair> CreateBuiltInPairs()
     {
-        var cloud = (CloudConfiguration)BicepConfiguration.BuiltIn.Cloud;
+        var cloud = BicepConfiguration.BuiltIn.Cloud;
         var pairs = ImmutableHashSet.CreateBuilder<CloudProfileTrustPair>();
 
         foreach (var profile in cloud.Data.Profiles.Values)

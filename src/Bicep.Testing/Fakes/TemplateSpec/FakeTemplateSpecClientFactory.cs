@@ -15,6 +15,6 @@ namespace Bicep.Testing.Fakes.TemplateSpec
             this.client = client;
         }
 
-        public ITemplateSpecClient CreateClient(IBicepCloudConfiguration cloud, string subscriptionId) => this.client;
+        public ITemplateSpecClient CreateClient(CloudConfiguration cloud, string subscriptionId) => this.client;
     }
 }

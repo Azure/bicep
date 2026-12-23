@@ -224,7 +224,7 @@ namespace Bicep.Core.UnitTests.Artifacts.References
 
         [TestMethod]
         [DynamicData(nameof(GetInvalidAliasData))]
-        public void TryParse_InvalidAlias_ReturnsFalseAndSetsErrorDiagnostic(string aliasName, string referenceValue, IBicepConfiguration configuration, string expectedCode, string expectedMessage)
+        public void TryParse_InvalidAlias_ReturnsFalseAndSetsErrorDiagnostic(string aliasName, string referenceValue, BicepConfiguration configuration, string expectedCode, string expectedMessage)
         {
             TryParseOciArtifactReference(referenceValue, aliasName, configuration).IsSuccess(out var reference, out var errorBuilder).Should().BeFalse();
 
@@ -236,7 +236,7 @@ namespace Bicep.Core.UnitTests.Artifacts.References
 
         [TestMethod]
         [DynamicData(nameof(GetValidAliasData))]
-        public void TryGetModuleReference_ValidAlias_ReplacesReferenceValue(string aliasName, string referenceValue, string fullyQualifiedReferenceValue, IBicepConfiguration configuration)
+        public void TryGetModuleReference_ValidAlias_ReplacesReferenceValue(string aliasName, string referenceValue, string fullyQualifiedReferenceValue, BicepConfiguration configuration)
         {
             TryParseOciArtifactReference(referenceValue, aliasName, configuration).IsSuccess(out var reference, out var errorBuilder).Should().BeTrue();
 
@@ -260,7 +260,7 @@ namespace Bicep.Core.UnitTests.Artifacts.References
 
         private static (OciArtifactReference, OciArtifactReference) ParsePair(string first, string second) => (Parse(first), Parse(second));
 
-        private static ResultWithDiagnosticBuilder<OciArtifactReference> TryParseOciArtifactReference(string value, string? aliasName = null, IBicepConfiguration? configuration = null)
+        private static ResultWithDiagnosticBuilder<OciArtifactReference> TryParseOciArtifactReference(string value, string? aliasName = null, BicepConfiguration? configuration = null)
         {
             if (aliasName is not null)
             {
