@@ -693,6 +693,9 @@
   <data name="StackDeploymentMissingConfig" xml:space="preserve">
     <value>Component '{0}' cannot resolve its deployment scope because configuration property '{1}' is missing.</value>
   </data>
+  <data name="StackDeploymentSubscription" xml:space="preserve">
+    <value>Configuration property '{0}' must be a subscription GUID for a valid Azure deployment scope. Affected components: {1}.</value>
+  </data>
   <data name="StackDeploymentScope" xml:space="preserve">
     <value>Component '{0}' requires a valid Azure deployment scope.</value>
   </data>

@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using System.Collections.Immutable;
 using System.CommandLine;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -10,10 +11,12 @@ using Bicep.Cli.Constants;
 using Bicep.Cli.Helpers;
 using Bicep.Cli.Logging;
 using Bicep.Core;
+using Bicep.Core.Diagnostics;
 using Bicep.Core.Emit;
 using Bicep.Core.Extensions;
 using Bicep.Core.Semantics;
 using Bicep.Core.Syntax;
+using Bicep.Core.Syntax.Visitors;
 using Bicep.Core.Text;
 using Bicep.Core.TypeSystem;
 using Bicep.Core.TypeSystem.Types;
@@ -47,9 +50,17 @@ public class BuildOrchestrationCommand(
         var compilation = await compiler.CreateCompilation(inputUri, skipRestore: args.NoRestore);
         CommandHelper.LogExperimentalWarning(logger, compilation);
 
-        var summary = diagnosticLogger.LogDiagnostics(ArgumentHelper.GetDiagnosticOptions(args.DiagnosticsFormat), compilation);
-        if (summary.HasErrors)
+        var options = ArgumentHelper.GetDiagnosticOptions(args.DiagnosticsFormat);
+        var diagnostics = compilation.GetAllDiagnosticsByBicepFile();
+        if (diagnostics.Values.SelectMany(items => items).Any(d => d.IsError()))
         {
+            if (options.Format == DiagnosticsFormat.Default)
+            {
+                diagnosticLogger.LogDiagnostics(options, diagnostics.ToImmutableDictionary(pair => pair.Key,
+                    pair => pair.Value.RemoveAll(d => d.Code == "BCP104")));
+                diagnostics = diagnostics.ToImmutableDictionary(pair => pair.Key, pair => pair.Value.RemoveAll(d => d.Code != "BCP104"));
+            }
+            diagnosticLogger.LogDiagnostics(options, diagnostics);
             return 1;
         }
 
@@ -58,8 +69,20 @@ public class BuildOrchestrationCommand(
             throw new CommandLineException("The input file must target the 'orchestrator' scope.");
         }
 
-        var (template, parameters, rules) = OrchestrationEmitter.Emit(compilation);
-        ValidateConfigurations(compilation, template, parameters, logger);
+        (JObject template, string parameters, JArray rules) result;
+        try
+        {
+            result = OrchestrationEmitter.Emit(compilation);
+            ValidateConfigurations(compilation, result.template, result.parameters, logger);
+        }
+        catch (OrchestrationDiagnosticException ex)
+        {
+            var source = ex.Model.SourceFile;
+            diagnosticLogger.LogDiagnostics(options, diagnostics.SetItem(source, diagnostics.GetValueOrDefault(source, []).Add(ex.Diagnostic)));
+            return 1;
+        }
+        diagnosticLogger.LogDiagnostics(options, diagnostics);
+        var (template, parameters, rules) = result;
 
         var payload = new JsonObject
         {
@@ -91,7 +114,7 @@ public class BuildOrchestrationCommand(
     {
         var layers = OrchestrationConfigResolver.ParseLayersFromParametersJson(parameters);
         // Collect config<T>() structural contracts per stack symbolic base name from each stack's .bicepparam semantic model.
-        var contractsByStack = new Dictionary<string, List<(ObjectType Type, IReadOnlyDictionary<string, string>? Labels)>>(StringComparer.Ordinal);
+        var contractsByStack = new Dictionary<string, List<(ObjectType Type, IReadOnlyDictionary<string, string>? Labels, SemanticModel Model, FunctionCallSyntax Call)>>(StringComparer.Ordinal);
         var referencedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (compilation.GetEntrypointSemanticModel().Root.TryGetBicepFileSemanticModelViaUsing().IsSuccess(out var model, out _) &&
             model is SemanticModel orchestration)
@@ -103,7 +126,7 @@ public class BuildOrchestrationCommand(
                     continue;
                 }
 
-                var configCalls = Bicep.Core.Syntax.Visitors.SyntaxAggregator
+                var configCalls = SyntaxAggregator
                     .AggregateByType<FunctionCallSyntax>(stackParamsModel.SourceFile.ProgramSyntax)
                     .Where(fc => string.Equals(fc.Name.IdentifierName, LanguageConstants.ConfigKeyword, StringComparison.Ordinal) && fc.TypeArgument is not null);
 
@@ -123,14 +146,14 @@ public class BuildOrchestrationCommand(
 
                         if (call.Arguments.IsEmpty)
                         {
-                            list.Add((objType, null));
+                            list.Add((objType, null, stackParamsModel, call));
                         }
                         else if (stackParamsModel.GetTypeInfo(call.Arguments[0].Expression) is ObjectType labels &&
                             TypeHelper.IsLiteralType(labels) && labels.Properties.Values.All(p => p.TypeReference.Type is StringLiteralType))
                         {
                             // A deferred cross-scope lookup cannot be checked against the local component's values.
                             list.Add((objType, labels.Properties.ToDictionary(p => p.Key,
-                                p => ((StringLiteralType)p.Value.TypeReference.Type).RawStringValue, StringComparer.OrdinalIgnoreCase)));
+                                p => ((StringLiteralType)p.Value.TypeReference.Type).RawStringValue, StringComparer.OrdinalIgnoreCase), stackParamsModel, call));
                         }
                     }
                 }
@@ -152,12 +175,13 @@ public class BuildOrchestrationCommand(
             var baseName = resource.Value.Value<string>("declaration") ?? stackName;
             if (contractsByStack.TryGetValue(baseName, out var contracts))
             {
-                foreach (var (contract, labels) in contracts)
+                foreach (var (contract, labels, child, call) in contracts)
                 {
                     var values = labels is null ? resolved : OrchestrationConfigResolver.Resolve(layers, "", labels, $"component '{stackName}'");
                     if (GetConfigError(values, contract, "") is { } error)
                     {
-                        throw new CommandLineException($"Configuration for component '{stackName}' {error}");
+                        CheckLayerLabels(compilation.GetEntrypointSemanticModel(), layers, labels ?? targetLabels, contract, values);
+                        throw new OrchestrationDiagnosticException(child, DiagnosticBuilder.ForPosition(call).InvalidResolvedConfiguration(stackName, error));
                     }
                 }
             }
@@ -170,6 +194,20 @@ public class BuildOrchestrationCommand(
             if (unused.Length > 0)
             {
                 logger.LogWarning("Unused configuration key(s) not referenced by any component config<T>() contract: {Keys}", string.Join(", ", unused));
+            }
+        }
+    }
+
+    private static void CheckLayerLabels(SemanticModel model, IEnumerable<OrchestrationConfigResolver.ConfigLayer> layers,
+        IReadOnlyDictionary<string, string> target, ObjectType contract, JObject values)
+    {
+        var missing = contract.Properties.Where(p => TypeHelper.IsRequired(p.Value) &&
+            values.GetValue(p.Key, StringComparison.OrdinalIgnoreCase) is null).Select(p => p.Key).ToArray();
+        foreach (var key in missing)
+        {
+            if (OrchestrationConfigResolver.FindLabelTypo(model, layers, target, key) is { } diagnostic)
+            {
+                throw new OrchestrationDiagnosticException(model, diagnostic);
             }
         }
     }

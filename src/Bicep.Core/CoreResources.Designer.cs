@@ -384,6 +384,12 @@ namespace Bicep.Core {
             }
         }
 
+        internal static string StackDeploymentSubscription {
+            get {
+                return ResourceManager.GetString("StackDeploymentSubscription", resourceCulture);
+            }
+        }
+
         internal static string StackDeploymentScope {
             get {
                 return ResourceManager.GetString("StackDeploymentScope", resourceCulture);

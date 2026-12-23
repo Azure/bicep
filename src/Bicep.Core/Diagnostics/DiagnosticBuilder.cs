@@ -2170,6 +2170,16 @@ namespace Bicep.Core.Diagnostics
                 "BCP491",
                 "The 'requires' property must be an array of component references. Use an unquoted component name, collection, or indexed component reference.");
 
+            internal Diagnostic OrchestrationNameSuggestion(string kind, string name, string suggestion) => CoreError(
+                "BCP492",
+                $"Unknown {kind} '{name}'. Did you mean '{suggestion}'?");
+
+            internal Diagnostic InvalidRollout(string rule, string reason) => CoreError(
+                "BCP493", $"Invalid StagedRollout '{rule}': {reason}");
+
+            public Diagnostic InvalidResolvedConfiguration(string component, string reason) => CoreError(
+                "BCP494", $"Configuration for component '{component}' {reason}");
+
             public Diagnostic GroupStackCanOnlyBeUsedInRequires() => CoreError(
                 "BCP478",
                 "A component in a group can only be referenced directly in a component's 'requires' array.");

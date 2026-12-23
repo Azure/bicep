@@ -2,8 +2,13 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
+using Bicep.Core.Diagnostics;
 using Bicep.Core.Emit;
 using Bicep.Core.Exceptions;
+using Bicep.Core.Semantics;
+using Bicep.Core.Syntax;
+using Bicep.Core.Syntax.Visitors;
+using Bicep.Core.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -16,6 +21,34 @@ public static class OrchestrationConfigResolver
         string Namespace,
         ImmutableDictionary<string, string> Labels,
         JObject Values);
+
+    public static Diagnostic? FindLabelTypo(SemanticModel model, IEnumerable<ConfigLayer> layers,
+        IReadOnlyDictionary<string, string> target, string missingKey)
+    {
+        foreach (var layer in layers)
+        {
+            if (layer.Namespace.Length != 0 || layer.Values.GetValue(missingKey, StringComparison.OrdinalIgnoreCase) is null)
+            {
+                continue;
+            }
+            var unmatched = layer.Labels.Where(pair => !target.TryGetValue(pair.Key, out var value) || value != pair.Value).ToArray();
+            if (unmatched is not [var label] || target.ContainsKey(label.Key) ||
+                SpellChecker.GetSpellingSuggestion(label.Key, target.Keys) is not { } suggestion ||
+                target[suggestion] != label.Value || layer.Labels.ContainsKey(suggestion))
+            {
+                continue;
+            }
+            var declaration = model.Root.ConfigDeclarations.FirstOrDefault(c => c.Name == layer.Source.Split('[')[0])?.DeclaringConfig;
+            if (declaration is not null)
+            {
+                var key = SyntaxAggregator.AggregateByType<ObjectPropertySyntax>(declaration.Value)
+                    .Where(p => p.TryGetKeyText() == "labels").Select(p => (p.Value as ObjectSyntax)?.TryGetPropertyByName(label.Key)?.Key)
+                    .FirstOrDefault(k => k is not null);
+                return DiagnosticBuilder.ForPosition(key ?? declaration.Name).OrchestrationNameSuggestion("configuration label", label.Key, suggestion);
+            }
+        }
+        return null;
+    }
 
     public static ImmutableArray<ConfigLayer> ParseLayersFromParametersJson(string parametersJson)
     {
@@ -66,6 +99,14 @@ public static class OrchestrationConfigResolver
         string namespaceName,
         IReadOnlyDictionary<string, string> targetLabels,
         string targetDescription)
+        => Resolve(layers, namespaceName, targetLabels, targetDescription, null);
+
+    internal static JObject Resolve(
+        IReadOnlyList<ConfigLayer> layers,
+        string namespaceName,
+        IReadOnlyDictionary<string, string> targetLabels,
+        string targetDescription,
+        Action<string, string>? recordSource)
     {
         var matching = layers
             .Where(l => string.Equals(l.Namespace, namespaceName, StringComparison.OrdinalIgnoreCase))
@@ -104,6 +145,7 @@ public static class OrchestrationConfigResolver
             }
 
             SetPath(result, path, maximal[0].Value.DeepClone());
+            recordSource?.Invoke(path, maximal[0].Layer.Source);
         }
 
         return result;

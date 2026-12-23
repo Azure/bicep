@@ -74,9 +74,9 @@ namespace Bicep.LangServer.IntegrationTests
             using var helper = await StartServerWithClientConnectionAsync(listener);
             const string text = """
                 targetScope = 'orchestrator'
-                rule first 'StagedRollout' = {}
+                rule first 'StagedRollout' = { groups: [] }
                 rule other 'Approval' = {}
-                rule second 'StagedRollout' = {}
+                rule second 'StagedRollout' = { groups: [] }
                 """;
             var mainUri = SaveFile("main.bicep", text);
             const string general = """{"experimentalFeaturesEnabled":{"orchestration":true}}""";

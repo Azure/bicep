@@ -47,10 +47,10 @@ public class BuildOrchestrationCommandTests : TestBase
         File.WriteAllText(Path.Combine(outputDir, "main.bicep"), """
             targetScope = 'orchestrator'
             param fast bool = true
-            rule first 'StagedRollout' = if (fast) {}
+            rule first 'StagedRollout' = if (fast) { groups: [] }
             rule approval 'Approval' = {}
-            rule second 'StagedRollout' = if (!fast) {}
-            rule third 'StagedRollout' = if (false) {}
+            rule second 'StagedRollout' = if (!fast) { groups: [] }
+            rule third 'StagedRollout' = if (false) { groups: [] }
             """);
         var path = Path.Combine(outputDir, "main.bicepparam");
         File.WriteAllText(path, "using './main.bicep'");
@@ -379,9 +379,9 @@ public class BuildOrchestrationCommandTests : TestBase
     }
 
     [TestMethod]
-    [DataRow("groups: [{ selector: 'bad' }]")]
-    [DataRow("groupz: []")]
-    public async Task Regional_rollout_requires_valid_groups(string body)
+    [DataRow("groups: [{ selector: 'bad' }]", "BCP493")]
+    [DataRow("groupz: []", "BCP089")]
+    public async Task Regional_rollout_requires_valid_groups(string body, string code)
     {
         var dir = WriteRegionalOrchestration($$"""
             targetScope = 'orchestrator'
@@ -392,7 +392,7 @@ public class BuildOrchestrationCommandTests : TestBase
         File.WriteAllText(path, "using './main.bicep'");
         var (_, stderr, exit) = await Bicep("orchestration", "build", path, "--stdout");
         exit.Should().Be(1, stderr);
-        stderr.Should().Contain("regional-rollout").And.Contain("groups");
+        stderr.Should().Contain(code).And.Contain("groups").And.Contain("main.bicep(3,");
     }
 
     [TestMethod]
@@ -421,8 +421,100 @@ public class BuildOrchestrationCommandTests : TestBase
         exit.Should().Be(error is null ? 0 : 1, stderr);
         if (error is not null)
         {
-            stderr.Should().Contain("component 'app'").And.Contain(error).And.NotContain("'bad'");
+            stderr.Split('\n').Should().Contain(line => line.Contains("app.bicepparam(2,") &&
+                line.Contains("Error ") && line.Contains("component 'app'") && line.Contains(error));
+            stderr.Should().NotContain("'bad'");
         }
+    }
+
+    [TestMethod]
+    [DataRow("clusterNmae", "clusterName")]
+    [DataRow("settings.porrt", "port")]
+    public async Task Orchestration_config_typos_point_to_child(string access, string expected)
+    {
+        var dir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            component app './app.bicepparam' = {}
+            """, firstParty: false);
+        File.WriteAllText(Path.Combine(dir, "app.bicepparam"), $$"""
+            var cfg = config<{ clusterName: string, settings: { port: int } }>()
+            var bad = cfg.{{access}}
+            using './app.bicep' with { mode: 'deployment', scope: '/' }
+            """);
+        var path = Path.Combine(dir, "main.bicepparam");
+        File.WriteAllText(path, "using './main.bicep'");
+        var (_, stderr, exit) = await Bicep("orchestration", "build", path, "--stdout");
+        exit.Should().Be(1, stderr);
+        stderr.Split('\n').FirstOrDefault(line => line.Contains("Error ")).Should()
+            .Contain("app.bicepparam(2,").And.Contain("Did you mean").And.Contain(expected);
+        stderr.Should().Contain("BCP104");
+        stderr.Should().NotContain("BCP187");
+    }
+
+    [TestMethod]
+    public async Task Orchestration_selector_suggests_available_label()
+    {
+        var dir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            component app './app.bicepparam' = { labels: { region: 'east' } }
+            rule rollout 'StagedRollout' = {
+              groups: [{ selector: (s) => s.labels.regoin == 'east' }]
+            }
+            """);
+        var path = Path.Combine(dir, "main.bicepparam");
+        File.WriteAllText(path, "using './main.bicep'");
+        var (_, stderr, exit) = await Bicep("orchestration", "build", path, "--stdout");
+        exit.Should().Be(1, stderr);
+        stderr.Should().Contain("main.bicep(4,").And.Contain("regoin").And.Contain("Did you mean 'region'");
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task Orchestration_reports_config_label_typo_before_missing_value(bool firstParty)
+    {
+        var dir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            component app './app.bicepparam' = { labels: { region: 'east' } }
+            component other './app.bicepparam' = { labels: { region: 'east' } }
+            """, firstParty);
+        File.WriteAllText(Path.Combine(dir, "app.bicepparam"), """
+            var cfg = config<{ subscriptionId: string }>()
+            using './app.bicep' with { mode: 'deployment', scope: '/subscriptions/${cfg.subscriptionId}' }
+            """);
+        var path = Path.Combine(dir, "main.bicepparam");
+        File.WriteAllText(path, """
+            using './main.bicep'
+            config regional = { labels: { regoin: 'east' }, values: { subscriptionId: 'private' } }
+            """);
+        var (_, stderr, exit) = await Bicep("orchestration", "build", path, "--stdout");
+        exit.Should().Be(1, stderr);
+        stderr.Should().Contain("main.bicepparam(2,").And.Contain("regoin").And.Contain("Did you mean 'region'").And.NotContain("private");
+        stderr.Split('\n').Where(line => line.Contains("Error ")).Should().ContainSingle();
+    }
+
+    [TestMethod]
+    public async Task Orchestration_groups_shared_scope_errors_without_exposing_values()
+    {
+        var dir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            component first './app.bicepparam' = { region: 'east' }
+            component second './app.bicepparam' = { region: 'west' }
+            """);
+        File.WriteAllText(Path.Combine(dir, "app.bicepparam"), """
+            var cfg = sys.config()
+            using './app.bicep' with { mode: 'deployment', scope: '/subscriptions/${cfg.subscriptionId}' }
+            """);
+        var path = Path.Combine(dir, "main.bicepparam");
+        File.WriteAllText(path, """
+            using './main.bicep'
+            config shared = { labels: {}, values: { subscriptionId: 'not-for-output' } }
+            """);
+        var (_, stderr, exit) = await Bicep("orchestration", "build", path, "--stdout");
+        exit.Should().Be(1, stderr);
+        stderr.Split('\n').Where(line => line.Contains("Error stack-deployment")).Should().ContainSingle()
+            .Which.Should().Contain("main.bicepparam(2,").And.Contain("first").And.Contain("second").And.Contain("subscriptionId");
+        stderr.Should().NotContain("not-for-output");
     }
 
     [TestMethod]
@@ -687,7 +779,38 @@ public class BuildOrchestrationCommandTests : TestBase
     }
 
     [TestMethod]
-    [DataRow("rule duplicate 'StagedRollout' = if (false) { target: slots }", "max-staged-rollout-rules")]
+    [DataRow("groups: [{ regions: [], order: 0 }, { regions: [], order: 0 }]", null)]
+    [DataRow("groups: [{ regions: [], order: -1 }]", "order")]
+    [DataRow("groups: [{ regions: [], order: 'bad' }]", "order")]
+    [DataRow("groups: [{ regions: [], name: 'A' }, { regions: [], name: 'A' }]", "duplicate")]
+    [DataRow("groups: [], minimumWaitTimeBetweenBatches: 'bad-duration'", "duration")]
+    [DataRow("groups: [], minimumWaitTimeBetweenBatches: '-PT1H'", "duration")]
+    [DataRow("groups: [], minimumWaitTimeBetweenBatches: 12", "minimumWaitTimeBetweenBatches")]
+    [DataRow("groups: [{ seletcor: (s) => true }]", "selector")]
+    [DataRow("groups: [{ selector: (s) => 'yes' }]", "bool")]
+    [DataRow("groups: [{ selector: (s, t) => true }]", "lambda")]
+    [DataRow("groupz: []", "groups")]
+    [DataRow("target: slots, groups: [{ selector: (s) => true }], minimumWaitTimeBetweenBatches: 'PT1H'", "scoped")]
+    [DataRow("target: slots, groups: [{ selector: (s) => true }]", "duplicate", true)]
+    public async Task Orchestration_rollout_contract(string body, string? error, bool duplicate = false)
+    {
+        var dir = WriteRegionalOrchestration($$"""
+            targetScope = 'orchestrator'
+            group slots = [for slot in {{(duplicate ? "['main', 'main']" : "['main']")}}: { labels: { slot: slot } }]
+            rule rollout 'StagedRollout' = { {{body}} }
+            """, firstParty: false);
+        var path = Path.Combine(dir, "main.bicepparam");
+        File.WriteAllText(path, "using './main.bicep'");
+        var (_, stderr, exit) = await Bicep("orchestration", "build", path, "--stdout");
+        exit.Should().Be(error is null ? 0 : 1, stderr);
+        if (error is not null)
+        {
+            stderr.Should().ContainEquivalentOf(error).And.Contain("main.bicep(");
+        }
+    }
+
+    [TestMethod]
+    [DataRow("rule duplicate 'StagedRollout' = if (false) { target: slots, groups: [] }", "max-staged-rollout-rules")]
     [DataRow("rule other 'StagedRollout' = { target: single }", "BCP490")]
     [DataRow("rule other 'StagedRollout' = { target: sites, groups: [{ selector: (s) => s.labels.region }] }", "BCP")]
     public async Task Scoped_rollout_validates_group_collection_and_predicate(string additionalRule, string code)
@@ -748,7 +871,7 @@ public class BuildOrchestrationCommandTests : TestBase
         exitCode.Should().Be(error is null ? 0 : 1, stderr);
         if (error is not null)
         {
-            stderr.Should().Contain(error);
+            stderr.Should().Contain(error).And.Contain("main.bicep(");
             return;
         }
         using var doc = JsonDocument.Parse(stdout);

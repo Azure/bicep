@@ -23,6 +23,29 @@ public class OrchestrationTests : TestBase
         .WithFeatureOverrides(BicepTestConstants.FeatureOverrides with { OrchestrationEnabled = true });
 
     [TestMethod]
+    [DataRow("versoin", "version")]
+    [DataRow("lables", "labels")]
+    [DataRow("StagedRolluot", "StagedRollout")]
+    public void Orchestration_suggests_known_names_without_closing_extensions(string typo, string expected)
+    {
+        var declaration = expected == "StagedRollout"
+            ? $"rule rollout '{typo}' = {{}}"
+            : $"component app './app.bicepparam' = {{ {typo}: 'x' }}";
+        var result = CompilationHelper.Compile(ServicesWithOrchestration,
+            ("app.bicepparam", "using none"),
+            ("main.bicep", $$"""
+                targetScope = 'orchestrator'
+                component other './app.bicepparam' = { customMetadata: true }
+                rule approval 'Approval' = {}
+                rule extensionRule 'StagedRolloutV2' = { custom: true }
+                {{declaration}}
+                """));
+
+        result.Diagnostics.Where(d => d.Level == DiagnosticLevel.Error).Should().ContainSingle()
+            .Which.Message.Should().Contain(typo).And.Contain(expected);
+    }
+
+    [TestMethod]
     [DataRow("['secrets']")]
     [DataRow("[secrets, 'absent']")]
     [DataRow("'secrets'")]

@@ -487,6 +487,11 @@ namespace Bicep.Core.TypeSystem
                     return singleDeclaredType;
                 }
 
+                if (syntax.TryGetBody() is { } body)
+                {
+                    CheckOrchestrationProperties(body, ["labels", "version", "requires", "region", "inputs"], diagnostics);
+                }
+
                 if (syntax.TryGetBody()?.TryGetPropertyByName("requires") is { } requires)
                 {
                     ValidateComponentDependencies(requires.Value, diagnostics);
@@ -514,6 +519,18 @@ namespace Bicep.Core.TypeSystem
 
                 return TypeValidator.NarrowTypeAndCollectDiagnostics(typeManager, binder, this.parsingErrorLookup, diagnostics, syntax.Value, declaredType);
             });
+
+        private static void CheckOrchestrationProperties(ObjectSyntax body, string[] names, IDiagnosticWriter diagnostics)
+        {
+            foreach (var property in body.Properties)
+            {
+                if (property.TryGetKeyText() is { } key && !names.Contains(key) &&
+                    SpellChecker.GetSpellingSuggestion(key, names) is { } suggestion)
+                {
+                    diagnostics.Write(DiagnosticBuilder.ForPosition(property.Key).OrchestrationNameSuggestion("property", key, suggestion));
+                }
+            }
+        }
 
         private void ValidateComponentDependencies(SyntaxBase value, IDiagnosticWriter diagnostics)
         {
@@ -686,6 +703,13 @@ namespace Bicep.Core.TypeSystem
         public override void VisitRuleDeclarationSyntax(RuleDeclarationSyntax syntax)
             => AssignTypeWithDiagnostics(syntax, diagnostics =>
             {
+                if (syntax.TypeString?.TryGetLiteralValue() is { } name &&
+                    !name.StartsWith("StagedRollout", StringComparison.Ordinal) &&
+                    SpellChecker.GetSpellingSuggestion(name, ["StagedRollout"]) is { } suggestion)
+                {
+                    diagnostics.Write(DiagnosticBuilder.ForPosition(syntax.Type).OrchestrationNameSuggestion("rule type", name, suggestion));
+                }
+
                 if (syntax.RolloutTarget is { } target &&
                     (binder.GetSymbolInfo(target) is not GroupSymbol { DeclaringGroup.Value: ForSyntax } || !IsGroupPath(target)))
                 {
@@ -1782,6 +1806,16 @@ namespace Bicep.Core.TypeSystem
 
                 var valueType = typeManager.GetTypeInfo(syntax.Value);
 
+                if (syntax.TryGetKeyText() == "selector" &&
+                    binder.GetNearestAncestor<RuleDeclarationSyntax>(syntax) is { } rule &&
+                    rule.TypeString?.TryGetLiteralValue() == "StagedRollout" &&
+                    valueType is not (LambdaType or ErrorType or AnyType) &&
+                    (rule.RolloutTarget is not null || !TypeValidator.AreTypesAssignable(valueType, LanguageConstants.Object)))
+                {
+                    errors.Add(DiagnosticBuilder.ForPosition(syntax.Value).InvalidRollout(rule.Name.IdentifierName,
+                        "Each selector in 'groups' must be a predicate lambda or, for an unscoped rollout, a label filter object."));
+                }
+
                 CollectErrors(errors, valueType);
 
                 if (PropagateErrorType(errors, types.Concat(valueType)))
@@ -2175,7 +2209,8 @@ namespace Bicep.Core.TypeSystem
                             if (indexType is StringLiteralType literalIndex)
                             {
                                 // indexing using a string literal so we know the name of the property
-                                return TypeHelper.GetNamedPropertyType(baseObject,
+                                return GetConfigPropertyError(syntax, baseObject, syntax.IndexExpression, literalIndex.RawStringValue, diagnostics)
+                                    ?? TypeHelper.GetNamedPropertyType(baseObject,
                                     syntax.IndexExpression,
                                     literalIndex.RawStringValue,
                                     syntax.IsSafeAccess,
@@ -2320,6 +2355,35 @@ namespace Bicep.Core.TypeSystem
         private TypeSymbol NarrowTypeByFlow(SyntaxBase syntax, TypeSymbol type)
             => model.FlowAnalyzer?.NarrowType(syntax, type) ?? type;
 
+        private TypeSymbol? GetConfigPropertyError(AccessExpressionSyntax syntax, ObjectType type, SyntaxBase source, string name, IDiagnosticWriter diagnostics)
+        {
+            if (syntax.IsSafeAccess || type.AdditionalProperties?.Flags.HasFlag(TypePropertyFlags.FallbackProperty) != true ||
+                type.Properties.ContainsKey(name) || ShouldWarnForDeadBranchPropertyAccess(syntax, type))
+            {
+                return null;
+            }
+
+            var root = syntax.BaseExpression;
+            while (root is AccessExpressionSyntax access)
+            {
+                root = access.BaseExpression;
+            }
+            if (root is VariableAccessSyntax variable && binder.GetSymbolInfo(variable) is VariableSymbol symbol)
+            {
+                root = symbol.DeclaringVariable.Value;
+            }
+            if (root is not FunctionCallSyntax { TypeArgument: not null, Name.IdentifierName: LanguageConstants.ConfigKeyword })
+            {
+                return null;
+            }
+
+            var builder = DiagnosticBuilder.ForPosition(source);
+            diagnostics.Write(SpellChecker.GetSpellingSuggestion(name, type.Properties.Keys) is { } suggestion
+                ? builder.OrchestrationNameSuggestion("configuration property", name, suggestion)
+                : TypeHelper.GetUnknownPropertyDiagnostic(type, name, false)(builder));
+            return ErrorType.Empty();
+        }
+
         private TypeSymbol GetNamedPropertyType(PropertyAccessSyntax syntax, TypeSymbol baseType, Symbol? baseSymbol, IDiagnosticWriter diagnostics)
             => UnwrapType(baseType) switch
             {
@@ -2337,7 +2401,8 @@ namespace Bicep.Core.TypeSystem
                 // there's already a parse error for it, so we don't need to add a type error as well
                 ObjectLikeType when !syntax.PropertyName.IsValid => ErrorType.Empty(),
 
-                ObjectType objectType => TypeHelper.GetNamedPropertyType(objectType,
+                ObjectType objectType => GetConfigPropertyError(syntax, objectType, syntax.PropertyName, syntax.PropertyName.IdentifierName, diagnostics)
+                    ?? TypeHelper.GetNamedPropertyType(objectType,
                     syntax.PropertyName,
                     syntax.PropertyName.IdentifierName,
                     syntax.IsSafeAccess,
@@ -2533,7 +2598,7 @@ namespace Bicep.Core.TypeSystem
             => AssignTypeWithDiagnostics(syntax, diagnostics =>
             {
                 if (binder.GetParent(syntax) is ObjectPropertySyntax selector && selector.TryGetKeyText() == "selector" &&
-                    binder.GetNearestAncestor<RuleDeclarationSyntax>(syntax)?.RolloutTarget is not null &&
+                    binder.GetNearestAncestor<RuleDeclarationSyntax>(syntax)?.TypeString?.TryGetLiteralValue() == "StagedRollout" &&
                     typeManager.GetDeclaredType(selector) is LambdaType expected)
                 {
                     var count = syntax.GetLocalVariables().Count();

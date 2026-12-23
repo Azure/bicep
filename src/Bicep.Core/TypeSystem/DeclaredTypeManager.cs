@@ -186,8 +186,10 @@ namespace Bicep.Core.TypeSystem
                     return GetObjectType(@object);
 
                 case ObjectPropertySyntax selector when selector.TryGetKeyText() == "selector" &&
-                    binder.GetNearestAncestor<RuleDeclarationSyntax>(selector)?.RolloutTarget is not null:
-                    return new DeclaredTypeAssignment(new LambdaType([LanguageConstants.CreateGroupType()], [], LanguageConstants.Bool), selector);
+                    selector.Value is LambdaSyntax && binder.GetNearestAncestor<RuleDeclarationSyntax>(selector) is { } rule &&
+                    rule.TypeString?.TryGetLiteralValue() == "StagedRollout":
+                    var itemType = rule.RolloutTarget is null ? LanguageConstants.Object : LanguageConstants.CreateGroupType();
+                    return new DeclaredTypeAssignment(new LambdaType([itemType], [], LanguageConstants.Bool), selector);
 
                 case ObjectPropertySyntax objectProperty:
                     return GetObjectPropertyType(objectProperty);

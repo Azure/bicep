@@ -11,6 +11,8 @@ using Bicep.Core.Exceptions;
 using Bicep.Core.Intermediate;
 using Bicep.Core.Semantics;
 using Bicep.Core.SourceGraph;
+using Bicep.Core.Syntax;
+using Bicep.Core.Text;
 using Bicep.Core.Utils.Snapshots;
 using Newtonsoft.Json.Linq;
 using static Bicep.Core.Emit.OrchestrationEvaluator;
@@ -36,6 +38,8 @@ public sealed class StackDeploymentRule : LinterRuleBase
                 layer.Value<string>("source") ?? "config", layer.Value<string>("namespace") ?? "",
                 OrchestrationConfigResolver.ParseLabels(layer["labels"] as JObject), layer["values"] as JObject ?? new JObject())).ToArray();
         var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var scopeErrors = new Dictionary<(string Path, TextSpan Span), List<string>>();
+        var reportedLabels = new HashSet<TextSpan>();
         foreach (var instance in topology.Instances)
         {
             if (instance.Stack.TryGetSemanticModel().TryUnwrap() is not SemanticModel child)
@@ -58,17 +62,46 @@ public sealed class StackDeploymentRule : LinterRuleBase
             var evaluator = new SettingsEvaluator(child, instance, model.SourceFile is BicepParamFile ? layers : null);
             if (evaluator.Read(config, "scope") is { } scope && !IsDeploymentScope(scope))
             {
-                yield return CreateDiagnostic(diagnosticLevel, span, string.Format(CoreResources.StackDeploymentScope, instance.Name));
+                if (evaluator.GetInvalidSubscription(scope) is { } cause)
+                {
+                    var declaration = model.Root.ConfigDeclarations.FirstOrDefault(c => c.Name == cause.Source)?.DeclaringConfig;
+                    var values = declaration?.TryGetBody()?.TryGetPropertyByName("values")?.Value as ObjectSyntax;
+                    var source = values?.TryGetPropertyByName(cause.Path)?.Value.Span ?? declaration?.Name.Span ?? span;
+                    if (!scopeErrors.TryGetValue((cause.Path, source), out var affected))
+                    {
+                        scopeErrors.Add((cause.Path, source), affected = []);
+                    }
+                    affected.Add(instance.Name);
+                }
+                else
+                {
+                    yield return CreateDiagnostic(diagnosticLevel, span, string.Format(CoreResources.StackDeploymentScope, instance.Name));
+                }
             }
             else if (evaluator.MissingConfigPath is { } path)
             {
-                yield return CreateDiagnostic(diagnosticLevel, span, string.Format(CoreResources.StackDeploymentMissingConfig, instance.Name, path));
+                if (OrchestrationConfigResolver.FindLabelTypo(model, layers, OrchestrationConfigResolver.ParseLabels(instance.Labels), path) is { } typo)
+                {
+                    if (reportedLabels.Add(typo.Span))
+                    {
+                        yield return CreateDiagnostic(diagnosticLevel, typo.Span, typo.Message);
+                    }
+                }
+                else
+                {
+                    yield return CreateDiagnostic(diagnosticLevel, span, string.Format(CoreResources.StackDeploymentMissingConfig, instance.Name, path));
+                }
             }
             if (evaluator.Read(config, "mode") != "deployment" &&
                 evaluator.Read(config, "name") is { Length: > 0 } name && !names.TryAdd(name, instance.Name))
             {
                 yield return CreateDiagnostic(diagnosticLevel, span, string.Format(CoreResources.StackDeploymentDuplicate, names[name], instance.Name));
             }
+        }
+        foreach (var (cause, affected) in scopeErrors)
+        {
+            yield return CreateDiagnostic(diagnosticLevel, cause.Span, string.Format(CoreResources.StackDeploymentSubscription,
+                cause.Path, string.Join(", ", affected)));
         }
     }
 
@@ -100,6 +133,25 @@ public sealed class StackDeploymentRule : LinterRuleBase
         private readonly ExpressionConverter converter = new(new EmitterContext(child));
         private readonly Dictionary<string, JToken> values = new();
         private readonly Dictionary<string, string> configPaths = new();
+        private readonly HashSet<string> reads = new();
+        private readonly Dictionary<string, string> sources = new(StringComparer.OrdinalIgnoreCase);
+
+        public (string Path, string Source)? GetInvalidSubscription(string scope)
+        {
+            if (scope.Split('/') is ["", var segment, var id, ..] &&
+                segment.Equals("subscriptions", StringComparison.OrdinalIgnoreCase) && !Guid.TryParse(id, out _))
+            {
+                foreach (var key in reads)
+                {
+                    if (values[key] is JValue { Value: string value } && value == id &&
+                        sources.TryGetValue(configPaths[key], out var source))
+                    {
+                        return (configPaths[key], source);
+                    }
+                }
+            }
+            return null;
+        }
 
         public string? MissingConfigPath { get; private set; }
 
@@ -133,6 +185,10 @@ public sealed class StackDeploymentRule : LinterRuleBase
                 {
                     if (values.TryGetValue(name, out var value))
                     {
+                        if (configPaths.ContainsKey(name))
+                        {
+                            reads.Add(name);
+                        }
                         return value;
                     }
                     MissingConfigPath = configPaths.GetValueOrDefault(name);
@@ -217,6 +273,7 @@ public sealed class StackDeploymentRule : LinterRuleBase
         }
 
         private JObject? ResolveConfig(JObject? labels) => labels is null || layers is null ? null :
-            OrchestrationConfigResolver.Resolve(layers, "", OrchestrationConfigResolver.ParseLabels(labels), instance.Name);
+            OrchestrationConfigResolver.Resolve(layers, "", OrchestrationConfigResolver.ParseLabels(labels), instance.Name,
+                (path, source) => sources[path] = source.Split('[')[0]);
     }
 }

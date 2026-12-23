@@ -444,7 +444,26 @@ namespace Bicep.Core
         private static ObjectType CreateLabelsType() => new("labels", TypeSymbolValidationFlags.Default, [],
             new TypeProperty(String, TypePropertyFlags.None));
 
-        public static TypeSymbol CreateRuleType(string typeName) => Object;
+        public static TypeSymbol CreateRuleType(string typeName)
+        {
+            if (typeName != "StagedRollout")
+            {
+                return Object;
+            }
+
+            var stage = new ObjectType("rollout stage", TypeSymbolValidationFlags.Default, [
+                new("name", String, TypePropertyFlags.None),
+                new("order", Int, TypePropertyFlags.None),
+                new("selector", Any, TypePropertyFlags.None),
+                new("regions", StringArray, TypePropertyFlags.None),
+                new("stacks", StringArray, TypePropertyFlags.None),
+            ]);
+            return new ObjectType(typeName, TypeSymbolValidationFlags.Default, [
+                new("target", Any, TypePropertyFlags.None),
+                new("groups", new TypedArrayType(stage, TypeSymbolValidationFlags.Default), TypePropertyFlags.Required),
+                new("minimumWaitTimeBetweenBatches", String, TypePropertyFlags.None),
+            ]);
+        }
 
         public static TypeSymbol CreateUsingConfigType()
         {

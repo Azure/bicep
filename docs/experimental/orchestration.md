@@ -22,6 +22,14 @@ Use an array of symbolic component references for dependencies, for example `req
 
 `bicep orchestration build` checks resolved `config<T>()` values for active components, including nested required properties, array elements, unions and nullability. Errors identify the instance and property path, for example `settings.ports[1]`. An explicit literal label set in `config<T>({ region: 'west' })` selects that configuration instead of the component's own. Lookups whose labels are not statically known are deferred.
 
+## Authoring checks
+
+The compiler suggests corrections for likely misspellings of component properties and the `StagedRollout` rule type. Custom rule types and component metadata remain extensible. A direct unknown property on a typed `config<T>()` object or its nested objects is an error unless the contract explicitly allows additional properties. Use safe access for optional lookups.
+
+`StagedRollout` requires a `groups` array. A selector lambda takes one argument and returns a boolean. Unscoped stages also support label filter objects, `regions` or `stacks`. A stage can have no active members. When specified, `name` must be nonblank and unique within the rule (case-insensitive), and `order` must be a non-negative integer. Equal orders share a wave.
+
+`minimumWaitTimeBetweenBatches` is a non-negative ISO-8601 duration such as `PT1H`. For scoped rollouts omit it or use zero (`PT0S`). Within a scoped target collection, siblings with the same nonempty set of effective labels are ambiguous. The same labels can be reused under different parents.
+
 ## First-party orchestration
 
 To enable additional orchestration linter checks, set both flags in `bicepconfig.json`:
