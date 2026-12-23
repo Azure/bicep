@@ -3,13 +3,12 @@
 
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
-import { Codicon } from "@vscode-bicep-ui/components";
+import { Codicon, GraphNodeOverlay, useIsGraphInteracting, useIsNodeVisible } from "@vscode-bicep-ui/components";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useState } from "react";
 import { css, keyframes, styled } from "styled-components";
 import { canvasElementAtom, selectedNodeIdsAtom, useGraphApi, useIsMotionReduced } from "@/core";
 import { isExportOverlayOpenAtom } from "@/features/export";
-import { GraphNodeOverlay, useIsGraphInteracting, useIsNodeVisible } from "@/lib/graph";
 import { ARROW_CURSOR, FloatingPanel, ICON_BUTTON_ICON_SIZE, IconButton } from "@/ui";
 import { isHandModeAtom, nodeMenuAtom } from "../atoms";
 import { useVisibleDeclaration } from "../hooks/use-node-state";

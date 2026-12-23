@@ -1,8 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { GraphLayout, PositionChange } from "@/lib/graph";
-import type { Point } from "@/lib/math";
+import type { GraphLayout, PositionChange } from "@vscode-bicep-ui/components";
+import type { Point } from "@vscode-bicep-ui/math";
 import type { BicepNodeData } from "../atoms";
 import type { ResourceTypeReference } from "../types";
 

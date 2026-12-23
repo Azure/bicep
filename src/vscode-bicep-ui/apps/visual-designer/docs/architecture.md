@@ -202,7 +202,7 @@ step. Hidden descendants keep their positions in the one positions map, and they
 however it moves (a drag, a layout, or undo), so they are in place when the module opens. Children that
 were never shown, because they arrived while the module was collapsed or the module was just restored,
 are laid out before the module opens: they render hidden and unplaced, so they are measured, while the
-module stays drawn as it was (`lib/graph` draws a node as a container only once one of its children has a
+module stays drawn as it was (`Graph` draws a node as a container only once one of its children has a
 position). A subgraph layout then places them: the webview sends the language server the module and its
 descendants alone, as a graph of their own with the same revision, and centers the resulting box where
 the module was. The module then opens around them with the same single morph and fade as any other
@@ -218,7 +218,7 @@ in flight.
 The graph owns one map of node **centers**, including those of nodes hidden in a collapsed module.
 Containers have none: they enclose their children. Layout, drags, and undo write the map, each saying
 whether nodes animate there or move at once; the server's top-left layout positions are converted to
-centers with the measured sizes. `lib/graph` derives each node's target box from its center and the
+centers with the measured sizes. `Graph` derives each node's target box from its center and the
 size it measured, and owns where each node is drawn: a node springs toward its target, a container
 encloses where its children are drawn, and a node that becomes a container or stops being one morphs
 from the box it was drawn at. Only the drawn boxes move during an animation, so the positions core
@@ -248,7 +248,7 @@ those modules cover, the compromises of a single stacking context.
 
 Later stages extend these boundaries rather than move them:
 
-- Remote modules (stage 3) were more containers from the server, with no change to `lib/graph`. They
+- Remote modules (stage 3) were more containers from the server, with no change to `Graph`. They
   added the `subgraph` layout, which places a module's new children around it; keeping placed
   nodes fixed in a whole-graph layout is still open. Resource containers (stage 4) followed suit: they
   render through the same `ContainerNode` as modules, and `isCollapsible` is "has children".
@@ -260,7 +260,7 @@ Later stages extend these boundaries rather than move them:
 - The graph's interaction mode decides what a left press does. `select` draws a marquee on the
   background (or from a node with Alt, Ctrl, or Cmd held). `hand` pans even on a node. In
   `select` and `hand`, a right press pans, and a right click without travel is reported as a
-  context-menu request on release, so a right drag never opens a menu; `pan` mode ignores right presses. `lib/graph` hit-tests the marquee against drawn node boxes
+  context-menu request on release, so a right drag never opens a menu; `pan` mode ignores right presses. `Graph` hit-tests the marquee against drawn node boxes
   (`getNodeIdsInMarquee`) and reports selection changes. The canvas owns context menus,
   the V/H shortcuts and hold-Space, which switches to the
   hand tool while Space is held. The cursors live in `ui/cursors.ts`:
@@ -271,7 +271,7 @@ Later stages extend these boundaries rather than move them:
 - The canvas owns the toolbar actions. `GraphNodeOverlay` tracks the animated node, adjusts
   for the camera and keeps the toolbar inside the viewport. The context menu opens in
   screen space for a single selection. The pending drop and export background are children
-  of `Graph`, in graph coordinates. [GraphRenderer](../src/lib/graph/components/GraphRenderer.tsx) hides only nodes and edges while awaiting
+  of `Graph`, in graph coordinates. [GraphRenderer](../../../packages/components/src/graph/components/GraphRenderer.tsx) hides only nodes and edges while awaiting
   placement, so the first drop is visible even before the first node arrives.
 - Rename (stage 6) remaps IDs in the view state, the positions map, and the undo history.
 - Placeholders (stage 7) stay outside the graph; a committed drop becomes a position. A module dropped
@@ -316,19 +316,19 @@ Text fields and the source editor retain their native undo behavior. See the
 | --------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | [graph-model.ts](../src/core/graph-model.ts)                                | Indexed client graph and render comparison                                  |
 | [use-bicep-layout.ts](../src/core/hooks/use-bicep-layout.ts)                | Layout requests, stale replies, and conversion to leaf centers and bounds   |
-| [graph-projection.ts](../src/lib/graph/graph-projection.ts)                 | Validates containment and projects visible nodes and edges                  |
-| [GraphRenderer.tsx](../src/lib/graph/components/GraphRenderer.tsx)          | Draws edges, nodes and custom children in the same graph coordinate system  |
-| [positions.ts](../src/lib/graph/positions.ts)                               | The pure rules for moving nodes and their hidden descendants                |
+| [graph-projection.ts](../../../packages/components/src/graph/graph-projection.ts)                 | Validates containment and projects visible nodes and edges                  |
+| [GraphRenderer.tsx](../../../packages/components/src/graph/components/GraphRenderer.tsx)          | Draws edges, nodes and custom children in the same graph coordinate system  |
+| [positions.ts](../../../packages/components/src/graph/positions.ts)                               | The pure rules for moving nodes and their hidden descendants                |
 | [atoms/graph.ts](../src/core/atoms/graph.ts)                                | Derives `graphDataAtom` from `sourceGraphAtom`, collapse choices and drops  |
 | [undo-history.ts](../src/core/undo-history.ts)                              | Pure undo/redo stacks of layout and source steps                            |
 | [source-graph-coordinator.ts](../src/core/source-graph-coordinator.ts)      | Document update coalescing and mutation serialization                       |
 | [GraphActionsProvider.tsx](../src/core/components/GraphActionsProvider.tsx) | Composes the hooks below and provides `useGraphActions`                     |
 | [use-graph-sync.ts](../src/core/hooks/use-graph-sync.ts)                    | Reconciles source declarations and document metadata                        |
-| [use-graph-layout.ts](../src/lib/graph/layout/use-graph-layout.ts)          | Connects React measurement and resize notifications to the layout session   |
-| [plan-layout.ts](../src/lib/graph/layout/plan-layout.ts)                    | Decides whether to preserve positions, arrange the graph or reveal subtrees |
-| [execute-layout.ts](../src/lib/graph/layout/execute-layout.ts)              | Runs the chosen layout algorithm for the requested scope                    |
-| [layout-session.ts](../src/lib/graph/layout/layout-session.ts)              | Owns pending requests, cancellation, position changes and camera framing    |
-| [use-node-drag.ts](../src/lib/graph/hooks/use-node-drag.ts)                 | Moving nodes and reporting a single change per drag                         |
+| [use-graph-layout.ts](../../../packages/components/src/graph/layout/use-graph-layout.ts)          | Connects React measurement and resize notifications to the layout session   |
+| [plan-layout.ts](../../../packages/components/src/graph/layout/plan-layout.ts)                    | Decides whether to preserve positions, arrange the graph or reveal subtrees |
+| [execute-layout.ts](../../../packages/components/src/graph/layout/execute-layout.ts)              | Runs the chosen layout algorithm for the requested scope                    |
+| [layout-session.ts](../../../packages/components/src/graph/layout/layout-session.ts)              | Owns pending requests, cancellation, position changes and camera framing    |
+| [use-node-drag.ts](../../../packages/components/src/graph/hooks/use-node-drag.ts)                 | Moving nodes and reporting a single change per drag                         |
 | [use-module-collapse.ts](../src/core/hooks/use-module-collapse.ts)          | Collapse, expand, and restoring a remote module the user expands            |
 | [use-resource-creation.ts](../src/core/hooks/use-resource-creation.ts)      | Placeholder, extension insertion, and creation history step                 |
 | [use-undo-redo.ts](../src/core/hooks/use-undo-redo.ts)                      | Undo/redo of layout and resource-creation steps                             |
@@ -568,7 +568,7 @@ CSS variable on `<html>`. [atoms.ts](../src/ui/theme/atoms.ts) observes both and
 | --------------- | -------------------------------------------------------------------------------------------- |
 | Core            | Client graph, pending resources, initial drop positions, undo history, document sync         |
 | Core view       | Focus, selection, collapse choices and restoration progress                                  |
-| `lib/graph`     | Visibility, node centers (including hidden nodes), layout, camera, animation and paint order |
+| `Graph`     | Visibility, node centers (including hidden nodes), layout, camera, animation and paint order |
 | Canvas          | The rendered surface and its drop target                                                     |
 | Dock            | Select/Hand navigation modes, creation tools, and palette launcher                           |
 | Palette         | Catalog, search, browsing view, recent types, drag state, and preview                        |

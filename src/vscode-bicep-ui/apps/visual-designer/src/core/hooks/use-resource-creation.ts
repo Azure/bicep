@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { Point } from "@/lib/math";
+import type { Point } from "@vscode-bicep-ui/math";
 import type { GetGraphResult } from "../api";
 import type { SourceGraphCoordinator } from "../source-graph-coordinator";
 import type { ResourceTypeReference } from "../types";

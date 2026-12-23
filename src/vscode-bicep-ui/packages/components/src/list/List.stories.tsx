@@ -3,6 +3,9 @@
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
+import { styled } from "styled-components";
+import { $Panel, $Row } from "../../.storybook/components";
+import { Codicon } from "../codicon";
 import { List } from "./List";
 import { ListItem } from "./ListItem";
 
@@ -19,14 +22,24 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Fruits: Story = {
+const $Files = styled(List)`
+  width: min(320px, 85vw);
+  padding: 4px 0;
+`;
+
+export const ProjectFiles: Story = {
   render: () => (
-    <List>
-      <ListItem>Apple</ListItem>
-      <ListItem>Banana</ListItem>
-      <ListItem>Orange</ListItem>
-      <ListItem>Peach</ListItem>
-      <ListItem>Plum</ListItem>
-    </List>
+    <$Panel>
+      <$Files>
+        {["main.bicep", "dev.bicepparam", "prod.bicepparam", "bicepconfig.json"].map((file) => (
+          <ListItem key={file}>
+            <$Row>
+              <Codicon name="file-code" size={16} />
+              {file}
+            </$Row>
+          </ListItem>
+        ))}
+      </$Files>
+    </$Panel>
   ),
 };

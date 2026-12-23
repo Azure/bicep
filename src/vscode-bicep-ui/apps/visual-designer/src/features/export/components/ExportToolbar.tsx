@@ -4,13 +4,12 @@
 import type { DefaultTheme } from "styled-components";
 import type { ExportBackgroundMode } from "../atoms";
 
-import { Codicon } from "@vscode-bicep-ui/components";
+import { Codicon, useGraph } from "@vscode-bicep-ui/components";
 import { VscodeOption, VscodeSingleSelect } from "@vscode-elements/react-elements";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useState } from "react";
 import { styled } from "styled-components";
 import { canvasElementAtom } from "@/core";
-import { useGraph } from "@/lib/graph";
 import { ARROW_CURSOR, POINTER_CURSOR } from "@/ui";
 import {
   closeExportOverlayAtom,

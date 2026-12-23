@@ -28,8 +28,8 @@
     "vitest": "^4.1.11"
   },
   "dependencies": {
-    "@react-hook/resize-observer": "^2.0.2",
     "@vscode-bicep-ui/components": "^0.0.0",
+    "@vscode-bicep-ui/math": "^0.0.0",
     "@vscode-bicep-ui/messaging": "^0.0.0",
     "@vscode-elements/elements": "^2.4.0",
     "@vscode-elements/react-elements": "^2.4.0",

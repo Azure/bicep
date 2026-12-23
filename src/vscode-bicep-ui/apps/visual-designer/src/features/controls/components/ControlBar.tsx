@@ -1,11 +1,10 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import { Codicon } from "@vscode-bicep-ui/components";
+import { Codicon, useGraph } from "@vscode-bicep-ui/components";
 import { useAtomValue, useSetAtom } from "jotai";
 import { graphHasNodesAtom, isGraphChangeInProgressAtom, useGraphActions } from "@/core";
 import { openExportOverlayAtom } from "@/features/export";
-import { useGraph } from "@/lib/graph";
 import { FloatingPanel, FloatingPanelDivider, ICON_BUTTON_ICON_SIZE, IconButton } from "@/ui";
 
 /** View controls (zoom, fit, reset layout) and export. */

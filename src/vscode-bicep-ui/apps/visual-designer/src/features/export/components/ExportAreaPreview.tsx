@@ -1,11 +1,11 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+import { useGraphBounds, useGraphBoundsInViewport } from "@vscode-bicep-ui/components";
 import { VscodeBadge } from "@vscode-elements/react-elements";
 import { useAtomValue } from "jotai";
 import { useId } from "react";
 import { styled, useTheme } from "styled-components";
-import { useGraphBounds, useGraphBoundsInViewport } from "@/lib/graph";
 import { exportPaddingAtom } from "../atoms";
 
 const $Overlay = styled.div`

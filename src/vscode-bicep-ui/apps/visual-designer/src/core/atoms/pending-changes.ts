@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { Point } from "@/lib/math";
+import type { Point } from "@vscode-bicep-ui/math";
 import type { ResourceTypeReference } from "../types";
 
 import { atom } from "jotai";

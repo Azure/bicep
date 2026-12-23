@@ -1,14 +1,14 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+import type { PositionChange } from "@vscode-bicep-ui/components";
 import type { ReactNode } from "react";
-import type { PositionChange } from "@/lib/graph";
 import type { GetGraphResult } from "../api";
 import type { GraphActions } from "../context/GraphActionsContext";
 
+import { useGraph } from "@vscode-bicep-ui/components";
 import { useStore } from "jotai";
 import { useCallback, useMemo, useState } from "react";
-import { useGraph } from "@/lib/graph";
 import { isDraggingNodesAtom, undoHistoryAtom } from "../atoms";
 import { GraphActionsContext } from "../context/GraphActionsContext";
 import { useBicepLayout } from "../hooks/use-bicep-layout";

@@ -1,13 +1,13 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+import type { Point } from "@vscode-bicep-ui/math";
 import type { ResourceTypeReference } from "@/core";
-import type { Point } from "@/lib/math";
 
+import { useGraph } from "@vscode-bicep-ui/components";
 import { useAtomValue } from "jotai";
 import { useCallback, useMemo } from "react";
 import { canvasElementAtom, useGraphActions } from "@/core";
-import { useGraph } from "@/lib/graph";
 
 /** The canvas as a drop target for resources dragged from the palette. Points are client coordinates. */
 export interface CanvasDropTarget {

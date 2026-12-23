@@ -2,9 +2,8 @@
 // Licensed under the MIT License.
 
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MotionGlobalConfig } from "motion/react";
 import { useState } from "react";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Accordion } from "..";
 
 function TestAccordion({
@@ -27,14 +26,6 @@ function TestAccordion({
 }
 
 describe("Accordion", () => {
-  beforeAll(() => {
-    MotionGlobalConfig.skipAnimations = true;
-  });
-
-  afterAll(() => {
-    MotionGlobalConfig.skipAnimations = false;
-  });
-
   it("keeps accessible panels mounted while expanding only one item by default", () => {
     render(<TestAccordion />);
 

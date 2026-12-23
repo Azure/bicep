@@ -4,12 +4,11 @@
 import type { DefaultTheme } from "styled-components";
 import type { BicepNodeData } from "@/core";
 
-import { AzureIcon, Codicon } from "@vscode-bicep-ui/components";
+import { AzureIcon, Codicon, useContainerTransition } from "@vscode-bicep-ui/components";
 import { animate } from "motion";
 import { motion } from "motion/react";
 import { useId, useLayoutEffect, useRef } from "react";
 import { keyframes, styled, useTheme } from "styled-components";
-import { useContainerTransition } from "@/lib/graph";
 import { ICON_BUTTON_ICON_SIZE } from "@/ui";
 import { camelCaseToWords } from "@/utils";
 import { useIsModuleRestoring, useIsNodeFocused } from "../../hooks/use-node-state";

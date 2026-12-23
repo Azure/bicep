@@ -4,8 +4,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { PropsWithChildren } from "react";
 
-import { motion } from "motion/react";
-import { css, styled } from "styled-components";
+import { styled } from "styled-components";
+import { $Panel, $Row } from "../../.storybook/components";
+import { Codicon } from "../codicon";
 import { Accordion } from "./Accordion";
 import { AccordionItem } from "./AccordionItem";
 import { AccordionItemCollapse } from "./AccordionItemCollapse";
@@ -25,50 +26,58 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-const TextBlock = styled.div`
-  padding: 20px;
+const $Sections = styled($Panel)`
+  max-width: 420px;
+  margin: 16px auto;
+  overflow: hidden;
 `;
 
-const $HeaderContent = styled(motion.div)<{ $active: boolean }>`
-  cursor: pointer;
-  padding: 20px;
-  transition: background-color 0.15s ease-in-out;
-  &:hover {
-    background-color: #ffd700;
-  }
+const $Description = styled.p`
+  margin: 8px 16px 16px 36px;
+  color: var(--muted);
+`;
 
-  ${(props) =>
-    props.$active &&
-    css`
-      background-color: #ffd700;
-    `}
+const $HeaderContent = styled($Row)<{ $active: boolean }>`
+  font-weight: 600;
+  background: ${({ $active }) => ($active ? "var(--selected)" : "transparent")};
+
+  &:hover {
+    background-color: var(--subtle);
+  }
 `;
 
 function HeaderContent({ children }: PropsWithChildren) {
   const { active } = useAccordionItem();
 
-  return <$HeaderContent $active={active}>{children}</$HeaderContent>;
+  return (
+    <$HeaderContent $active={active}>
+      <Codicon name={active ? "chevron-down" : "chevron-right"} size={16} />
+      {children}
+    </$HeaderContent>
+  );
 }
 
-export const TextItems: Story = {
+const steps = [
+  ["Build", "Compile the Bicep file into an ARM template and report any errors."],
+  ["Test", "Preview which resources the deployment would create, update, or delete."],
+  ["Publish", "Publish the validated module to the shared registry."],
+];
+
+export const Pipeline: Story = {
   render: () => (
-    <Accordion>
-      {[...Array(4)].map((_, i) => (
-        <AccordionItem key={i}>
-          <AccordionItemCollapse>
-            <HeaderContent>Accordion Item {i}</HeaderContent>
-          </AccordionItemCollapse>
-          <AccordionItemContent>
-            <TextBlock>
-              Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et
-              dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex
-              ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu
-              fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt
-              mollit anim id est laborum.
-            </TextBlock>
-          </AccordionItemContent>
-        </AccordionItem>
-      ))}
-    </Accordion>
+    <$Sections>
+      <Accordion defaultValue={["Build"]}>
+        {steps.map(([name, description]) => (
+          <AccordionItem key={name} itemId={name}>
+            <AccordionItemCollapse>
+              <HeaderContent>{name}</HeaderContent>
+            </AccordionItemCollapse>
+            <AccordionItemContent>
+              <$Description>{description}</$Description>
+            </AccordionItemContent>
+          </AccordionItem>
+        ))}
+      </Accordion>
+    </$Sections>
   ),
 };
