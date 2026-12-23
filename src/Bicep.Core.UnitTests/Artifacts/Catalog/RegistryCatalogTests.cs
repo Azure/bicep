@@ -138,7 +138,7 @@ namespace Bicep.Core.UnitTests.Artifacts.Catalog
             var cloud = BicepTestConstants.BuiltInConfiguration.Cloud;
             var reference = OciRegistryHelper.CreateModuleReference("example.azurecr.io", "modules/foo", "v1", null);
             var clientFactory = RegistryHelper.CreateMockRegistryClient(new RegistryHelper.RepoDescriptor(reference.Registry, reference.Repository, ["v1"]));
-            var registryManager = new AzureContainerRegistryManager(clientFactory);
+            var registryManager = new AzureContainerRegistryManager(clientFactory, BicepTestConstants.BuiltInRegistryTrustPolicy);
             await registryManager.PushArtifactAsync(cloud, reference, OciModuleArtifactCodec.Encode(new(BinaryData.FromString("{}"), null, null)), CancellationToken.None);
             var artifact = await registryManager.PullArtifactAsync(cloud, reference, CancellationToken.None);
             var transport = StrictMock.Of<IOciRegistryTransport>();

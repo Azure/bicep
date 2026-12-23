@@ -202,6 +202,7 @@ namespace Bicep.Cli.IntegrationTests
 
             var clientFactory = StrictMock.Of<IContainerRegistryClientFactory>();
             clientFactory.Setup(m => m.CreateAuthenticatedBlobClient(It.IsAny<CloudConfiguration>(), registryUri, repository)).Returns(client);
+            clientFactory.Setup(m => m.CreateAnonymousBlobClient(It.IsAny<CloudConfiguration>(), registryUri, repository)).Returns(client);
 
             var templateSpecClientFactory = BicepTestConstants.TemplateSpecClientFactory;
 

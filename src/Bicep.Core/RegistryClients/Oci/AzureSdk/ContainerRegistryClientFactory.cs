@@ -2,6 +2,8 @@
 // Licensed under the MIT License.
 
 using Azure.Containers.ContainerRegistry;
+using Azure.Core;
+using Bicep.Core.Artifacts;
 using Bicep.Core.AzureApi;
 using Bicep.Core.Configuration;
 using Bicep.Core.Tracing;
@@ -21,12 +23,8 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
 
         public ContainerRegistryContentClient CreateAuthenticatedBlobClient(IBicepCloudConfiguration cloud, Uri registryUri, string repository)
         {
-            ThrowIfRegistryNotTrusted(registryUri);
-
-            var options = CreateClientOptions(cloud);
-            var credential = this.credentialFactory.CreateChain(cloud.CredentialPrecedence, cloud.CredentialOptions, cloud.ActiveDirectoryAuthorityUri);
-
-            return new(registryUri, repository, credential, options);
+            var credential = CreateRegistryCredential(cloud, registryUri);
+            return new(registryUri, repository, credential, CreateClientOptions(cloud));
         }
 
         public ContainerRegistryContentClient CreateAnonymousBlobClient(IBicepCloudConfiguration cloud, Uri registryUri, string repository)
@@ -39,12 +37,8 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
 
         public ContainerRegistryClient CreateAuthenticatedContainerClient(IBicepCloudConfiguration cloud, Uri registryUri)
         {
-            ThrowIfRegistryNotTrusted(registryUri);
-
-            var options = CreateClientOptions(cloud);
-            var credential = this.credentialFactory.CreateChain(cloud.CredentialPrecedence, cloud.CredentialOptions, cloud.ActiveDirectoryAuthorityUri);
-
-            return new(registryUri, credential, options);
+            var credential = CreateRegistryCredential(cloud, registryUri);
+            return new(registryUri, credential, CreateClientOptions(cloud));
         }
 
         public ContainerRegistryClient CreateAnonymousContainerClient(IBicepCloudConfiguration cloud, Uri registryUri)
@@ -53,6 +47,18 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
 
             var options = CreateClientOptions(cloud);
             return new(registryUri, options);
+        }
+
+        private TokenCredential CreateRegistryCredential(IBicepCloudConfiguration cloud, Uri registryUri)
+        {
+            ThrowIfRegistryNotTrusted(registryUri);
+
+            if (!registryTrustPolicy.CanUseAzureCredentials(registryUri.Host))
+            {
+                throw new ArtifactException($"Azure authentication is not supported for '{registryUri.Host}'. For Azure Container Registry (ACR), use the registry's login server. For a non-ACR registry or an ACR custom domain that supports Docker authentication, enable the 'ociEnabled' experimental feature and use Docker credentials.");
+            }
+
+            return credentialFactory.CreateChain(cloud.CredentialPrecedence, cloud.CredentialOptions, cloud.ActiveDirectoryAuthorityUri);
         }
 
         private static ContainerRegistryClientOptions CreateClientOptions(IBicepCloudConfiguration cloud)

@@ -488,6 +488,9 @@ namespace Bicep.Cli.IntegrationTests
 
             var clientFactory = StrictMock.Of<IContainerRegistryClientFactory>();
             clientFactory
+                .Setup(m => m.CreateAnonymousBlobClient(It.IsAny<CloudConfiguration>(), new Uri("https://fake"), "fake"))
+                .Returns(client.Object);
+            clientFactory
                 .Setup(m => m.CreateAuthenticatedBlobClient(It.IsAny<CloudConfiguration>(), new Uri("https://fake"), "fake"))
                 .Returns(client.Object);
 
@@ -519,6 +522,9 @@ namespace Bicep.Cli.IntegrationTests
                 .ThrowsAsync(new RequestFailedException(404, "Module not found."));
 
             var clientFactory = StrictMock.Of<IContainerRegistryClientFactory>();
+            clientFactory
+                .Setup(m => m.CreateAnonymousBlobClient(It.IsAny<CloudConfiguration>(), new Uri("https://fake"), "fake"))
+                .Returns(client.Object);
             clientFactory
                 .Setup(m => m.CreateAuthenticatedBlobClient(It.IsAny<CloudConfiguration>(), new Uri("https://fake"), "fake"))
                 .Returns(client.Object);

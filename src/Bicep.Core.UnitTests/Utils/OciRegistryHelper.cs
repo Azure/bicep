@@ -80,6 +80,9 @@ namespace Bicep.Core.UnitTests.Utils
             var blobClient = new FakeRegistryBlobClient();
             var clientFactory = StrictMock.Of<IContainerRegistryClientFactory>();
             clientFactory
+                .Setup(m => m.CreateAnonymousBlobClient(It.IsAny<CloudConfiguration>(), It.IsAny<Uri>(), It.IsAny<string>()))
+                .Returns(blobClient);
+            clientFactory
                 .Setup(m => m.CreateAuthenticatedBlobClient(It.IsAny<CloudConfiguration>(), It.IsAny<Uri>(), It.IsAny<string>()))
                 .Returns(blobClient);
 
@@ -100,8 +103,9 @@ namespace Bicep.Core.UnitTests.Utils
 
             var clientFactory = StrictMock.Of<IContainerRegistryClientFactory>();
             clientFactory.Setup(m => m.CreateAuthenticatedBlobClient(It.IsAny<CloudConfiguration>(), registryUri, repository)).Returns(client);
+            clientFactory.Setup(m => m.CreateAnonymousBlobClient(It.IsAny<CloudConfiguration>(), registryUri, repository)).Returns(client);
 
-            var containerRegistryManager = new AzureContainerRegistryManager(clientFactory.Object);
+            var containerRegistryManager = new AzureContainerRegistryManager(clientFactory.Object, BicepTestConstants.TestRegistryTrustPolicy);
             var configuration = BicepConfiguration.BuiltIn;
 
             var moduleReference = CreateModuleReference(registry, repository, "v1", null);

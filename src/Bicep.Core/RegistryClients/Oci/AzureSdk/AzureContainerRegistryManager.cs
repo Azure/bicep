@@ -26,6 +26,7 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
         private const StringComparison DigestComparison = StringComparison.Ordinal;
 
         private readonly IContainerRegistryClientFactory clientFactory;
+        private readonly RegistryTrustPolicy registryTrustPolicy;
 
         // From the spec: "While the algorithm does allow one to implement a wide variety of algorithms, compliant implementations should use sha256."
         // (https://docs.docker.com/registry/spec/api/#content-digests)
@@ -33,9 +34,10 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
 
         private const int MaxConcurrentLayerDownloads = 5;
 
-        public AzureContainerRegistryManager(IContainerRegistryClientFactory clientFactory)
+        public AzureContainerRegistryManager(IContainerRegistryClientFactory clientFactory, RegistryTrustPolicy registryTrustPolicy)
         {
             this.clientFactory = clientFactory;
+            this.registryTrustPolicy = registryTrustPolicy;
         }
 
         public async Task<string[]> GetRepositoryNamesAsync(
@@ -45,6 +47,11 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
             CancellationToken cancellationToken = default)
         {
             var registryUri = GetRegistryUri(registry);
+
+            if (!registryTrustPolicy.CanUseAzureCredentials(registryUri.Host))
+            {
+                return await GetCatalogInternalAsync(anonymousAccess: true, cancellationToken);
+            }
 
             // Note: This won't work for MCR
             static async Task<string[]> GetCatalogAsync(ContainerRegistryClient client, int maxResults, CancellationToken cancellationToken)
@@ -104,6 +111,11 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
         {
             var registryUri = GetRegistryUri(registry);
 
+            if (!registryTrustPolicy.CanUseAzureCredentials(registryUri.Host))
+            {
+                return await GetTagsInternalAsync(anonymousAccess: true, cancellationToken);
+            }
+
             try
             {
                 // Try authenticated client first.
@@ -149,6 +161,11 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
             {
                 var client = CreateBlobClient(cloud, artifactReference, anonymousAccess);
                 return await DownloadManifestAndLayersAsync(artifactReference, client, cancellationToken);
+            }
+
+            if (!registryTrustPolicy.CanUseAzureCredentials(artifactReference.Registry))
+            {
+                return await DownloadManifestInternalAsync(anonymousAccess: true, cancellationToken);
             }
 
             try

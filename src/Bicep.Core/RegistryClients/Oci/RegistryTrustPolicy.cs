@@ -8,6 +8,13 @@ namespace Bicep.Core.RegistryClients.Oci
 {
     public sealed class RegistryTrustPolicy(BicepEnvironmentSettings settings)
     {
+        private static readonly ImmutableArray<string> AcrRegistries =
+        [
+            "*.azurecr.io",
+            "*.azurecr.cn",
+            "*.azurecr.us",
+        ];
+
         /// <summary>
         /// Built-in trusted registries. Hardcoded — users cannot remove these.
         /// Wildcard entries use the form "*.suffix" meaning any subdomain of that suffix.
@@ -15,9 +22,7 @@ namespace Bicep.Core.RegistryClients.Oci
         /// </summary>
         private static readonly ImmutableArray<string> BuiltInTrustedRegistries =
         [
-            "*.azurecr.io",
-            "*.azurecr.cn",
-            "*.azurecr.us",
+            .. AcrRegistries,
             "mcr.microsoft.com",
             "mcr.azure.cn",
             "ghcr.io",
@@ -27,18 +32,12 @@ namespace Bicep.Core.RegistryClients.Oci
         /// Returns true if <paramref name="registryHostname"/> is trusted by the built-in list
         /// or the user-supplied list.
         /// </summary>
-        public bool IsRegistryTrusted(string registryHostname)
-        {
-            var normalized = Normalize(registryHostname);
-            if (normalized is null)
-            {
-                // URL forms, paths, ports — not a bare hostname
-                return false;
-            }
+        public bool IsRegistryTrusted(string registryHostname) =>
+            Normalize(registryHostname) is { } host &&
+            (IsMatchedByAny(host, BuiltInTrustedRegistries) || IsMatchedByAny(host, settings.TrustedRegistries));
 
-            return IsMatchedByAny(normalized, BuiltInTrustedRegistries)
-                || IsMatchedByAny(normalized, settings.TrustedRegistries);
-        }
+        public bool CanUseAzureCredentials(string registryHostname) =>
+            Normalize(registryHostname) is { } host && IsMatchedByAny(host, AcrRegistries);
 
         // ── Helpers ─────────────────────────────────────────────────────────────
 

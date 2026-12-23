@@ -112,7 +112,7 @@ public class OrasOciRegistryTransport(
             throw new ArtifactException($"Cannot connect to registry \"{registry}\" because it is not in the list of trusted registries.");
         }
 
-        var isAzure = OciRegistryTransportFactory.IsAzureRegistry(registry);
+        var canUseAzureCredentials = registryTrustPolicy.CanUseAzureCredentials(registry);
         var isMicrosoftPublicRegistry = registry.Equals("mcr.microsoft.com", StringComparison.OrdinalIgnoreCase) ||
             registry.Equals("mcr.azure.cn", StringComparison.OrdinalIgnoreCase);
         using var httpClient = httpClientFactory.CreateClient(RegistryHttpClient);
@@ -126,7 +126,7 @@ public class OrasOciRegistryTransport(
         {
             if (authenticated && credentials is null)
             {
-                if (isAzure)
+                if (canUseAzureCredentials)
                 {
                     var credential = tokenCredentialFactory.CreateChain(cloud.CredentialPrecedence, cloud.CredentialOptions, cloud.ActiveDirectoryAuthorityUri);
                     credentials = new AcrCredentialProvider(registry, credential, cloud.ResourceManagerAudience, authenticationClient);
@@ -153,7 +153,7 @@ public class OrasOciRegistryTransport(
         try
         {
             // Public Azure registries must remain usable without acquiring Azure credentials.
-            if (anonymousFirst && isAzure)
+            if (anonymousFirst && canUseAzureCredentials)
             {
                 try
                 {
