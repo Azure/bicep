@@ -208,10 +208,20 @@ internal sealed class TemplateConversionContext
         }
     }
 
-    public string GetPropertyCopyLoopIndexName()
+    public string GetPropertyCopyLoopIndexName(JToken input)
     {
+        // a lambda parameter with the same name would hide the loop index inside the lambda body
+        var lambdaParameters = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        JTokenHelpers.VisitExpressions(input, expression =>
+        {
+            if (ExpressionHelpers.TryGetNamedFunction(expression, "lambda") is { } lambda)
+            {
+                lambdaParameters.UnionWith(lambda.Parameters.SkipLast(1).Select(ExpressionHelpers.TryGetStringValue).OfType<string>());
+            }
+        });
+
         var name = PropertyCopyLoopIndexVar;
-        for (var i = 2; IsSymbolShadowed(name); i++)
+        for (var i = 2; IsSymbolShadowed(name) || lambdaParameters.Contains(name); i++)
         {
             name = $"{PropertyCopyLoopIndexVar}{i}";
         }

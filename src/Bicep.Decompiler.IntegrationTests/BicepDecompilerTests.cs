@@ -552,6 +552,36 @@ public class BicepDecompilerTests : TestBase
     }
 
     [TestMethod]
+    [DataRow("other", "[map(range(10, 2), lambda('j', add(copyIndex('items'), lambdaVariables('j'))))]", "map(range(0, 2), j2 => map(range(10, 2), j => (j2 + j)))")]
+    [DataRow("map", "[copyIndex('items')]", "sys.map(range(0, 2), j => j)")]
+    [DataRow("range", "[copyIndex('items')]", "map(sys.range(0, 2), j => j)")]
+    public async Task Decompiler_avoids_name_clashes_when_converting_property_copy_to_map(string parameterName, string input, string expected)
+    {
+        var result = await DecompileAsync($$"""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "{{parameterName}}": { "type": "string" }
+          },
+          "variables": {
+            "test": {
+              "copy": [{ "name": "items", "count": 2, "input": "{{input}}" }]
+            }
+          },
+          "resources": [],
+          "outputs": {
+            "result": { "type": "object", "value": "[variables('test')]" }
+          }
+        }
+        """);
+
+        var bicepOutput = result.FilesToSave[result.EntrypointUri];
+        bicepOutput.Should().Contain($"items: {expected}");
+        CompilationHelper.Compile(bicepOutput).Should().NotHaveAnyCompilationBlockingDiagnostics();
+    }
+
+    [TestMethod]
     public async Task Decompiler_only_imports_parent_referenced_symbols_and_avoids_extracted_path_collisions()
     {
         var result = await DecompileAsync("""

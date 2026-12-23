@@ -177,7 +177,7 @@ internal sealed class ExpressionConverter
     private SyntaxBase ProcessPropertyCopySyntax(JToken input, JToken count, string name)
     {
         var useForExpression = context.AllowPropertyLoops;
-        var indexIdentifier = context.GetPropertyCopyLoopIndexName();
+        var indexIdentifier = context.GetPropertyCopyLoopIndexName(input);
         var forSyntax = ProcessNamedCopySyntax(
             input,
             indexIdentifier,
@@ -185,10 +185,21 @@ internal sealed class ExpressionConverter
             count,
             name);
 
-        return useForExpression
-            ? forSyntax
-            : SyntaxFactory.CreateFunctionCall("map", forSyntax.Expression, SyntaxFactory.CreateLambdaSyntax([indexIdentifier], forSyntax.Body));
+        if (useForExpression)
+        {
+            return forSyntax;
+        }
+
+        return CreateSysFunctionCall(
+            "map",
+            CreateSysFunctionCall("range", SyntaxFactory.CreatePositiveOrNegativeInteger(0), ParseJToken(count)),
+            SyntaxFactory.CreateLambdaSyntax([indexIdentifier], forSyntax.Body));
     }
+
+    private SyntaxBase CreateSysFunctionCall(string functionName, params SyntaxBase[] arguments)
+        => context.IsSymbolShadowed(functionName)
+            ? SyntaxFactory.CreateInstanceFunctionCall(SyntaxFactory.CreateIdentifier(SystemNamespaceType.BuiltInName), functionName, arguments)
+            : SyntaxFactory.CreateFunctionCall(functionName, arguments);
 
     /// <summary>
     /// Used to generate a for-expression for a copy loop, where the copyIndex does not accept a 'name' parameter.
