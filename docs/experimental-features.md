@@ -274,6 +274,10 @@ The feature introduces waitUntil decorators on resource data type. waitUntil() d
 
 ## Other experimental functionality
 
+### `dependency` CLI commands
+
+Check for newer versions of registry modules, extensions, and the Bicep compiler, then update individual references or version pins. See [Bicep dependency commands](./experimental/dependency-commands.md).
+
 ### `publish-extension` CLI Command
 
 Command that allows the publishing of extensions to container registries. For more information, see [Using the Publish Extension Command](./experimental/publish-extension-command.md).
