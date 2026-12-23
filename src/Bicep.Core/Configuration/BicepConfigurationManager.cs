@@ -181,7 +181,7 @@ public class BicepConfigurationManager : IBicepConfigurationManager
         {
             var declaringFileUri = merged.Provenance.GetDeclaringFile(exception.PropertyPath) ?? leafUri;
 
-            return GetBuiltInChain(fileUris, [new(declaringFileUri, ConfigDiagnosticBuilder.InvalidBicepConfigFile(declaringFileUri, exception.Message)), .. warnings]);
+            return GetBuiltInChain(fileUris, [new(declaringFileUri, ConfigDiagnosticBuilder.InvalidBicepConfigFile(declaringFileUri, exception.Message), exception.PropertyPath), .. warnings]);
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {

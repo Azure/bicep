@@ -144,18 +144,45 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
             IBicepCloudConfiguration cloud,
             IOciArtifactAddressComponents artifactReference,
             CancellationToken cancellationToken = default)
+            => await ExecuteBlobClientOperationAsync(
+                cloud,
+                artifactReference,
+                (client, ct) => DownloadManifestAndLayersAsync(artifactReference, client, ct),
+                cancellationToken);
+
+        public async Task<(string Digest, OciManifest Manifest)> PullManifestAsync(
+            IBicepCloudConfiguration cloud,
+            IOciArtifactAddressComponents artifactReference,
+            CancellationToken cancellationToken = default)
         {
-            async Task<OciArtifactPayload> DownloadManifestInternalAsync(bool anonymousAccess, CancellationToken cancellationToken)
+            var (_, digest, manifest) = await ExecuteBlobClientOperationAsync(
+                cloud,
+                artifactReference,
+                (client, ct) => DownloadManifestAsync(artifactReference, client, ct),
+                cancellationToken);
+            return (digest, manifest);
+        }
+
+        // Runs a blob-client pull anonymously first and falls back to an authenticated client on failure.
+        // InvalidArtifactException is not retried because it indicates a malformed artifact rather than an auth error.
+        // Note: catalog/tag listing above uses the opposite order (authenticated first, then anonymous).
+        private async Task<T> ExecuteBlobClientOperationAsync<T>(
+            IBicepCloudConfiguration cloud,
+            IOciArtifactAddressComponents artifactReference,
+            Func<ContainerRegistryContentClient, CancellationToken, Task<T>> operation,
+            CancellationToken cancellationToken)
+        {
+            async Task<T> ExecuteInternalAsync(bool anonymousAccess, CancellationToken ct)
             {
                 var client = CreateBlobClient(cloud, artifactReference, anonymousAccess);
-                return await DownloadManifestAndLayersAsync(artifactReference, client, cancellationToken);
+                return await operation(client, ct);
             }
 
             try
             {
                 // Try anonymous auth first.
                 Trace.WriteLine($"Attempting to pull artifact for module {artifactReference.ArtifactId} with anonymous authentication.");
-                return await DownloadManifestInternalAsync(anonymousAccess: true, cancellationToken);
+                return await ExecuteInternalAsync(anonymousAccess: true, cancellationToken);
             }
             catch (InvalidArtifactException invalidArtifactException)
             {
@@ -172,7 +199,7 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
             }
 
             // Fall back to authenticated client.
-            return await DownloadManifestInternalAsync(anonymousAccess: false, cancellationToken);
+            return await ExecuteInternalAsync(anonymousAccess: false, cancellationToken);
         }
 
         public async Task PushArtifactAsync(
@@ -237,7 +264,7 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
             ? this.clientFactory.CreateAnonymousContainerClient(cloud, registryUri)
             : this.clientFactory.CreateAuthenticatedContainerClient(cloud, registryUri);
 
-        private static async Task<OciArtifactPayload> DownloadManifestAndLayersAsync(IOciArtifactAddressComponents artifactReference, ContainerRegistryContentClient client, CancellationToken cancellationToken)
+        private static async Task<(BinaryData Data, string Digest, OciManifest Manifest)> DownloadManifestAsync(IOciArtifactAddressComponents artifactReference, ContainerRegistryContentClient client, CancellationToken cancellationToken)
         {
             GetManifestResult manifestResult;
             try
@@ -269,6 +296,12 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
             ValidateManifestResponse(manifestResult);
 
             var deserializedManifest = OciManifest.FromBinaryData(manifestResult.Manifest) ?? throw new InvalidOperationException("the manifest is not a valid OCI manifest");
+            return (manifestResult.Manifest, manifestResult.Digest, deserializedManifest);
+        }
+
+        private static async Task<OciArtifactPayload> DownloadManifestAndLayersAsync(IOciArtifactAddressComponents artifactReference, ContainerRegistryContentClient client, CancellationToken cancellationToken)
+        {
+            var (manifestData, _, deserializedManifest) = await DownloadManifestAsync(artifactReference, client, cancellationToken);
             var blobsByDigest = ImmutableDictionary.CreateBuilder<string, BinaryData>();
             foreach (var (layer, data) in await PullLayersAsync(client, deserializedManifest.Layers))
             {
@@ -280,7 +313,7 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
                 blobsByDigest[deserializedManifest.Config.Digest] = await PullLayerAsync(client, deserializedManifest.Config, cancellationToken);
             }
 
-            return new OciArtifactPayload(manifestResult.Manifest, blobsByDigest.ToImmutable());
+            return new OciArtifactPayload(manifestData, blobsByDigest.ToImmutable());
         }
 
         private static async Task<(OciDescriptor Layer, BinaryData Data)[]> PullLayersAsync(ContainerRegistryContentClient client, IEnumerable<OciDescriptor> layers)

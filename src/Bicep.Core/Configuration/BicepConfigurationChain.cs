@@ -43,6 +43,8 @@ public class BicepConfigurationChain : IBicepConfigurationChain
     /// </summary>
     public IBicepConfiguration GetEffectiveConfiguration() => this.effectiveConfiguration;
 
+    public ImmutableArray<ConfigurationDiagnostic> Diagnostics => this.diagnostics;
+
     /// <summary>
     /// Returns the diagnostics for each configuration file in the chain, including files without any,
     /// and files that couldn't be read. Diagnostics that don't belong to a file (for example, an invalid environment variable)
