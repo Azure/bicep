@@ -55,7 +55,7 @@ namespace Bicep.Core.UnitTests.Utils
                 .Setup(m => m.CreateAuthenticatedContainerClient(It.IsAny<CloudConfiguration>(), It.IsAny<Uri>()))
                 .Returns<CloudConfiguration, Uri>((_, registryUri) => containerClient);
             clientFactory
-                .Setup(m => m.CreateAuthenticatedContainerClient(It.IsAny<CloudConfiguration>(), It.IsAny<Uri>()))
+                .Setup(m => m.CreateAnonymousContainerClient(It.IsAny<CloudConfiguration>(), It.IsAny<Uri>()))
                 .Returns<CloudConfiguration, Uri>((_, registryUri) => containerClient);
 
             return clientFactory.Object;
