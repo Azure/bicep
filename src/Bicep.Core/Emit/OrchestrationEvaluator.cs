@@ -27,7 +27,7 @@ internal sealed partial class OrchestrationEvaluator
 
     internal record DependencyGraph(ImmutableArray<Instance> Regional, ImmutableArray<Instance> PostRegional);
 
-    internal record Topology(ImmutableArray<Instance> Instances, DependencyGraph? Graph, JArray? Groups, SyntaxBase StageInput);
+    internal record Topology(ImmutableArray<Instance> Instances, DependencyGraph? Graph, JToken? Groups, SyntaxBase StageInput);
 
     private static readonly ConditionalWeakTable<SemanticModel, Lazy<Topology>> Cache = new();
     private const string SelectorStacks = "$selectorStacks";
@@ -134,7 +134,7 @@ internal sealed partial class OrchestrationEvaluator
 
         if (body is not ObjectExpression obj || obj.Properties.FirstOrDefault(p => p.HasKeyText("groups"))?.Value is not { } groups)
         {
-            return new(instances, graph, null, fallback);
+            return new(instances, graph, JValue.CreateNull(), fallback == orchestration.Root.Syntax ? rollout.DeclaringRule.Value : fallback);
         }
 
         SetSelectorInstances(instances);
@@ -143,7 +143,7 @@ internal sealed partial class OrchestrationEvaluator
         {
             fallback = groups.SourceSyntax ?? fallback;
         }
-        var evaluated = TryEvaluate(new SelectorRewriter().Apply(groups)) as JArray;
+        var evaluated = TryEvaluate(new SelectorRewriter().Apply(groups));
         return new(instances, graph, evaluated, input ?? fallback);
     }
 

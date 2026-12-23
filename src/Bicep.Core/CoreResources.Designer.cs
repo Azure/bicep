@@ -318,6 +318,24 @@ namespace Bicep.Core {
             }
         }
 
+        internal static string RegionalRolloutInvalidGroups {
+            get {
+                return ResourceManager.GetString("RegionalRolloutInvalidGroups", resourceCulture);
+            }
+        }
+
+        internal static string RegionalRolloutOverlap {
+            get {
+                return ResourceManager.GetString("RegionalRolloutOverlap", resourceCulture);
+            }
+        }
+
+        internal static string RegionalRolloutUnmatched {
+            get {
+                return ResourceManager.GetString("RegionalRolloutUnmatched", resourceCulture);
+            }
+        }
+
         internal static string RegionalRolloutSplit {
             get {
                 return ResourceManager.GetString("RegionalRolloutSplit", resourceCulture);
@@ -357,6 +375,12 @@ namespace Bicep.Core {
         internal static string StackDeploymentMode {
             get {
                 return ResourceManager.GetString("StackDeploymentMode", resourceCulture);
+            }
+        }
+
+        internal static string StackDeploymentMissingConfig {
+            get {
+                return ResourceManager.GetString("StackDeploymentMissingConfig", resourceCulture);
             }
         }
 

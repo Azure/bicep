@@ -2166,6 +2166,10 @@ namespace Bicep.Core.Diagnostics
                 "BCP490",
                 "The target of a StagedRollout must reference a group collection without indices.");
 
+            internal Diagnostic InvalidComponentDependency() => CoreError(
+                "BCP491",
+                "The 'requires' property must be an array of component references. Use an unquoted component name, collection, or indexed component reference.");
+
             public Diagnostic GroupStackCanOnlyBeUsedInRequires() => CoreError(
                 "BCP478",
                 "A component in a group can only be referenced directly in a component's 'requires' array.");

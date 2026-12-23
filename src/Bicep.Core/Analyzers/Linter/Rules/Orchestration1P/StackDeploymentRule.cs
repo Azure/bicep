@@ -60,6 +60,10 @@ public sealed class StackDeploymentRule : LinterRuleBase
             {
                 yield return CreateDiagnostic(diagnosticLevel, span, string.Format(CoreResources.StackDeploymentScope, instance.Name));
             }
+            else if (evaluator.MissingConfigPath is { } path)
+            {
+                yield return CreateDiagnostic(diagnosticLevel, span, string.Format(CoreResources.StackDeploymentMissingConfig, instance.Name, path));
+            }
             if (evaluator.Read(config, "mode") != "deployment" &&
                 evaluator.Read(config, "name") is { Length: > 0 } name && !names.TryAdd(name, instance.Name))
             {
@@ -95,6 +99,9 @@ public sealed class StackDeploymentRule : LinterRuleBase
     {
         private readonly ExpressionConverter converter = new(new EmitterContext(child));
         private readonly Dictionary<string, JToken> values = new();
+        private readonly Dictionary<string, string> configPaths = new();
+
+        public string? MissingConfigPath { get; private set; }
 
         public string? Read(ObjectExpression config, string key)
         {
@@ -122,7 +129,15 @@ public sealed class StackDeploymentRule : LinterRuleBase
         {
             var context = new TemplateExpressionEvaluationHelper
             {
-                OnGetVariable = (name, _) => values.GetValueOrDefault(name) ?? throw new ExpressionException("Unknown stack setting."),
+                OnGetVariable = (name, _) =>
+                {
+                    if (values.TryGetValue(name, out var value))
+                    {
+                        return value;
+                    }
+                    MissingConfigPath = configPaths.GetValueOrDefault(name);
+                    throw new ExpressionException("Unknown stack setting.");
+                },
             };
             return converter.ConvertExpression(Replace(expression)).EvaluateExpression(context.EvaluationContext);
         }
@@ -135,6 +150,46 @@ public sealed class StackDeploymentRule : LinterRuleBase
                 throw new ExpressionException("Loop values require parameter expansion.");
             }
             return Replace(value);
+        }
+
+        public override Expression ReplacePropertyAccessExpression(PropertyAccessExpression expression) =>
+            ResolveAccess(base.ReplacePropertyAccessExpression(expression));
+
+        public override Expression ReplaceArrayAccessExpression(ArrayAccessExpression expression) =>
+            ResolveAccess(base.ReplaceArrayAccessExpression(expression));
+
+        private Expression ResolveAccess(Expression expression)
+        {
+            if (expression is not AccessExpression { Base: SynthesizedVariableReferenceExpression variable } access ||
+                access.Flags.HasFlag(AccessExpressionFlags.SafeAccess) ||
+                !configPaths.TryGetValue(variable.Name, out var path) || !values.TryGetValue(variable.Name, out var parent))
+            {
+                return expression;
+            }
+
+            JToken? value;
+            switch (access.Access)
+            {
+                case StringLiteralExpression property:
+                    path = path.Length == 0 ? property.Value : $"{path}.{property.Value}";
+                    value = (parent as JObject)?.GetValue(property.Value, StringComparison.OrdinalIgnoreCase);
+                    break;
+                case IntegerLiteralExpression index:
+                    path = $"{path}[{index.Value}]";
+                    value = parent is JArray array && index.Value >= 0 && index.Value < array.Count ? array[(int)index.Value] : null;
+                    break;
+                default:
+                    return expression;
+            }
+
+            // Only diagnose a missing path when evaluation actually reads it (e.g. the selected branch of a conditional).
+            var key = $"$config{configPaths.Count}";
+            configPaths.Add(key, path);
+            if (value is not null)
+            {
+                values.Add(key, value);
+            }
+            return new SynthesizedVariableReferenceExpression(expression.SourceSyntax, key);
         }
 
         public override Expression ReplaceFunctionCallExpression(FunctionCallExpression expression)
@@ -154,6 +209,10 @@ public sealed class StackDeploymentRule : LinterRuleBase
             };
             var key = $"$input{values.Count}";
             values.Add(key, value ?? throw new ExpressionException("Unresolved stack input."));
+            if (expression.Parameters is [StringLiteralExpression { Value: "orchestration.config" }, ..])
+            {
+                configPaths.Add(key, "");
+            }
             return new SynthesizedVariableReferenceExpression(expression.SourceSyntax, key);
         }
 

@@ -149,12 +149,16 @@ public class BuildOrchestrationCommandTests : TestBase
     [DataRow(true, true, "['database', 'app']", 2)]
     [DataRow(false, true, "['database', 'app']", 0)]
     [DataRow(true, false, "['database', 'app']", 0)]
-    [DataRow(true, true, "['app']", 0)]
+    [DataRow(false, true, "['app']", 0)]
+    [DataRow(false, true, "['eastus', 'all']", 0)]
+    [DataRow(true, true, "['app']", 2, "does not match")]
+    [DataRow(true, true, "[]", 4, "does not match")]
+    [DataRow(true, true, "['unused', 'eastus', 'westus']", 0)]
     [DataRow(true, true, "['app', 'database']", 0)]
-    [DataRow(true, true, "['eastus', 'all']", 0)]
+    [DataRow(true, true, "['eastus', 'all']", 2, "matches multiple")]
     [DataRow(true, true, "['eastus', 'westus', 'global']", 0)]
-    [DataRow(true, true, "['database', 'all']", 2)]
-    public async Task Regional_rollout_checks_effective_waves(bool firstParty, bool enabled, string stages, int errors)
+    [DataRow(true, true, "['database', 'all']", 2, "matches multiple")]
+    public async Task Regional_rollout_checks_effective_waves(bool firstParty, bool enabled, string stages, int errors, string? coverageError = null)
     {
         var outputDir = WriteRegionalOrchestration("""
             targetScope = 'orchestrator'
@@ -191,7 +195,11 @@ public class BuildOrchestrationCommandTests : TestBase
 
         exitCode.Should().Be(errors == 0 ? 0 : 1, stderr);
         stderr.Split('\n').Count(line => line.Contains("regional-rollout")).Should().Be(errors, stderr);
-        if (errors > 0)
+        if (coverageError is not null)
+        {
+            stderr.Should().Contain("main.bicepparam(2,16)").And.Contain("regional::database[0]").And.Contain(coverageError);
+        }
+        else if (errors > 0)
         {
             stderr.Should().Contain("main.bicepparam(2,16)").And.Contain("regional::database[0]").And.Contain("regional::app[0]")
                 .And.Contain("region 'eastus'").And.Contain("region 'westus'");
@@ -201,7 +209,7 @@ public class BuildOrchestrationCommandTests : TestBase
     [TestMethod]
     [DataRow("first", "second", true)]
     [DataRow("second", "first", false)]
-    [DataRow("first", "first", false)]
+    [DataRow("first", "first", true)]
     public async Task Regional_rollout_checks_literal_selectors_in_source(string earlier, string later, bool split)
     {
         var outputDir = WriteRegionalOrchestration($$"""
@@ -223,7 +231,11 @@ public class BuildOrchestrationCommandTests : TestBase
         var (_, stderr, exitCode) = await Bicep("orchestration", "build", path, "--stdout");
 
         exitCode.Should().Be(split ? 1 : 0, stderr);
-        if (split)
+        if (earlier == later)
+        {
+            stderr.Should().Contain("main.bicep(8,").And.Contain("matches multiple").And.Contain("does not match");
+        }
+        else if (split)
         {
             stderr.Should().Contain("main.bicep(8,").And.Contain("regional-rollout").And.Contain("'first' and 'second'");
         }
@@ -363,6 +375,114 @@ public class BuildOrchestrationCommandTests : TestBase
         if (expected != 0)
         {
             stderr.Should().Contain("stack-deployment").And.Contain("mode 'deployment' or 'stack'");
+        }
+    }
+
+    [TestMethod]
+    [DataRow("groups: [{ selector: 'bad' }]")]
+    [DataRow("groupz: []")]
+    public async Task Regional_rollout_requires_valid_groups(string body)
+    {
+        var dir = WriteRegionalOrchestration($$"""
+            targetScope = 'orchestrator'
+            component app './app.bicepparam' = { region: 'eastus' }
+            rule stages 'StagedRollout' = { {{body}} }
+            """);
+        var path = Path.Combine(dir, "main.bicepparam");
+        File.WriteAllText(path, "using './main.bicep'");
+        var (_, stderr, exit) = await Bicep("orchestration", "build", path, "--stdout");
+        exit.Should().Be(1, stderr);
+        stderr.Should().Contain("regional-rollout").And.Contain("groups");
+    }
+
+    [TestMethod]
+    [DataRow("settings: { ports: [1, 2], kind: 'blue' }", null)]
+    [DataRow("settings: { ports: [], kind: 'green', note: null }", null)]
+    [DataRow("settings: { ports: [1, 'bad'], kind: 'blue' }", "settings.ports[1]")]
+    [DataRow("settings: { ports: [1], kind: 'other' }", "settings.kind")]
+    [DataRow("settings: { kind: 'blue' }", "settings.ports")]
+    [DataRow("settings: null", "settings")]
+    [DataRow("settings: []", "settings")]
+    [DataRow("", "settings")]
+    public async Task Resolved_configuration_checks_nested_types(string values, string? error)
+    {
+        var dir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            component app './app.bicepparam' = { region: 'eastus' }
+            """, firstParty: false);
+        File.WriteAllText(Path.Combine(dir, "app.bicepparam"), """
+            type Settings = { ports: int[], kind: 'blue' | 'green', note: string? }
+            var cfg = config<{ settings: Settings }>()
+            using './app.bicep' with { mode: 'deployment', scope: '/' }
+            """);
+        var path = Path.Combine(dir, "main.bicepparam");
+        File.WriteAllText(path, "using './main.bicep'\n" + (values.Length == 0 ? "" : $"config base = {{ labels: {{}}, values: {{ {values} }} }}"));
+        var (_, stderr, exit) = await Bicep("orchestration", "build", path, "--stdout");
+        exit.Should().Be(error is null ? 0 : 1, stderr);
+        if (error is not null)
+        {
+            stderr.Should().Contain("component 'app'").And.Contain(error).And.NotContain("'bad'");
+        }
+    }
+
+    [TestMethod]
+    [DataRow("'standard'", null)]
+    [DataRow("42", "tier")]
+    public async Task Resolved_configuration_uses_explicit_labels_instead_of_local_labels(string tier, string? error)
+    {
+        var dir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            component app './app.bicepparam' = { labels: { region: 'east' } }
+            """, firstParty: false);
+        File.WriteAllText(Path.Combine(dir, "app.bicepparam"), """
+            var peer = config<{ tier: string }>({ region: 'west' })
+            using './app.bicep' with { mode: 'deployment', scope: '/' }
+            """);
+        var path = Path.Combine(dir, "main.bicepparam");
+        File.WriteAllText(path, $$"""
+            using './main.bicep'
+            config east = { labels: { region: 'east' }, values: { tier: 'local' } }
+            config west = { labels: { region: 'west' }, values: { tier: {{tier}} } }
+            """);
+        var (_, stderr, exit) = await Bicep("orchestration", "build", path, "--stdout");
+        exit.Should().Be(error is null ? 0 : 1, stderr);
+        if (error is not null)
+        {
+            stderr.Should().Contain("component 'app'").And.Contain(error).And.Contain("string");
+        }
+    }
+
+    [TestMethod]
+    [DataRow("cfg.target.subscription", true, null)]
+    [DataRow("true ? cfg.target.subscription : cfg.typo", true, null)]
+    [DataRow("cfg.?missing ?? cfg.target.subscription", true, null)]
+    [DataRow("externalInput('example.subscription')", true, null)]
+    [DataRow("cfg.target.typo", true, "target.typo")]
+    [DataRow("cfg['missing']", true, "missing")]
+    [DataRow("cfg.target.typo", false, null)]
+    public async Task Deployment_scope_checks_untyped_config_paths(string access, bool firstParty, string? error)
+    {
+        var dir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            component app './app.bicepparam' = { region: 'eastus' }
+            """, firstParty);
+        File.WriteAllText(Path.Combine(dir, "app.bicepparam"), $$$"""
+            var cfg = sys.config()
+            using './app.bicep' with {
+              mode: 'deployment'
+              scope: '/subscriptions/${{{{access}}}}'
+            }
+            """);
+        var path = Path.Combine(dir, "main.bicepparam");
+        File.WriteAllText(path, """
+            using './main.bicep'
+            config base = { labels: {}, values: { target: { subscription: '11111111-1111-1111-1111-111111111111' } } }
+            """);
+        var (_, stderr, exit) = await Bicep("orchestration", "build", path, "--stdout");
+        exit.Should().Be(error is null ? 0 : 1, stderr);
+        if (error is not null)
+        {
+            stderr.Should().Contain("stack-deployment").And.Contain("app").And.Contain(error);
         }
     }
 
@@ -616,7 +736,10 @@ public class BuildOrchestrationCommandTests : TestBase
               }]
             }
             rule regional 'StagedRollout' = {
-              groups: [{ selector: (s) => s.labels.region == 'east' }]
+              groups: [
+                { selector: (s) => s.labels.region == 'east' }
+                { selector: (s) => s.labels.region == 'west' }
+              ]
             }
             """);
         var path = Path.Combine(dir, "main.bicepparam");

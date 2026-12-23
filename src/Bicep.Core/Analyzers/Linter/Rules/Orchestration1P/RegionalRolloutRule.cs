@@ -17,31 +17,52 @@ public sealed class RegionalRolloutRule : LinterRuleBase
 
     public override IEnumerable<IDiagnostic> AnalyzeInternal(SemanticModel model, DiagnosticLevel diagnosticLevel)
     {
-        if (!model.Features.Orchestration1pEnabled || TryGetTopology(model) is not { Graph: { } graph, Groups: { Count: > 0 } groups } topology)
+        if (!model.Features.Orchestration1pEnabled || TryGetTopology(model) is not { Graph: { } graph, Groups: not null } topology)
         {
+            yield break;
+        }
+
+        if (topology.Groups is not JArray groups)
+        {
+            yield return CreateDiagnostic(diagnosticLevel, topology.StageInput.Span, CoreResources.RegionalRolloutInvalidGroups);
             yield break;
         }
 
         var regional = graph.Regional;
-        var assignments = GetAssignments(groups, regional);
-        if (assignments.Count == 0)
+        var assignments = new Dictionary<string, long>(StringComparer.Ordinal);
+        var firstStage = new Dictionary<string, int>(StringComparer.Ordinal);
+        var overlaps = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < groups.Count; i++)
         {
-            yield break;
+            if (groups[i] is not JObject group || !TryGetMatches(group, regional, out var matches))
+            {
+                yield return CreateDiagnostic(diagnosticLevel, topology.StageInput.Span, CoreResources.RegionalRolloutInvalidGroups);
+                yield break;
+            }
+            var order = group["order"] is JValue { Type: JTokenType.Integer } number &&
+                int.TryParse(number.ToString(), out var explicitOrder) ? explicitOrder : i;
+            foreach (var stack in regional.Where(stack => matches.Contains(stack.Name)))
+            {
+                if (firstStage.TryAdd(stack.Name, i))
+                {
+                    assignments.Add(stack.Name, order);
+                }
+                else if (overlaps.Add(stack.Name))
+                {
+                    yield return CreateDiagnostic(diagnosticLevel, topology.StageInput.Span,
+                        string.Format(CoreResources.RegionalRolloutOverlap, stack.Name, firstStage[stack.Name], i));
+                }
+            }
         }
 
-        // Unassigned prerequisites inherit the earliest wave that needs them.
-        var finalWave = assignments.Values.Max() + 1;
-        var explicitAssignments = assignments.Keys.ToHashSet(StringComparer.Ordinal);
-        foreach (var stack in regional.AsEnumerable().Reverse())
+        foreach (var stack in regional.Where(stack => !assignments.ContainsKey(stack.Name)))
         {
-            if (!assignments.TryGetValue(stack.Name, out var order))
-            {
-                continue;
-            }
-            foreach (var dependency in stack.Dependencies.Where(d => !explicitAssignments.Contains(d)))
-            {
-                assignments[dependency] = Math.Min(order, assignments.GetValueOrDefault(dependency, finalWave));
-            }
+            yield return CreateDiagnostic(diagnosticLevel, topology.StageInput.Span,
+                string.Format(CoreResources.RegionalRolloutUnmatched, stack.Name));
+        }
+        if (assignments.Count != regional.Length || overlaps.Count > 0)
+        {
+            yield break;
         }
 
         // A dependent cannot run earlier than any of its prerequisites.
@@ -49,7 +70,7 @@ public sealed class RegionalRolloutRule : LinterRuleBase
         var reported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var stack in regional)
         {
-            var order = assignments.GetValueOrDefault(stack.Name, finalWave);
+            var order = assignments[stack.Name];
             foreach (var dependency in stack.Dependencies)
             {
                 order = Math.Max(order, assignments[dependency]);
@@ -65,70 +86,46 @@ public sealed class RegionalRolloutRule : LinterRuleBase
         }
     }
 
-    private static Dictionary<string, long> GetAssignments(JArray groups, IReadOnlyList<Instance> regional)
+    private static bool TryGetMatches(JObject group, IReadOnlyList<Instance> regional, out HashSet<string> matches)
     {
-        var byName = new Dictionary<string, long>(StringComparer.Ordinal);
-        var byRegion = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-        var byLabels = new Dictionary<string, long>(StringComparer.Ordinal);
-        for (var i = 0; i < groups.Count; i++)
+        matches = new(StringComparer.Ordinal);
+        if (group["selector"] is JArray selected)
         {
-            if (groups[i] is not JObject group)
+            // A lambda selects instances, not every component in each selected region.
+            foreach (var item in selected)
             {
-                continue;
-            }
-            var order = group["order"] is JValue { Type: JTokenType.Integer } number &&
-                int.TryParse(number.ToString(), out var explicitOrder) ? explicitOrder : i;
-            if (group["selector"] is JArray matches)
-            {
-                foreach (var match in matches.OfType<JObject>())
+                if (item is not JObject obj || obj["name"] is not JValue { Value: string name })
                 {
-                    if (match["name"]?.Value<string>() is { } name && match["region"]?.Value<string>() is { } region)
-                    {
-                        byName.TryAdd(name, order);
-                        byRegion.TryAdd(region, order);
-                    }
+                    return false;
                 }
-                continue;
+                matches.Add(name);
             }
-            if (group["stacks"] is JArray stacks)
-            {
-                foreach (var name in stacks.OfType<JValue>().Select(v => v.Value).OfType<string>())
-                {
-                    byName.TryAdd(name, order);
-                }
-            }
-            if (group["regions"] is JArray regions)
-            {
-                foreach (var region in regions.OfType<JValue>().Select(v => v.Value).OfType<string>())
-                {
-                    byRegion.TryAdd(region, order);
-                }
-            }
-            if (group["selector"] is JObject selector)
-            {
-                var filters = selector.Properties().Select(p => (p.Name, Values: GetStrings(p.Value)))
-                    .Where(p => p.Values.Count > 0).ToArray();
-                foreach (var stack in regional)
-                {
-                    if (filters.Length > 0 && filters.All(p => stack.Labels?[p.Name] is JValue { Value: string value } && p.Values.Contains(value)))
-                    {
-                        byLabels.TryAdd(stack.Name, order);
-                    }
-                }
-            }
+            return true;
         }
-
-        var result = new Dictionary<string, long>(StringComparer.Ordinal);
-        foreach (var stack in regional)
+        if (group["selector"] is JObject selector)
         {
-            if (byName.TryGetValue(stack.Name, out var order) ||
-                (stack.Region is { } region && byRegion.TryGetValue(region, out order)) ||
-                byLabels.TryGetValue(stack.Name, out order))
+            var filters = selector.Properties().Select(p => (p.Name, Values: GetStrings(p.Value))).ToArray();
+            if (filters.Length == 0 || filters.Any(p => p.Values.Count == 0))
             {
-                result.Add(stack.Name, order);
+                return false;
             }
+            matches.UnionWith(regional.Where(stack => filters.All(p =>
+                stack.Labels?[p.Name] is JValue { Value: string value } && p.Values.Contains(value))).Select(s => s.Name));
         }
-        return result;
+        else if (group["selector"] is not null || (group["stacks"] is not JArray && group["regions"] is not JArray))
+        {
+            return false;
+        }
+        if (group["stacks"] is JArray stacks)
+        {
+            matches.UnionWith(GetStrings(stacks));
+        }
+        if (group["regions"] is JArray regions)
+        {
+            var names = GetStrings(regions).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            matches.UnionWith(regional.Where(s => s.Region is { } region && names.Contains(region)).Select(s => s.Name));
+        }
+        return true;
     }
 
     private static HashSet<string> GetStrings(JToken token) =>

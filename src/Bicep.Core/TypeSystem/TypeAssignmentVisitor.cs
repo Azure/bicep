@@ -487,6 +487,11 @@ namespace Bicep.Core.TypeSystem
                     return singleDeclaredType;
                 }
 
+                if (syntax.TryGetBody()?.TryGetPropertyByName("requires") is { } requires)
+                {
+                    ValidateComponentDependencies(requires.Value, diagnostics);
+                }
+
                 if (this.binder.GetSymbolInfo(syntax) is StackSymbol symbol && symbol.TryGetSemanticModel().IsSuccess(out var linkedModel, out var _))
                 {
                     if (linkedModel.HasErrors())
@@ -509,6 +514,35 @@ namespace Bicep.Core.TypeSystem
 
                 return TypeValidator.NarrowTypeAndCollectDiagnostics(typeManager, binder, this.parsingErrorLookup, diagnostics, syntax.Value, declaredType);
             });
+
+        private void ValidateComponentDependencies(SyntaxBase value, IDiagnosticWriter diagnostics)
+        {
+            if (SyntaxHelper.UnwrapParentheses(value) is not ArraySyntax array)
+            {
+                diagnostics.Write(DiagnosticBuilder.ForPosition(value).InvalidComponentDependency());
+                return;
+            }
+
+            foreach (var child in array.Children)
+            {
+                if (child is SpreadExpressionSyntax)
+                {
+                    diagnostics.Write(DiagnosticBuilder.ForPosition(child).InvalidComponentDependency());
+                }
+                else if (child is ArrayItemSyntax item)
+                {
+                    var reference = SyntaxHelper.UnwrapParentheses(item.Value);
+                    if (reference is ArrayAccessSyntax index)
+                    {
+                        reference = SyntaxHelper.UnwrapParentheses(index.BaseExpression);
+                    }
+                    if (binder.GetSymbolInfo(reference) is not (StackSymbol or ErrorSymbol))
+                    {
+                        diagnostics.Write(DiagnosticBuilder.ForPosition(item.Value).InvalidComponentDependency());
+                    }
+                }
+            }
+        }
 
         private void ValidateStackLabelContracts(
             StackDeclarationSyntax syntax,

@@ -23,6 +23,25 @@ public class OrchestrationTests : TestBase
         .WithFeatureOverrides(BicepTestConstants.FeatureOverrides with { OrchestrationEnabled = true });
 
     [TestMethod]
+    [DataRow("['secrets']")]
+    [DataRow("[secrets, 'absent']")]
+    [DataRow("'secrets'")]
+    [DataRow("[{ name: 'secrets' }]")]
+    public void Requires_rejects_non_component_references(string requires)
+    {
+        var result = CompilationHelper.Compile(
+            ServicesWithOrchestration,
+            ("app.bicepparam", "using none"),
+            ("main.bicep", $$"""
+                targetScope = 'orchestrator'
+                component secrets './app.bicepparam' = {}
+                component app './app.bicepparam' = { requires: {{requires}} }
+                """));
+
+        result.Diagnostics.Should().Contain(d => d.Code == "BCP491" && d.Message.Contains("component reference"));
+    }
+
+    [TestMethod]
     public void Orchestration_declarations_bind_symbols_and_resolve_stack_param_files()
     {
         var result = CompilationHelper.Compile(

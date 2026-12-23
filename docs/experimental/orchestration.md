@@ -18,6 +18,10 @@ targetScope = 'orchestrator'
 
 Orchestrator files cannot declare ordinary `resource`, `module`, or `output` declarations. Parameters, variables, and types remain available. Existing target scopes are unchanged, whether or not orchestration is enabled.
 
+Use an array of symbolic component references for dependencies, for example `requires: [database, sites[0]::app]`. Quoted names like `requires: ['database']` are not references and produce BCP491. A valid reference to a filtered-out instance does not create an edge.
+
+`bicep orchestration build` checks resolved `config<T>()` values for active components, including nested required properties, array elements, unions and nullability. Errors identify the instance and property path, for example `settings.ports[1]`. An explicit literal label set in `config<T>({ region: 'west' })` selects that configuration instead of the component's own. Lookups whose labels are not statically known are deferred.
+
 ## First-party orchestration
 
 To enable additional orchestration linter checks, set both flags in `bicepconfig.json`:
@@ -41,15 +45,15 @@ The `stack-region` rule checks an explicit `region` or, when omitted, the effect
 
 The rule checks unconditional declarations for missing or blank literal regions in the orchestration file. Build the orchestration with a parameter file to check loop instances and conditions. The linter defers checks it cannot evaluate.
 
-The `stack-deployment` rule requires each active component's parameter file to use `using ... with` with `mode: 'deployment'` or `mode: 'stack'`. Enable `deployCommands` for these parameter files. The rule checks both modes for a tenant, management group, subscription or resource group scope. Deployment-stack names, when provided, must be unique across active stacks, ignoring case. Scopes and names can vary by region. Build with the orchestration parameter file to check values derived from configuration layers. The rule defers unresolved properties independently.
+The `stack-deployment` rule requires each active component's parameter file to use `using ... with` with `mode: 'deployment'` or `mode: 'stack'`. Enable `deployCommands` for these parameter files. The rule checks both modes for a tenant, management group, subscription or resource group scope. Deployment-stack names, when provided, must be unique across active stacks, ignoring case. Scopes and names can vary by region. Build with the orchestration parameter file to check values derived from configuration layers. A missing property on a known configuration path used in the scope is an error even for untyped `sys.config()`. External inputs that are not yet available remain deferred.
 
 The `stack-dependencies` rule checks active components even without a `StagedRollout`. A dependency on a whole collection (even one instance) or on another region starts the post-regional phase. Its dependents also run in that phase. An indexed dependency in the same region does not by itself start a new phase.
 
 All post-regional components must target one region. Instances of a single declaration must run in the same phase and require the same set of declarations within it. For example, `app[0]` can require `database[0]` while `app[1]` requires `database[1]`. If only the second database is skipped, the apps no longer have matching prerequisites.
 
-The `regional-rollout` rule checks the **effective waves** of a `StagedRollout`. All regional components in a region must run in one wave. For example, scheduling the East US database in wave 0 and its app in wave 1 splits East US. Selecting just the app is fine if its database rolls out in the same wave. Overlapping selectors are also fine when the resulting schedule keeps each region together.
+The `regional-rollout` rule requires each active regional component to match exactly one stage of an enabled unscoped `StagedRollout`. A stage may be empty. Post-regional components are excluded. A selector matching East US followed by one matching every region selects East US twice; exclude East US from the second selector. These coverage checks do not apply without `orchestration1p`.
 
-Explicit component matches take precedence over region and label matches. The first match at each priority wins. Unassigned prerequisites move into the earliest wave that needs them, and dependents wait for their prerequisites. Components that depend on a whole collection or on another region, and their dependents, can run later in the same location.
+The rule then checks the **effective waves** after delaying dependents until their prerequisites can run. All regional components in a region must run in one wave. For example, scheduling the East US database in wave 0 and its app in wave 1 splits East US. Groups with the same order share a wave, but a component still cannot match both groups.
 
 The editor schema accepts only `error` for these rules. The compiler uses the standard linter settings and suppression behavior.
 

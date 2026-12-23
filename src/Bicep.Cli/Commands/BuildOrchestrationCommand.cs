@@ -16,6 +16,8 @@ using Bicep.Core.Semantics;
 using Bicep.Core.Syntax;
 using Bicep.Core.Text;
 using Bicep.Core.TypeSystem;
+using Bicep.Core.TypeSystem.Types;
+using Bicep.Core.Utils.Snapshots;
 using Bicep.IO.Abstraction;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -87,15 +89,9 @@ public class BuildOrchestrationCommand(
         string parameters,
         ILogger logger)
     {
-        var layers = Bicep.Core.Utils.Snapshots.OrchestrationConfigResolver.ParseLayersFromParametersJson(parameters);
-        if (layers.IsEmpty)
-        {
-            return;
-        }
-
-
+        var layers = OrchestrationConfigResolver.ParseLayersFromParametersJson(parameters);
         // Collect config<T>() structural contracts per stack symbolic base name from each stack's .bicepparam semantic model.
-        var contractsByStack = new Dictionary<string, List<Bicep.Core.TypeSystem.Types.ObjectType>>(StringComparer.Ordinal);
+        var contractsByStack = new Dictionary<string, List<(ObjectType Type, IReadOnlyDictionary<string, string>? Labels)>>(StringComparer.Ordinal);
         var referencedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (compilation.GetEntrypointSemanticModel().Root.TryGetBicepFileSemanticModelViaUsing().IsSuccess(out var model, out _) &&
             model is SemanticModel orchestration)
@@ -113,17 +109,28 @@ public class BuildOrchestrationCommand(
 
                 foreach (var call in configCalls)
                 {
-                    if (stackParamsModel.GetTypeInfo(call) is Bicep.Core.TypeSystem.Types.ObjectType objType)
+                    if (stackParamsModel.GetTypeInfo(call) is ObjectType objType)
                     {
                         if (!contractsByStack.TryGetValue(stack.SymbolicName, out var list))
                         {
                             contractsByStack[stack.SymbolicName] = list = [];
                         }
 
-                        list.Add(objType);
                         foreach (var propName in objType.Properties.Keys)
                         {
                             referencedKeys.Add(propName);
+                        }
+
+                        if (call.Arguments.IsEmpty)
+                        {
+                            list.Add((objType, null));
+                        }
+                        else if (stackParamsModel.GetTypeInfo(call.Arguments[0].Expression) is ObjectType labels &&
+                            TypeHelper.IsLiteralType(labels) && labels.Properties.Values.All(p => p.TypeReference.Type is StringLiteralType))
+                        {
+                            // A deferred cross-scope lookup cannot be checked against the local component's values.
+                            list.Add((objType, labels.Properties.ToDictionary(p => p.Key,
+                                p => ((StringLiteralType)p.Value.TypeReference.Type).RawStringValue, StringComparer.OrdinalIgnoreCase)));
                         }
                     }
                 }
@@ -134,9 +141,9 @@ public class BuildOrchestrationCommand(
         {
             var stackName = resource.Name;
             var labelsObj = resource.Value["body"]?["labels"] as JObject;
-            var targetLabels = Bicep.Core.Utils.Snapshots.OrchestrationConfigResolver.ParseLabels(labelsObj);
+            var targetLabels = OrchestrationConfigResolver.ParseLabels(labelsObj);
 
-            var resolved = Bicep.Core.Utils.Snapshots.OrchestrationConfigResolver.Resolve(
+            var resolved = OrchestrationConfigResolver.Resolve(
                 layers,
                 namespaceName: string.Empty,
                 targetLabels,
@@ -145,16 +152,12 @@ public class BuildOrchestrationCommand(
             var baseName = resource.Value.Value<string>("declaration") ?? stackName;
             if (contractsByStack.TryGetValue(baseName, out var contracts))
             {
-                foreach (var contract in contracts)
+                foreach (var (contract, labels) in contracts)
                 {
-                    foreach (var (propName, prop) in contract.Properties)
+                    var values = labels is null ? resolved : OrchestrationConfigResolver.Resolve(layers, "", labels, $"component '{stackName}'");
+                    if (GetConfigError(values, contract, "") is { } error)
                     {
-                        if (prop.Flags.HasFlag(Bicep.Core.TypeSystem.Types.TypePropertyFlags.Required) &&
-                            resolved.Property(propName, StringComparison.OrdinalIgnoreCase) is null)
-                        {
-                            throw new CommandLineException(
-                                $"Configuration for component '{stackName}' is missing required property '{propName}' (required by '{contract.Name}').");
-                        }
+                        throw new CommandLineException($"Configuration for component '{stackName}' {error}");
                     }
                 }
             }
@@ -162,13 +165,78 @@ public class BuildOrchestrationCommand(
 
         if (referencedKeys.Count > 0)
         {
-            var definedKeys = Bicep.Core.Utils.Snapshots.OrchestrationConfigResolver.CollectAllTopLevelKeys(layers);
+            var definedKeys = OrchestrationConfigResolver.CollectAllTopLevelKeys(layers);
             var unused = definedKeys.Where(k => !referencedKeys.Contains(k)).Order(StringComparer.Ordinal).ToArray();
             if (unused.Length > 0)
             {
                 logger.LogWarning("Unused configuration key(s) not referenced by any component config<T>() contract: {Keys}", string.Join(", ", unused));
             }
         }
+    }
+
+    private static string? GetConfigError(JToken value, TypeSymbol expected, string path)
+    {
+        if (value.Type != JTokenType.Null)
+        {
+            expected = TypeHelper.TryRemoveNullability(expected) ?? expected;
+        }
+
+        switch (expected)
+        {
+            case AnyType:
+                return null;
+            case UnionType union:
+                if (union.Members.Any(member => GetConfigError(value, member.Type, path) is null))
+                {
+                    return null;
+                }
+                break;
+            case DiscriminatedObjectType choice when value is JObject obj:
+                var discriminator = obj.GetValue(choice.DiscriminatorKey, StringComparison.OrdinalIgnoreCase);
+                if (discriminator is not null && TypeHelper.TryCreateTypeLiteral(discriminator) is StringLiteralType key &&
+                    choice.UnionMembersByKey.TryGetValue(key.Name, out var member))
+                {
+                    return GetConfigError(value, member, path);
+                }
+                return $"requires '{path}.{choice.DiscriminatorKey}' to be of type '{choice.DiscriminatorKeysUnionType.Name}'.";
+            case ObjectType type when value is JObject obj:
+                foreach (var (name, property) in type.Properties)
+                {
+                    var childPath = path.Length == 0 ? name : $"{path}.{name}";
+                    if (obj.GetValue(name, StringComparison.OrdinalIgnoreCase) is { } child)
+                    {
+                        if (GetConfigError(child, property.TypeReference.Type, childPath) is { } error)
+                        {
+                            return error;
+                        }
+                    }
+                    else if (TypeHelper.IsRequired(property))
+                    {
+                        return $"is missing required property '{childPath}' of type '{property.TypeReference.Type.Name}'.";
+                    }
+                }
+                return null;
+            case TupleType tuple when value is JArray items && items.Count != tuple.Items.Length:
+                return $"requires {tuple.Items.Length} items at '{path}', but received {items.Count}.";
+            case ArrayType array when value is JArray items:
+                for (var i = 0; i < items.Count; i++)
+                {
+                    var itemType = array is TupleType fixedArray ? fixedArray.Items[i] : array.Item;
+                    if (GetConfigError(items[i], itemType.Type, $"{path}[{i}]") is { } error)
+                    {
+                        return error;
+                    }
+                }
+                return null;
+            default:
+                if (value is JValue && TypeHelper.TryCreateTypeLiteral(value) is { } actual && TypeValidator.AreTypesAssignable(actual, expected))
+                {
+                    return null;
+                }
+                break;
+        }
+
+        return $"requires '{path}' to be of type '{expected.Name}', but received {value.Type}.";
     }
 
     private static IEnumerable<JProperty> Components(JObject scope) =>

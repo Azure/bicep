@@ -660,6 +660,15 @@
   <data name="RegionalRolloutDescription" xml:space="preserve">
     <value>First-party orchestration requires all regional components in a region to share one rollout wave.</value>
   </data>
+  <data name="RegionalRolloutInvalidGroups" xml:space="preserve">
+    <value>StagedRollout requires a 'groups' array with a selector, stacks or regions for each stage.</value>
+  </data>
+  <data name="RegionalRolloutUnmatched" xml:space="preserve">
+    <value>Regional component '{0}' does not match any stage. Adjust the rollout groups to select it exactly once.</value>
+  </data>
+  <data name="RegionalRolloutOverlap" xml:space="preserve">
+    <value>Regional component '{0}' matches multiple stages (groups at indices {1} and {2}). Adjust the selectors to select it exactly once.</value>
+  </data>
   <data name="RegionalRolloutSplit" xml:space="preserve">
     <value>Components '{0}' and '{1}' in region '{2}' are scheduled in different waves. Adjust the stage selectors or order to keep the region together.</value>
   </data>
@@ -680,6 +689,9 @@
   </data>
   <data name="StackDeploymentMode" xml:space="preserve">
     <value>Component '{0}' requires a 'using ... with' configuration with mode 'deployment' or 'stack' in its parameter file.</value>
+  </data>
+  <data name="StackDeploymentMissingConfig" xml:space="preserve">
+    <value>Component '{0}' cannot resolve its deployment scope because configuration property '{1}' is missing.</value>
   </data>
   <data name="StackDeploymentScope" xml:space="preserve">
     <value>Component '{0}' requires a valid Azure deployment scope.</value>
