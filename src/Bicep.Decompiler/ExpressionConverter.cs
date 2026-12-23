@@ -148,7 +148,7 @@ internal sealed class ExpressionConverter
                     var count = TemplateHelpers.AssertRequiredProperty(copyProperty, "count", "The copy object is missing a \"count\" property");
                     var input = TemplateHelpers.AssertRequiredProperty(copyProperty, "input", "The copy object is missing a \"input\" property");
 
-                    var objectVal = ProcessNamedCopySyntax(input, TemplateConversionContext.PropertyCopyLoopIndexVar, input => ParseJToken(input), count, name);
+                    var objectVal = ProcessPropertyCopySyntax(input, count, name);
 
                     properties.Add(SyntaxFactory.CreateObjectProperty(name, objectVal));
                 }
@@ -172,6 +172,22 @@ internal sealed class ExpressionConverter
         }
 
         return SyntaxFactory.CreateObject(properties);
+    }
+
+    private SyntaxBase ProcessPropertyCopySyntax(JToken input, JToken count, string name)
+    {
+        var useForExpression = context.AllowPropertyLoops;
+        var indexIdentifier = context.GetPropertyCopyLoopIndexName();
+        var forSyntax = ProcessNamedCopySyntax(
+            input,
+            indexIdentifier,
+            input => context.WithoutPropertyLoops(() => ParseJToken(input)),
+            count,
+            name);
+
+        return useForExpression
+            ? forSyntax
+            : SyntaxFactory.CreateFunctionCall("map", forSyntax.Expression, SyntaxFactory.CreateLambdaSyntax([indexIdentifier], forSyntax.Body));
     }
 
     /// <summary>

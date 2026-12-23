@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Bicep.Core.UnitTests;
+using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.UnitTests.Utils;
 using Bicep.Decompiler.ArmHelpers;
 using Bicep.Decompiler.Exceptions;
@@ -497,6 +498,57 @@ public class BicepDecompilerTests : TestBase
         var bicepOutput = result.FilesToSave[result.EntrypointUri];
         bicepOutput.Should().Contain("module myDeploy './nested_myDeploy.bicep' = {");
         bicepOutput.Should().Contain("mappedItems: [for item in items: 'prefix-${item}']");
+    }
+
+    [TestMethod] // https://github.com/Azure/bicep/issues/18414
+    public async Task Decompiler_converts_property_copy_to_map_where_for_expressions_are_not_supported()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "variables": {
+            "simple": {
+              "copy": [{ "name": "disks", "count": 5, "input": { "name": "[concat('disk', copyIndex('disks', 1))]", "index": "[copyIndex('disks')]" } }]
+            },
+            "nested": {
+              "copy": [{ "name": "a", "count": 2, "input": {
+                "copy": [{ "name": "b", "count": 3, "input": "[concat(copyIndex('a'), '-', copyIndex('b'))]" }]
+              } }]
+            },
+            "copy": [{ "name": "loop", "count": 2, "input": {
+              "copy": [{ "name": "c", "count": 3, "input": "[concat(copyIndex('loop'), '-', copyIndex('c'))]" }]
+            } }]
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "teststorage",
+              "location": "westus",
+              "kind": "StorageV2",
+              "sku": { "name": "Standard_LRS" },
+              "tags": {
+                "copy": [{ "name": "x", "count": 2, "input": {
+                  "copy": [{ "name": "y", "count": 3, "input": "[concat(copyIndex('x'), '-', copyIndex('y'))]" }]
+                } }]
+              }
+            }
+          ],
+          "outputs": {
+            "result": { "type": "array", "value": ["[variables('simple')]", "[variables('nested')]", "[variables('loop')]"] }
+          }
+        }
+        """);
+
+        var bicepOutput = result.FilesToSave[result.EntrypointUri];
+        bicepOutput.Should().Contain("disks: map(range(0, 5), j => {");
+        bicepOutput.Should().Contain("a: map(range(0, 2), j => {");
+        bicepOutput.Should().Contain("b: map(range(0, 3), j2 => '${j}-${j2}')");
+        bicepOutput.Should().Contain("c: map(range(0, 3), j => '${i}-${j}')");
+        bicepOutput.Should().Contain("for j in range(0, 2): {");
+        bicepOutput.Should().Contain("y: map(range(0, 3), j2 => '${j}-${j2}')");
+        CompilationHelper.Compile(bicepOutput).Should().NotHaveAnyCompilationBlockingDiagnostics();
     }
 
     [TestMethod]
