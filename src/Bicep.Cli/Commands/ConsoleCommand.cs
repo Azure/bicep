@@ -35,6 +35,7 @@ public class ConsoleCommand(
     ClipboardHelper clipboard) : ICommand
 {
     private const string FirstLinePrefix = "> ";
+    private const string Indentation = "  ";
 
     private Rune ReadRune(char firstChar)
         => ReadRune(firstChar, () => Console.ReadKey(intercept: true).KeyChar);
@@ -182,6 +183,7 @@ public class ConsoleCommand(
                 if (rawLine.Equals("help", StringComparison.OrdinalIgnoreCase))
                 {
                     await io.Output.Writer.WriteLineAsync("Enter expressions or 'var name = <expr>'. Multi-line supported until structure closes.");
+                    await io.Output.Writer.WriteLineAsync("Press TAB to complete a name, and TAB or SHIFT+TAB to cycle through the matches.");
                     await io.Output.Writer.WriteLineAsync("Commands: exit, clear");
                     continue;
                 }
@@ -272,6 +274,26 @@ public class ConsoleCommand(
             replEnvironment.HighlightInputLine(GetPrefix(buffer), prevLines, editor.Buffer, editor.Cursor, printPrevLines: false, Console.WindowWidth, previousCursorOffset: 0, editor.Selection));
     }
 
+    /// <summary>
+    /// Starts completing the name before the cursor, or handles a tab that isn't a request for completions.
+    /// </summary>
+    private CompletionCycle? StartCompletion(StringBuilder buffer, LineEditor editor, bool backwards)
+    {
+        editor.ClearSelection();
+
+        var lineBeforeCursor = string.Concat(editor.Buffer.Take(editor.Cursor));
+        if (string.IsNullOrWhiteSpace(lineBeforeCursor))
+        {
+            if (!backwards)
+            {
+                editor.ReplaceBeforeCursor(0, Indentation);
+            }
+            return null;
+        }
+
+        return new(editor, replEnvironment.GetCompletions(buffer.ToString() + lineBeforeCursor));
+    }
+
     private string GetPrefix(StringBuilder buffer)
         => buffer.Length == 0 ? FirstLinePrefix : "";
 
@@ -281,11 +303,17 @@ public class ConsoleCommand(
 
         var editor = new LineEditor();
         var startedWithBufferedInput = Console.KeyAvailable;
+        CompletionCycle? completionCycle = null;
 
         while (true)
         {
             var keyInfo = Console.ReadKey(intercept: true);
             var previousCursorOffset = editor.Buffer.Take(editor.Cursor).Sum(rune => rune.Utf16SequenceLength);
+
+            if (keyInfo.Key != Tab)
+            {
+                completionCycle = null;
+            }
 
             switch ((keyInfo.Modifiers, keyInfo.Key))
             {
@@ -369,6 +397,24 @@ public class ConsoleCommand(
                     await io.Output.Writer.FlushAsync();
                     await io.Output.Writer.WriteAsync("\n");
                     return new(string.Concat(editor.Buffer), startedWithBufferedInput, Console.KeyAvailable);
+
+                // A tab followed by more input was most likely pasted, so keep it as is.
+                case (0, Tab) when completionCycle is null && Console.KeyAvailable:
+                    editor.Insert(new Rune('\t'));
+                    break;
+
+                case (_, Tab):
+                    var backwards = keyInfo.Modifiers.HasFlag(ConsoleModifiers.Shift);
+                    completionCycle ??= StartCompletion(buffer, editor, backwards);
+                    if (backwards)
+                    {
+                        completionCycle?.MovePrevious();
+                    }
+                    else
+                    {
+                        completionCycle?.MoveNext();
+                    }
+                    break;
 
                 case (_, Backspace):
                     editor.Backspace();

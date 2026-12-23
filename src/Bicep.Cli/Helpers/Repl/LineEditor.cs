@@ -116,6 +116,23 @@ public sealed class LineEditor
         Cursor++;
     }
 
+    /// <summary>
+    /// Replaces the given number of runes before the cursor with the text, leaving the cursor after it.
+    /// </summary>
+    public void ReplaceBeforeCursor(int count, string text)
+    {
+        ClearSelection();
+
+        var start = Math.Max(Cursor - count, 0);
+        buffer.RemoveRange(start, Cursor - start);
+        Cursor = start;
+
+        foreach (var rune in text.EnumerateRunes())
+        {
+            Insert(rune);
+        }
+    }
+
     public void Backspace()
     {
         if (DeleteSelection())

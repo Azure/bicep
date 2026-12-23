@@ -38,6 +38,24 @@ public class LineEditorTests
     }
 
     [TestMethod]
+    public void ReplaceBeforeCursor_replaces_text_before_the_cursor_as_a_single_undo_step()
+    {
+        var editor = CreateEditor("a + FO)");
+        editor.MoveLeft();
+        editor.Track();
+
+        editor.ReplaceBeforeCursor(2, "fooBar");
+        editor.Track();
+
+        GetText(editor).Should().Be("a + fooBar)");
+        editor.Cursor.Should().Be(10);
+
+        editor.Undo();
+        GetText(editor).Should().Be("a + FO)");
+        editor.Cursor.Should().Be(6);
+    }
+
+    [TestMethod]
     public void MoveToStart_and_MoveToEnd_move_the_cursor_to_the_line_boundaries()
     {
         var editor = CreateEditor("hello");

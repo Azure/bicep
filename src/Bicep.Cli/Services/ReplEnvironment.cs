@@ -138,6 +138,9 @@ public class ReplEnvironment
         return new(ParseJToken(result.Value), CreateAnnotatedDiagnostics(result.Diagnostics, result.UserText, result.CompiledTextLength));
     }
 
+    public ReplCompletions GetCompletions(string textBeforeCursor)
+        => ReplCompletionProvider.GetCompletions(textBeforeCursor, evaluator.CompileWithDeclarations);
+
     public string? TryGetHistory(bool backwards)
     {
         if (backwards)

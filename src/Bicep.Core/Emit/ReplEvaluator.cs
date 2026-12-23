@@ -48,15 +48,7 @@ public class ReplEvaluator(Func<string, Compilation> compile)
     {
         var declarationName = declaration.Name.IdentifierName;
         var declarationText = declaration.ToString();
-        List<string> workingLines;
-        if (declarationLookup.TryGetValue(declarationName, out var existingText))
-        {
-            workingLines = [.. declarationLines.Where(l => !string.Equals(l, existingText, StringComparison.Ordinal))];
-        }
-        else
-        {
-            workingLines = [.. declarationLines];
-        }
+        var workingLines = GetDeclarationsExcluding(declarationName);
 
         var (_, diagnostics, textLength) = CompileSubmission(workingLines, declarationText);
 
@@ -87,7 +79,31 @@ public class ReplEvaluator(Func<string, Compilation> compile)
         return new(result.Value, result.Diagnostics, userExpression, textLength);
     }
 
+    /// <summary>
+    /// Compiles the given text after the declarations evaluated so far, without evaluating it or changing the session.
+    /// As with evaluation, a declaration replaces any earlier one with the same name.
+    /// </summary>
+    public (SemanticModel Model, int InputOffset) CompileWithDeclarations(string input)
+    {
+        var declaration = new ReplParser(input).Program().Children.OfType<NamedDeclarationSyntax>().LastOrDefault();
+        var (model, textLength) = Compile(declaration is null ? declarationLines : GetDeclarationsExcluding(declaration.Name.IdentifierName), input);
+
+        return (model, textLength - input.Length);
+    }
+
+    private List<string> GetDeclarationsExcluding(string name)
+        => declarationLookup.TryGetValue(name, out var existingText)
+            ? [.. declarationLines.Where(l => !string.Equals(l, existingText, StringComparison.Ordinal))]
+            : [.. declarationLines];
+
     private (SemanticModel Model, List<IDiagnostic> Diagnostics, int TextLength) CompileSubmission(IEnumerable<string> declarations, string submission)
+    {
+        var (model, textLength) = Compile(declarations, submission);
+        var diagnostics = model.GetAllDiagnostics().Where(d => d.Source != DiagnosticSource.CoreLinter).ToList();
+        return (model, diagnostics, textLength);
+    }
+
+    private (SemanticModel Model, int TextLength) Compile(IEnumerable<string> declarations, string submission)
     {
         var sb = new StringBuilder();
         foreach (var declaration in declarations)
@@ -96,8 +112,6 @@ public class ReplEvaluator(Func<string, Compilation> compile)
         }
         sb.Append(submission);
         var content = sb.ToString();
-        var model = compile(content).GetEntrypointSemanticModel();
-        var diagnostics = model.GetAllDiagnostics().Where(d => d.Source != DiagnosticSource.CoreLinter).ToList();
-        return (model, diagnostics, content.Length);
+        return (compile(content).GetEntrypointSemanticModel(), content.Length);
     }
 }
