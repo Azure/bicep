@@ -67,7 +67,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 azureContainerRegistriesProvider,
                 RegistryCatalogMocks.CreateCatalogWithMocks(),
                 settingsProvider,
-                BicepTestConstants.TestRegistryConfiguration);
+                BicepTestConstants.TestRegistryTrustPolicy);
             var completions = await GetAndResolveCompletionItems(sourceFile, completionContext, moduleReferenceCompletionProvider);
 
             completions.Count().Should().Be(4);
@@ -148,7 +148,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 azureContainerRegistriesProvider,
                 RegistryCatalogMocks.CreateCatalogWithMocks(),
                 settingsProvider,
-                BicepTestConstants.TestRegistryConfiguration);
+                BicepTestConstants.TestRegistryTrustPolicy);
             var completions = await GetAndResolveCompletionItems(sourceFile, completionContext, moduleReferenceCompletionProvider);
 
             completions.Count().Should().Be(5);
@@ -215,7 +215,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 azureContainerRegistriesProvider,
                 RegistryCatalogMocks.CreateCatalogWithMocks(),
                 settingsProvider,
-                BicepTestConstants.TestRegistryConfiguration);
+                BicepTestConstants.TestRegistryTrustPolicy);
             var completions = await GetAndResolveCompletionItems(sourceFile, completionContext, moduleReferenceCompletionProvider);
 
             completions.Should().BeEmpty();
@@ -248,7 +248,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 azureContainerRegistriesProvider,
                 catalog,
                 settingsProvider,
-                BicepTestConstants.TestRegistryConfiguration);
+                BicepTestConstants.TestRegistryTrustPolicy);
             var completions = await GetAndResolveCompletionItems(sourceFile, completionContext, moduleReferenceCompletionProvider);
 
             completions.Should().BeEmpty();
@@ -279,7 +279,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 azureContainerRegistriesProvider,
                 RegistryCatalogMocks.CreateCatalogWithMocks(),
                 settingsProvider,
-                BicepTestConstants.TestRegistryConfiguration);
+                BicepTestConstants.TestRegistryTrustPolicy);
             var completions = await GetAndResolveCompletionItems(sourceFile, completionContext, moduleReferenceCompletionProvider);
 
             completions.Should().SatisfyRespectively(
@@ -356,7 +356,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 azureContainerRegistriesProvider,
                 RegistryCatalogMocks.CreateCatalogWithMocks(),
                 settingsProviderMock.Object,
-                BicepTestConstants.TestRegistryConfiguration);
+                BicepTestConstants.TestRegistryTrustPolicy);
             var completions = await GetAndResolveCompletionItems(sourceFile, completionContext, moduleReferenceCompletionProvider);
 
             completions.Should().SatisfyRespectively(
@@ -422,7 +422,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 azureContainerRegistriesProvider.Object,
                 RegistryCatalogMocks.CreateCatalogWithMocks(),
                 settingsProviderMock.Object,
-                BicepTestConstants.TestRegistryConfiguration);
+                BicepTestConstants.TestRegistryTrustPolicy);
             var completions = await GetAndResolveCompletionItems(sourceFile, completionContext, moduleReferenceCompletionProvider);
 
             completions.Should().SatisfyRespectively(
@@ -474,7 +474,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 azureContainerRegistriesProvider.Object,
                 RegistryCatalogMocks.CreateCatalogWithMocks(),
                 settingsProviderMock.Object,
-                BicepTestConstants.TestRegistryConfiguration);
+                BicepTestConstants.TestRegistryTrustPolicy);
             var completions = await GetAndResolveCompletionItems(sourceFile, completionContext, moduleReferenceCompletionProvider);
 
             completions.Should().SatisfyRespectively(
@@ -514,7 +514,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 azureContainerRegistriesProvider,
                 catalog,
                 settingsProvider,
-                BicepTestConstants.TestRegistryConfiguration);
+                BicepTestConstants.TestRegistryTrustPolicy);
             var completions = await GetAndResolveCompletionItems(sourceFile, completionContext, moduleReferenceCompletionProvider);
 
             completions.Should().SatisfyRespectively(
@@ -589,7 +589,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 azureContainerRegistriesProvider,
                 catalog,
                 settingsProvider,
-                BicepTestConstants.TestRegistryConfiguration);
+                BicepTestConstants.TestRegistryTrustPolicy);
             var completions = await GetAndResolveCompletionItems(sourceFile, completionContext, moduleReferenceCompletionProvider);
 
             completions.Should().SatisfyRespectively(
@@ -636,7 +636,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 azureContainerRegistriesProvider,
                 catalog,
                 settingsProvider,
-                BicepTestConstants.TestRegistryConfiguration);
+                BicepTestConstants.TestRegistryTrustPolicy);
             var completions = await GetAndResolveCompletionItems(sourceFile, completionContext, moduleReferenceCompletionProvider);
 
             completions.Should().SatisfyRespectively(
@@ -697,7 +697,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 azureContainerRegistriesProvider,
                 catalog,
                 settingsProvider,
-                BicepTestConstants.TestRegistryConfiguration);
+                BicepTestConstants.TestRegistryTrustPolicy);
             var completions = await GetAndResolveCompletionItems(sourceFile, completionContext, moduleReferenceCompletionProvider);
 
             completions.Should().Contain(c => c.Label == expectedLabel1)
@@ -774,7 +774,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 azureContainerRegistriesProvider,
                 catalog,
                 settingsProvider,
-                BicepTestConstants.TestRegistryConfiguration);
+                BicepTestConstants.TestRegistryTrustPolicy);
             var completions = (await GetAndResolveCompletionItems(sourceFile, completionContext, provider))
                 .OrderBy(c => c.SortText, StringComparer.Ordinal)
                 .ToArray();
@@ -807,7 +807,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 azureContainerRegistriesProvider,
                 catalog,
                 settingsProvider,
-                BicepTestConstants.TestRegistryConfiguration);
+                BicepTestConstants.TestRegistryTrustPolicy);
             var completions = await GetAndResolveCompletionItems(sourceFile, completionContext, moduleReferenceCompletionProvider);
 
             completions.Should().BeEmpty();
@@ -845,7 +845,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 azureContainerRegistriesProvider,
                 RegistryCatalogMocks.CreateCatalogWithMocks(),
                 settingsProvider,
-                BicepTestConstants.TestRegistryConfiguration);
+                BicepTestConstants.TestRegistryTrustPolicy);
             var completions = await GetAndResolveCompletionItems(sourceFile, completionContext, moduleReferenceCompletionProvider);
 
             completions.Should().Contain(
@@ -898,7 +898,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 azureContainerRegistriesProvider,
                 catalog,
                 settingsProvider,
-                BicepTestConstants.TestRegistryConfiguration);
+                BicepTestConstants.TestRegistryTrustPolicy);
             IEnumerable<CompletionItem> completions = await GetAndResolveCompletionItems(sourceFile, completionContext, moduleReferenceCompletionProvider);
 
             completions.Should().SatisfyRespectively(
@@ -954,7 +954,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 azureContainerRegistriesProvider.Object,
                 RegistryCatalogMocks.CreateCatalogWithMocks(),
                 settingsProviderMock.Object,
-                BicepTestConstants.TestRegistryConfiguration);
+                BicepTestConstants.TestRegistryTrustPolicy);
 
             var func = () => moduleReferenceCompletionProvider.GetFilteredCompletions(sourceFile, completionContext, cts.Token);
             await func.Should().ThrowAsync<OperationCanceledException>();
@@ -987,7 +987,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 .Returns(provider.Object);
             catalog.Setup(x => x.TryGetCachedRegistry("example.azurecr.io", useOrasSdk)).Returns(provider.Object);
             var completionProvider = new ModuleReferenceCompletionProvider(
-                azureContainerRegistriesProvider, catalog.Object, settingsProvider, BicepTestConstants.TestRegistryConfiguration);
+                azureContainerRegistriesProvider, catalog.Object, settingsProvider, BicepTestConstants.TestRegistryTrustPolicy);
 
             var completions = (await GetAndResolveCompletionItems(sourceFile, context, completionProvider)).ToArray();
 
@@ -1001,7 +1001,7 @@ namespace Bicep.LangServer.UnitTests.Completions
         private (BicepCompletionContext, BicepSourceFile) GetBicepCompletionContext(
             string inputWithCursors,
             string? bicepConfigFileContents = null,
-            RegistryConfiguration? registryConfiguration = null)
+            RegistryTrustPolicy? registryTrustPolicy = null)
         {
             var documentUri = DocumentUri.FromFileSystemPath("/path/to/main.bicep");
             var (bicepFileContents, cursors) = ParserHelper.GetFileWithCursors(inputWithCursors, '|');
@@ -1020,7 +1020,7 @@ namespace Bicep.LangServer.UnitTests.Completions
                 ? BicepTestConstants.BuiltInOnlyConfigurationManager
                 : BicepTestConstants.GetConfiguration(bicepConfigFileContents).WithStaticConfiguration();
 
-            var bicepCompilationManager = BicepCompilationManagerHelper.CreateCompilationManager(documentUri, bicepFileContents, upsertCompilation: true, configurationManager: configurationManager, registryConfiguration: registryConfiguration);
+            var bicepCompilationManager = BicepCompilationManagerHelper.CreateCompilationManager(documentUri, bicepFileContents, upsertCompilation: true, configurationManager: configurationManager, registryTrustPolicy: registryTrustPolicy);
             var compilation = bicepCompilationManager.GetCompilation(documentUri)!.Compilation;
 
             return (BicepCompletionContext.Create(compilation, cursors[0]), compilation.SourceFileGrouping.EntryPoint);
@@ -1032,12 +1032,12 @@ namespace Bicep.LangServer.UnitTests.Completions
             // Arrange: mock catalog — GetProviderForRegistry should never be called
             var catalogMock = StrictMock.Of<IRegistryModuleCatalog>();
 
-            var (completionContext, sourceFile) = GetBicepCompletionContext("module test 'br:evil.attacker.com/|'", registryConfiguration: new(PermitUntrustedRegistries: false));
+            var (completionContext, sourceFile) = GetBicepCompletionContext("module test 'br:evil.attacker.com/|'", registryTrustPolicy: BicepTestConstants.BuiltInRegistryTrustPolicy);
             var provider = new ModuleReferenceCompletionProvider(
                 azureContainerRegistriesProvider,
                 catalogMock.Object,
                 settingsProvider,
-                new RegistryConfiguration(PermitUntrustedRegistries: false));
+                BicepTestConstants.BuiltInRegistryTrustPolicy);
 
             // Act
             var completions = await provider.GetFilteredCompletions(sourceFile, completionContext, CancellationToken.None);
@@ -1060,12 +1060,12 @@ namespace Bicep.LangServer.UnitTests.Completions
                     [("bicep/mymodule", "desc", null, [])]));
 
             var (completionContext, sourceFile) = GetBicepCompletionContext(
-                "module test 'br:contoso.azurecr.io/|'", registryConfiguration: new(PermitUntrustedRegistries: false));
+                "module test 'br:contoso.azurecr.io/|'", registryTrustPolicy: BicepTestConstants.BuiltInRegistryTrustPolicy);
             var provider = new ModuleReferenceCompletionProvider(
                 azureContainerRegistriesProvider,
                 catalog,
                 settingsProvider,
-                new RegistryConfiguration(PermitUntrustedRegistries: false));
+                BicepTestConstants.BuiltInRegistryTrustPolicy);
 
             // Act
             var completions = await provider.GetFilteredCompletions(sourceFile, completionContext, CancellationToken.None);
@@ -1081,12 +1081,12 @@ namespace Bicep.LangServer.UnitTests.Completions
             var catalogMock = StrictMock.Of<IRegistryModuleCatalog>();
 
             var (completionContext, sourceFile) = GetBicepCompletionContext(
-                "module test 'br:evil.attacker.com/some/module:|'", registryConfiguration: new(PermitUntrustedRegistries: false));
+                "module test 'br:evil.attacker.com/some/module:|'", registryTrustPolicy: BicepTestConstants.BuiltInRegistryTrustPolicy);
             var provider = new ModuleReferenceCompletionProvider(
                 azureContainerRegistriesProvider,
                 catalogMock.Object,
                 settingsProvider,
-                new RegistryConfiguration(PermitUntrustedRegistries: false));
+                BicepTestConstants.BuiltInRegistryTrustPolicy);
 
             // Act
             var completions = await provider.GetFilteredCompletions(sourceFile, completionContext, CancellationToken.None);
@@ -1118,12 +1118,12 @@ namespace Bicep.LangServer.UnitTests.Completions
             var catalogMock = StrictMock.Of<IRegistryModuleCatalog>();
 
             var (completionContext, sourceFile) = GetBicepCompletionContext(
-                "module test 'br/evil:|'", bicepConfig, registryConfiguration: new(PermitUntrustedRegistries: false));
+                "module test 'br/evil:|'", bicepConfig, registryTrustPolicy: BicepTestConstants.BuiltInRegistryTrustPolicy);
             var provider = new ModuleReferenceCompletionProvider(
                 azureContainerRegistriesProvider,
                 catalogMock.Object,
                 settingsProvider,
-                new RegistryConfiguration(PermitUntrustedRegistries: false));
+                BicepTestConstants.BuiltInRegistryTrustPolicy);
 
             // Act
             var completions = await provider.GetFilteredCompletions(sourceFile, completionContext, CancellationToken.None);

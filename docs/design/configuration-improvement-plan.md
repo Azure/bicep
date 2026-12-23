@@ -335,7 +335,7 @@ No behavior change. Larger than the others, but most of the files outside `Confi
 1. Turn each section into a `sealed record` that keeps today's methods (3.5). Delete `ConfigurationSection<T>`, `IWritableConfigurationSection`, and the section interfaces except `IBicepCloudConfiguration`.
 2. Make `BicepConfiguration` a `sealed record`. Move `With(...)` into `Bicep.Testing` as a thin wrapper over `with`, so the 25 test files that call it don't change.
 3. Add `BicepConfigurationJsonContext` (source-generated) and replace `ToNonNullObject` and the IL2026 suppressions in configuration code. `ToUtf8Json` serializes through it.
-4. Remove the casts in `ModuleReferenceCompletionProvider`, `CloudConfigurationTrustPolicy`, `BicepConfigurationManager` and the test helpers.
+4. Remove the casts in `ModuleReferenceCompletionProvider`, `CloudTrustPolicy`, `BicepConfigurationManager` and the test helpers.
 5. Defaults: the built-in `bicepconfig.json` is the only source. Remove the defaults written into C# records (documentation example sources, `DocumentationOutput.File`) and the `TryGetProperty` fallbacks in `Bind`; binding always runs over a merge that includes the built-in config.
 6. Extend `BicepConfigSchemaTests`: every default in the built-in config equals the schema's `default` for that property, and every bound property appears in the schema.
 
@@ -366,7 +366,7 @@ Tests: existing `FeatureProvider` and `BicepConfigSchemaTests`; each warning; a 
 No behavior change.
 
 1. Parse extension entries into `ExtensionSource` when binding. `IsSysOrBuiltIn`, `TryGetExtensionSource` and `ArtifactReferenceText` switch on the variant instead of checking strings.
-2. Parse cloud profile URIs when binding. `CloudConfigurationTrustPolicy.CreateBuiltInPairs` reads the `Uri`s. `CloudConfiguration` equality covers every field.
+2. Parse cloud profile URIs when binding. `CloudTrustPolicy.CreateBuiltInPairs` reads the `Uri`s. `CloudConfiguration` equality covers every field.
 
 Tests: unit tests for each `ExtensionSource` kind and for cloud parsing; existing extension and trust-policy tests.
 
@@ -426,9 +426,7 @@ Tests:
   - **One diagnostic per destination.** A config error is shown in two places: on the config file in the editor, and on every `.bicep` file that uses it. The `.bicep` copy is the only one the CLI, JSON-RPC and MCP report (it fails the build), and the only one the editor shows when the config file isn't open. A diagnostic has a single span, so the two can't share one object: the config file gets the positioned diagnostic, and each `.bicep` file gets one at its start that names the config file and property (as BCP273 already does). `ConfigurationDiagnostic` carries the config-file position next to `File`.
   - **Diagnostics by file.** With line starts on both sides, source files and config files can share one small "URI + line starts" abstraction. The source graph redesign's `FileDiagnostics` (an ordered list of per-file records) replaces `GetAllDiagnosticsByBicepFile()`'s dictionary, because no caller looks diagnostics up by file and the dictionary enumerates in hash order. Replace `DiagnosticsPerFile` with the same kind of list.
 - **Remove `IBicepCloudConfiguration` and `IBicepConfiguration`.** Rename-only changes over 51 and 58 files. Only worth doing if the extra names cause confusion.
-- **Bicep environment settings.** `BicepEnvironmentSettings` reads the cache directory, tracing settings and parameter overrides at construction. Only `build-params` consumes the override JSON, parsed on first use. Remaining migration:
-  - `BICEP_TRUSTED_CLOUDS` and `BICEP_TRUSTED_REGISTRIES`: `CloudConfigurationTrustPolicy` and `RegistryConfiguration` take the parsed values instead of raw strings, and their registration lambdas in `AddBicepCore` go away. An invalid `BICEP_TRUSTED_CLOUDS` then means "no custom clouds trusted" instead of a `JsonException` thrown from `IsTrusted`, which today only the configuration manager catches (`TryGetIsTrusted`); the other callers are only safe because the manager falls back to the built-in cloud first. `RegistryConfiguration` becomes `RegistryTrustPolicy`, since it's a trust policy, not configuration.
-  - `Bicep.MSBuild` and `Bicep.Local.Extension` don't use Bicep.Core's services and keep reading directly.
+- **Bicep environment settings (completed).** `BicepEnvironmentSettings` reads all its variables once at construction. It parses the cache directory, registry list and tracing settings immediately, but parses trusted cloud and parameter override JSON only on first use. `CloudTrustPolicy` and `RegistryTrustPolicy` consume the parsed settings. Invalid cloud trust data grants no custom trust; the configuration manager reports BCP459 only for a custom cloud. Only `build-params` consumes parameter overrides. `Bicep.MSBuild` and `Bicep.Local.Extension` do not use Bicep.Core's services and keep reading directly.
 - **Environment types (completed).** `IEnvironment`, `BicepEnvironment` and `IEnvironmentExtensions` live in `Bicep.Core` for process access. `BicepEnvironmentVariables` and `BicepEnvironmentSettings` live in `Bicep.Core.Configuration` for Bicep-specific settings. Compiler version metadata is separate (`BicepVersionInfo`).
 
 ---

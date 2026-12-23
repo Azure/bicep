@@ -2,17 +2,17 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
-using System.Text.Json;
+using Bicep.Core.AzureApi;
 using Bicep.Core.Configuration;
 using Bicep.Core.Json;
 using Bicep.Core.UnitTests.Utils;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace Bicep.Core.UnitTests.Configuration;
+namespace Bicep.Core.UnitTests.AzureApi;
 
 [TestClass]
-public class CloudConfigurationTrustPolicyRegistrationTests
+public class CloudTrustPolicyRegistrationTests
 {
     private const string CustomCloudTrustJson = """
         [{
@@ -52,20 +52,19 @@ public class CloudConfigurationTrustPolicyRegistrationTests
     }
 
     [TestMethod]
-    public void InvalidEnvironmentVariableDoesNotAffectBuiltInTrustAndFailsWhenCustomTrustIsChecked()
+    public void IsTrusted_InvalidEnvironmentVariable_OnlyTrustsBuiltInClouds()
     {
         var policy = BuildPolicy((BicepEnvironmentVariables.TrustedClouds, "{ not json"));
 
         policy.IsTrusted((CloudConfiguration)BicepConfiguration.BuiltIn.Cloud).Should().BeTrue();
-        policy.Invoking(x => x.IsTrusted(CreateCustomCloud("https://management.example.invalid", "https://login.example.invalid")))
-            .Should().Throw<JsonException>();
+        policy.IsTrusted(CreateCustomCloud("https://management.example.invalid", "https://login.example.invalid")).Should().BeFalse();
     }
 
-    private static CloudConfigurationTrustPolicy BuildPolicy(params (string key, string? value)[] variables)
+    private static CloudTrustPolicy BuildPolicy(params (string key, string? value)[] variables)
         => new ServiceBuilder()
             .WithRegistration(services => services.WithEnvironmentVariables(variables))
             .Build()
-            .Construct<CloudConfigurationTrustPolicy>();
+            .Construct<CloudTrustPolicy>();
 
     private static CloudConfiguration CreateCustomCloud(string resourceManagerEndpoint, string activeDirectoryAuthority)
     {

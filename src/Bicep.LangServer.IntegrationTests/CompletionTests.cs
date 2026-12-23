@@ -4732,6 +4732,7 @@ var file = " + functionName + @"(templ|)
                 services => services
                 .AddSingleton(settingsProvider.Object)
                 .AddSingleton(configurationManager.Object)
+                .AddSingleton(Bicep.Testing.TestServices.CreateRegistryTrustPolicy("private.contoso.com"))
                 .AddSingleton(catalog));
 
             var file = await new ServerRequestHelper(TestContext, helper).OpenFile(fileUri, fileText);

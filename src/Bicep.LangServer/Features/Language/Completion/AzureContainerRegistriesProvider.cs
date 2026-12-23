@@ -20,13 +20,13 @@ namespace Bicep.LanguageServer.Features.Language.Completion
     public class AzureContainerRegistriesProvider : IAzureContainerRegistriesProvider
     {
         private readonly ITokenCredentialFactory tokenCredentialFactory;
-        private readonly CloudConfigurationTrustPolicy cloudTrustPolicy;
+        private readonly CloudTrustPolicy cloudTrustPolicy;
 
         private const string queryToGetRegistryNames = @"Resources
 | where type == ""microsoft.containerregistry/registries""
 | project properties[""loginServer""]";
 
-        public AzureContainerRegistriesProvider(ITokenCredentialFactory tokenCredentialFactory, CloudConfigurationTrustPolicy cloudTrustPolicy)
+        public AzureContainerRegistriesProvider(ITokenCredentialFactory tokenCredentialFactory, CloudTrustPolicy cloudTrustPolicy)
         {
             this.tokenCredentialFactory = tokenCredentialFactory;
             this.cloudTrustPolicy = cloudTrustPolicy;

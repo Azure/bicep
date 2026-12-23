@@ -110,6 +110,6 @@ public class OciArtifactRegistryPublishTests
     {
         var transportFactory = StrictMock.Of<IOciRegistryTransportFactory>();
         transportFactory.Setup(x => x.CreateSession(reference.Context.Cloud, reference.Registry, reference.Repository, reference.UseOrasSdk)).Returns(session);
-        return new OciArtifactRegistry(BicepTestConstants.TestRegistryConfiguration, transportFactory.Object, NullLogger<OciArtifactRegistry>.Instance);
+        return new OciArtifactRegistry(BicepTestConstants.TestRegistryTrustPolicy, transportFactory.Object, NullLogger<OciArtifactRegistry>.Instance);
     }
 }

@@ -1,24 +1,32 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using Bicep.Core.Configuration;
 using Bicep.Core.RegistryClients.Oci;
+using Bicep.Testing;
+using Bicep.Testing.Fakes;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bicep.Core.UnitTests.RegistryClients.Oci
 {
     [TestClass]
-    public class RegistryConfigurationTests
+    public class RegistryTrustPolicyTests
     {
         [TestMethod]
-        [DataRow("anything.example.com")]
-        [DataRow("localhost")]
-        [DataRow("192.168.1.1")]
-        [DataRow("myregistry.io")]
-        public void IsRegistryTrusted_WhenPermitUntrustedRegistries_AlwaysReturnsTrue(string hostname)
+        public void IsRegistryTrusted_RegisteredPolicy_CombinesBuiltInAndConfiguredHosts()
         {
-            var config = new RegistryConfiguration(PermitUntrustedRegistries: true);
-            config.IsRegistryTrusted(hostname).Should().BeTrue();
+            using var services = new ServiceCollection()
+                .AddSingleton(FakeEnvironment.Default.WithVariables((BicepEnvironmentVariables.TrustedRegistries, "a.example.com; *.contoso.io")))
+                .AddBicepCore()
+                .BuildServiceProvider();
+            var policy = services.GetRequiredService<RegistryTrustPolicy>();
+
+            policy.IsRegistryTrusted("mcr.microsoft.com").Should().BeTrue();
+            policy.IsRegistryTrusted("a.example.com").Should().BeTrue();
+            policy.IsRegistryTrusted("b.contoso.io").Should().BeTrue();
+            policy.IsRegistryTrusted("b.example.com").Should().BeFalse();
         }
 
         [TestMethod]
@@ -27,7 +35,7 @@ namespace Bicep.Core.UnitTests.RegistryClients.Oci
         [DataRow("a.b.azurecr.io")]              // deeper subdomain
         public void IsRegistryTrusted_AzureContainerRegistry_ReturnsTrue(string hostname)
         {
-            var config = new RegistryConfiguration(PermitUntrustedRegistries: false);
+            var config = BicepTestConstants.BuiltInRegistryTrustPolicy;
             config.IsRegistryTrusted(hostname).Should().BeTrue();
         }
 
@@ -37,7 +45,7 @@ namespace Bicep.Core.UnitTests.RegistryClients.Oci
         [DataRow("evil-azurecr.io")]             // suffix must start with a dot
         public void IsRegistryTrusted_AzureContainerRegistryRoot_ReturnsFalse(string hostname)
         {
-            var config = new RegistryConfiguration(PermitUntrustedRegistries: false);
+            var config = BicepTestConstants.BuiltInRegistryTrustPolicy;
             config.IsRegistryTrusted(hostname).Should().BeFalse();
         }
 
@@ -46,7 +54,7 @@ namespace Bicep.Core.UnitTests.RegistryClients.Oci
         [DataRow("contoso.azurecr.us")]
         public void IsRegistryTrusted_AzureContainerRegistrySovereign_ReturnsTrue(string hostname)
         {
-            var config = new RegistryConfiguration(PermitUntrustedRegistries: false);
+            var config = BicepTestConstants.BuiltInRegistryTrustPolicy;
             config.IsRegistryTrusted(hostname).Should().BeTrue();
         }
 
@@ -57,7 +65,7 @@ namespace Bicep.Core.UnitTests.RegistryClients.Oci
         [DataRow("ghcr.io")]
         public void IsRegistryTrusted_BuiltInExactMatch_ReturnsTrue(string hostname)
         {
-            var config = new RegistryConfiguration(PermitUntrustedRegistries: false);
+            var config = BicepTestConstants.BuiltInRegistryTrustPolicy;
             config.IsRegistryTrusted(hostname).Should().BeTrue();
         }
 
@@ -71,7 +79,7 @@ namespace Bicep.Core.UnitTests.RegistryClients.Oci
         [DataRow("192.168.1.1:5000")]
         public void IsRegistryTrusted_UnknownRegistry_ReturnsFalse(string hostname)
         {
-            var config = new RegistryConfiguration(PermitUntrustedRegistries: false);
+            var config = BicepTestConstants.BuiltInRegistryTrustPolicy;
             config.IsRegistryTrusted(hostname).Should().BeFalse();
         }
 
@@ -82,7 +90,7 @@ namespace Bicep.Core.UnitTests.RegistryClients.Oci
         [DataRow("contoso.azurecr.io/mymodule")]
         public void IsRegistryTrusted_UrlOrPathForm_ReturnsFalse(string hostname)
         {
-            var config = new RegistryConfiguration(PermitUntrustedRegistries: false);
+            var config = BicepTestConstants.BuiltInRegistryTrustPolicy;
             config.IsRegistryTrusted(hostname).Should().BeFalse();
         }
 
@@ -93,14 +101,14 @@ namespace Bicep.Core.UnitTests.RegistryClients.Oci
         public void IsRegistryTrusted_IPv6_ReturnsFalse(string hostname)
         {
             // IPv6 addresses are not in the built-in trusted list
-            var config = new RegistryConfiguration(PermitUntrustedRegistries: false);
+            var config = BicepTestConstants.BuiltInRegistryTrustPolicy;
             config.IsRegistryTrusted(hostname).Should().BeFalse();
         }
 
         [TestMethod]
         public void IsRegistryTrusted_MalformedIPv6_ReturnsFalse()
         {
-            var config = new RegistryConfiguration(PermitUntrustedRegistries: false);
+            var config = BicepTestConstants.BuiltInRegistryTrustPolicy;
             config.IsRegistryTrusted("[::1").Should().BeFalse();
         }
 
@@ -109,7 +117,7 @@ namespace Bicep.Core.UnitTests.RegistryClients.Oci
         [DataRow("CONTOSO.EXAMPLE.COM")]           // case-insensitive
         public void IsRegistryTrusted_UserSuppliedExactMatch_ReturnsTrue(string hostname)
         {
-            var config = new RegistryConfiguration(PermitUntrustedRegistries: false, additionalTrustedRegistries: ["contoso.example.com"]);
+            var config = TestServices.CreateRegistryTrustPolicy("contoso.example.com");
             config.IsRegistryTrusted(hostname).Should().BeTrue();
         }
 
@@ -118,7 +126,7 @@ namespace Bicep.Core.UnitTests.RegistryClients.Oci
         [DataRow("a.b.contoso.io")]
         public void IsRegistryTrusted_UserSuppliedWildcard_ReturnsTrue(string hostname)
         {
-            var config = new RegistryConfiguration(PermitUntrustedRegistries: false, additionalTrustedRegistries: ["*.contoso.io"]);
+            var config = TestServices.CreateRegistryTrustPolicy("*.contoso.io");
             config.IsRegistryTrusted(hostname).Should().BeTrue();
         }
 
@@ -127,19 +135,8 @@ namespace Bicep.Core.UnitTests.RegistryClients.Oci
         [DataRow("contoso.io")]                    // wildcard requires a subdomain label
         public void IsRegistryTrusted_UserSuppliedList_DoesNotTrustOtherHosts(string hostname)
         {
-            var config = new RegistryConfiguration(PermitUntrustedRegistries: false, additionalTrustedRegistries: ["*.contoso.io"]);
+            var config = TestServices.CreateRegistryTrustPolicy("*.contoso.io");
             config.IsRegistryTrusted(hostname).Should().BeFalse();
-        }
-
-        [TestMethod]
-        [DataRow(null, new string[0])]
-        [DataRow("", new string[0])]
-        [DataRow("   ", new string[0])]
-        [DataRow("contoso.example.com", new[] { "contoso.example.com" })]
-        [DataRow("a.example.com, b.example.com ; *.c.io", new[] { "a.example.com", "b.example.com", "*.c.io" })]
-        public void ParseTrustedRegistries_ParsesDelimitedList(string? value, string[] expected)
-        {
-            RegistryConfiguration.ParseTrustedRegistries(value).Should().Equal(expected);
         }
     }
 }

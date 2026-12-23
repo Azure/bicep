@@ -6,7 +6,7 @@ using Bicep.Core.Configuration;
 
 namespace Bicep.Core.RegistryClients.Oci
 {
-    public class RegistryConfiguration
+    public sealed class RegistryTrustPolicy(BicepEnvironmentSettings settings)
     {
         /// <summary>
         /// Built-in trusted registries. Hardcoded — users cannot remove these.
@@ -23,32 +23,12 @@ namespace Bicep.Core.RegistryClients.Oci
             "ghcr.io",
         ];
 
-        private readonly bool permitUntrustedRegistries;
-
-        /// <summary>
-        /// Additional trusted registries supplied by the user (e.g. via the
-        /// <see cref="BicepEnvironmentVariables.TrustedRegistries"/> environment variable). Uses the same matching rules as
-        /// <see cref="BuiltInTrustedRegistries"/>: "*.suffix" for subdomain wildcards, otherwise exact match.
-        /// </summary>
-        private readonly ImmutableArray<string> additionalTrustedRegistries;
-
-        public RegistryConfiguration(bool PermitUntrustedRegistries, IEnumerable<string>? additionalTrustedRegistries = null)
-        {
-            this.permitUntrustedRegistries = PermitUntrustedRegistries;
-            this.additionalTrustedRegistries = additionalTrustedRegistries?.ToImmutableArray() ?? [];
-        }
-
         /// <summary>
         /// Returns true if <paramref name="registryHostname"/> is trusted by the built-in list
         /// or the user-supplied list.
         /// </summary>
         public bool IsRegistryTrusted(string registryHostname)
         {
-            if (permitUntrustedRegistries)
-            {
-                return true;
-            }
-
             var normalized = Normalize(registryHostname);
             if (normalized is null)
             {
@@ -57,22 +37,7 @@ namespace Bicep.Core.RegistryClients.Oci
             }
 
             return IsMatchedByAny(normalized, BuiltInTrustedRegistries)
-                || IsMatchedByAny(normalized, additionalTrustedRegistries);
-        }
-
-        /// <summary>
-        /// Parses a delimited list of registry hostnames/patterns (comma or semicolon separated),
-        /// e.g. the value of the <see cref="BicepEnvironmentVariables.TrustedRegistries"/> environment variable.
-        /// </summary>
-        public static IEnumerable<string> ParseTrustedRegistries(string? value)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                return [];
-            }
-
-            return value
-                .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                || IsMatchedByAny(normalized, settings.TrustedRegistries);
         }
 
         // ── Helpers ─────────────────────────────────────────────────────────────

@@ -2,16 +2,16 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
-using System.Text.Json;
+using Bicep.Core.AzureApi;
 using Bicep.Core.Configuration;
 using Bicep.Core.Json;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace Bicep.Core.UnitTests.Configuration;
+namespace Bicep.Core.UnitTests.AzureApi;
 
 [TestClass]
-public class CloudConfigurationTrustPolicyTests
+public class CloudTrustPolicyTests
 {
     [TestMethod]
     [DataRow("AzureCloud")]
@@ -22,7 +22,7 @@ public class CloudConfigurationTrustPolicyTests
     {
         var cloud = CreateCloud(profileName, GetBuiltInProfile(profileName));
 
-        new CloudConfigurationTrustPolicy().IsTrusted(cloud).Should().BeTrue();
+        BicepTestConstants.TestCloudTrustPolicy.IsTrusted(cloud).Should().BeTrue();
     }
 
     [TestMethod]
@@ -30,7 +30,7 @@ public class CloudConfigurationTrustPolicyTests
     {
         var cloud = CreateCloud("AzureCloud", new("https://management.azure.com", "https://login.example.invalid"));
 
-        new CloudConfigurationTrustPolicy().IsTrusted(cloud).Should().BeFalse();
+        BicepTestConstants.TestCloudTrustPolicy.IsTrusted(cloud).Should().BeFalse();
     }
 
     [TestMethod]
@@ -38,7 +38,7 @@ public class CloudConfigurationTrustPolicyTests
     {
         var cloud = CreateCloud("AzureCloud", new("https://management.example.invalid", "https://login.microsoftonline.com"));
 
-        new CloudConfigurationTrustPolicy().IsTrusted(cloud).Should().BeFalse();
+        BicepTestConstants.TestCloudTrustPolicy.IsTrusted(cloud).Should().BeFalse();
     }
 
     [TestMethod]
@@ -52,8 +52,8 @@ public class CloudConfigurationTrustPolicyTests
             }]
             """;
 
-        new CloudConfigurationTrustPolicy().IsTrusted(cloud).Should().BeFalse();
-        CloudConfigurationTrustPolicy.FromEnvironmentValue(trustJson).IsTrusted(cloud).Should().BeTrue();
+        BicepTestConstants.TestCloudTrustPolicy.IsTrusted(cloud).Should().BeFalse();
+        BicepTestConstants.CreateCloudTrustPolicy(trustJson).IsTrusted(cloud).Should().BeTrue();
     }
 
     [TestMethod]
@@ -67,9 +67,9 @@ public class CloudConfigurationTrustPolicyTests
             }]
             """;
 
-        new CloudConfigurationTrustPolicy().IsTrusted(cloud).Should().BeFalse();
-        new CloudConfigurationTrustPolicy().IsAuthorityTrusted(cloud.ActiveDirectoryAuthorityUri).Should().BeFalse();
-        CloudConfigurationTrustPolicy.FromEnvironmentValue(trustJson).IsTrusted(cloud).Should().BeTrue();
+        BicepTestConstants.TestCloudTrustPolicy.IsTrusted(cloud).Should().BeFalse();
+        BicepTestConstants.TestCloudTrustPolicy.IsAuthorityTrusted(cloud.ActiveDirectoryAuthorityUri).Should().BeFalse();
+        BicepTestConstants.CreateCloudTrustPolicy(trustJson).IsTrusted(cloud).Should().BeTrue();
     }
 
     [TestMethod]
@@ -78,7 +78,7 @@ public class CloudConfigurationTrustPolicyTests
         // A custom "/adfs" path under a built-in authority host must not inherit built-in trust.
         var cloud = CreateCloud("Custom", new("https://management.azure.com", "https://login.microsoftonline.com/adfs"));
 
-        var policy = new CloudConfigurationTrustPolicy();
+        var policy = BicepTestConstants.TestCloudTrustPolicy;
 
         policy.IsTrusted(cloud).Should().BeFalse();
         policy.IsAuthorityTrusted(cloud.ActiveDirectoryAuthorityUri).Should().BeFalse();
@@ -96,7 +96,7 @@ public class CloudConfigurationTrustPolicyTests
         string activeDirectoryAuthority)
     {
         var cloud = CreateCloud("Custom", new("https://management.example.invalid", "https://login.example.invalid"));
-        var policy = CloudConfigurationTrustPolicy.FromEnvironmentValue($$"""
+        var policy = BicepTestConstants.CreateCloudTrustPolicy($$"""
             [{
                 "resourceManagerEndpoint": "{{resourceManagerEndpoint}}",
                 "activeDirectoryAuthority": "{{activeDirectoryAuthority}}"
@@ -118,11 +118,12 @@ public class CloudConfigurationTrustPolicyTests
     [DataRow("[{\"resourceManagerEndpoint\":\"https://user@management.example.invalid\",\"activeDirectoryAuthority\":\"https://login.example.invalid\"}]")]
     public void InvalidExternalTrustConfigurationFailsClosed(string value)
     {
-        var policy = CloudConfigurationTrustPolicy.FromEnvironmentValue(value);
+        var policy = BicepTestConstants.CreateCloudTrustPolicy(value);
         var cloud = CreateCloud("Custom", new("https://management.example.invalid", "https://login.example.invalid"));
 
         policy.IsTrusted((CloudConfiguration)BicepConfiguration.BuiltIn.Cloud).Should().BeTrue();
-        policy.Invoking(x => x.IsTrusted(cloud)).Should().Throw<JsonException>();
+        policy.IsTrusted(cloud).Should().BeFalse();
+        policy.IsAuthorityTrusted(cloud.ActiveDirectoryAuthorityUri).Should().BeFalse();
         policy.TryGetIsTrusted(cloud).IsSuccess(out _, out var diagnostic).Should().BeFalse();
         diagnostic!.Code.Should().Be("BCP459");
     }
@@ -130,7 +131,7 @@ public class CloudConfigurationTrustPolicyTests
     [TestMethod]
     public void InvalidEntryRejectsTheEntireDocument()
     {
-        var policy = CloudConfigurationTrustPolicy.FromEnvironmentValue("""
+        var policy = BicepTestConstants.CreateCloudTrustPolicy("""
                 [
                     {
                         "resourceManagerEndpoint": "https://management.valid.invalid",
@@ -145,7 +146,8 @@ public class CloudConfigurationTrustPolicyTests
                 """);
         var cloud = CreateCloud("Custom", new("https://management.valid.invalid", "https://login.valid.invalid"));
 
-        policy.Invoking(x => x.IsTrusted(cloud)).Should().Throw<JsonException>();
+        policy.IsTrusted(cloud).Should().BeFalse();
+        policy.IsAuthorityTrusted(cloud.ActiveDirectoryAuthorityUri).Should().BeFalse();
     }
 
     [TestMethod]
@@ -156,17 +158,18 @@ public class CloudConfigurationTrustPolicyTests
     [DataRow("123")]
     public void MalformedOrNonArrayDocumentsFailClosed(string value)
     {
-        var policy = CloudConfigurationTrustPolicy.FromEnvironmentValue(value);
+        var policy = BicepTestConstants.CreateCloudTrustPolicy(value);
         var cloud = CreateCloud("Custom", new("https://management.example.invalid", "https://login.example.invalid"));
 
         policy.IsTrusted((CloudConfiguration)BicepConfiguration.BuiltIn.Cloud).Should().BeTrue();
-        policy.Invoking(x => x.IsTrusted(cloud)).Should().Throw<JsonException>();
+        policy.IsTrusted(cloud).Should().BeFalse();
+        policy.IsAuthorityTrusted(cloud.ActiveDirectoryAuthorityUri).Should().BeFalse();
     }
 
     [TestMethod]
     public void ExternalTrustUsesUriEqualityWithoutMatchingLookalikesOrNonDefaultPorts()
     {
-        var policy = CloudConfigurationTrustPolicy.FromEnvironmentValue("""
+        var policy = BicepTestConstants.CreateCloudTrustPolicy("""
             [{
                 "resourceManagerEndpoint": "https://MANAGEMENT.example.invalid",
                 "activeDirectoryAuthority": "https://LOGIN.example.invalid"
@@ -196,7 +199,7 @@ public class CloudConfigurationTrustPolicyTests
     {
         var cloud = CreateCloud("AzureCloud", new(resourceManagerEndpoint, activeDirectoryAuthority));
 
-        var policy = new CloudConfigurationTrustPolicy();
+        var policy = BicepTestConstants.TestCloudTrustPolicy;
 
         policy.IsTrusted(cloud).Should().BeFalse();
         policy.Invoking(x => x.ThrowIfCloudIsUntrusted(cloud)).Should().Throw<InvalidOperationException>();
@@ -209,7 +212,7 @@ public class CloudConfigurationTrustPolicyTests
     [DataRow("https://l\u043egin.microsoftonline.com")]
     public void UriNormalizationBypassAttemptsAreNotTrustedForAuthoritiesAlone(string activeDirectoryAuthority)
     {
-        var policy = new CloudConfigurationTrustPolicy();
+        var policy = BicepTestConstants.TestCloudTrustPolicy;
         var authorityUri = new Uri(activeDirectoryAuthority);
 
         policy.IsAuthorityTrusted(authorityUri).Should().BeFalse();
@@ -221,7 +224,7 @@ public class CloudConfigurationTrustPolicyTests
     [TestMethod]
     public void HttpProfilesRequireAnExactExternalTrustPair()
     {
-        var policy = CloudConfigurationTrustPolicy.FromEnvironmentValue("""
+        var policy = BicepTestConstants.CreateCloudTrustPolicy("""
             [{
                 "resourceManagerEndpoint": "http://management.example.invalid",
                 "activeDirectoryAuthority": "http://login.example.invalid"
@@ -233,7 +236,7 @@ public class CloudConfigurationTrustPolicyTests
         policy.IsTrusted(trustedCloud).Should().BeTrue();
         policy.IsAuthorityTrusted(trustedCloud.ActiveDirectoryAuthorityUri).Should().BeTrue();
         policy.IsTrusted(CreateCloud("Custom", new("https://management.example.invalid", "http://login.example.invalid"))).Should().BeFalse();
-        new CloudConfigurationTrustPolicy().IsTrusted(trustedCloud).Should().BeFalse();
+        BicepTestConstants.TestCloudTrustPolicy.IsTrusted(trustedCloud).Should().BeFalse();
     }
 
     private static CloudProfile GetBuiltInProfile(string profileName) => profileName switch
