@@ -14,7 +14,7 @@
   ],
   "scripts": {
     "dev": "storybook dev -p 6006",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && tsc -p tsconfig.build.json",
     "test": "vitest",
     "test:watch": "vitest --watch",
     "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
@@ -54,7 +54,6 @@
     "storybook": "^10.6.2",
     "styled-components": "^6.5.3",
     "vite": "^8.3.0",
-    "vite-plugin-dts": "^5.1.0",
     "vite-plugin-lib-inject-css": "^2.2.1",
     "vite-plugin-svgr": "^5.2.0",
     "vitest": "^4.1.11"
