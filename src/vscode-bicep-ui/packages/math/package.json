@@ -10,11 +10,8 @@
     "dist"
   ],
   "scripts": {
-    "build": "vite build && tsc",
+    "build": "tsc",
     "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
     "lint:fix": "eslint . --fix"
-  },
-  "devDependencies": {
-    "vite": "^8.3.0"
   }
 }

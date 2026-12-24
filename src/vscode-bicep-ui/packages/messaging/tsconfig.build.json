@@ -3,7 +3,7 @@
   "compilerOptions": {
     "noEmit": false,
     "declaration": true,
-    "emitDeclarationOnly": true,
+    "allowImportingTsExtensions": false,
     "rootDir": "src",
     "outDir": "dist"
   },
