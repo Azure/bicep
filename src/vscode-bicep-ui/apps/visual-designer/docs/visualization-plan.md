@@ -2,20 +2,29 @@
 
 **Proposal for review.** Evolve the visual designer into one VS Code application for
 visualizing, authoring, comparing and deploying Bicep. **Bicep Workbench** is an
-internal working name. Build a new deployment experience alongside the canvas, using
-the standalone Deploy pane as a reference for what users can do today.
+internal working name. **Build Source first.** An author should be able to open a
+template, find a declaration and inspect a module call without losing sight of
+its resources. No parameters file, Azure sign-in or editing opt-in is needed.
+
+Start with the [Source experience](./designs/source-experience.md) and
+[inspection](./designs/inspection.md). These are the design decisions for the
+next implementation phase, not a description of shipped behavior. The
+[implementation sequence](#implementation-sequence) separates this work from
+the longer-term vision below.
+
+![Inspecting the observability call while its two child resources remain visible](./designs/mockups/source/module-inspection.png)
 
 ## What users see during the transition
 
-| Steps | VS Code experience                                                                                                        |
-| ----- | ------------------------------------------------------------------------------------------------------------------------- |
-| 1-3   | Keep the existing Bicep Visualizer and Deploy pane. The new application shell is an internal change.                      |
-| 4-5   | Add Snapshot and comparison to the Bicep Visualizer.                                                                      |
-| 6-8   | Let users opt into the new deployment experience in the Visualizer. Keep the standalone Deploy pane as the default.       |
-| 9     | Once the replacement is ready, introduce the public name and switch the existing entry points to the unified application. |
+| Steps | VS Code experience |
+| --- | --- |
+| 1-6 | Improve Source in the existing Bicep Visualizer. Keep its commands and the standalone Deploy pane unchanged. |
+| 7-8 | Later, add live Snapshot and revision comparison. |
+| 9-11 | Offer the new deployment experience as an opt-in. Keep the standalone pane as the default. |
+| 12 | Once the replacement is ready, introduce the public name and route the existing commands to the unified application. |
 
 Internal package and folder names can change earlier. Keep the Workbench name out of
-commands, webview titles, icons and settings until step 9. We can choose between
+commands, webview titles, icons and settings until step 12. We can choose between
 Workbench and Studio then without blocking implementation.
 
 ## The experience to aim for
@@ -35,7 +44,7 @@ session, or Azure credentials.
 ## One application, multiple entry points
 
 Users should be able to find a task without knowing the name of the application.
-These are proposed Command Palette titles for the step 9 launch, not separate webviews:
+These are proposed Command Palette titles for the step 12 launch, not separate webviews:
 
 | Command                             | Where it starts                                                                |
 | ----------------------------------- | ------------------------------------------------------------------------------ |
@@ -50,47 +59,6 @@ Switching tasks in the same session should reveal the relevant controls, not rec
 the canvas. For example, opening **Deploy Template** from Snapshot should retain the
 selected account, parameters and target scope. Opening a different parameters file
 for the same template must not silently replace the inputs of a running deployment.
-
-### How the shell could feel
-
-These are design explorations, not three new tabs to ship at once. The same
-storage account collection appears in each view. The canvas stays central:
-the top answers *what am I looking at?*, the bottom dock is for interacting
-with the graph, and the panel follows the selection.
-
-**Source only (steps 2-3).** With just one task there's no switcher. The shell
-alone adds no visible controls. Once inspection is available, open the panel
-from a node's toolbar. Selecting another node updates the open panel; closing
-it keeps the selection. The scope at top left describes the file, not a chosen
-deployment target.
-
-![Source with a selected collection and its configured Bicep expressions in a read-only inspector](./designs/mockups/shell/source.png)
-
-**Beside the editor.** If a side panel would leave too little room for the
-graph, try a bottom sheet instead. Keep the selected node visible. Neither
-opening nor closing the panel should trigger a new layout or reset zoom.
-
-<img src="./designs/mockups/shell/narrow.png" width="440" alt="Narrow Visualizer with the inspector below the graph">
-
-**Snapshot (step 4).** Keep Source usable without a parameters file or a
-permanent mode switcher. Try opening a live prediction from a `.bicepparam`
-file or from **Parameters** in the declarations outline. The selector in
-this early sketch is one alternative, not a requirement. Once in Snapshot,
-identify the active file and scope and make it easy to return to Source.
-Pick the second account to see its evaluated values and jump back to the
-collection that produced it.
-
-![Three predicted storage accounts with the second linked to its loop iteration](./designs/mockups/shell/snapshot.png)
-
-**Deployment (later, opt-in).** Keep the same layout for matching inputs.
-The panel now shows operations for a run the user already started. A failed
-account and a vault still provisioning can be inspected independently.
-What-If and Deploy are actions within Deployment, not additional modes.
-
-![Dark theme showing a failed account, an active vault and a linked operation list](./designs/mockups/shell/deployment.png)
-
-The mockups use Azure architecture icons. The controls use [VS Code Codicons](https://github.com/microsoft/vscode-codicons)
-by Microsoft and contributors, scaled and recolored under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## What to share
 
@@ -110,8 +78,9 @@ The resource card should not import a VS Code messaging API to make that decisio
 
 ### How the pieces fit together
 
-The arrows show which components each experience uses. Only the VS Code application
-needs the authoring and deployment controls.
+This is the longer-term architecture, not a prerequisite for Source. Start in
+the existing designer. Introduce shared task routing only when a second view
+needs it, and extract Bicep-specific UI only for a second application.
 
 ```mermaid
 flowchart TD
@@ -143,7 +112,8 @@ flowchart TD
 | Copilot or MCP App  | Explanation and playback controls                 | Graph data and a sequence of steps                    |
 
 Within one experience, the graph, list and inspector share selection. Selecting a row
-highlights the matching node; selecting the node opens the same details. Keep camera,
+highlights the matching node. In Source, selection alone does not open the inspector.
+An open inspector follows single selection. Keep camera,
 positions and selection local to that experience. A second graph on the page should
 not follow the first unless the application explicitly links them.
 
@@ -154,39 +124,30 @@ sync, a palette or source undo. Avoid adding a mode flag for every host to one c
 
 ## Implementation sequence
 
-Step 1 is complete on `main`. Steps 2-4 give us working Source and Snapshot modes before we
-build the new deployment workflow. Git comparison and deployment integration can then proceed
-in parallel. Authoring and chat need not wait for the standalone pane to retire.
-
-1. Extract the graph engine into the shared components project (done).
-2. Build a Source-only shell behind the existing Visualizer commands.
-3. Add read-only inspection and referenced scopes, then prove the graph works without editing.
-4. Build reusable deployment configuration controls and switch between Source and Snapshot.
-5. Compare saved snapshots and Bicep source revisions from Git.
-6. Build a new opt-in deployment workflow alongside the canvas.
-7. Visualize What-If and deployment stack What-If results.
-8. Animate real-time deployment progress on the dependency graph and trace failures back to source.
-9. Launch the unified application and retire the standalone Deploy pane after feature parity.
-10. Complete the visual authoring workflows.
-11. Reuse the visualization components in GitHub Copilot and MCP Apps.
-
-The arrows show when work can start. The deployment path determines when we can
-retire the standalone pane; authoring and chat do not block that launch.
+Step 1 is complete on `main`. Steps 2-6 are the next reviewable changes.
+Stop there and try Source on real templates before settling the navigation or
+configuration UI for Snapshot. The later steps describe possible follow-on work,
+not a requirement to build a generic application shell now.
 
 ```mermaid
 flowchart TD
-    Graph["1. Extract graph engine"] --> Shell["2. Internal shell"]
-    Shell --> Visuals["3. Reusable visualization"]
-    Visuals --> Snapshot["4. Configuration and Snapshot"]
-    Visuals --> Chat["11. Copilot and MCP Apps"]
-    Snapshot --> Compare["5. Git comparisons"]
-    Snapshot --> Deploy["6. Opt-in deployment"]
-    Snapshot --> Author["10. Visual authoring"]
-    Deploy --> Changes["7. What-If views"]
-    Deploy --> Progress["8. Live dependency graph"]
+    Graph["1. Graph engine (done)"] --> Canvas
+    subgraph Source["Next: Source"]
+        Canvas["2. Canvas controls"] --> Explorer["3. File explorer"]
+        Explorer --> Resource["4. Resource inspection"]
+        Resource --> Containers["5. Module and container inspection"]
+        Containers --> Scopes["6. References and scopes"]
+    end
+    Scopes --> Snapshot["7. Live Snapshot"]
+    Snapshot --> Compare["8. Git comparisons"]
+    Snapshot --> Deploy["9. Opt-in deployment"]
+    Snapshot --> Author["13. Visual authoring"]
+    Snapshot --> Chat["14. Copilot and MCP Apps"]
+    Deploy --> Changes["10. What-If views"]
+    Deploy --> Progress["11. Live dependency graph"]
     Changes --> Parity{"Feature parity verified?"}
     Progress --> Parity
-    Parity -->|Yes| Launch["9. Public launch and pane retirement"]
+    Parity -->|Yes| Launch["12. Public launch and pane retirement"]
     Parity -->|No| Experiment["Keep the existing pane as default"]
 ```
 
@@ -197,57 +158,66 @@ behind a managed React component. [PR #20760](https://github.com/Azure/bicep/pul
 moved the engine into shared UI components. Keep Bicep semantics and the decision
 to accept a layout in the application. Don't extract another library for the shell.
 
-### 2. Build the internal Workbench shell
+### 2. Polish the Source canvas
 
-- Evolve the [visual designer](../) in place. Give [App](../src/app/App.tsx)
-  a canvas area, space for task controls and an optional panel. Keep the graph
-  mounted when the panel changes. Start with Source only: no empty panel, mode
-  picker, public rename or changes to the standalone Deploy pane.
-- Separate webview readiness and session restoration from
-  [live document updates](../src/core/hooks/use-document-sync.ts). Subscribe to
-  settings and task changes before announcing readiness. A document refresh
-  must not overwrite the active task in persisted state.
-- Extend the [visualizer view manager](../../../../vscode-bicep/src/features/visualization/visualizer-view-manager.ts)
-  to accept the requested task and document context. Handle both opening a panel and
-  sending a new task to an already open panel. Route the existing Visualizer commands
-  through this path without changing their IDs or titles.
-- Reuse the current per-template session for Source. Restore older saved panels
-  as Source. Restore the document and active task, never an instruction to execute
-  an action. Extend session identity when inputs (step 4) and revision pairs
-  (step 5) exist, not before. Different contexts must be able to coexist.
+Keep [App](../src/app/App.tsx) and the existing Visualizer session. Implement
+the [Source controls](./designs/source-experience.md#canvas-controls), including
+node centering, diagnostics and Help. Preserve source navigation, export, history
+and the editing opt-in. Only expose a new action once it works.
 
-**Check:** Open the Visualizer beside the editor, select and zoom to a resource, then
-invoke the same command again. The panel should retain its camera and selection.
-Opening another template should not disturb it. **Show Deployment Pane** should still
-open the standalone app.
+### 3. Add the file declaration explorer
 
-### 3. Separate visualization from editing
+Expand the filename into the [declarations panel](./designs/source-experience.md#file-explorer).
+Keep the panel scoped to the file. Navigate between an entry and its graph node
+without rebuilding the graph. Test a short editor and a long list.
 
-Use the first real panel to work out what the shell needs. Split this into
-three independently reviewable changes:
+### 4. Inspect a resource in place
 
-1. **Read-only [property inspector](./designs/property-inspector.md).** Show
-   configured values, nested objects and arrays for one selected resource.
-   Keep expressions as Bicep in Source. Request details on demand, not in
-   every graph refresh. Discard stale responses after a selection or document
-   change. Leave optional schema fields, drafts and Apply for step 10.
-2. **[Referenced resources and scopes](./designs/scopes-and-containment.md).**
-   Distinguish `existing` declarations and referenced scopes from deployed
-   resources, even with editing disabled. A scope expression isn't proof that
-   a group exists in Azure or a target the user chose.
-3. **A graph without an editor.** Move document synchronization and editing
-   out of the setup required by every graph. Let each task supply graph data,
-   a way to request layout and the actions it supports. Keep the palette, drafts
-   and source undo in Source. Separate measured layout from the live compilation
-   check in the [layout handler](../../../../Bicep.LangServer/Features/Custom/Visualization/VisualGraphLayoutHandler.cs).
-   Reuse the layout engine for supplied graphs. Keep revision checks for live
-   documents and reject late layout results for replaced graphs.
+Start with a [read-only resource card](./designs/inspection.md#resources).
+Fetch configured properties on demand. Verify that a property-only edit refreshes
+the card, and that closing inspection restores positions without adding an undo step.
 
-**Check:** Render a saved snapshot with no open Bicep document or Azure session.
-Inspect a resource, resize the view and request layout. No source edits or module
-restores should be available. Recheck live editing and undo in Source.
+### 5. Inspect modules and resource containers
 
-### 4. Build deployment configuration for Snapshot
+Make [expansion and inspection independent](./designs/inspection.md#modules).
+Verify all four combinations, including a call with an omitted argument and
+visible children. Apply the same rule to resource containers.
+
+### 6. Distinguish referenced resources and scopes
+
+Implement the viewing part of [referenced resources and scopes](./designs/scopes-and-containment.md).
+Distinguish `existing` declarations and referenced scopes from deployed resources,
+even with editing disabled. Do not introduce source transformations in this step.
+
+**Source checkpoint:** Open a template beside the editor, inspect a child,
+change a property in source and return to the module. Check keyboard navigation,
+reduced motion, export and undo with editing both off and on. Reopening the
+Visualizer should retain the session. Show Deployment Pane still opens the
+standalone app.
+
+## Later phases
+
+### 7. Revisit live Snapshot
+
+Revisit the [earlier instance sketch](./designs/mockups/shell/snapshot.png)
+after the Source checkpoint. The mode switcher, entry points and placement of
+input controls in these sketches are not decisions for Source. A compatible
+parameters file is enough to start a local prediction; explicitly label any
+placeholder scope values. Never infer a deployment target from a filename.
+
+At this point, separate webview readiness and session restoration from
+[live document updates](../src/core/hooks/use-document-sync.ts). Extend the
+[view manager](../../../../vscode-bicep/src/features/visualization/visualizer-view-manager.ts)
+to route a requested task to a new or existing session. Restore older panels as
+Source. Persist context, not instructions to execute an action. Distinct inputs,
+targets and comparison pairs must be able to coexist.
+
+Let each task supply graph data, layout and supported actions. Keep document
+editing, the palette and source undo in Source. Separate measured layout from
+the live compilation check in the [layout handler](../../../../Bicep.LangServer/Features/Custom/Visualization/VisualGraphLayoutHandler.cs).
+Keep revision checks for live documents and reject late results for replaced
+graphs. Verify a saved graph can be inspected and laid out without a document,
+Azure session, source edits or module restores.
 
 Build new scope and parameter controls shared by Snapshot and Deployment. Keep
 input selection independent of Azure operations so Snapshot can use a `.bicepparam`
@@ -304,7 +274,7 @@ separately from evaluation time, including for large loops.
 
 #### Mapping predicted instances to source
 
-**Start this experiment alongside the shell.** Trace one loop inside a nested module through snapshot
+**First Snapshot experiment.** Trace one loop inside a nested module through snapshot
 expansion. Determine whether we can retain the module invocation, declaration and loop
 iteration for each predicted instance. An ARM ID tells us which resource a deployment
 operation targets, but not which line of Bicep produced it. Prefer keeping this mapping
@@ -345,7 +315,7 @@ from an instance back to its declaration. Repeat with a false condition and an u
 module input. Where the mapping is unavailable, show what we know without offering a
 misleading source link.
 
-### 5. Compare revisions from Git
+### 8. Compare revisions from Git
 
 Read both revisions of `*.snapshot.json` directly. Show added, removed and modified
 resources, inspect a property change, and open the corresponding JSON on the correct
@@ -364,11 +334,11 @@ indicators, but compare declarations and dependencies rather than predicted ARM 
 resource and open its old JSON. Then compare a source-only symbol rename: it should be
 visible in the source comparison without implying an Azure resource replacement.
 
-### 6. Build a new opt-in deployment workflow
+### 9. Build a new opt-in deployment workflow
 
 - Treat the [existing Deploy pane](../../deploy-pane/src/components/App.tsx) as a
   functional reference, not a component to embed. Build the new panel around the
-  configuration from step 4. Keep it usable even when the graph is unavailable.
+  configuration from step 7. Keep it usable even when the graph is unavailable.
 - Separate execution and polling from React state. Investigate moving authentication
   and [Azure operations](../../deploy-pane/src/components/hooks/useAzure.ts) into the
   extension host so the webview receives progress and results rather than access
@@ -376,7 +346,7 @@ visible in the source comparison without implying an Azure resource replacement.
   that run lives.
 - Support validation, What-If, deployment, outputs, error details and portal links.
   Preserve local deployment and its eligibility checks.
-- Gate the new panel and the visualizations in steps 7-8 behind an experimental
+- Gate the new panel and the visualizations in steps 10-11 behind an experimental
   opt-in. Keep the existing deployment commands on their original paths.
 
 **Check:** With the experiment off, verify that the original workflows are unchanged.
@@ -384,7 +354,7 @@ With it on, compare the new panel with the standalone pane for both `.bicep` and
 `.bicepparam` entry points. Exercise validation errors, cancellation before submission
 and local deployment. Opening or restoring a panel must never submit a deployment.
 
-### 7. Visualize What-If and deployment stack What-If
+### 10. Visualize What-If and deployment stack What-If
 
 Start with one real What-If result. Match changes to predicted instances by scoped
 resource ID. Reuse the comparison inspector for property changes. Keep changes with
@@ -398,7 +368,10 @@ actions such as detaching a resource rather than displaying them as deletions.
 a node and find its row. Verify that a deletion with no current declaration remains
 inspectable and a detach is distinguishable from a delete.
 
-### 8. Animate real-time deployment progress on the dependency graph
+### 11. Animate real-time deployment progress on the dependency graph
+
+The [early deployment sketch](./designs/mockups/shell/deployment.png) illustrates
+operation states, not a final panel layout.
 
 Make the dependency graph the main way to follow a deployment. Keep the operation
 list alongside it for details. On confirmation, pin the graph to the submitted
@@ -435,7 +408,7 @@ motion conveys the same states. Pause updates and reconnect. Editing the templat
 must not redirect progress to a new snapshot, and switching tasks must not start a
 second deployment or polling loop.
 
-### 9. Launch the unified application and retire the standalone Deploy pane
+### 12. Launch the unified application and retire the standalone Deploy pane
 
 First verify feature parity with the standalone pane. In one panel, switch from Source
 to Snapshot, then run What-If and deploy in Deployment. If the replacement is not ready,
@@ -457,7 +430,7 @@ run the old commands against the same files. Verify that **Deploy Template...** 
 configuration without submitting a deployment. Only then remove the second app, its
 separate view manager and obsolete build and packaging steps.
 
-### 10. Complete visual authoring
+### 13. Complete visual authoring
 
 Once Source and Snapshot have distinct actions, implement the [authoring ideas](./ideas.md)
 in small changes:
@@ -477,7 +450,7 @@ in small changes:
 without losing unrelated changes. If a file changed since the draft was created, report the
 conflict rather than overwriting it. Keep editing unavailable in comparison views.
 
-### 11. Reuse the components in chat
+### 14. Reuse the components in chat
 
 1. Prototype a read-only walkthrough in GitHub Copilot Canvas. Supply a graph and
    layout without requiring the Workbench document session. Extract only the Bicep

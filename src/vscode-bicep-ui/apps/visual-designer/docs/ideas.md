@@ -4,6 +4,10 @@ These are ideas I'm exploring for building a Bicep template visually, not just v
 The mockups illustrate how that could work. They may change during implementation and
 don't represent delivery commitments.
 
+For the next phase, see the [Source experience](./designs/source-experience.md)
+and [read-only inspection](./designs/inspection.md). The [visualization plan](./visualization-plan.md)
+separates those decisions from the longer-term ideas below.
+
 ## Authoring on the canvas
 
 Today, dragging a resource from the palette onto the canvas inserts a declaration.

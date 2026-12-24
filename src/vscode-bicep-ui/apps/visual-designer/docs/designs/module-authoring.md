@@ -12,7 +12,7 @@ symbolic name and lists the required inputs. Confirming adds a collapsed module 
 drop point. Only `main.bicep` changes. A file that would introduce a cycle or requires
 an unsupported deployment scope is unavailable, with the reason shown beside it.
 
-The call still needs values for its required inputs. Selecting it shows what the caller
+The call still needs values for its required inputs. [Inspecting it](./inspection.md#modules) shows what the caller
 supplies and which defaults come from the module. For example, bind `addressPrefix` to
 a parameter in `main.bicep` and override `location` for just this call.
 

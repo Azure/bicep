@@ -1,6 +1,7 @@
 # Edit resource properties
 
-Selecting a resource opens its configured properties and any missing required fields.
+This later authoring proposal builds on [read-only inspection](./inspection.md#resources).
+Choose **Inspect** on a resource to see its configured properties and any missing required fields.
 The inspector can also show optional properties from the resource type, without adding
 them to the file just because someone opened a section.
 

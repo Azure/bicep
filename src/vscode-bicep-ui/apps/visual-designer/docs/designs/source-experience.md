@@ -1,0 +1,102 @@
+# Source experience
+
+[Visualization plan](../visualization-plan.md#implementation-sequence) · [Node inspection](./inspection.md)
+
+Source shows the declarations in a Bicep template, not the resources predicted
+for a deployment. Open it without signing in, choosing parameters or enabling
+editing. This is the proposed next phase of the existing Visualizer. For
+current behavior see [architecture](../architecture.md).
+
+## Canvas controls
+
+Select `webVm` to see its actions. The graph stays in place until the author
+chooses an action. The arrow to `observability` means the VM depends on that
+module call. The module's children are currently hidden.
+
+![Selected VM with its node toolbar, passive scope, vertical graph controls, creation dock, errors and Help](./mockups/source/canvas.png)
+
+| Where         | What belongs there                                                                                                                                               |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Top left      | The filename opens [file declarations](#file-explorer). The adjacent scope indicator describes the template's `targetScope`, not an Azure target. It is passive. |
+| Top right     | Keep the vertical graph controls: Zoom In, Zoom Out, Fit View, Reset Layout, then Export Graph after a divider.                                                  |
+| On a node     | Offer Inspect, Center on Node and Go to Source in the floating toolbar and node context menu. Containers also have Expand or Collapse.                           |
+| Bottom center | Select, Hand and, when editing is enabled, the **+** button for Add. Keep the dock centered on the webview.                                                      |
+| Bottom left   | Show the document's error count and link to Problems. Show the empty-graph message only when there are no errors. A healthy graph needs no status.               |
+| Bottom right  | A question mark and **Help**, styled like the status indicator. Open the legend and shortcuts above the button.                                                  |
+
+Keep zoom and layout out of the creation dock. Fit View changes the camera;
+Reset Layout changes node positions and is undoable. Export captures the graph,
+not toolbars, the explorer, inspection details, or temporary spacing. An error
+badge sits **inside** a card so it can't cover a dependency arrow. The example
+has one error on `nsg` and one outside any declaration, so the count is two.
+
+Keep the existing editing gate and palette behavior. The **+** opens the
+resource palette above the dock. [Confirmation drafts](./resource-authoring.md)
+and [adding modules](./module-authoring.md) are later authoring work. There is
+no mode switcher, parameter selector or deployment form in this phase.
+
+## File explorer
+
+Click **main.bicep** or press `D`. The button grows into the left panel and
+becomes its header. The file icon and name stay anchored; don't repeat the
+filename, add a dropdown chevron or introduce a separate Explorer button.
+Toggle the header again to close it. The passive scope label moves alongside it.
+
+![The file button has opened into a declaration list. The observability module is selected and expanded, but its call is not being inspected.](./mockups/source/module-expanded.png)
+
+- List the current file's parameters, variables, resources, module calls and
+  outputs. Omit empty groups. Show types where known and mark errors. Do not
+  flatten declarations from other files into this list.
+- Keep the panel floating, approximately 256 px wide, from the top inset to
+  just above the bottom controls. Scroll the list under a fixed header.
+  Neither opening it nor closing it changes graph layout or zoom.
+- Selecting a card highlights its row. Activating a resource or module row
+  locates and inspects that declaration. The inspector belongs to the node,
+  not to the file panel. Both can be open together. File-only declarations
+  need no artificial graph nodes; offer source navigation.
+- In a split editor keep the explorer usable instead of shrinking everything
+  to fit. When both surfaces won't fit, let inspection temporarily take
+  precedence. Keep the filename accessible and preserve list position and
+  selection when the user returns.
+
+## Selection, history and keyboard
+
+Selection alone never starts inspection. Preserve marquee selection, node
+dragging, Hand (`H`), Select (`V`), temporary pan with Space and double-click
+to reveal source. Ordinary selection does not highlight edges. The legend
+can explain their direction without changing selection.
+
+Keep the designer's [single chronological history](../undo-redo.md). Replace
+the dedicated history buttons with shortcuts and descriptive canvas context
+menu items, for example **Undo move of webVm** and **Redo creation of logs**.
+Disable unavailable steps. Don't show a temporary Undo notification.
+
+| Shortcut                                        | Action with the canvas focused                 |
+| ----------------------------------------------- | ---------------------------------------------- |
+| `D`                                             | Toggle the file explorer                       |
+| `I`                                             | Inspect the selected node or close its details |
+| `F`                                             | Center the selected node without changing zoom |
+| `Ctrl/Cmd+Z`                                    | Undo the last designer action                  |
+| `Ctrl/Cmd+Shift+Z` or `Ctrl+Y` on Windows/Linux | Redo a designer action                         |
+| `Escape`                                        | Dismiss the innermost open surface first       |
+
+Keep native editing shortcuts in text fields. Make the toolbar and context
+menu keyboard accessible, give icon buttons accessible names and return focus
+to the invoking control or node on dismissal. Respect reduced motion: show
+the same end states immediately. Provide a visible focus indicator and don't
+rely on color alone in high contrast.
+
+## Checks before moving on
+
+1. With editing off, inspect a resource, reveal its source, reset layout and
+   export. Add is absent. With editing on, opening the palette doesn't move
+   the graph or hide the error count.
+2. Move a node, open and close the explorer, inspect the node, then undo.
+   Only the move is reversed. Verify the context menu names that move.
+3. Try a long filename, a long list and a narrow split. The filename, Help,
+   error link and dock remain reachable. Opening Help doesn't replace the
+   inspector or move the camera.
+
+The Source mockups use Azure architecture icons and [VS Code Codicons](https://github.com/microsoft/vscode-codicons)
+by Microsoft and contributors. Codicons are scaled and recolored under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
