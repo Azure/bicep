@@ -72,10 +72,13 @@ opening nor closing the panel should trigger a new layout or reset zoom.
 
 <img src="./designs/mockups/shell/narrow.png" width="440" alt="Narrow Visualizer with the inspector below the graph">
 
-**Snapshot (step 4).** The selector appears when there's a second task.
-The inputs identify the prediction. Pick the second account to inspect its
-evaluated values and see which declaration produced it. Returning to Source
-selects the collection, not an invented second declaration.
+**Snapshot (step 4).** Keep Source usable without a parameters file or a
+permanent mode switcher. Try opening a live prediction from a `.bicepparam`
+file or from **Parameters** in the declarations outline. The selector in
+this early sketch is one alternative, not a requirement. Once in Snapshot,
+identify the active file and scope and make it easy to return to Source.
+Pick the second account to see its evaluated values and jump back to the
+collection that produced it.
 
 ![Three predicted storage accounts with the second linked to its loop iteration](./designs/mockups/shell/snapshot.png)
 
@@ -259,6 +262,47 @@ Keep two views of the same deployment inputs. They answer different questions:
 - **Snapshot** shows instances predicted locally for the chosen inputs. Use the fully scoped ARM
   resource ID to match instances when available. Keep resources without a usable ID
   visible, but don't guess a match from a display name or array position.
+
+#### Live updates by default
+
+Read-only describes what the canvas can edit, not when the prediction was made.
+Keep editing in the text editor. For example, changing `siteCount` from 2 to 3
+in an unsaved parameters file should add a third predicted site. Changing the
+SKU should update the inspector without moving the sites.
+
+![Mockup: changing siteCount to 3 adds shop-web-3 while shop-web-2 stays selected](./designs/mockups/shell/live-snapshot.png)
+
+- Evaluate in memory in the language server, using the selected parameters file
+  as the compilation entry point. Read the active workspace's buffers for that
+  file, its `using` target and transitive modules, even when the parameters file
+  itself isn't open. Reuse [snapshot expansion](../../../../Bicep.Core/Utils/Snapshots/SnapshotHelper.cs);
+  don't invoke the command that writes a `.snapshot.json` file.
+- Invalidate the displayed prediction immediately when a relevant input changes.
+  Include referenced auxiliary files, configuration and scope metadata. Start
+  with a 300 ms pause after the last edit before evaluating. Cancel superseded
+  work and accept only the latest request for the active inputs, even if
+  cancellation arrives too late. Coalesce changes while the view is hidden.
+- Keep the last successful graph and inspector together while updating. On a
+  compile error, mark them **Out of date**, retain their original input label,
+  and show the diagnostic. With no previous result, show the error instead of
+  an empty graph. Recover automatically on the next valid edit. Don't present
+  a stale source link or an old prediction as a result for a different file.
+- Publish the new graph, counts, diagnostics and inspector together. Preserve
+  zoom, positions and selection for matching instances. If a selected instance
+  disappears, clear its details rather than silently selecting a sibling.
+  Keep Source's camera and selection independent.
+
+Only live previews follow edits. Saved snapshots and Git revisions stay fixed.
+A running deployment follows operation updates for its submitted inputs, never
+later changes in the editor. Refreshing a prediction must not run What-If or deploy.
+
+**Check:** Edit an unsaved nested module with the parameters file closed, then
+edit the parameters file itself. Introduce and fix a syntax error. Switch files
+while a refresh is in flight and finish the older request last. Verify that no
+save, manual refresh or canvas reset is required. Measure edit-to-paint latency
+separately from evaluation time, including for large loops.
+
+#### Mapping predicted instances to source
 
 **Start this experiment alongside the shell.** Trace one loop inside a nested module through snapshot
 expansion. Determine whether we can retain the module invocation, declaration and loop
