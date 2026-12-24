@@ -160,10 +160,15 @@ to accept a layout in the application. Don't extract another library for the she
 
 ### 2. Polish the Source canvas
 
-Keep [App](../src/app/App.tsx) and the existing Visualizer session. Implement
-the [Source controls](./designs/source-experience.md#canvas-controls), including
-node centering, diagnostics and Help. Preserve source navigation, export, history
-and the editing opt-in. Only expose a new action once it works.
+**Start here, on a new branch from current `main`.** This planning branch
+predates the graph extraction. Use it for the design and mockups, not as the
+implementation base. Read the [first change](./designs/source-experience.md#first-change-step-2)
+before using the [canvas mockup](./designs/mockups/source/canvas.png). The image
+shows the destination across several steps, not the scope of one PR.
+
+Keep the existing Visualizer session, commands and editing opt-in. No new
+application, task router, graph extraction or language server protocol is
+needed to start. Leave the standalone Deploy pane alone.
 
 ### 3. Add the file declaration explorer
 

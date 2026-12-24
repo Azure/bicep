@@ -5,7 +5,51 @@
 Source shows the declarations in a Bicep template, not the resources predicted
 for a deployment. Open it without signing in, choosing parameters or enabling
 editing. This is the proposed next phase of the existing Visualizer. For
-current behavior see [architecture](../architecture.md).
+current behavior see [architecture](../architecture.md) on the implementation
+branch.
+
+## First change (step 2)
+
+Start from `main` after [the graph extraction](https://github.com/Azure/bicep/pull/20760).
+Keep the current canvas mounted. The first change is about the controls around
+it, not a new shell or an inspector.
+
+- Keep the vertical graph controls and passive scope indicator. Change the
+  editing-enabled palette launcher to an icon-only **+** with an accessible name.
+  Keep the palette, creation behavior and existing editing setting intact.
+- Add **Center on Node** to the floating node toolbar and node context menu,
+  plus `F` for a single selected node. Preserve Go to Source and the existing
+  container actions. Centering pans without changing scale, positions, selection
+  or history. On `main`, `useGraph().focusNode` fits the node's bounds and can
+  change scale. Don't use that behavior as a substitute for centering.
+- Move Undo and Redo from the history bar into the canvas context menu. Keep
+  them reachable on empty canvas and with no selection, including by keyboard.
+  The existing node menu alone is insufficient: undoing creation of the last
+  node must still leave a way to redo it. Keep the existing shortcuts and
+  replay checks. Describe the next history step,
+  not the current selection. The existing `LayoutStep` stores before/after
+  positions for both moves and resets. Capture the action when recording it
+  rather than guessing from the number of nodes that moved.
+- Keep document diagnostics separate from node errors. Place the error mark
+  inside the card and add labeled Help with a graph legend and shortcuts.
+  Keep ordinary edges neutral.
+
+**Not yet:** The filename button and `D` arrive with the explorer (step 3).
+Inspect and `I` arrive with the working resource inspector (step 4). Do not
+ship placeholder actions, a dock eye, an Undo toast, a view switcher or
+deployment inputs. The [inspection design](./inspection.md) is the reference
+for steps 4-5; older authoring sketches are not alternative Source layouts.
+
+**Verify this change independently:** Zoom away from 100%, select one node
+and right-click another. Center the clicked node and check that scale and undo
+history are unchanged. Move a node, select another and check that Undo names
+the move. Check Reset Layout, an unavailable source undo, native text-field
+undo, reduced motion and keyboard dismissal of Help. In a narrow editor,
+verify that the dock, error link and Help remain usable and outside the export.
+Update [the shared history test helpers](../../e2e/fixtures.ts) and the
+[controls](../../e2e/controls.spec.ts) and [selection](../../e2e/navigation-selection.spec.ts)
+tests that currently target the history bar. Preserve the behavioral assertions.
+Cover centering in the [node toolbar tests](../../e2e/node-toolbar.spec.ts).
 
 ## Canvas controls
 
