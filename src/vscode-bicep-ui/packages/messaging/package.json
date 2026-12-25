@@ -10,7 +10,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc && vite build",
+    "build": "tsc && tsc -p tsconfig.build.json",
     "test": "vitest",
     "test:watch": "vitest --watch",
     "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
@@ -27,8 +27,6 @@
     "@types/vscode-webview": "^1.57.5",
     "@vitest/coverage-v8": "^4.1.11",
     "happy-dom": "^21.0.4",
-    "vite": "^8.3.0",
-    "vite-plugin-dts": "^5.1.0",
     "vitest": "^4.1.11"
   }
 }
