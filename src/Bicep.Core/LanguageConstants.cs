@@ -423,6 +423,9 @@ namespace Bicep.Core
                 [
                     new("labels", CreateLabelsType(), TypePropertyFlags.None, "String-valued labels used to select components for orchestration."),
                     new("version", TypeFactory.CreateStringType(minLength: 1, maxLength: 256), TypePropertyFlags.None, "Version persisted in the deployment stack's version tag."),
+                    new("requires", Array, TypePropertyFlags.None, "Component references that must complete before this component runs."),
+                    new("region", String, TypePropertyFlags.None, "Deployment region. Defaults to the effective region label."),
+                    new("inputs", Object, TypePropertyFlags.None, "Input values supplied to this component."),
                 ],
                 new TypeProperty(Any, TypePropertyFlags.None));
         }

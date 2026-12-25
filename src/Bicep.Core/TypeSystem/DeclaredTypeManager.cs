@@ -1718,6 +1718,9 @@ namespace Bicep.Core.TypeSystem
             var parentType = parentTypeAssignment.Reference.Type;
             switch (parentType)
             {
+                case ObjectType when parent is StackDeclarationSyntax:
+                    return TryCreateAssignment(parentType, @object, parentTypeAssignment.Flags);
+
                 case ResourceType resourceType:
                     // parent is an if-condition under a resource
                     // use the object as declaring syntax to make property access and variable access code easier
@@ -1810,6 +1813,9 @@ namespace Bicep.Core.TypeSystem
                     // the object literal's parent is a resource declaration, which makes this the body of the resource
                     // the declared type will be the same as the parent
                     return TryCreateAssignment(ResolveDiscriminatedObjects(resourceType.Body.Type, syntax), syntax);
+
+                case StackDeclarationSyntax:
+                    return TryCreateAssignment(GetDeclaredTypeAssignment(parent)?.Reference.Type, syntax);
 
                 case ModuleDeclarationSyntax:
                     if (GetDeclaredTypeAssignment(parent)?.Reference.Type is not ModuleType moduleType)

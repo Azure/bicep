@@ -487,9 +487,9 @@ namespace Bicep.Core.TypeSystem
                     return singleDeclaredType;
                 }
 
-                if (syntax.TryGetBody() is { } body)
+                if (singleDeclaredType is ObjectType componentType && syntax.TryGetBody() is { } body)
                 {
-                    CheckOrchestrationProperties(body, ["labels", "version", "requires", "region", "inputs"], diagnostics);
+                    CheckOrchestrationProperties(body, componentType.Properties.Keys, diagnostics);
                 }
 
                 if (syntax.TryGetBody()?.TryGetPropertyByName("requires") is { } requires)
@@ -520,7 +520,7 @@ namespace Bicep.Core.TypeSystem
                 return TypeValidator.NarrowTypeAndCollectDiagnostics(typeManager, binder, this.parsingErrorLookup, diagnostics, syntax.Value, declaredType);
             });
 
-        private static void CheckOrchestrationProperties(ObjectSyntax body, string[] names, IDiagnosticWriter diagnostics)
+        private static void CheckOrchestrationProperties(ObjectSyntax body, IEnumerable<string> names, IDiagnosticWriter diagnostics)
         {
             foreach (var property in body.Properties)
             {

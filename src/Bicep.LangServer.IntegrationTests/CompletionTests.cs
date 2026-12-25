@@ -149,6 +149,46 @@ namespace Bicep.LangServer.IntegrationTests.Completions
         }
 
         [TestMethod]
+        public async Task Orchestration_component_bodies_offer_missing_properties_and_dependencies()
+        {
+            var (text, cursors) = ParserHelper.GetFileWithCursors("""
+                targetScope = 'orchestrator'
+                component backend './stack.bicepparam' = {
+                  |
+                }
+                component conditional './stack.bicepparam' = if (true) {
+                  |
+                }
+                component collection './stack.bicepparam' = [for i in range(0, 2): {
+                  |
+                }]
+                group apps = {
+                  component db './stack.bicepparam' = {}
+                  component frontend './stack.bicepparam' = {
+                    labels: {}
+                    |
+                    requires: [
+                      |
+                    ]
+                  }
+                }
+                """, '|');
+            var server = new ServerRequestHelper(TestContext, ServerWithOrchestrationEnabled);
+            var folder = $"/{Guid.NewGuid():D}";
+            await server.OpenFile($"{folder}/stack.bicepparam", "using none");
+            var file = await server.OpenFile($"{folder}/main.bicep", text);
+            var completions = await file.RequestCompletions(cursors);
+
+            foreach (var items in completions.Take(3))
+            {
+                items.Select(item => item.Label).Should().Contain(["labels", "version", "requires", "region", "inputs"]);
+            }
+            completions[3].Select(item => item.Label).Should().Contain(["version", "region", "inputs"])
+                .And.NotContain("labels").And.NotContain("requires");
+            completions[4].Select(item => item.Label).Should().Contain(["backend", "db"]).And.NotContain("frontend");
+        }
+
+        [TestMethod]
         public async Task Group_stack_declarations_and_qualified_references_have_completions()
         {
             var (text, cursors) = ParserHelper.GetFileWithCursors("""
