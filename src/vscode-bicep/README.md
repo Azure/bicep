@@ -111,3 +111,7 @@ For small issues like misspelled symbols or incorrect casing, bicep will offer a
 Use the "Insert Resource" command to quickly import a resource from Azure into a Bicep file.
 
 ![Insert resource command](/src/vscode-bicep/docs/images/insert-resource.gif)
+
+## Community and videos
+
+Watch demos, tutorials, and monthly Bicep Community Calls on the official [Azure Bicep YouTube channel (@AzureBicep)](https://www.youtube.com/@AzureBicep?sub_confirmation=1).
