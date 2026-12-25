@@ -119,6 +119,13 @@ export function PanZoom({
         setPanZoomTransform({ x, y, scale });
       });
 
+    // D3's zoom interpolator zooms out and back in even for a pure pan.
+    const interpolateZoom = panZoomBehavior.interpolate();
+    panZoomBehavior.interpolate((from, to) => {
+      if (from[2] !== to[2]) return interpolateZoom(from, to);
+      return (t) => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, from[2]];
+    });
+
     const selection = select(ref.current).call(panZoomBehavior);
 
     setPanZoomControl({
@@ -136,8 +143,8 @@ export function PanZoom({
       transform: (x: number, y: number, scale: number, animate = true) => {
         const clammpedScale = Math.min(Math.max(scale, minimumScale), maximumScale);
         const transform = zoomIdentity.translate(x, y).scale(clammpedScale);
-        if (animate) {
-          selection.transition().duration(transition.duration).call(panZoomBehavior.transform, transform);
+        if (animate && transition.duration > 0) {
+          selection.interrupt().transition().duration(transition.duration).call(panZoomBehavior.transform, transform);
         } else {
           selection.interrupt().call(panZoomBehavior.transform, transform);
         }

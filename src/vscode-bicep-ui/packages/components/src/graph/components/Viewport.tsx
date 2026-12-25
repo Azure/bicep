@@ -5,19 +5,21 @@ import type { Point } from "@vscode-bicep-ui/math";
 import type { PropsWithChildren } from "react";
 import type { InteractionMode, NodeClickModifiers } from "../types";
 
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { styled } from "styled-components";
 import { PanZoom, useGetPanZoomTransform, usePanZoomControl } from "../../pan-zoom";
 import { gestureInProgressAtom, viewportElementAtom } from "../atoms";
 import { useGraphStore } from "../context/graph-store";
 import { MINIMUM_ZOOM } from "../hooks/use-fit-view";
 import { isGraphInteractiveTarget } from "../interactive";
+import { ReducedMotionContext } from "../motion";
 import { getNodeIdsInMarquee, getSelectableNodes } from "../selection";
 import { useGraphTheme } from "../theme";
 import { createWheelClassifier } from "../wheel";
 import { ViewportBackground } from "./ViewportBackground";
 
 const CURSOR_SIZE = 32;
+const instantTransition = { duration: 0 };
 
 /** Total pointer travel, in pixels, at which a press stops being a click and becomes a drag. */
 const DRAG_DISTANCE_THRESHOLD = 4;
@@ -139,6 +141,7 @@ export function Viewport({
   const store = useGraphStore();
   const getPanZoomTransform = useGetPanZoomTransform();
   const panZoomControl = usePanZoomControl();
+  const reduceMotion = useContext(ReducedMotionContext);
   const modeRef = useRef(mode);
   const handleClick = useEffectEvent(onNodeClick);
   const handleContextMenu = useEffectEvent(onNodeContextMenu);
@@ -365,7 +368,11 @@ export function Viewport({
       data-testid="graph-canvas"
       data-export-viewport=""
     >
-      <$PanZoom minimumScale={MINIMUM_ZOOM} filter={panZoomFilter}>
+      <$PanZoom
+        minimumScale={MINIMUM_ZOOM}
+        filter={panZoomFilter}
+        transition={reduceMotion ? instantTransition : undefined}
+      >
         {showBackground && <ViewportBackground />}
         {children}
       </$PanZoom>

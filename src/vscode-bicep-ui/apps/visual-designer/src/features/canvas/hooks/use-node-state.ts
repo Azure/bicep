@@ -18,7 +18,7 @@ export function useIsModuleRestoring(id: string): boolean {
   return useAtomValue(isRestoringAtom);
 }
 
-export function useVisibleDeclaration(id: string | null) {
+export function useVisibleDeclaration(id: string) {
   const visible = useIsNodeVisible(id);
   const graphData = useAtomValue(graphDataAtom);
   return visible ? graphData.nodes.find((node) => node.id === id)?.data : undefined;

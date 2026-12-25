@@ -9,6 +9,8 @@ export { useSettingsSync } from "./hooks/use-settings-sync";
 export {
   canRedoAtom,
   canUndoAtom,
+  undoDescriptionAtom,
+  redoDescriptionAtom,
   canvasElementAtom,
   documentErrorCountAtom,
   documentUriAtom,

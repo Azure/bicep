@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import {
   clickNodeToolbarButton,
+  expectHistoryButtonEnabled,
   getGraphTransform,
   loadSampleGraph,
   openVisualDesigner,
@@ -55,7 +56,7 @@ test.describe("Experimental navigation and selection", () => {
     expect(Math.abs(after.y - before.y - 40)).toBeLessThan(2);
     expect(Math.abs(after.x - otherAfter.x - (before.x - otherBefore.x))).toBeLessThan(2);
     expect(Math.abs(after.y - otherAfter.y - (before.y - otherBefore.y))).toBeLessThan(2);
-    await expect(page.getByTestId("history-bar").getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+    await expectHistoryButtonEnabled(page, "Undo", false);
 
     await page.locator('[data-node-id="vnet"]').click();
     await page.getByTestId("graph-canvas").click({ position: { x: 8, y: 8 } });
@@ -224,7 +225,7 @@ test.describe("Experimental navigation and selection", () => {
     await expect.poll(() => selectedNodeIds(page)).toEqual([]);
     // The canvas panned under the pointer; the history has no node move.
     expect(Math.abs(after.x - before.x - 70)).toBeLessThan(2);
-    await expect(page.getByTestId("history-bar").getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+    await expectHistoryButtonEnabled(page, "Undo", false);
 
     await page.getByRole("button", { name: "Add Resources" }).focus();
     await page.keyboard.down(" ");
@@ -248,6 +249,9 @@ test.describe("Experimental navigation and selection", () => {
     expect(Math.abs(movedSubnet.y - subnet.y - 30)).toBeLessThan(2);
     expect(await waitForStableNodePosition(page, "nsg")).toEqual(nsg);
 
+    await page.getByRole("region", { name: "Visual designer canvas" }).press("Shift+F10");
+    await expect(page.getByRole("menuitem", { name: "Undo: Move 2 nodes" })).toBeEnabled();
+    await page.keyboard.press("Escape");
     await page.keyboard.press("ControlOrMeta+z");
     await expect
       .poll(async () => Math.round((await waitForStableNodePosition(page, "subnet")).x))
@@ -383,6 +387,8 @@ test.describe("Experimental navigation and selection", () => {
     await page.keyboard.press("Shift+F10");
     await expect(menu).toBeVisible();
     await page.keyboard.press("ArrowDown");
+    await expect(menu.getByRole("menuitem", { name: "Center on Node" })).toBeFocused();
+    await page.keyboard.press("Home");
     await page.keyboard.press("Enter");
     await expect.poll(() => reveals.at(-1)).toContain("vnet");
     await expect(menu).toHaveCount(0);
@@ -397,15 +403,17 @@ test.describe("Experimental navigation and selection", () => {
     await expect.poll(() => selectedNodeIds(page)).toEqual([]);
   });
 
-  test("no context menu opens while several nodes are selected", async ({ page }) => {
+  test("only history is offered within a multiple selection", async ({ page }) => {
     await page.locator('[data-node-id="vnet"]').click();
     await page.locator('[data-node-id="subnet"]').click({ modifiers: ["Shift"] });
     await page.locator('[data-node-id="vnet"]').click({ button: "right" });
-    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(page.getByRole("menuitem")).toHaveText(["Undo", "Redo"]);
+    await page.keyboard.press("Escape");
     await expect.poll(async () => (await selectedNodeIds(page)).sort()).toEqual(["subnet", "vnet"]);
     await page.getByRole("region", { name: "Visual designer canvas" }).focus();
     await page.keyboard.press("Shift+F10");
-    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(page.getByRole("menuitem")).toHaveText(["Undo", "Redo"]);
+    await page.keyboard.press("Escape");
 
     // Right-clicking a node outside the selection selects it alone and offers its actions.
     await page.locator('[data-node-id="nsg"]').click({ button: "right" });

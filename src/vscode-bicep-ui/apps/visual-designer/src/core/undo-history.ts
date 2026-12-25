@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { GraphPositions as NodePositions } from "@vscode-bicep-ui/components";
+import type { PositionChange } from "@vscode-bicep-ui/components";
 import type { Point } from "@vscode-bicep-ui/math";
 import type { ReplayDirection, SourceStepReference } from "./api";
 import type { ResourceTypeReference } from "./types";
@@ -14,11 +14,7 @@ import type { ResourceTypeReference } from "./types";
  */
 
 /** Node positions before and after a drag or Reset Layout. Replaying it never edits Bicep source. */
-export interface LayoutStep {
-  kind: "layout";
-  before: NodePositions;
-  after: NodePositions;
-}
+export type LayoutStep = PositionChange & { kind: "layout" };
 
 /** A module collapsed or expanded. Replaying it never edits Bicep source. */
 export interface ModuleCollapseStep {
@@ -44,6 +40,19 @@ export type SourceStep = ResourceCreationStep;
 
 export type HistoryStep = LayoutStep | ModuleCollapseStep | SourceStep;
 
+export function historyDescription(step: HistoryStep | null): string | undefined {
+  if (!step) return undefined;
+  switch (step.kind) {
+    case "layout":
+      if (step.cause === "reset") return "Reset Layout";
+      return step.draggedNodeCount === 1 ? `Move ${step.nodeId}` : `Move ${step.draggedNodeCount} nodes`;
+    case "moduleCollapse":
+      return `${step.collapsed ? "Collapse" : "Expand"} ${step.moduleId}`;
+    case "resourceCreation":
+      return `Create ${step.nodeId}`;
+  }
+}
+
 export interface UndoHistory {
   /** Oldest first, so the last step is the next one to undo. */
   readonly undoStack: readonly HistoryStep[];
@@ -68,7 +77,8 @@ export function recordUntrackedAction(history: UndoHistory): UndoHistory {
 }
 
 /** Record the nodes that moved between two position snapshots. Records nothing if none moved. */
-export function recordLayoutChange(history: UndoHistory, before: NodePositions, after: NodePositions): UndoHistory {
+export function recordLayoutChange(history: UndoHistory, change: PositionChange): UndoHistory {
+  const { before, after } = change;
   const movedBefore = new Map<string, Point>();
   const movedAfter = new Map<string, Point>();
 
@@ -84,7 +94,7 @@ export function recordLayoutChange(history: UndoHistory, before: NodePositions, 
     return history;
   }
 
-  return recordStep(history, { kind: "layout", before: movedBefore, after: movedAfter });
+  return recordStep(history, { ...change, kind: "layout", before: movedBefore, after: movedAfter });
 }
 
 /** Move `step` from the undo stack to the redo stack once it has been reverted. */
@@ -131,7 +141,7 @@ function keepNodes(step: HistoryStep, isKept: (nodeId: string) => boolean): Hist
     return [];
   }
 
-  return [{ kind: "layout", before, after: new Map([...step.after].filter(isKeptEntry)) }];
+  return [{ ...step, before, after: new Map([...step.after].filter(isKeptEntry)) }];
 }
 
 /**

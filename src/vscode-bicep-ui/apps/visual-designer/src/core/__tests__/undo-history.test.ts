@@ -11,6 +11,7 @@ import {
   EMPTY_UNDO_HISTORY,
   forgetRemovedNodes,
   getSourceStepReferences,
+  historyDescription,
   recordLayoutChange,
   recordStep,
   recordUntrackedAction,
@@ -46,28 +47,58 @@ function redoNext(history: UndoHistory): UndoHistory {
   return completeRedo(history, step);
 }
 
+function recordDrag(history: UndoHistory, before: ReturnType<typeof positions>, after: ReturnType<typeof positions>) {
+  const [nodeId] = before.keys();
+  if (!nodeId) throw new Error("A drag needs a starting node.");
+  return recordLayoutChange(history, { cause: "drag", nodeId, draggedNodeCount: before.size, before, after });
+}
+
 describe("undo history", () => {
+  it("distinguishes a container drag from a reset with identical position changes", () => {
+    const before = positions({ child: [0, 0] });
+    const after = positions({ child: [1, 1] });
+    const drag = recordLayoutChange(EMPTY_UNDO_HISTORY, {
+      cause: "drag",
+      nodeId: "network",
+      draggedNodeCount: 1,
+      before,
+      after,
+    });
+    const reset = recordLayoutChange(EMPTY_UNDO_HISTORY, { cause: "reset", before, after });
+    expect(historyDescription(drag.undoStack[0] ?? null)).toBe("Move network");
+    expect(historyDescription(undoNext(reset).redoStack[0] ?? null)).toBe("Reset Layout");
+  });
+
   it("records only the nodes that moved", () => {
-    const history = recordLayoutChange(
-      EMPTY_UNDO_HISTORY,
-      positions({ moved: [0, 0], still: [5, 5] }),
-      positions({ moved: [10, 20], still: [5, 5] }),
-    );
+    const history = recordLayoutChange(EMPTY_UNDO_HISTORY, {
+      cause: "drag",
+      nodeId: "moved",
+      draggedNodeCount: 1,
+      before: positions({ moved: [0, 0], still: [5, 5] }),
+      after: positions({ moved: [10, 20], still: [5, 5] }),
+    });
 
     expect(history.undoStack).toEqual([
-      { kind: "layout", before: positions({ moved: [0, 0] }), after: positions({ moved: [10, 20] }) },
+      {
+        kind: "layout",
+        cause: "drag",
+        nodeId: "moved",
+        draggedNodeCount: 1,
+        before: positions({ moved: [0, 0] }),
+        after: positions({ moved: [10, 20] }),
+      },
     ]);
   });
 
   it("records nothing for a click, an unchanged move, or a node missing at the end of the gesture", () => {
     const start = positions({ a: [1, 2] });
 
-    expect(recordLayoutChange(EMPTY_UNDO_HISTORY, start, start)).toBe(EMPTY_UNDO_HISTORY);
-    expect(recordLayoutChange(EMPTY_UNDO_HISTORY, start, new Map())).toBe(EMPTY_UNDO_HISTORY);
+    expect(recordDrag(EMPTY_UNDO_HISTORY, start, start)).toBe(EMPTY_UNDO_HISTORY);
+    expect(recordDrag(EMPTY_UNDO_HISTORY, start, new Map())).toBe(EMPTY_UNDO_HISTORY);
   });
 
   it("moves steps between the undo and redo stacks", () => {
-    const recorded = recordLayoutChange(EMPTY_UNDO_HISTORY, positions({ a: [0, 0] }), positions({ a: [1, 1] }));
+    const recorded = recordDrag(EMPTY_UNDO_HISTORY, positions({ a: [0, 0] }), positions({ a: [1, 1] }));
     const [step] = recorded.undoStack;
 
     const undone = undoNext(recorded);
@@ -78,10 +109,10 @@ describe("undo history", () => {
   });
 
   it("clears the redo stack when a new step is recorded", () => {
-    const undone = undoNext(recordLayoutChange(EMPTY_UNDO_HISTORY, positions({ a: [0, 0] }), positions({ a: [1, 1] })));
+    const undone = undoNext(recordDrag(EMPTY_UNDO_HISTORY, positions({ a: [0, 0] }), positions({ a: [1, 1] })));
     expect(undone.redoStack).toHaveLength(1);
 
-    const afterNewMove = recordLayoutChange(undone, positions({ a: [0, 0] }), positions({ a: [5, 5] }));
+    const afterNewMove = recordDrag(undone, positions({ a: [0, 0] }), positions({ a: [5, 5] }));
     expect(afterNewMove.redoStack).toEqual([]);
   });
 
@@ -94,7 +125,7 @@ describe("undo history", () => {
   });
 
   it("forgets removed node IDs so a reused ID cannot inherit their positions", () => {
-    const history = recordLayoutChange(
+    const history = recordDrag(
       EMPTY_UNDO_HISTORY,
       positions({ survivor: [1, 2], removed: [3, 4] }),
       positions({ survivor: [11, 12], removed: [13, 14] }),
@@ -102,14 +133,21 @@ describe("undo history", () => {
 
     const pruned = forgetRemovedNodes(history, new Set(["survivor"]));
     expect(pruned.undoStack).toEqual([
-      { kind: "layout", before: positions({ survivor: [1, 2] }), after: positions({ survivor: [11, 12] }) },
+      {
+        kind: "layout",
+        cause: "drag",
+        nodeId: "survivor",
+        draggedNodeCount: 2,
+        before: positions({ survivor: [1, 2] }),
+        after: positions({ survivor: [11, 12] }),
+      },
     ]);
 
     expect(forgetRemovedNodes(pruned, new Set())).toEqual(EMPTY_UNDO_HISTORY);
   });
 
   it("keeps a step unchanged when all of its nodes still exist", () => {
-    const history = recordLayoutChange(EMPTY_UNDO_HISTORY, positions({ a: [0, 0] }), positions({ a: [1, 1] }));
+    const history = recordDrag(EMPTY_UNDO_HISTORY, positions({ a: [0, 0] }), positions({ a: [1, 1] }));
 
     expect(forgetRemovedNodes(history, new Set(["a"])).undoStack[0]).toBe(history.undoStack[0]);
   });
@@ -139,7 +177,7 @@ describe("undo history", () => {
 
   it("keeps redo steps for a node whose creation was undone, so redo can bring it back", () => {
     const created = recordStep(EMPTY_UNDO_HISTORY, resourceCreation("created"));
-    const moved = recordLayoutChange(created, positions({ created: [10, 20] }), positions({ created: [60, 80] }));
+    const moved = recordDrag(created, positions({ created: [10, 20] }), positions({ created: [60, 80] }));
     const undoneTwice = undoNext(undoNext(moved));
 
     // The node is gone from the canvas now that its creation is undone.
@@ -155,7 +193,7 @@ describe("undo history", () => {
 
   it("lists source steps with the direction each would be replayed next", () => {
     const history = undoNext(
-      recordLayoutChange(
+      recordDrag(
         recordStep(recordStep(EMPTY_UNDO_HISTORY, resourceCreation("a")), resourceCreation("b")),
         positions({ a: [0, 0] }),
         positions({ a: [1, 1] }),
