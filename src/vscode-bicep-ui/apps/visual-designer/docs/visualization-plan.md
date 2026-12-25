@@ -119,22 +119,44 @@ not follow the first unless the application explicitly links them.
 
 ### Build composable components from step 2
 
+**Applications depend on the visualization, not the other way around.** A
+walkthrough might explain a proposed architecture before a Bicep file exists.
+It should be able to show the graph, center a node and inspect supplied values
+without pretending to have an open document.
+
 The [canvas](../src/features/canvas/components/Canvas.tsx) already supplies
-Bicep-specific rendering to a generic graph. Apply the same idea to interactions
-as we work on Source. For example, Source decides whether a node can reveal a
-declaration or needs a module restore. The toolbar and menu present the actions
-Source supplies. Neither needs to know how to contact VS Code.
+Bicep-specific rendering to a generic graph. Keep the same separation as
+we change individual components:
 
-**Review each change by varying the data or actions supplied to the component.**
-Keep the checks below local to the pieces being changed. A component test with
-sample data and callbacks is enough; don't build a second app to prove reuse.
-Keep graph interactions such as pan and zoom in the graph, and document sync,
-editing and source undo in Source.
+- **Data:** The application maps declarations, predicted instances or tool
+  results to the data a component displays. A card needs a label and type,
+  not a compiler model or a source location. The host supplies layout.
+- **Actions:** Supply supported actions rather than checking the host or mode.
+  Omit Go to Source when there is no source. Keep an action visible but
+  disabled when it is temporarily unavailable, such as Expand during restore.
+- **State:** Keep pan, zoom and gestures in the graph. Scope focus, selection
+  and expansion to one visualization. A host can coordinate two graphs, but
+  mounting a second graph must not make it share the first one's state.
+- **Services:** Keep document sync, source undo, module restore and host
+  messaging in the application. For example, a Source wrapper can read the
+  restoring module IDs and pass a busy state to the container header. The
+  header should not subscribe to the Source session.
+- **Presentation:** Use theme values supplied by the host. A card should not
+  need a VS Code webview to resolve its colors or show keyboard focus.
 
-Snapshot (step 7) will exercise the components together in a second view. Use
-that experience to decide what the views need to share rather than adding a mode
-flag to every component. Move Bicep UI into a shared package only when another
-application needs it, such as the chat walkthrough in step 14.
+**Review check:** Can the changed UI render in a component test or Storybook
+story with sample data, callbacks, a theme and, where needed, a graph provider?
+If it needs a mock document session, VS Code messaging, Azure or an MCP
+connection, move that dependency into the application. In step 2, try the
+same toolbar and menu with only Center on Node. Test the Source wiring
+separately.
+
+Apply this boundary as components change, without a prerequisite reorganization
+or new package. Snapshot (step 7) tests reuse with a different data model.
+Saved comparisons (step 8) test it without a live document. When a second
+application needs the UI, extract what it actually uses, whether that's a
+composed graph or individual cards and inspectors. Don't require every host
+to assemble a graph from scratch or to mount the entire Workbench.
 
 ## Implementation sequence
 
@@ -524,6 +546,10 @@ without losing unrelated changes. If a file changed since the draft was created,
 conflict rather than overwriting it. Keep editing unavailable in comparison views.
 
 ### 14. Reuse the components in chat
+
+Treat Copilot Canvas and MCP Apps as separate entry points, not modes of the
+VS Code application. Each host owns its lifecycle, input and messaging. Use
+the walkthrough to decide whether they can also share playback controls.
 
 1. Prototype a read-only walkthrough in GitHub Copilot Canvas. Supply a graph and
    layout without requiring the Workbench document session. Extract only the Bicep
