@@ -16,12 +16,12 @@ the longer-term vision below.
 
 ## What users see during the transition
 
-| Steps | VS Code experience |
-| --- | --- |
-| 1-6 | Improve Source in the existing Bicep Visualizer. Keep its commands and the standalone Deploy pane unchanged. |
-| 7-8 | Later, add live Snapshot and revision comparison. |
-| 9-11 | Offer the new deployment experience as an opt-in. Keep the standalone pane as the default. |
-| 12 | Once the replacement is ready, introduce the public name and route the existing commands to the unified application. |
+| Steps | VS Code experience                                                                                                   |
+| ----- | -------------------------------------------------------------------------------------------------------------------- |
+| 1-6   | Improve Source in the existing Bicep Visualizer. Keep its commands and the standalone Deploy pane unchanged.         |
+| 7-8   | Later, add live Snapshot and revision comparison.                                                                    |
+| 9-11  | Offer the new deployment experience as an opt-in. Keep the standalone pane as the default.                           |
+| 12    | Once the replacement is ready, introduce the public name and route the existing commands to the unified application. |
 
 Internal package and folder names can change earlier. Keep the Workbench name out of
 commands, webview titles, icons and settings until step 12. We can choose between
@@ -190,7 +190,8 @@ without a VS Code connection. Keep the creation dock separate from graph control
 
 ### 3. Add the file declaration explorer
 
-Expand the filename into the [declarations panel](./designs/source-experience.md#file-explorer).
+Open the [declarations panel](./designs/source-experience.md#file-explorer)
+from a compact button at the top left. The editor tab already names the file.
 Keep the panel scoped to the file. Navigate between an entry and its graph node
 without rebuilding the graph. Test a short editor and a long list.
 
@@ -238,11 +239,27 @@ standalone app.
 
 ### 7. Revisit live Snapshot
 
-Revisit the [earlier instance sketch](./designs/mockups/shell/snapshot.png)
-after the Source checkpoint. The mode switcher, entry points and placement of
-input controls in these sketches are not decisions for Source. A compatible
-parameters file is enough to start a local prediction; explicitly label any
-placeholder scope values. Never infer a deployment target from a filename.
+Keep the canvas primary. Group declarations, parameters and scope in compact
+floating controls at the top left, not a full-width mode bar. The
+[earlier instance sketch](./designs/mockups/shell/snapshot.png) illustrates
+the graph, not the controls.
+
+- **Open `main.bicep`:** Start with declarations and a passive target scope.
+  Choosing a compatible parameters file previews the resulting instances.
+  Let the author change or clear that choice.
+- **Open `dev.bicepparam` linked to `main.bicep`:** Start with the local
+  prediction. Show the entry file as a label, not a picker. Follow its `using`
+  declaration. The author can still configure scope and explore the template.
+  The file remains editable in the text editor.
+
+Keep scope visible when parameters are supplied. The template fixes the
+scope **kind**; the author can supply optional values for local evaluation
+without signing in. For example, a resource group template can use a
+subscription ID, group name and group location. Show the group name in place
+of the generic label when known. Offer only applicable inputs for subscription,
+management group and tenant templates. Distinguish placeholders from supplied
+values. Never infer a deployment destination from a filename or treat manually
+entered preview values as a verified Azure target.
 
 At this point, separate webview readiness and session restoration from
 [live document updates](../src/core/hooks/use-document-sync.ts). Extend the
@@ -377,6 +394,20 @@ resource and open its old JSON. Then compare a source-only symbol rename: it sho
 visible in the source comparison without implying an Azure resource replacement.
 
 ### 9. Build a new opt-in deployment workflow
+
+Open a deployment task with a tab title such as **Deploy main.bicep**, not
+**Visualize main.bicep**. Show the graph above a resizable bottom panel.
+The panel owns parameter and destination selection. Keep the same indicators
+in the same canvas positions, but render them as read-only labels without
+chevrons. Changes in the form update the labels and preview together. When
+opened from a linked `.bicepparam` file, the file is fixed in the form too.
+
+Allow minimizing, maximizing and restoring the panel, but don't give it a
+close button. Minimizing gives the graph more room; it does not switch tasks
+or make the canvas inputs editable. Maximizing lets the author work entirely
+in the form. Restore the graph camera, selection, form values and scroll
+position when returning to the split. Refine the scope picker separately
+when implementing it, including how to find and verify an Azure destination.
 
 - Treat the [existing Deploy pane](../../deploy-pane/src/components/App.tsx) as a
   functional reference, not a component to embed. Build the new panel around the

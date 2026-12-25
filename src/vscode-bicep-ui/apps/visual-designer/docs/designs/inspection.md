@@ -9,7 +9,7 @@ connector or separate properties pane. The file explorer remains independent.
 ## Resources
 
 Select `webVm` and choose **Inspect** from the floating node toolbar or
-context menu, or press `I`. The node grows to show its properties and
+context menu. The node grows to show its properties and
 dependencies. Inspect is not a cursor mode or a dock button.
 
 ![The webVm card shows three disk matches. Its dependency arrows still point to the network interface and the monitoring module.](./mockups/source/resource-inspection.png)
@@ -29,11 +29,11 @@ dependencies. Inspect is not a cursor mode or a dock button.
    rather than hiding them or changing layout at an arbitrary character count.
 4. Keep one inspector open. While inspecting, selecting another single node
    transfers inspection. Don't merge the properties of a multiple selection.
-   Closing details with the header, close button or `I` keeps the node selected.
+   Closing details with the header or close button keeps the node selected.
 
 **Center on Node** belongs in the floating toolbar and node context menu, not
-the expanded header. `F` works in either state. Center the node the action
-targets, including when invoked by right-clicking a different node.
+the expanded header. It works with details open or closed. When you right-click
+a different node, center that node rather than the selected one.
 
 ## Modules
 
