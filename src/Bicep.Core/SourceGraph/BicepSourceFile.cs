@@ -82,7 +82,7 @@ namespace Bicep.Core.SourceGraph
 
         public ISyntaxHierarchy Hierarchy { get; }
 
-        public IBicepConfiguration LoadConfiguration() => this.configurationManager.GetEffectiveConfiguration(this.FileHandle.Uri);
+        public BicepConfiguration LoadConfiguration() => this.configurationManager.GetEffectiveConfiguration(this.FileHandle.Uri);
 
         public IFeatureProvider LoadFeatures() => this.featureProviderFactory.GetFeatureProvider(this.FileHandle.Uri);
 

@@ -242,7 +242,7 @@ namespace Bicep.Core.SourceGraph
             }
         }
 
-        private ImplicitExtension GetImplicitExtension(string extensionName, BicepSourceFile referencingFile, IBicepConfiguration config)
+        private ImplicitExtension GetImplicitExtension(string extensionName, BicepSourceFile referencingFile, BicepConfiguration config)
         {
             if (!config.Extensions.TryGetExtensionSource(extensionName).IsSuccess(out var extensionEntry, out var errorBuilder))
             {

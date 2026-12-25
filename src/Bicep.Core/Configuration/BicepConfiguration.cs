@@ -12,11 +12,9 @@ using Bicep.IO.Abstraction;
 namespace Bicep.Core.Configuration
 {
     /// <summary>
-    /// Concrete implementation of <see cref="IBicepConfiguration"/>.
-    /// Holds the fully merged effective configuration for a source file,
-    /// constructed from section interfaces to support inheritance and testability.
+    /// Holds the fully merged effective configuration for a source file.
     /// </summary>
-    public class BicepConfiguration : IBicepConfiguration
+    public class BicepConfiguration
     {
         public const string CloudKey = "cloud";
 
@@ -44,9 +42,9 @@ namespace Bicep.Core.Configuration
 
         public const string BuiltInConfigurationResourceName = "Bicep.Core.Configuration.bicepconfig.json";
 
-        public static IBicepConfiguration BuiltIn => BuiltInLazy.Value;
+        public static BicepConfiguration BuiltIn => BuiltInLazy.Value;
 
-        private static readonly Lazy<IBicepConfiguration> BuiltInLazy =
+        private static readonly Lazy<BicepConfiguration> BuiltInLazy =
             new(() => Bind(BuiltInConfigurationElement));
 
         internal static readonly JsonElement BuiltInConfigurationElement = GetBuiltInConfigurationElement();
@@ -63,16 +61,16 @@ namespace Bicep.Core.Configuration
         }
 
         public BicepConfiguration(
-            IBicepCloudConfiguration cloud,
-            IBicepModuleAliasesConfiguration moduleAliases,
-            IBicepModuleAliasesMockConfiguration moduleAliasesMock,
-            IBicepArtifactsConfiguration artifacts,
-            IBicepExtensionsConfiguration extensions,
-            IBicepImplicitExtensionsConfiguration implicitExtensions,
-            IBicepAnalyzersConfiguration analyzers,
+            CloudConfiguration cloud,
+            ModuleAliasesConfiguration moduleAliases,
+            ModuleAliasesMockConfiguration moduleAliasesMock,
+            ArtifactsConfiguration artifacts,
+            ExtensionsConfiguration extensions,
+            ImplicitExtensionsConfiguration implicitExtensions,
+            AnalyzersConfiguration analyzers,
             FormattingConfiguration formatting,
-            IBicepDocumentationConfiguration documentation,
-            IBicepCompilerConfiguration compiler,
+            DocumentationConfiguration documentation,
+            CompilerConfiguration compiler,
             ExperimentalFeaturesEnabled experimentalFeaturesEnabled,
             bool experimentalFeaturesWarning,
             IOUri? configFileUri,
@@ -181,25 +179,25 @@ namespace Bicep.Core.Configuration
             }
         }
 
-        public IBicepCloudConfiguration Cloud { get; }
+        public CloudConfiguration Cloud { get; }
 
-        public IBicepModuleAliasesConfiguration ModuleAliases { get; }
+        public ModuleAliasesConfiguration ModuleAliases { get; }
 
-        public IBicepModuleAliasesMockConfiguration ModuleAliasesMock { get; }
+        public ModuleAliasesMockConfiguration ModuleAliasesMock { get; }
 
-        public IBicepArtifactsConfiguration Artifacts { get; }
+        public ArtifactsConfiguration Artifacts { get; }
 
-        public IBicepExtensionsConfiguration Extensions { get; }
+        public ExtensionsConfiguration Extensions { get; }
 
-        public IBicepImplicitExtensionsConfiguration ImplicitExtensions { get; }
+        public ImplicitExtensionsConfiguration ImplicitExtensions { get; }
 
-        public IBicepAnalyzersConfiguration Analyzers { get; }
+        public AnalyzersConfiguration Analyzers { get; }
 
         public FormattingConfiguration Formatting { get; }
 
-        public IBicepDocumentationConfiguration Documentation { get; }
+        public DocumentationConfiguration Documentation { get; }
 
-        public IBicepCompilerConfiguration Compiler { get; }
+        public CompilerConfiguration Compiler { get; }
 
         public ExperimentalFeaturesEnabled ExperimentalFeaturesEnabled { get; }
 

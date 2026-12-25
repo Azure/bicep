@@ -83,7 +83,7 @@ public class BicepCompilerTests : TestBase
             .WithAnalyzer(UseRecentModuleVersionsRule.Code, level)
             .Build();
         configuration = TestConfigurationBuilder.Create(configuration)
-            .WithAnalyzersConfiguration(((AnalyzersConfiguration)configuration.Analyzers).SetValue("core.enabled", linterEnabled))
+            .WithAnalyzersConfiguration(configuration.Analyzers.SetValue("core.enabled", linterEnabled))
             .Build();
         var compiler = CreateCompilerWithCachedModule(metadataProvider.Object, configuration);
 
@@ -124,7 +124,7 @@ public class BicepCompilerTests : TestBase
         metadataProvider.Verify(x => x.TryAwaitCache(false), Times.Once);
     }
 
-    private static TestCompiler CreateCompilerWithCachedModule(IBrmMetadataProvider metadataProvider, IBicepConfiguration configuration)
+    private static TestCompiler CreateCompilerWithCachedModule(IBrmMetadataProvider metadataProvider, BicepConfiguration configuration)
     {
         var moduleFile = new InMemoryFileExplorer().GetFile(IOUri.FromFilePath("/cached.json"));
         moduleFile.WriteAllText("""

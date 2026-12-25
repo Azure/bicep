@@ -19,7 +19,7 @@ public class ArmClientProvider(
         return new ArmClient(credential, defaultSubscriptionId, options);
     }
 
-    public ArmClient CreateArmClient(IBicepCloudConfiguration cloud, string? defaultSubscriptionId)
+    public ArmClient CreateArmClient(CloudConfiguration cloud, string? defaultSubscriptionId)
     {
         cloudTrustPolicy.ThrowIfCloudIsUntrusted(cloud);
 

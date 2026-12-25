@@ -33,7 +33,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
         }
 
         // Used for completions after typing "'br:"
-        public async IAsyncEnumerable<string> GetContainerRegistriesAccessibleFromAzure(IBicepCloudConfiguration cloud, [EnumeratorCancellation] CancellationToken cancellationToken)
+        public async IAsyncEnumerable<string> GetContainerRegistriesAccessibleFromAzure(CloudConfiguration cloud, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -67,7 +67,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             }
         }
 
-        private ArmClient GetArmClient(IBicepCloudConfiguration cloud)
+        private ArmClient GetArmClient(CloudConfiguration cloud)
         {
             cloudTrustPolicy.ThrowIfCloudIsUntrusted(cloud);
             var credential = tokenCredentialFactory.CreateChain(cloud.CredentialPrecedence, cloud.CredentialOptions, cloud.ActiveDirectoryAuthorityUri);

@@ -39,7 +39,7 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
         }
 
         public async Task<string[]> GetRepositoryNamesAsync(
-            IBicepCloudConfiguration cloud,
+            CloudConfiguration cloud,
             string registry,
             int maxResults,
             CancellationToken cancellationToken = default)
@@ -97,7 +97,7 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
         }
 
         public async Task<IReadOnlyList<string>> GetRepositoryTagsAsync(
-            IBicepCloudConfiguration cloud,
+            CloudConfiguration cloud,
             string registry,
             string repository,
             CancellationToken cancellationToken = default)
@@ -141,7 +141,7 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
         }
 
         public async Task<OciArtifactPayload> PullArtifactAsync(
-            IBicepCloudConfiguration cloud,
+            CloudConfiguration cloud,
             IOciArtifactAddressComponents artifactReference,
             CancellationToken cancellationToken = default)
         {
@@ -176,7 +176,7 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
         }
 
         public async Task PushArtifactAsync(
-            IBicepCloudConfiguration cloud,
+            CloudConfiguration cloud,
             IOciArtifactReference artifactReference,
             OciArtifactPayload payload,
             CancellationToken cancellationToken = default)
@@ -224,14 +224,14 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
         private static Uri GetRegistryUri(string loginServer) => new($"https://{loginServer}");
 
         private ContainerRegistryContentClient CreateBlobClient(
-            IBicepCloudConfiguration cloud,
+            CloudConfiguration cloud,
             IOciArtifactAddressComponents artifactReference,
             bool anonymousAccess) => anonymousAccess
             ? this.clientFactory.CreateAnonymousBlobClient(cloud, GetRegistryUri(artifactReference), artifactReference.Repository)
             : this.clientFactory.CreateAuthenticatedBlobClient(cloud, GetRegistryUri(artifactReference), artifactReference.Repository);
 
         private ContainerRegistryClient CreateContainerClient(
-            IBicepCloudConfiguration cloud,
+            CloudConfiguration cloud,
             Uri registryUri,
             bool anonymousAccess) => anonymousAccess
             ? this.clientFactory.CreateAnonymousContainerClient(cloud, registryUri)

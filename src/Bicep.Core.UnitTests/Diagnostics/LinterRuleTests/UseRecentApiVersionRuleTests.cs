@@ -98,7 +98,7 @@ namespace Bicep.Core.UnitTests.Diagnostics.LinterRuleTests
                     AzResourceTypeLoader: FakeResourceTypes.GetAzResourceTypeLoaderWithInjectedTypes(resourceTypes).Object));
         }
 
-        private static IBicepConfiguration CreateConfigurationWithFakeToday(IBicepConfiguration original, string today, int? maxAgeInDays = null, int? gracePeriodInDays = null)
+        private static BicepConfiguration CreateConfigurationWithFakeToday(BicepConfiguration original, string today, int? maxAgeInDays = null, int? gracePeriodInDays = null)
         {
             VerifyAllTypesAndDatesAreFake(today);
 

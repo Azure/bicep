@@ -12,5 +12,5 @@ public interface IOciRegistryTransportFactory
     /// <summary>
     /// Creates a session for a repository, using the ORAS SDK or the Azure SDK.
     /// </summary>
-    IRegistrySession CreateSession(IBicepCloudConfiguration cloud, string registry, string repository, bool useOrasSdk);
+    IRegistrySession CreateSession(CloudConfiguration cloud, string registry, string repository, bool useOrasSdk);
 }

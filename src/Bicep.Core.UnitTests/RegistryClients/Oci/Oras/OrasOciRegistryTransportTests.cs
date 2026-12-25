@@ -25,7 +25,7 @@ namespace Bicep.Core.UnitTests.RegistryClients.Oci.Oras;
 [TestClass]
 public class OrasOciRegistryTransportTests
 {
-    private static readonly IBicepCloudConfiguration Cloud = BicepTestConstants.BuiltInConfiguration.Cloud;
+    private static readonly CloudConfiguration Cloud = BicepTestConstants.BuiltInConfiguration.Cloud;
     private const string Registry = "example.azurecr.io";
     private const string Repository = "modules/test";
     private const string ManifestUrl = $"https://{Registry}/v2/{Repository}/manifests/v1";

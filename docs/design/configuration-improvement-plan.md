@@ -2,12 +2,12 @@
 
 Scope: everything under `src/Bicep.Core/Configuration`, plus the code that loads, caches and reads `bicepconfig.json`: the language server's config lifecycle, `BicepSourceFile.LoadConfiguration`, `FeatureProvider`, linter rules, and artifact and extension resolution.
 
-The work is 10 PRs, plus one in a later release. Anything the [source graph redesign](https://github.com/Azure/bicep/blob/shenglol/source-graph-redesign/docs/design/source-graph-redesign.md) covers is left to it (see the end of section 1):
+The work is split into the following tracks. Anything the [source graph redesign](https://github.com/Azure/bicep/blob/shenglol/source-graph-redesign/docs/design/source-graph-redesign.md) covers is left to it (see the end of section 1):
 
 - **Fixes (PR 1)**: crashes and cache invalidation. Merged (#20561).
 - **Loading (PRs 2–4)**: a loader pipeline that records which file set each value, so errors and relative paths use that file; the cache root moves to an environment variable.
 - **Cache lifetimes (PR 13)**: `bicep jsonrpc` and the MCP server clear cached configuration at the start of each request and don't cache files read by `load*()` functions, so they see file edits. Longer term, the source graph redesign gives the caches explicit per-build lifetimes.
-- **Models and validation (PRs 5–9)**: plain records, typed sections, warnings for unknown and ignored settings, per-section fallback.
+- **Models and validation (PRs 5–9)**: plain records, diagnostics at the offending setting, typed sections, warnings for unknown and ignored settings, per-section fallback.
 - **Handed off to the source graph redesign**: one configuration snapshot per file (PR 10) and the explicit config path (PR 11).
 
 PRs that change user-visible behavior are marked **(behavior change)**. Everything else keeps behavior.
@@ -22,28 +22,29 @@ PRs that change user-visible behavior are marked **(behavior change)**. Everythi
 | 2 | Loader pipeline: parse cache, one merge that records the declaring file, per-file diagnostics | ~13 + ~7 | 1 | Merged (#20582) |
 | 3 | The declaring file is used everywhere: `bicep.version`, aliases, mocks, relative paths | ~12 + ~8 | 2 | Merged (#20653) |
 | 4 | `BICEP_ARTIFACT_CACHE_DIR`; `cacheRootDirectory` deprecated | ~5 + ~5 | 2 | Merged (#20679) |
-| 5 | Sections and `BicepConfiguration` become records; one source of defaults | ~18 + ~6 | 3 | Planned |
-| 6 | Typed analyzer settings, with warnings for unknown rules and ignored values | ~9 + ~10 | 5 | Planned |
-| 7 | Experimental features as a set; warnings for unknown settings and `null` | ~12 + ~8 | 5 | Planned |
-| 8 | Typed extension sources and cloud profiles | ~13 + ~7 | 5 | Planned |
-| 9 | Per-section fallback | ~5 + ~3 | 5 | Planned |
+| 5a–5e | Sections and `BicepConfiguration` become records; one source of defaults | See section 4 | 3 | 5a implemented; 5b–5e planned |
+| 5f | Report configuration diagnostics at the offending property or value in the declaring file | See section 4 | 5e | Planned |
+| 6 | Typed analyzer settings, with warnings for unknown rules and ignored values | ~9 + ~10 | 5f | Planned |
+| 7 | Experimental features as a set; warnings for unknown settings and `null` | ~12 + ~8 | 5f | Planned |
+| 8 | Typed extension sources and cloud profiles | ~13 + ~7 | 5f | Planned |
+| 9 | Per-section fallback | ~5 + ~3 | 5f | Planned |
 | 10 | One configuration snapshot per file | – | – | Handed off to the source graph redesign |
 | 11 | Explicit config path passed in; `ExplicitConfigurationContext` removed | – | – | Handed off to the source graph redesign |
 | 12 | Remove `cacheRootDirectory`; use a process-wide artifact cache root | Product consumers + test setup | 4 | Implemented |
 | 13 | `bicep jsonrpc` and the MCP server clear cached configuration per request; `load*()` files aren't cached outside the language server | ~5 + ~2 | 1 | Merged (#20604) |
 
-File counts are estimates from today's call sites. PR 5 is larger, but most of its edits are the same change repeated (noted in the PR).
+File counts are estimates. PRs 5a–5e land in order.
 
 ```
-1 ─┬─> 2 ─┬─> 3 -> 5 ─┬─> 6
-   │      │           ├─> 7
-   │      │           ├─> 8
-   │      │           └─> 9
+1 ─┬─> 2 ─┬─> 3 -> 5a–5e -> 5f ─┬─> 6
+   │      │                     ├─> 7
+   │      │                     ├─> 8
+   │      │                     └─> 9
    │      └─> 4 -> 12
    └─> 13
 ```
 
-After PR 2, two tracks can run side by side: PRs 3, 5 and 6–9 in order, and PR 4. PR 13 only depends on PR 1. PRs 6, 7, 8 and 9 only depend on PR 5.
+PRs 6–9 can proceed independently after 5f. This ensures the new warnings in PRs 6 and 7 point to the relevant setting from the start.
 
 **Related work: the [source graph redesign](https://github.com/Azure/bicep/blob/shenglol/source-graph-redesign/docs/design/source-graph-redesign.md)** (draft, not scheduled). What the redesign does as part of its own design is left to it; this plan doesn't build an interim version.
 
@@ -204,6 +205,7 @@ public sealed record BicepConfiguration(
     CloudConfiguration Cloud,
     ModuleAliasesConfiguration ModuleAliases,
     ModuleAliasesMockConfiguration ModuleAliasesMock,
+    ArtifactsConfiguration Artifacts,
     ExtensionsConfiguration Extensions,
     ImmutableArray<string> ImplicitExtensions,
     AnalyzersConfiguration Analyzers,
@@ -218,7 +220,7 @@ public sealed record BicepConfiguration(
 
 - Every section is a `sealed record` that holds data plus the methods that belong with it (alias lookups, `TryGetExtensionSource`). `ConfigurationSection<T>` and `IWritableConfigurationSection` are deleted. Tests change settings with `with`.
 - Sections keep their current class names, so callers that already use a concrete class don't change.
-- Interfaces: the section interfaces with few users are deleted. `IBicepCloudConfiguration` (51 files) and `IBicepConfiguration` (58 files) stay. `CloudConfiguration` and `BicepConfiguration` implement them, and the record properties use the concrete types, so the casts go away without touching every caller. Removing those two interfaces would be a separate rename-only PR, only worth doing if they cause confusion.
+- Consumers use concrete settings types, including `CloudConfiguration` and `BicepConfiguration`. Keep interfaces for services such as the configuration manager, not for the settings they return.
 - The pretty printer uses `FormattingConfiguration` directly, so there is no separate options type or mapping layer.
 - Paths are resolved when binding, so a record holds absolute `IOUri`s, never strings relative to some config file.
 - Serialization to JSON (`ToUtf8Json`, which only tests use: `BicepConfigurationAssertions`, `BicepConfigSchemaTests`) goes through a source-generated `BicepConfigurationJsonContext`.
@@ -330,16 +332,25 @@ Tests: precedence; `~` expansion of the config value; non-absolute variable valu
 
 ### PR 5 – Sections and `BicepConfiguration` become records; one source of defaults
 
-No behavior change. Larger than the others, but most of the files outside `Configuration/` only change a type name.
+No behavior change. Split the mechanical type changes from the changes to binding and defaults.
 
-1. Turn each section into a `sealed record` that keeps today's methods (3.5). Delete `ConfigurationSection<T>`, `IWritableConfigurationSection`, and the section interfaces except `IBicepCloudConfiguration`.
-2. Make `BicepConfiguration` a `sealed record`. Move `With(...)` into `Bicep.Testing` as a thin wrapper over `with`, so the 25 test files that call it don't change.
-3. Add `BicepConfigurationJsonContext` (source-generated) and replace `ToNonNullObject` and the IL2026 suppressions in configuration code. `ToUtf8Json` serializes through it.
-4. Remove the casts in `ModuleReferenceCompletionProvider`, `CloudTrustPolicy`, `BicepConfigurationManager` and the test helpers.
-5. Defaults: the built-in `bicepconfig.json` is the only source. Remove the defaults written into C# records (documentation example sources, `DocumentationOutput.File`) and the `TryGetProperty` fallbacks in `Bind`; binding always runs over a merge that includes the built-in config.
-6. Extend `BicepConfigSchemaTests`: every default in the built-in config equals the schema's `default` for that property, and every bound property appears in the schema.
+- **5a:** Replace the root and nine section interfaces with their sole implementations. Remove redundant casts. Keep section inheritance, binding and serialization unchanged.
+- **5b:** Make `BicepConfiguration` a record and use `with` in the chain and test builders instead of copying settings by hand.
+- **5c:** Move binding and error translation to `ConfigurationBinder` and full configuration serialization to `Bicep.Testing`. Carry the root-relative property path separately from the formatted error message so 5f can locate the setting.
+- **5d:** Deserialize section records with source-generated JSON metadata. Remove `ConfigurationSection<T>` and `IWritableConfigurationSection`. Preserve validation, declaring files and diagnostic order. When translating JSON errors, retain array indexes and keep property names containing dots as single path segments.
+- **5e:** Use the built-in `bicepconfig.json` as the single source of configuration defaults. Remove duplicate documentation defaults and binding fallbacks. Extend `BicepConfigSchemaTests` to check defaults and bound properties against the schema.
 
 Tests: existing tests; `BicepConfiguration.BuiltIn.ToUtf8Json()` gives the same output before and after.
+
+### PR 5f – Report diagnostics at the offending setting **(behavior change: editor ranges)**
+
+The language server currently reports configuration diagnostics at `Range(0,0,0,0)`. Underline the property name for an unknown setting and the value for an invalid or ignored setting, in the file that declared it. For errors without a corresponding token, use the nearest enclosing property or the start of the file.
+
+1. `ConfigurationFileReader` reads each file once with `Utf8JsonReader`, retaining the file and byte spans of property names and values in a positioned JSON tree. Preserve raw numbers and existing parsing options. Parse the built-in configuration once.
+2. `ConfigurationMerger` keeps those spans with the winning values, replacing the separate provenance map. Use the structured paths from 5c–5d to locate binding errors. For settings discarded during merge (such as `null` in PR 7), capture the original span before discarding the value.
+3. `ConfigurationDiagnostic` carries the config-file span alongside `File`. Convert UTF-8 byte offsets to editor ranges using the original file text. Keep the diagnostic at the start of each affected `.bicep` file, naming the config file and property, so CLI, JSON-RPC and MCP reporting and build failures remain unchanged.
+
+Tests: assert exact ranges for inherited and overridden settings, dotted keys, array elements, comments, CRLF and non-ASCII text. Verify that editing a base file updates the range and that the `.bicep` diagnostic stays at the start of its own file. Compare chain loading before and after with `bicep-perf-profiling`.
 
 ### PR 6 – Typed analyzer settings **(behavior change: new warnings)**
 
@@ -417,15 +428,7 @@ Tests:
 
 ### Optional follow-ups
 
-- **Diagnostics at the property's position.** Today every config diagnostic is at offset 0, so the language server publishes it at `Range(0,0,0,0)`.
-  - **Positions: a positioned JSON tree.** `JsonElement` and `JsonNode` have no position API. Instead of a second `Utf8JsonReader` pass next to the parse, `ConfigurationFileReader` reads each file once with `Utf8JsonReader` into a small tree of our own in which every value records its file and byte offset (`TokenStartIndex`). Line starts and character positions are computed from the file text only when a diagnostic is published.
-    - `ConfigurationMerger` merges these trees, so every merged value still knows where it came from. `ConfigurationProvenance` and its longest-prefix lookup go away, along with the descendant-path scan on every replaced value.
-    - Binding is unchanged: the merged tree is written to JSON once and bound with source-generated deserialization; a binding error's `JsonException.Path` leads to the value in the tree, giving the declaring file and position.
-    - Keep numbers as their raw text, decode strings with `GetString()`, keep today's reader options (comments skipped, trailing commas rejected, default depth limit), and parse the built-in config into a tree once.
-    - Expected cost is about today's: one read pass per file (cached), and the merge replaces today's copy into `JsonNode`. Measure a chain load before and after (`bicep-perf-profiling` skill).
-  - **One diagnostic per destination.** A config error is shown in two places: on the config file in the editor, and on every `.bicep` file that uses it. The `.bicep` copy is the only one the CLI, JSON-RPC and MCP report (it fails the build), and the only one the editor shows when the config file isn't open. A diagnostic has a single span, so the two can't share one object: the config file gets the positioned diagnostic, and each `.bicep` file gets one at its start that names the config file and property (as BCP273 already does). `ConfigurationDiagnostic` carries the config-file position next to `File`.
-  - **Diagnostics by file.** With line starts on both sides, source files and config files can share one small "URI + line starts" abstraction. The source graph redesign's `FileDiagnostics` (an ordered list of per-file records) replaces `GetAllDiagnosticsByBicepFile()`'s dictionary, because no caller looks diagnostics up by file and the dictionary enumerates in hash order. Replace `DiagnosticsPerFile` with the same kind of list.
-- **Remove `IBicepCloudConfiguration` and `IBicepConfiguration`.** Rename-only changes over 51 and 58 files. Only worth doing if the extra names cause confusion.
+- **Diagnostics by file.** Once the source graph redesign introduces `FileDiagnostics`, use the same ordered list of per-file records for `DiagnosticsPerFile`. This is independent of reporting exact ranges in 5f.
 - **Bicep environment settings (completed).** `BicepEnvironmentSettings` reads all its variables once at construction. It parses the cache directory, registry list and tracing settings immediately, but parses trusted cloud and parameter override JSON only on first use. `CloudTrustPolicy` and `RegistryTrustPolicy` consume the parsed settings. Invalid cloud trust data grants no custom trust; the configuration manager reports BCP459 only for a custom cloud. Only `build-params` consumes parameter overrides. `Bicep.MSBuild` and `Bicep.Local.Extension` do not use Bicep.Core's services and keep reading directly.
 - **Environment types (completed).** `IEnvironment`, `BicepEnvironment` and `IEnvironmentExtensions` live in `Bicep.Core` for process access. `BicepEnvironmentVariables` and `BicepEnvironmentSettings` live in `Bicep.Core.Configuration` for Bicep-specific settings. Compiler version metadata is separate (`BicepVersionInfo`).
 
@@ -457,7 +460,7 @@ Tests:
 | New warnings (PRs 4, 6, 7) break CI pipelines that treat warnings as errors | Warnings only; JSON paths in messages; release notes |
 | Per-section fallback (PR 9) could restore artifacts with the built-in cloud when the user's cloud config is invalid | Cloud stays strict: an invalid or untrusted cloud is an error, and restore doesn't run while it's present |
 | Removing `cacheRootDirectory` (PR 12) moves caches for users who set it | BCP476 explains that the setting is ignored and names the replacement variable; setting it to the old absolute cache path preserves the cache location |
-| PRs 5 and 10 are large | Most files only swap a type name or a call; `With(...)` kept in `Bicep.Testing` so test files don't churn; baselines and `ToUtf8Json` output checked |
+| Broad configuration changes obscure regressions | Review 5a's mechanical type changes separately from binding and defaults. Check baselines and `ToUtf8Json` output. |
 | Concurrent `bicep jsonrpc` requests: one request clears the configuration while another compiles (PR 13) | The running compile reloads the same files, so its result only changes if a file was edited in between, as can already happen in the language server |
 
 ---

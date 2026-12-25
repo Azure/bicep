@@ -34,7 +34,7 @@ public record ExtensionConfigEntry
         => Value;
 }
 
-public partial class ExtensionsConfiguration : ConfigurationSection<ImmutableDictionary<string, ExtensionConfigEntry>>, IBicepExtensionsConfiguration
+public partial class ExtensionsConfiguration : ConfigurationSection<ImmutableDictionary<string, ExtensionConfigEntry>>
 {
     private ExtensionsConfiguration(ImmutableDictionary<string, ExtensionConfigEntry> data) : base(data) { }
 

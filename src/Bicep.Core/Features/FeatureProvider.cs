@@ -7,9 +7,9 @@ namespace Bicep.Core.Features
 {
     public class FeatureProvider : IFeatureProvider
     {
-        private readonly IBicepConfiguration configuration;
+        private readonly BicepConfiguration configuration;
 
-        public FeatureProvider(IBicepConfiguration configuration)
+        public FeatureProvider(BicepConfiguration configuration)
         {
             this.configuration = configuration;
         }

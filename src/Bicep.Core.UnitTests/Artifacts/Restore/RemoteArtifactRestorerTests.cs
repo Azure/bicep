@@ -70,7 +70,7 @@ namespace Bicep.Core.UnitTests.Artifacts.Restore
 
         [TestMethod]
         [DynamicData(nameof(GetConfigurationData))]
-        public async Task GetModuleRestoreStatus_ConfigurationChanges_ReturnsCachedStatusWhenChangeIsIrrelevant(IBicepConfiguration changedConfiguration, Type expectedState)
+        public async Task GetModuleRestoreStatus_ConfigurationChanges_ReturnsCachedStatusWhenChangeIsIrrelevant(BicepConfiguration changedConfiguration, Type expectedState)
         {
             var badFile = BicepTestConstants.CreateDummyBicepFile(BicepTestConstants.CreateMockConfiguration());
             var badReference = new MockModuleReference(badFile, "bad");

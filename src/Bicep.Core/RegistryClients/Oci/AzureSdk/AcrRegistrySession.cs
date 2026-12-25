@@ -10,9 +10,9 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk;
 internal sealed class AcrRegistrySession : IRegistrySession
 {
     private readonly AzureContainerRegistryManager manager;
-    private readonly IBicepCloudConfiguration cloud;
+    private readonly CloudConfiguration cloud;
 
-    public AcrRegistrySession(AzureContainerRegistryManager manager, IBicepCloudConfiguration cloud)
+    public AcrRegistrySession(AzureContainerRegistryManager manager, CloudConfiguration cloud)
     {
         this.manager = manager;
         this.cloud = cloud;

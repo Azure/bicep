@@ -25,12 +25,12 @@ public class PrivateAcrModuleMetadataProvider : BaseModuleMetadataProvider, IReg
 {
     private const int MaxReturnedModules = 10000;
 
-    private readonly IBicepCloudConfiguration cloud;
+    private readonly CloudConfiguration cloud;
     private readonly IOciRegistryTransportFactory transportFactory;
     private readonly bool useOrasSdk;
 
     public PrivateAcrModuleMetadataProvider(
-        IBicepCloudConfiguration cloud,
+        CloudConfiguration cloud,
         string registry,
         IOciRegistryTransportFactory transportFactory,
         bool useOrasSdk

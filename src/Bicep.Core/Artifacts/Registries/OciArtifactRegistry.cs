@@ -201,7 +201,7 @@ namespace Bicep.Core.Artifacts.Registries
             foreach (var reference in referencesEvaluated)
             {
                 // Block restore if the registry is not in the trusted list (BCP446).
-                // Invalid patterns in config are handled as warnings at config-load time (BCP447 via IBicepConfiguration)
+                // Invalid patterns in config are handled as warnings at config-load time (BCP447 via BicepConfiguration)
                 // and are simply not included in the valid TrustedRegistries list, so they won't match here.
                 if (!registryTrustPolicy.IsRegistryTrusted(reference.Registry))
                 {

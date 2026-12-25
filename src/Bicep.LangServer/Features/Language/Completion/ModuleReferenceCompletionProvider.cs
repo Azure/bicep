@@ -183,7 +183,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             return completions;
         }
 
-        private Parts? ParseParts(string text, IBicepConfiguration rootConfiguration)
+        private Parts? ParseParts(string text, BicepConfiguration rootConfiguration)
         {
             var match = PartialModuleReferenceRegex().Match(text);
             if (!match.Success)
@@ -232,7 +232,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
 
         // Handles bicep registry and template spec top-level schema completions.
         // I.e. typing with an empty path:  module m1 <CURSOR>
-        private IEnumerable<CompletionItem> GetTopLevelCompletions(BicepCompletionContext context, string untrimmedReplacementText, IBicepConfiguration rootConfiguration)
+        private IEnumerable<CompletionItem> GetTopLevelCompletions(BicepCompletionContext context, string untrimmedReplacementText, BicepConfiguration rootConfiguration)
         {
             if (!context.Kind.HasFlag(BicepCompletionContextKind.ModulePath) &&
                 !context.Kind.HasFlag(BicepCompletionContextKind.UsingFilePath))
@@ -322,7 +322,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             return false;
         }
 
-        private async Task<IEnumerable<CompletionItem>> GetVersionCompletions(BicepCompletionContext context, string trimmedText, IBicepConfiguration rootConfiguration)
+        private async Task<IEnumerable<CompletionItem>> GetVersionCompletions(BicepCompletionContext context, string trimmedText, BicepConfiguration rootConfiguration)
         {
             if (ParseParts(trimmedText, rootConfiguration) is not Parts parts
                 || parts.ResolvedModulePath is null
@@ -341,7 +341,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
 
             List<CompletionItem> completions = new();
 
-            if (await registryModuleCatalog.GetProviderForRegistry((CloudConfiguration)rootConfiguration.Cloud, parts.ResolvedRegistry, rootConfiguration.ExperimentalFeaturesEnabled.OciEnabled)
+            if (await registryModuleCatalog.GetProviderForRegistry(rootConfiguration.Cloud, parts.ResolvedRegistry, rootConfiguration.ExperimentalFeaturesEnabled.OciEnabled)
                 .TryGetModuleAsync($"{parts.ResolvedModulePath}") is { } module)
             {
                 var versions = (await module.TryGetVersionsAsync())
@@ -371,13 +371,13 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             return completions;
         }
 
-        private static ImmutableSortedDictionary<string, OciArtifactModuleAlias> GetModuleAliases(IBicepConfiguration configuration)
+        private static ImmutableSortedDictionary<string, OciArtifactModuleAlias> GetModuleAliases(BicepConfiguration configuration)
         {
             return configuration.ModuleAliases.GetOciArtifactModuleAliases();
         }
 
         private static bool TryGetValidModuleAlias(
-            IBicepConfiguration configuration,
+            BicepConfiguration configuration,
             string aliasName,
             [NotNullWhen(true)] out string? registry,
             out string? modulePath)
@@ -411,7 +411,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
         //   br:privateacr.azurecr.io/<CURSOR>
         //      =>
         //   br:privateacr.azurecr.io/bicep/app:<CURSOR>
-        private IEnumerable<CompletionItem> GetPartialPrivatePathCompletionsFromAliases(string trimmedText, BicepCompletionContext context, IBicepConfiguration rootConfiguration)
+        private IEnumerable<CompletionItem> GetPartialPrivatePathCompletionsFromAliases(string trimmedText, BicepCompletionContext context, BicepConfiguration rootConfiguration)
         {
             if (ParseParts(trimmedText, rootConfiguration) is not Parts parts
                 || !string.IsNullOrWhiteSpace(parts.ResolvedModulePath)
@@ -456,7 +456,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
         //   br/alias:<CURSOR>
         // or
         //   br:registry.contoso.io/bicep/:<CURSOR>
-        private async Task<IEnumerable<CompletionItem>> GetModuleCompletions(string trimmedText, BicepCompletionContext context, IBicepConfiguration rootConfiguration)
+        private async Task<IEnumerable<CompletionItem>> GetModuleCompletions(string trimmedText, BicepCompletionContext context, BicepConfiguration rootConfiguration)
         {
             if (ParseParts(trimmedText, rootConfiguration) is not Parts parts
                 || parts.ResolvedModulePath is null
@@ -474,7 +474,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             List<CompletionItem> completions = new();
 
             var modules = await registryModuleCatalog
-                .GetProviderForRegistry((CloudConfiguration)rootConfiguration.Cloud, parts.ResolvedRegistry, rootConfiguration.ExperimentalFeaturesEnabled.OciEnabled)
+                .GetProviderForRegistry(rootConfiguration.Cloud, parts.ResolvedRegistry, rootConfiguration.ExperimentalFeaturesEnabled.OciEnabled)
                 .TryGetModulesAsync();
             foreach (var module in modules)
             {
@@ -510,7 +510,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
         }
 
         // Handles top-level completions of registry names/aliases after br: and br/
-        private async Task<IEnumerable<CompletionItem>> GetAllRegistryNameAndAliasCompletions(BicepCompletionContext context, string trimmedText, IBicepConfiguration rootConfiguration, CancellationToken cancellationToken)
+        private async Task<IEnumerable<CompletionItem>> GetAllRegistryNameAndAliasCompletions(BicepCompletionContext context, string trimmedText, BicepConfiguration rootConfiguration, CancellationToken cancellationToken)
         {
             var completions = new List<CompletionItem>();
 
@@ -554,7 +554,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
         }
 
         // Handles registry name completions for private modules possibly available in ACR registries
-        private async Task<IEnumerable<CompletionItem>> GetPrivateRegistryNameCompletions(string trimmedText, BicepCompletionContext context, IBicepConfiguration rootConfiguration, CancellationToken cancellationToken)
+        private async Task<IEnumerable<CompletionItem>> GetPrivateRegistryNameCompletions(string trimmedText, BicepCompletionContext context, BicepConfiguration rootConfiguration, CancellationToken cancellationToken)
         {
             if (settingsProvider.GetSetting(LangServerConstants.GetAllAzureContainerRegistriesForCompletionsSetting))
             {
@@ -571,13 +571,13 @@ namespace Bicep.LanguageServer.Features.Language.Completion
         // This returns all registries that the user has access to via Azure (whether or not they contain bicep modules, and whether
         //   or not they're registered in the bicepconfig.json file)
         // This is for completions after typing "br:"
-        private async Task<IEnumerable<CompletionItem>> GetACRRegistryNameCompletionsFromAzure(string trimmedText, BicepCompletionContext context, IBicepConfiguration rootConfiguration, CancellationToken cancellationToken)
+        private async Task<IEnumerable<CompletionItem>> GetACRRegistryNameCompletionsFromAzure(string trimmedText, BicepCompletionContext context, BicepConfiguration rootConfiguration, CancellationToken cancellationToken)
         {
             List<CompletionItem> completions = new();
 
             try
             {
-                await foreach (string registryName in azureContainerRegistriesProvider.GetContainerRegistriesAccessibleFromAzure((CloudConfiguration)rootConfiguration.Cloud, cancellationToken)
+                await foreach (string registryName in azureContainerRegistriesProvider.GetContainerRegistriesAccessibleFromAzure(rootConfiguration.Cloud, cancellationToken)
                     .WithCancellation(cancellationToken))
                 {
                     var insertText = $"'{trimmedText}{registryName}/$0'";
@@ -661,7 +661,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
         }
 
         // Handles private ACR registry name completions only for registries that are configured via aliases in the bicepconfig.json file
-        private IEnumerable<CompletionItem> GetPartialACRModuleRegistriesCompletionsFromBicepConfig(string trimmedText, BicepCompletionContext context, IBicepConfiguration rootConfiguration)
+        private IEnumerable<CompletionItem> GetPartialACRModuleRegistriesCompletionsFromBicepConfig(string trimmedText, BicepCompletionContext context, BicepConfiguration rootConfiguration)
         {
             List<CompletionItem> completions = new();
             HashSet<string> aliases = new();

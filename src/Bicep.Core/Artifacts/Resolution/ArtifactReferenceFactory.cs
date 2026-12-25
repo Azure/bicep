@@ -250,7 +250,7 @@ public sealed class ArtifactReferenceFactory : IArtifactReferenceFactory
         }
     }
 
-    private IBicepConfiguration GetConfiguration(IOUri referencingUri) => this.configurationManager.GetEffectiveConfiguration(referencingUri);
+    private BicepConfiguration GetConfiguration(IOUri referencingUri) => this.configurationManager.GetEffectiveConfiguration(referencingUri);
 
     private ImmutableArray<string> GetSupportedSchemes(IOUri referencingUri) =>
         this.IsArtifactAliasesAndRedirectsEnabled(referencingUri) ? this.allSchemes : this.stableSchemes;

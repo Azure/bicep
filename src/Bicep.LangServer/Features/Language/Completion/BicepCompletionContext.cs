@@ -138,7 +138,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
 
         public SyntaxBase ReplacementTarget { get; }
 
-        public IBicepConfiguration Configuration { get; }
+        public BicepConfiguration Configuration { get; }
 
         public IFeatureProvider Features { get; }
 

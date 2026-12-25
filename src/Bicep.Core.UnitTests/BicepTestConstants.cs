@@ -96,7 +96,7 @@ namespace Bicep.Core.UnitTests
         // Rules that are currently skipped due to configuration for ProgramsShouldProduceExpectedDiagnostics
         public static readonly string[] TestAnalyzersToSkip = [UseRecentApiVersionRule.Code, UseRecentModuleVersionsRule.Code, NoHardcodedLocationRule.Code, ExplicitValuesForLocationParamsRule.Code, NoLocationExprOutsideParamsRule.Code, NoModuleNameRule.Code, NoHardcodedOutputsRule.Code, UseDescriptionParametersRule.Code, UseDescriptionVarsRule.Code, UseDescriptionOutputRule.Code, UseDescriptionTypeRule.Code, UseDescriptionTypePropertyRule.Code];
 
-        public static readonly IBicepConfiguration BuiltInConfiguration = TestConfigurations.BuiltInWithStableAnalyzers;
+        public static readonly BicepConfiguration BuiltInConfiguration = TestConfigurations.BuiltInWithStableAnalyzers;
 
         public static readonly IBicepConfigurationManager BuiltInOnlyConfigurationManager = BuiltInConfiguration.WithStaticConfiguration();
 
@@ -104,7 +104,7 @@ namespace Bicep.Core.UnitTests
 
         public static readonly OciArtifactContext OciArtifactContext = OciArtifactContext.Create(BuiltInConfiguration, Features, BicepTestConstants.EmptyEnvironmentSettings.ArtifactCacheDirectory.Unwrap());
 
-        public static IArtifactReferenceFactory CreateArtifactReferenceFactory(IBicepConfiguration configuration)
+        public static IArtifactReferenceFactory CreateArtifactReferenceFactory(BicepConfiguration configuration)
         {
             var configurationManager = configuration.WithStaticConfiguration();
             var featureProviderFactory = new OverriddenFeatureProviderFactory(CreateFeatureProviderFactory(configurationManager, FileExplorer), FeatureOverrides);
@@ -143,10 +143,10 @@ namespace Bicep.Core.UnitTests
         // By default turns off only problematic analyzers
         public static readonly LinterAnalyzer LinterAnalyzer = new(EmptyServiceProvider);
 
-        public static IBicepConfiguration GetConfiguration(string contents)
+        public static BicepConfiguration GetConfiguration(string contents)
             => BicepConfiguration.Bind(BicepConfiguration.BuiltInConfigurationElement.Merge(JsonElementFactory.CreateElement(contents)));
 
-        public static IBicepConfiguration CreateMockConfiguration(Dictionary<string, object>? customConfigurationData = null, string? configFilePath = null)
+        public static BicepConfiguration CreateMockConfiguration(Dictionary<string, object>? customConfigurationData = null, string? configFilePath = null)
         {
             var configurationData = new Dictionary<string, object>
             {
@@ -223,7 +223,7 @@ namespace Bicep.Core.UnitTests
         }
         """);
 
-        public static BicepFile CreateDummyBicepFile(IBicepConfiguration? configuration = null, FeatureProviderOverrides? featureOverrides = null)
+        public static BicepFile CreateDummyBicepFile(BicepConfiguration? configuration = null, FeatureProviderOverrides? featureOverrides = null)
         {
             var configurationManager = (configuration ?? BicepConfiguration.BuiltIn).WithStaticConfiguration();
             var featureProviderFactory = new OverriddenFeatureProviderFactory(CreateFeatureProviderFactory(configurationManager, FileExplorer), featureOverrides ?? FeatureOverrides);

@@ -20,7 +20,7 @@ namespace Bicep.LanguageServer.Features.Custom.InsertResource
             this.cloudTrustPolicy = cloudTrustPolicy;
         }
 
-        private ArmClient CreateArmClient(IBicepConfiguration configuration, string subscriptionId, IEnumerable<(string resourceType, string apiVersion)> resourceTypeApiVersionMapping)
+        private ArmClient CreateArmClient(BicepConfiguration configuration, string subscriptionId, IEnumerable<(string resourceType, string apiVersion)> resourceTypeApiVersionMapping)
         {
             cloudTrustPolicy.ThrowIfCloudIsUntrusted(configuration.Cloud);
 
@@ -37,7 +37,7 @@ namespace Bicep.LanguageServer.Features.Custom.InsertResource
             return new ArmClient(credential, subscriptionId, options);
         }
 
-        public async Task<JsonElement> GetGenericResource(IBicepConfiguration configuration, IAzResourceProvider.AzResourceIdentifier resourceId, string? apiVersion, CancellationToken cancellationToken)
+        public async Task<JsonElement> GetGenericResource(BicepConfiguration configuration, IAzResourceProvider.AzResourceIdentifier resourceId, string? apiVersion, CancellationToken cancellationToken)
         {
             var resourceTypeApiVersionMapping = new List<(string resourceType, string apiVersion)>();
             if (apiVersion is not null)

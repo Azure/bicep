@@ -1012,13 +1012,13 @@ public class GrpcLocalExtensionSecurityTests : TestBase
         var recordedParameters = new List<string>();
         var arm = StrictMock.Of<IArmDeploymentProvider>();
         arm.Setup(instance => instance.StartDeployment(
-                It.IsAny<IBicepConfiguration>(), It.IsAny<DeploymentLocator>(),
+                It.IsAny<BicepConfiguration>(), It.IsAny<DeploymentLocator>(),
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Callback<IBicepConfiguration, DeploymentLocator, string, string, CancellationToken>(
+            .Callback<BicepConfiguration, DeploymentLocator, string, string, CancellationToken>(
                 (_, _, _, parameters, _) => recordedParameters.Add(parameters))
             .Returns(Task.CompletedTask);
         arm.Setup(instance => instance.CheckDeployment(
-                It.IsAny<IBicepConfiguration>(), It.IsAny<DeploymentLocator>(), It.IsAny<CancellationToken>()))
+                It.IsAny<BicepConfiguration>(), It.IsAny<DeploymentLocator>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new LocalDeploymentResult(
                 new DeploymentContent { Properties = new() { ProvisioningState = ProvisioningState.Succeeded } },
                 [],

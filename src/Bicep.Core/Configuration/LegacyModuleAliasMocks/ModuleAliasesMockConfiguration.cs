@@ -32,7 +32,7 @@ namespace Bicep.Core.Configuration.LegacyModuleAliasMocks
         public override string ToString() => $"{MapToFilePath}";
     }
 
-    public partial class ModuleAliasesMockConfiguration : ConfigurationSection<ModuleAliasesMock>, IBicepModuleAliasesMockConfiguration
+    public partial class ModuleAliasesMockConfiguration : ConfigurationSection<ModuleAliasesMock>
     {
         private readonly IOUri? configFileUri;
 

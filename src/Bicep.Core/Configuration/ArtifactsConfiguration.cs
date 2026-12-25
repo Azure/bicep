@@ -35,7 +35,7 @@ public sealed record FileArtifactAlias(string Name, RelativePath Path, IOUri Dec
 /// Binding never fails: an invalid alias would otherwise make the whole configuration invalid. Each alias is checked when
 /// it's used, and its errors name the configuration file that declared it.
 /// </remarks>
-public sealed class ArtifactsConfiguration : IBicepArtifactsConfiguration, IWritableConfigurationSection
+public sealed class ArtifactsConfiguration : IWritableConfigurationSection
 {
     public const string AliasesKey = "aliases";
 

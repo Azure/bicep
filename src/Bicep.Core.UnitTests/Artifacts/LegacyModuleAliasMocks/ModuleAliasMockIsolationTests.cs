@@ -29,7 +29,7 @@ public class ModuleAliasMockIsolationTests
         "Bicep.Core/Configuration/BicepConfiguration.cs",
         "Bicep.Core/Configuration/BicepConfigurationExtensions.cs",
         "Bicep.Core/Configuration/BicepConfigurationManager.cs",
-        "Bicep.Core/Configuration/IBicepConfiguration.cs",
+        "Bicep.Core/Configuration/BicepConfiguration.cs",
         "Bicep.Core/Configuration/LegacyModuleAliasMocks/",
     ];
 
