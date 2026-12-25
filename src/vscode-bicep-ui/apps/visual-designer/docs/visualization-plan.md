@@ -117,10 +117,24 @@ An open inspector follows single selection. Keep camera,
 positions and selection local to that experience. A second graph on the page should
 not follow the first unless the application explicitly links them.
 
+### Build composable components from step 2
+
 The [canvas](../src/features/canvas/components/Canvas.tsx) already supplies
-Bicep-specific rendering to a generic graph. Apply that same separation to interactions
-as Snapshot needs them. A read-only graph should be usable without mounting document
-sync, a palette or source undo. Avoid adding a mode flag for every host to one canvas.
+Bicep-specific rendering to a generic graph. Apply the same idea to interactions
+as we work on Source. For example, Source decides whether a node can reveal a
+declaration or needs a module restore. The toolbar and menu present the actions
+Source supplies. Neither needs to know how to contact VS Code.
+
+**Review each change by varying the data or actions supplied to the component.**
+Keep the checks below local to the pieces being changed. A component test with
+sample data and callbacks is enough; don't build a second app to prove reuse.
+Keep graph interactions such as pan and zoom in the graph, and document sync,
+editing and source undo in Source.
+
+Snapshot (step 7) will exercise the components together in a second view. Use
+that experience to decide what the views need to share rather than adding a mode
+flag to every component. Move Bicep UI into a shared package only when another
+application needs it, such as the chat walkthrough in step 14.
 
 ## Implementation sequence
 
@@ -170,11 +184,19 @@ Keep the existing Visualizer session, commands and editing opt-in. No new
 application, task router, graph extraction or language server protocol is
 needed to start. Leave the standalone Deploy pane alone.
 
+**Composition check:** Supply Center on Node without Go to Source. Both the
+toolbar and node menu should offer Center and invoke it for their own target,
+without a VS Code connection. Keep the creation dock separate from graph controls.
+
 ### 3. Add the file declaration explorer
 
 Expand the filename into the [declarations panel](./designs/source-experience.md#file-explorer).
 Keep the panel scoped to the file. Navigate between an entry and its graph node
 without rebuilding the graph. Test a short editor and a long list.
+
+**Composition check:** Give the list a parameter and a resource. It should
+report which declaration was activated without reading the document or deciding
+whether to reveal source or navigate the graph.
 
 ### 4. Inspect a resource in place
 
@@ -182,17 +204,29 @@ Start with a [read-only resource card](./designs/inspection.md#resources).
 Fetch configured properties on demand. Verify that a property-only edit refreshes
 the card, and that closing inspection restores positions without adding an undo step.
 
+**Composition check:** Render the same card header with and without a property
+viewer. Supply the viewer with nested values and arrays directly; it should
+support search and Back without fetching properties or mounting an editor.
+
 ### 5. Inspect modules and resource containers
 
 Make [expansion and inspection independent](./designs/inspection.md#modules).
 Verify all four combinations, including a call with an omitted argument and
 visible children. Apply the same rule to resource containers.
 
+**Composition check:** Reuse the container frame with module call details or
+resource properties above the child graph. Opening and closing either detail
+body must preserve the children's positions and fold states.
+
 ### 6. Distinguish referenced resources and scopes
 
 Implement the viewing part of [referenced resources and scopes](./designs/scopes-and-containment.md).
 Distinguish `existing` declarations and referenced scopes from deployed resources,
 even with editing disabled. Do not introduce source transformations in this step.
+
+**Composition check:** Render a deployed resource and a reference in the same
+scope frame using the same card. Supply the distinction as data, independent
+of whether the host offers editing actions.
 
 **Source checkpoint:** Open a template beside the editor, inspect a child,
 change a property in source and return to the module. Check keyboard navigation,
@@ -217,8 +251,11 @@ to route a requested task to a new or existing session. Restore older panels as
 Source. Persist context, not instructions to execute an action. Distinct inputs,
 targets and comparison pairs must be able to coexist.
 
-Let each task supply graph data, layout and supported actions. Keep document
-editing, the palette and source undo in Source. Separate measured layout from
+Let each task supply graph data, layout and supported actions. Reuse the Source
+cards and property viewer with predicted values instead of Bicep expressions.
+Verify that inspection works without the palette or source undo, and that
+omitting a source link removes Go to Source without affecting Center on Node.
+Separate measured layout from
 the live compilation check in the [layout handler](../../../../Bicep.LangServer/Features/Custom/Visualization/VisualGraphLayoutHandler.cs).
 Keep revision checks for live documents and reject late results for replaced
 graphs. Verify a saved graph can be inspected and laid out without a document,

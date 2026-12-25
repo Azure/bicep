@@ -14,6 +14,12 @@ Start from `main` after [the graph extraction](https://github.com/Azure/bicep/pu
 Keep the current canvas mounted. The first change is about the controls around
 it, not a new shell or an inspector.
 
+Start [composing the controls](../visualization-plan.md#build-composable-components-from-step-2)
+in this change. Have Source supply the actions for a given node to both the
+toolbar and context menu. Share the action handlers, not the target: the
+toolbar and `F` act on the selection, the menu on the right-clicked node.
+Keep source navigation and module restoration out of the controls themselves.
+
 - Keep the vertical graph controls and passive scope indicator. Change the
   editing-enabled palette launcher to an icon-only **+** with an accessible name.
   Keep the palette, creation behavior and existing editing setting intact.
@@ -50,6 +56,9 @@ Update [the shared history test helpers](../../e2e/fixtures.ts) and the
 [controls](../../e2e/controls.spec.ts) and [selection](../../e2e/navigation-selection.spec.ts)
 tests that currently target the history bar. Preserve the behavioral assertions.
 Cover centering in the [node toolbar tests](../../e2e/node-toolbar.spec.ts).
+In a component test, supply only Center on Node to the toolbar and menu.
+Check that each invokes the supplied action for its target and neither offers
+Go to Source. This test needs no document session or VS Code messaging.
 
 ## Canvas controls
 
