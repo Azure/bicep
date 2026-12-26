@@ -29,7 +29,7 @@ npm run e2e
 `npm run dev` loads a fake extension host. E2E tests use query parameters such as `catalogDelay` to
 make loading and concurrency states deterministic.
 
-**Undo** and **Redo** sit in their own panel below the control bar. While the designer has focus, Ctrl/Cmd+Z undoes,
+**Undo** and **Redo** appear in the canvas context menu, even on an empty graph. While the designer has focus, Ctrl/Cmd+Z undoes,
 Ctrl/Cmd+Shift+Z redoes, and Ctrl+Y also redoes on Windows/Linux. These shortcuts do not intercept
 text fields or the source editor. VS Code's default Cut/Copy/Paste menu does nothing on the graph,
 so the designer suppresses it outside text fields, and offers a node-specific menu instead.
@@ -45,7 +45,7 @@ editor's native history remains separate. See
 [Undo and redo](./docs/undo-redo.md) for the interaction and conflict policy.
 
 The bottom-center dock holds the Select and Hand tools and, when the experimental resource-editing
-setting is on, the Resources tool, whose button opens a compact popover. The setting controls only
+setting is on, the **+** button (Add Resources), which opens a compact popover. The setting controls only
 the Resources tool; everything else, including selection, works with it off. Unimplemented tools are
 not shown. The extension also rejects creation and source replay while the setting is off, including
 requests started before it was turned off. Module
@@ -69,13 +69,17 @@ tool is shown without an accent color. Shortcuts ignore text fields,
 composition, and modifier keys, and Space keeps its normal behavior on buttons and other controls.
 Selection is independent of focus and paint order. Clicking blank canvas or pressing Escape clears it.
 A toolbar floats above the node the pointer rests on, or otherwise above the one selected node, at
-screen size whatever the zoom: **Go to Source**, and for a container **Collapse** or **Expand**, which
-restores a registry module first and shows its progress or error. It shows after the pointer settles
+screen size whatever the zoom. **Center on Node** pans without zooming or changing selection.
+If the pan moves a hovered node and its toolbar away from the pointer, the selected node's
+toolbar returns. Expanding or collapsing a selected node keeps keyboard focus on the toggle.
+The toolbar also offers **Go to Source** and, for a container, **Collapse** or **Expand**.
+Expanding a registry module can first restore its source. The toolbar shows after the pointer settles
 on a node, outlasts the trip into it, and hides in Hand, during drags, pans, and marquees, and while a
-menu or export is open. Containers have no fold control of their own; their headers show only restore
-progress and error icons. A right click on a node opens its context menu with the same actions when
-it leaves exactly one node selected; there is no menu while several nodes are selected. Shift+F10 or
-the Context Menu key opens the menu for a single selected node; Escape dismisses it, or leaves the
+menu or export is open. Declaration errors use a highlighted border and an accessible description,
+separately from module restore status and the document error count.
+Right-clicking a node in Select offers only its toolbar actions when it leaves exactly one node selected.
+Right-clicking the background, a multiple selection or in Hand offers history only. Shift+F10 or
+the Context Menu key opens the menu for the selection or canvas; Escape dismisses it, or leaves the
 toolbar, and returns focus to the canvas without clearing selection. Double-click opens source in
 Select; Hand does not reveal source.
 
@@ -218,7 +222,7 @@ Each feature and `src/core` exposes one barrel:
 
 `AppEnvironment` owns the Jotai store, real or fake message channel, theme, and the app-wide host
 synchronization from `@/core`: the document, the resource-editing setting, and motion policy.
-`App` mounts `GraphProvider` so `GraphActionsProvider`, `Canvas`, `Controls`, and `Dock` share
+`App` mounts `GraphProvider` so `GraphActionsProvider`, `Canvas`, `ControlBar`, and `Dock` share
 one `Graph` and camera. A standalone `Graph` creates its own provider.
 
 Use Jotai for shared observable state and local React state for component-local interaction. Prefer
@@ -239,7 +243,7 @@ interface GraphActions {
 }
 ```
 
-`ControlBar` uses them for Reset Layout, `HistoryBar` for Undo and Redo, and `Canvas` for node drags
+`ControlBar` uses them for Reset Layout, `CanvasContextMenu` for Undo and Redo, and `Canvas` for node drags
 and module collapse. The canvas feature adds only what depends on
 its own element and camera: `useCanvasDropTarget` converts a palette drop's client point to a graph
 point. It reads the canvas element from core's `canvasElementAtom`, so the palette can use it without
@@ -272,7 +276,7 @@ import { Graph } from "@vscode-bicep-ui/components";
   edges={[{ id: "uses", sourceId: "app", targetId: "db" }]}
   renderNode={({ data }) => <div>{data}</div>}
   layout={({ nodes }) => new Map(nodes.map(({ id }, i) => [id, { x: i * 240, y: 0 }]))}
-/>
+/>;
 ```
 
 The library measures the rendered nodes, calls the layout function with the measured graph
@@ -286,7 +290,9 @@ Use `parentId` for containment and `collapsed` to fold a container without remov
 children. A node's optional `position` places it once, not on every render. Enable `draggable`
 for moves and `mode="select"` for click and marquee selection. Selection can be controlled with
 `selectedNodeIds` and `onSelectionChange`. `onPositionsChange` reports a completed drag or reset,
-not individual animation frames. `restorePositions` replays a history patch without recording
+not individual animation frames. For drags, `nodeId` identifies the grabbed node and
+`draggedNodeCount` counts the original targets, not their descendants. `centerNode` preserves scale, whereas `focusNode`
+fits the node's bounds. `restorePositions` replays a history patch without recording
 another change. Use a ref or `useGraph()` under the provider for these commands, never graph atoms.
 
 Children of `Graph` move and scale with the nodes. They can render even when the graph

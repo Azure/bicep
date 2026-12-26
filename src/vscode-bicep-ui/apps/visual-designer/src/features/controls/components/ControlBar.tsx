@@ -3,9 +3,17 @@
 
 import { Codicon, useGraph } from "@vscode-bicep-ui/components";
 import { useAtomValue, useSetAtom } from "jotai";
+import { styled } from "styled-components";
 import { graphHasNodesAtom, isGraphChangeInProgressAtom, useGraphActions } from "@/core";
 import { openExportOverlayAtom } from "@/features/export";
 import { FloatingPanel, FloatingPanelDivider, ICON_BUTTON_ICON_SIZE, IconButton } from "@/ui";
+
+const $ControlBar = styled(FloatingPanel)`
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 100;
+`;
 
 /** View controls (zoom, fit, reset layout) and export. */
 export function ControlBar() {
@@ -16,7 +24,7 @@ export function ControlBar() {
   const openExportOverlay = useSetAtom(openExportOverlayAtom);
 
   return (
-    <FloatingPanel data-testid="control-bar">
+    <$ControlBar data-testid="control-bar">
       <IconButton onClick={() => zoomIn(1.5)} title="Zoom In" aria-label="Zoom In" data-testid="control-zoom-in">
         <Codicon name="zoom-in" size={ICON_BUTTON_ICON_SIZE} />
       </IconButton>
@@ -51,6 +59,6 @@ export function ControlBar() {
       >
         <Codicon name="desktop-download" size={ICON_BUTTON_ICON_SIZE} />
       </IconButton>
-    </FloatingPanel>
+    </$ControlBar>
   );
 }

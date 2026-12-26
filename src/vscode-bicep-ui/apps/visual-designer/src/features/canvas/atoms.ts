@@ -23,10 +23,10 @@ export const setNavigationModeAtom = atom(null, (_get, set, mode: NavigationMode
   set(navigationModeAtom, mode);
 });
 
-/** The open node context menu: the node it acts on, and where it opens, in client coordinates. */
-export interface NodeMenu {
-  nodeId: string;
+/** A null target shows only canvas actions. */
+export interface CanvasMenu {
+  nodeId: string | null;
   clientPoint: Point;
 }
 
-export const nodeMenuAtom = atom<NodeMenu | null>(null);
+export const canvasMenuAtom = atom<CanvasMenu | null>(null);

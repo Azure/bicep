@@ -4,7 +4,13 @@
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "@playwright/test";
-import { hoverNode, loadSampleGraph, openVisualDesigner, waitForStableNodePosition } from "./fixtures";
+import {
+  expectHistoryButtonEnabled,
+  hoverNode,
+  loadSampleGraph,
+  openVisualDesigner,
+  waitForStableNodePosition,
+} from "./fixtures";
 
 function toolbar(page: Page, name: string) {
   return page.getByRole("toolbar", { name: `Actions for ${name}` });
@@ -43,7 +49,7 @@ test.describe("Selected-node toolbar", () => {
     const bar = toolbar(page, "vnet");
     await expect(bar).toBeVisible();
     // A resource has nothing to fold.
-    await expect(bar.getByRole("button")).toHaveCount(1);
+    await expect(bar.getByRole("button")).toHaveCount(2);
 
     const node = (await page.locator('[data-node-id="vnet"]').boundingBox())!;
     const barBox = (await bar.boundingBox())!;
@@ -59,6 +65,64 @@ test.describe("Selected-node toolbar", () => {
     await page.keyboard.press("Escape");
     await expect(canvasRegion(page)).toBeFocused();
     await expect(bar).toBeVisible();
+  });
+
+  test("centers the hovered or right-clicked node at the current zoom without recording a move", async ({ page }) => {
+    const node = page.locator('[data-node-id="vnet"]');
+    const initial = (await node.boundingBox())!;
+    await page.getByTestId("control-zoom-out").click();
+    await expect.poll(async () => (await node.boundingBox())!.width).toBeLessThan(initial.width);
+    await waitForStableNodePosition(page, "vnet");
+    const zoomed = (await node.boundingBox())!;
+    const viewport = (await canvasRegion(page).boundingBox())!;
+    const expectCentered = async () => {
+      await waitForStableNodePosition(page, "vnet");
+      const box = (await node.boundingBox())!;
+      expect(box.width).toBeCloseTo(zoomed.width, 1);
+      expect(Math.abs(box.x + box.width / 2 - viewport.x - viewport.width / 2)).toBeLessThan(1);
+      expect(Math.abs(box.y + box.height / 2 - viewport.y - viewport.height / 2)).toBeLessThan(1);
+    };
+    await page.locator('[data-node-id="subnet"]').click();
+    const bar = await hoverNode(page, "vnet");
+    await bar.getByRole("button", { name: "Center on Node" }).click();
+    const frames = await node.evaluate(async (element) => {
+      const samples = [];
+      const start = performance.now();
+      do {
+        await new Promise(requestAnimationFrame);
+        const { x, y, width } = element.getBoundingClientRect();
+        samples.push({ x, y, width });
+      } while (performance.now() - start < 450);
+      return samples;
+    });
+    const end = frames.at(-1)!;
+    expect(
+      frames.some(({ x, y }) => Math.hypot(x - zoomed.x, y - zoomed.y) > 1 && Math.hypot(x - end.x, y - end.y) > 1),
+    ).toBe(true);
+    expect(frames.every(({ width }) => Math.abs(width - zoomed.width) < 0.1)).toBe(true);
+    await expectCentered();
+    expect(await selectedNodeIds(page)).toEqual(["subnet"]);
+    await expect(toolbar(page, "subnet")).toBeVisible();
+    await page.locator('[data-node-id="subnet"]').click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Center on Node" }).click();
+    await waitForStableNodePosition(page, "subnet");
+    await node.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Center on Node" }).click();
+    await expectCentered();
+    expect(await selectedNodeIds(page)).toEqual(["vnet"]);
+    await expectHistoryButtonEnabled(page, "Undo", false);
+  });
+
+  test("centers immediately with reduced motion", async ({ page }) => {
+    await openVisualDesigner(page, { motionPolicy: "reduce" });
+    await loadSampleGraph(page, "flat");
+    const node = page.locator('[data-node-id="vnet"]');
+    await node.click({ button: "right" });
+    const viewport = (await canvasRegion(page).boundingBox())!;
+    await page.getByRole("menuitem", { name: "Center on Node" }).click();
+    const box = (await node.boundingBox())!;
+    expect(box.x + box.width / 2).toBeCloseTo(viewport.x + viewport.width / 2, 0);
+    expect(box.y + box.height / 2).toBeCloseTo(viewport.y + viewport.height / 2, 0);
   });
 
   test("is absent for several nodes, in Hand, during a drag, and while the context menu is open", async ({ page }) => {
@@ -100,7 +164,15 @@ test.describe("Selected-node toolbar", () => {
       .click({ position: { x: 60, y: 20 } });
     const bar = toolbar(page, "myModule");
 
-    await bar.getByRole("button", { name: "Collapse" }).click();
+    const collapse = bar.getByRole("button", { name: "Collapse" });
+    const expand = bar.getByRole("button", { name: "Expand" });
+    await collapse.press("Enter");
+    await expect(expand).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(collapse).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(bar.getByRole("button", { name: "Center on Node" })).toBeFocused();
+    await collapse.click();
     await expect(module.locator('[data-module-collapsed="true"]')).toHaveCount(1);
     await expect(bar.getByRole("button", { name: "Expand" })).toHaveAttribute("aria-expanded", "false");
 

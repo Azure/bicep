@@ -57,10 +57,18 @@ test.describe("Remote modules", () => {
 
     await expect(toggle).toBeDisabled();
     await expect(toggle).toHaveAttribute("title", "Bicep source is unavailable for this module.");
-    await expect(toggle).toHaveAttribute("data-source-status", "unavailable");
 
     // It is disabled with `aria-disabled`, so its tooltip shows; a click does nothing.
     await toggle.click({ force: true });
+    await page.locator('[data-node-id="network"]').click({ button: "right" });
+    const expand = page.getByRole("menuitem", { name: "Expand" });
+    await expect(expand).toBeDisabled();
+    await expect(expand).toHaveAttribute("title", "Bicep source is unavailable for this module.");
+    await page.keyboard.press("ArrowDown");
+    await expect(expand).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(expand).toBeFocused();
+    await page.keyboard.press("Escape");
     await expect(page.locator('[data-node-id="network"]')).toHaveAttribute("data-node-kind", "atomic");
     await expect(page.locator('[data-node-id="network"] [data-module-collapsed="true"]')).toHaveCount(0);
 
@@ -161,7 +169,6 @@ test.describe("Remote modules", () => {
     await toggle.click();
 
     // The toolbar's toggle shows the error and stays enabled to retry; the module shows it without being pointed at.
-    await expect(toggle).toHaveAttribute("data-source-status", "error");
     await expect(toggle).toHaveAttribute(
       "title",
       'Unable to restore the module "monitoring". Expand the module to try again.',
@@ -173,7 +180,10 @@ test.describe("Remote modules", () => {
     ).toHaveAttribute("title", 'Unable to restore the module "monitoring".');
     await expect(page.locator('[data-node-id="monitoring"]')).toHaveAttribute("data-node-kind", "atomic");
 
-    await toggle.click();
+    await page.locator('[data-node-id="monitoring"]').click({ button: "right" });
+    const retry = page.getByRole("menuitem", { name: "Expand" });
+    await expect(retry).toHaveAttribute("title", /Expand the module to try again/);
+    await retry.click();
 
     await expect(page.locator('[data-node-id="monitoring"]')).toHaveAttribute("data-node-kind", "compound");
     await expect(page.locator('[data-node-id="monitoring::workspace"]')).toBeVisible();

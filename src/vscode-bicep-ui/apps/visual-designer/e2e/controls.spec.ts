@@ -111,6 +111,27 @@ async function expectIntermediatePosition(page: Page, from: number, to: number) 
     .toBe(true);
 }
 
+test.describe("Zoomed diagnostics", () => {
+  test("toggling an error preserves a content-sized card's dimensions", async ({ page }) => {
+    await openVisualDesigner(page, { motionPolicy: "reduce" });
+    await page.addStyleTag({ content: "[data-node-id] [data-selected] { zoom: 2; }" });
+    await loadSampleGraph(page, "error");
+    await page.getByRole("button", { name: "Rename node" }).click();
+    const card = page.locator('[data-node-id="brokenStorage_renamed"] [data-selected]');
+    await expect(card).toHaveAccessibleDescription("Declaration has errors");
+    const dimensions = () =>
+      card.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return [parseFloat(style.width), parseFloat(style.height)];
+      });
+    const before = await dimensions();
+    expect(before[0]).toBeGreaterThan(220);
+    await page.getByRole("button", { name: "Toggle error" }).click();
+    await expect(card).toHaveAccessibleDescription("");
+    expect(await dimensions()).toEqual(before);
+  });
+});
+
 test.describe("Status bar", () => {
   test.beforeEach(async ({ page }) => {
     await openVisualDesigner(page);
@@ -149,6 +170,20 @@ test.describe("Status bar", () => {
     const statusBar = page.getByTestId("status-bar");
     await expect(statusBar).toHaveAttribute("data-status", "errors");
     await expect(statusBar).toHaveAttribute("data-error-count", "3");
+    const module = page.getByRole("group", { name: "badModule", exact: true });
+    await expect(module).toHaveAccessibleDescription("Declaration has errors");
+    await expect(page.getByRole("group", { name: "brokenStorage" })).toHaveAccessibleDescription(
+      "Declaration has errors",
+    );
+    await expect(page.getByRole("group", { name: "webApps" })).toHaveAccessibleDescription("");
+    await page
+      .locator('[data-node-id="badModule"] [data-module-collapsed="false"]')
+      .first()
+      .click({ button: "right", position: { x: 45, y: 20 } });
+    await page.getByRole("menuitem", { name: "Collapse" }).click();
+    await expect(module).toHaveAttribute("data-module-collapsed", "true");
+    await expect(module).toHaveAccessibleDescription("Declaration has errors");
+    await expect(statusBar).toHaveAttribute("data-error-count", "3");
     await expect(page.getByTestId("status-error-link")).toHaveText(/3\s+errors/);
   });
 
@@ -177,7 +212,7 @@ test.describe("Control bar", () => {
   });
 
   test("floating panels never show a caret or select text", async ({ page }) => {
-    for (const testId of ["control-bar", "history-bar", "creation-dock"]) {
+    for (const testId of ["control-bar", "creation-dock"]) {
       const style = await page.getByTestId(testId).evaluate((element) => ({
         caret: getComputedStyle(element).caretColor,
         select: getComputedStyle(element).userSelect,
@@ -200,15 +235,13 @@ test.describe("Control bar", () => {
     await expect(page.getByTestId("control-export")).toBeDisabled();
   });
 
-  test("keeps Undo and Redo in their own panel below the view controls", async ({ page }) => {
+  test("keeps history out of the view controls and available on empty canvas", async ({ page }) => {
     const controlBar = page.getByTestId("control-bar");
-    const historyBar = page.getByTestId("history-bar");
     await expect(controlBar.getByRole("button")).toHaveCount(5);
     await expect(controlBar.getByRole("separator")).toHaveCount(1);
-    await expect(historyBar.getByRole("button")).toHaveCount(2);
+    await expect(page.getByTestId("history-bar")).toHaveCount(0);
 
     const bar = (await controlBar.boundingBox())!;
-    const history = (await historyBar.boundingBox())!;
     const first = (await page.getByTestId("control-zoom-in").boundingBox())!;
     const reset = (await page.getByTestId("control-reset-layout").boundingBox())!;
     const exportButton = (await page.getByTestId("control-export").boundingBox())!;
@@ -216,8 +249,14 @@ test.describe("Control bar", () => {
 
     expect(bar.y + bar.height - (exportButton.y + exportButton.height)).toBeCloseTo(edgeInset, 0);
     expect(exportButton.y - (reset.y + reset.height)).toBeCloseTo(edgeInset * 2 + 1, 0);
-    expect(history.y - (bar.y + bar.height)).toBeCloseTo(12, 0);
-    expect(history.x + history.width).toBeCloseTo(bar.x + bar.width, 0);
+    await loadSampleGraph(page, "empty");
+    await page.getByTestId("graph-canvas").click({ button: "right", position: { x: 8, y: 8 } });
+    await expect(page.getByRole("menuitem")).toHaveText(["Undo", "Redo"]);
+    for (const name of ["Undo", "Redo"]) {
+      const icon = page.getByRole("menuitem", { name }).locator(".codicon");
+      expect(await icon.evaluate((element) => getComputedStyle(element, "::before").content)).not.toBe("none");
+    }
+    await expect(page.getByRole("menu").getByRole("separator")).toHaveCount(0);
   });
 
   test("re-enables graph-dependent controls when a graph is loaded", async ({ page }) => {
@@ -268,6 +307,12 @@ test.describe("Control bar", () => {
 
     const { before: laidOut, after: dragged } = await dragNode(page, "subnet", 140, 110);
     expect(Math.abs(dragged.x - laidOut.x)).toBeGreaterThan(100);
+    await page.locator('[data-node-id="vnet"]').click({ button: "right" });
+    await expect(page.getByRole("menuitem")).toHaveText(["Go to Source", "Center on Node"]);
+    await page.keyboard.press("Escape");
+    await page.getByTestId("graph-canvas").click({ button: "right", position: { x: 8, y: 8 } });
+    await expect(page.getByRole("menuitem", { name: "Undo: Move subnet" })).toBeEnabled();
+    await page.keyboard.press("Escape");
 
     // Layout is derived from topology and measured sizes only -- the client never sends positions
     // back -- so a reset is deterministic and restores the original coordinates exactly.
@@ -293,6 +338,9 @@ test.describe("Control bar", () => {
 
     await page.getByTestId("control-reset-layout").click();
     await expectNodePosition(page, "subnet", laidOut);
+    await page.getByTestId("graph-canvas").click({ button: "right", position: { x: 8, y: 8 } });
+    await expect(page.getByRole("menuitem", { name: "Undo: Reset Layout" })).toBeEnabled();
+    await page.keyboard.press("Escape");
     await expectHistoryButtonEnabled(page, "Undo", true);
 
     await clickHistoryButton(page, "Undo");
