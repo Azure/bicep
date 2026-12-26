@@ -169,7 +169,8 @@ not a requirement to build a generic application shell now.
 flowchart TD
     Graph["1. Graph engine (done)"] --> Canvas
     subgraph Source["Next: Source"]
-        Canvas["2. Canvas controls"] --> Explorer["3. File explorer"]
+        Canvas["2. Canvas controls"] --> Strip["2.5. Source context strip"]
+        Strip --> Explorer["3. File explorer"]
         Explorer --> Resource["4. Resource inspection"]
         Resource --> Containers["5. Module and container inspection"]
         Containers --> Scopes["6. References and scopes"]
@@ -196,9 +197,10 @@ to accept a layout in the application. Don't extract another library for the she
 
 ### 2. Polish the Source canvas
 
-**Start here, on a new branch from current `main`.** This planning branch
-predates the graph extraction. Use it for the design and mockups, not as the
-implementation base. Read the [first change](./designs/source-experience.md#first-change-step-2)
+The [canvas controls branch](https://github.com/Azure/bicep/tree/shenglol/source-canvas-controls)
+is based on `main`. This planning branch predates the graph extraction. Use it
+for design and mockups, not as the implementation base.
+Read the [first change](./designs/source-experience.md#first-change-step-2)
 before using the [canvas mockup](./designs/mockups/source/canvas.png). The image
 shows the destination across several steps, not the scope of one PR.
 
@@ -209,6 +211,20 @@ needed to start. Leave the standalone Deploy pane alone.
 **Composition check:** Supply Center on Node without Go to Source. Both the
 toolbar and node menu should offer Center and invoke it for their own target,
 without a VS Code connection. Keep the creation dock separate from graph controls.
+
+### 2.5. Add the Source context strip
+
+Keep the card body intact. Use [one optional strip](./designs/context-strip.md)
+below it for a collapsed resource's child count and the declaration's own
+errors and warnings. Start with the child count and stable geometry, then
+carry diagnostic counts from the compiler to the card. Don't add condition
+markers, corner badges or a node variant selector.
+
+**Composition check:** Render the same card with no strip, a count alone,
+diagnostics alone and both together. Clear diagnostics without moving the
+card body, its neighbors or the camera. Later steps supply [different strip
+content](./designs/context-strip.md#other-experiences) for Snapshot, comparison,
+What-If and Deployment. Don't build those integrations in this step.
 
 ### 3. Add the file declaration explorer
 
@@ -465,8 +481,9 @@ inspectable and a detach is distinguishable from a delete.
 
 ### 11. Animate real-time deployment progress on the dependency graph
 
-The [early deployment sketch](./designs/mockups/shell/deployment.png) illustrates
-operation states, not a final panel layout.
+Use the [context strip](./designs/context-strip.md#other-experiences) for
+reported operation states. The [early deployment sketch](./designs/mockups/shell/deployment.png)
+is not a final panel layout.
 
 Make the dependency graph the main way to follow a deployment. Keep the operation
 list alongside it for details. On confirmation, pin the graph to the submitted

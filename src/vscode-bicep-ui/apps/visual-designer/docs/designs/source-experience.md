@@ -1,6 +1,6 @@
 # Source experience
 
-[Visualization plan](../visualization-plan.md#implementation-sequence) · [Node inspection](./inspection.md)
+[Visualization plan](../visualization-plan.md#implementation-sequence) · [Context strip](./context-strip.md) · [Node inspection](./inspection.md)
 
 Source shows the declarations in a Bicep template, not the resources predicted
 for a deployment. Open it without signing in, choosing parameters or enabling
@@ -37,7 +37,8 @@ Keep source navigation and module restoration out of the controls themselves.
   positions for both moves and resets. Capture the action when recording it
   rather than guessing from the number of nodes that moved.
 - Keep [document diagnostics](#diagnostics) separate from node errors.
-  Place the error mark inside the card. Keep ordinary edges neutral.
+  Change the border color, not its width, and provide an accessible error
+  description. Keep ordinary edges neutral. The strip is separate work.
 
 **Not yet:** The declarations button arrives with the explorer (step 3).
 Inspect arrives with the working resource inspector (step 4). Defer Help,
@@ -65,8 +66,9 @@ Go to Source. This test needs no document session or VS Code messaging.
 Select `webVm` to see its actions. Hover over `observability` and its toolbar
 temporarily replaces the VM's. Moving away restores the VM's toolbar without
 changing selection. The arrow means the VM depends on that module call.
-The mockups below show an earlier filename button and later work such as
-Help. Follow the top-left controls described here rather than the images.
+The mockups below show an earlier filename button, error treatment and later
+work such as Help. Follow the controls described here and the
+[context strip design](./context-strip.md) for node status.
 
 ![Selected VM with its node toolbar, passive scope, vertical graph controls, creation dock, errors and Help](./mockups/source/canvas.png)
 
@@ -93,16 +95,16 @@ Right-clicking a node outside the selection selects it alone. Right-clicking
 within a multiple selection keeps the group. Right-clicking the background
 never targets a node, even if one is selected.
 
-| Target                           | Menu, in order                                                                                     |
-| -------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Single node                      | Go to Source, Expand or Collapse when applicable, Center on Node, then a divider and Undo and Redo |
-| Background or multiple selection | Undo and Redo only, without a divider                                                              |
+| Target                                 | Menu, in order                                                   |
+| -------------------------------------- | ---------------------------------------------------------------- |
+| Single node in Select                  | Go to Source, Expand or Collapse when applicable, Center on Node |
+| Background, multiple selection or Hand | Undo and Redo only                                               |
 
 Opening the menu from the keyboard uses the selection, or the background
-when nothing is selected. Keep the same history items in every menu. Moving
-`webVm` and then right-clicking `logs` offers **Undo move of webVm**, not a
-move of `logs`. Name a container drag after the container, not its children.
-Use **Undo Reset Layout** even if only one node moved. Keep blocked actions
+when nothing is selected. History belongs to the canvas, not an individual
+node. Move `webVm`, select `logs` and right-click the background. The menu
+offers **Undo: Move webVm**. Name a container drag after the container, not
+its children. Use **Undo: Reset Layout** even if only one node moved. Keep blocked actions
 visible but disabled. With no step to describe, show just **Undo** or **Redo**.
 
 ## Diagnostics
@@ -111,12 +113,12 @@ The Problems link uses the document error count, never a count of marked
 cards. In the mockup, one error on `nsg` and one outside any declaration
 give **2 errors**. Expanding or collapsing a container doesn't change it.
 
-Show an accessible **!** inside the upper-right corner of a card or container
-header, clear of the label, controls and dependency arrows. Use the error
-state reported for that declaration in both expanded and collapsed views.
+In step 2.5, show the declaration's own error and warning counts in the
+[context strip](./context-strip.md#source), whether the node is expanded or collapsed.
 Don't infer a parent error from hidden children or turn a module restore
 failure into a document diagnostic. Keep the restore explanation and retry
-action with the module. Changing error state must not resize a node.
+action with the module. Changing diagnostics must not resize the card body
+or trigger graph layout.
 
 ## File explorer
 
@@ -151,7 +153,7 @@ Ordinary selection does not highlight edges.
 
 Keep the designer's [single chronological history](../undo-redo.md). After
 undoing creation of the last node, the empty canvas must still offer
-**Redo creation of logs** if `logs` was that node. Don't show an Undo toast.
+**Redo: Create logs** if `logs` was that node. Don't show an Undo toast.
 
 Make every action available by keyboard. Preserve existing shortcuts and
 native text editing in text fields. Give icon buttons accessible names.
