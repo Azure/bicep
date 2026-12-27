@@ -16,7 +16,6 @@ using Bicep.Core.Emit;
 using Bicep.Core.Extensions;
 using Bicep.Core.Semantics;
 using Bicep.Core.Syntax;
-using Bicep.Core.Syntax.Visitors;
 using Bicep.Core.Text;
 using Bicep.Core.TypeSystem;
 using Bicep.Core.TypeSystem.Types;
@@ -113,52 +112,9 @@ public class BuildOrchestrationCommand(
         ILogger logger)
     {
         var layers = OrchestrationConfigResolver.ParseLayersFromParametersJson(parameters);
-        // Collect config<T>() structural contracts per stack symbolic base name from each stack's .bicepparam semantic model.
-        var contractsByStack = new Dictionary<string, List<(ObjectType Type, IReadOnlyDictionary<string, string>? Labels, SemanticModel Model, FunctionCallSyntax Call)>>(StringComparer.Ordinal);
-        var referencedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (compilation.GetEntrypointSemanticModel().Root.TryGetBicepFileSemanticModelViaUsing().IsSuccess(out var model, out _) &&
-            model is SemanticModel orchestration)
-        {
-            foreach (var stack in orchestration.Root.AllStackDeclarations)
-            {
-                if (stack.TryGetSemanticModel().TryUnwrap() is not SemanticModel stackParamsModel)
-                {
-                    continue;
-                }
-
-                var configCalls = SyntaxAggregator
-                    .AggregateByType<FunctionCallSyntax>(stackParamsModel.SourceFile.ProgramSyntax)
-                    .Where(fc => string.Equals(fc.Name.IdentifierName, LanguageConstants.ConfigKeyword, StringComparison.Ordinal) && fc.TypeArgument is not null);
-
-                foreach (var call in configCalls)
-                {
-                    if (stackParamsModel.GetTypeInfo(call) is ObjectType objType)
-                    {
-                        if (!contractsByStack.TryGetValue(stack.SymbolicName, out var list))
-                        {
-                            contractsByStack[stack.SymbolicName] = list = [];
-                        }
-
-                        foreach (var propName in objType.Properties.Keys)
-                        {
-                            referencedKeys.Add(propName);
-                        }
-
-                        if (call.Arguments.IsEmpty)
-                        {
-                            list.Add((objType, null, stackParamsModel, call));
-                        }
-                        else if (stackParamsModel.GetTypeInfo(call.Arguments[0].Expression) is ObjectType labels &&
-                            TypeHelper.IsLiteralType(labels) && labels.Properties.Values.All(p => p.TypeReference.Type is StringLiteralType))
-                        {
-                            // A deferred cross-scope lookup cannot be checked against the local component's values.
-                            list.Add((objType, labels.Properties.ToDictionary(p => p.Key,
-                                p => ((StringLiteralType)p.Value.TypeReference.Type).RawStringValue, StringComparer.OrdinalIgnoreCase), stackParamsModel, call));
-                        }
-                    }
-                }
-            }
-        }
+        var contracts = OrchestrationConfigContract.Discover(compilation.GetEntrypointSemanticModel().Root).ToArray();
+        var referencedKeys = contracts.SelectMany(c => c.Type.Properties.Keys).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var contractsByStack = contracts.Where(c => !c.HasDeferredLabels).ToLookup(c => c.Component.SymbolicName, StringComparer.Ordinal);
 
         foreach (var resource in Components(template))
         {
@@ -173,16 +129,14 @@ public class BuildOrchestrationCommand(
                 $"component '{stackName}'");
 
             var baseName = resource.Value.Value<string>("declaration") ?? stackName;
-            if (contractsByStack.TryGetValue(baseName, out var contracts))
+            foreach (var contract in contractsByStack[baseName])
             {
-                foreach (var (contract, labels, child, call) in contracts)
+                var labels = contract.ExplicitLabels;
+                var values = labels is null ? resolved : OrchestrationConfigResolver.Resolve(layers, "", labels, $"component '{stackName}'");
+                if (GetConfigError(values, contract.Type, "") is { } error)
                 {
-                    var values = labels is null ? resolved : OrchestrationConfigResolver.Resolve(layers, "", labels, $"component '{stackName}'");
-                    if (GetConfigError(values, contract, "") is { } error)
-                    {
-                        CheckLayerLabels(compilation.GetEntrypointSemanticModel(), layers, labels ?? targetLabels, contract, values);
-                        throw new OrchestrationDiagnosticException(child, DiagnosticBuilder.ForPosition(call).InvalidResolvedConfiguration(stackName, error));
-                    }
+                    CheckLayerLabels(compilation.GetEntrypointSemanticModel(), layers, labels ?? targetLabels, contract.Type, values);
+                    throw new OrchestrationDiagnosticException(contract.Child, DiagnosticBuilder.ForPosition(contract.Call).InvalidResolvedConfiguration(stackName, error));
                 }
             }
         }

@@ -741,10 +741,62 @@ namespace Bicep.Core.TypeSystem
                 }
 
                 TypeValidator.NarrowTypeAndCollectDiagnostics(typeManager, binder, parsingErrorLookup, diagnostics, syntax.Value, targetType);
+                if (features.OrchestrationEnabled)
+                {
+                    foreach (var layer in OrchestrationConfigContract.GetLayers(syntax))
+                    {
+                        if (layer.TryGetPropertyByName("values")?.Value is ObjectSyntax values &&
+                            typeManager.GetDeclaredType(layer) is ObjectType schema &&
+                            schema.Properties["values"].TypeReference.Type is ObjectType { Properties.Count: > 0 } inferred)
+                        {
+                            CheckConfigValue(values, inferred, "", diagnostics);
+                        }
+                    }
+                }
                 this.ValidateDecorators(syntax.Decorators, valueType, diagnostics);
 
                 return valueType;
             });
+
+        private void CheckConfigValue(SyntaxBase value, TypeSymbol expected, string path, IDiagnosticWriter diagnostics)
+        {
+            var shape = TypeHelper.TryRemoveNullability(expected) ?? expected;
+            if (value is ObjectSyntax obj && shape is ObjectType contract)
+            {
+                foreach (var property in obj.Properties)
+                {
+                    if (property.TryGetKeyText() is not { } key)
+                    {
+                        continue;
+                    }
+                    var childPath = path.Length == 0 ? key : $"{path}.{key}";
+                    if (contract.Properties.TryGetValue(key, out var member))
+                    {
+                        CheckConfigValue(property.Value, member.TypeReference.Type, childPath, diagnostics);
+                    }
+                    else if (SpellChecker.GetSpellingSuggestion(key, contract.Properties.Keys) is { } suggestion &&
+                        !key.Equals(suggestion, StringComparison.OrdinalIgnoreCase))
+                    {
+                        diagnostics.Write(DiagnosticBuilder.ForPosition(property.Key).InferredConfigPropertySuggestion(childPath, suggestion));
+                    }
+                }
+                return;
+            }
+            if (value is ArraySyntax array && shape is ArrayType arrayType && shape is not TupleType)
+            {
+                foreach (var (item, index) in array.Items.Select((item, index) => (item, index)))
+                {
+                    CheckConfigValue(item.Value, arrayType.Item.Type, $"{path}[{index}]", diagnostics);
+                }
+                return;
+            }
+            var actual = typeManager.GetTypeInfo(value);
+            if (actual is not ErrorType && !TypeValidator.AreTypesAssignable(actual, expected) &&
+                !TypeValidator.AreTypesAssignable(expected, actual))
+            {
+                diagnostics.Write(DiagnosticBuilder.ForPosition(value).InferredConfigTypeMismatch(path, expected));
+            }
+        }
 
         public override void VisitParameterDeclarationSyntax(ParameterDeclarationSyntax syntax)
             => AssignTypeWithDiagnostics(syntax, diagnostics =>

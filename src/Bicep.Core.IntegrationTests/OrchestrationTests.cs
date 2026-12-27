@@ -418,6 +418,62 @@ public class OrchestrationTests : TestBase
     }
 
     [TestMethod]
+    [DataRow("labels: { kind: 'web' }, values: { settings: { port: 'wrong' } }", "port")]
+    [DataRow("labels: { kind: 'web' }, values: { settings: { porrt: 42 } }", "port")]
+    [DataRow("labels: { kind: 'web' }, values: { settings: { port: 42 }, metadata: true }", null)]
+    [DataRow("labels: {}, values: { settings: { port: 'allowed' } }", null)]
+    [DataRow("namespace: 'other', values: { settings: { port: false } }", null)]
+    [DataRow("labels: { kind: 'db' }, values: { settings: { port: 42 } }", "port")]
+    public void Inferred_config_checks_only_supplied_values_for_matching_consumers(string layer, string? expected)
+    {
+        var result = CompilationHelper.CompileParams(ServicesWithOrchestration,
+            ("web.bicepparam", "using none\nvar cfg = config<{ settings: { port: int, name: string } }>()"),
+            ("db.bicepparam", "using none\nvar cfg = config<{ settings: { port: string } }>()"),
+            ("main.bicep", """
+                targetScope = 'orchestrator'
+                component web './web.bicepparam' = { labels: { kind: 'web' } }
+                component db './db.bicepparam' = { labels: { kind: 'db' } }
+                """),
+            ("parameters.bicepparam", $"using './main.bicep'\nconfig base = {{ {layer} }}"));
+
+        var diagnostics = result.ExcludingLinterDiagnostics().Diagnostics;
+        if (expected is null)
+        {
+            diagnostics.Should().BeEmpty();
+        }
+        else
+        {
+            diagnostics.Should().ContainSingle().Which.Level.Should().Be(DiagnosticLevel.Warning);
+            diagnostics.Single().Message.Should().Contain(expected).And.NotContain("wrong");
+        }
+    }
+
+    [TestMethod]
+    [DataRow("config base = { values: { ports: [1, 'wrong'] } }", "ports[1]")]
+    [DataRow("config base = { values: { tier: 'wrong' } }", "tier")]
+    [DataRow("config base = [{ values: { tier: 7 } }]", "tier")]
+    [DataRow("config base = [for i in range(0, 1): { values: { tier: 7 } }]", "tier")]
+    [DataRow("config base = map([1], i => { values: { tier: 7 } })", "tier")]
+    [DataRow("config base = { values: { tier: 'blue', ports: [1, 2] } }", null)]
+    public void Inferred_config_checks_literal_choices_and_array_elements(string source, string? expected)
+    {
+        var result = CompilationHelper.CompileParams(ServicesWithOrchestration,
+            ("web.bicepparam", "using none\nvar cfg = config<{ ports: int[], tier: 'blue' | 'green' }>()"),
+            ("main.bicep", "targetScope = 'orchestrator'\ncomponent web './web.bicepparam' = {}"),
+            ("parameters.bicepparam", $"using './main.bicep'\n{source}"));
+        var diagnostics = result.ExcludingLinterDiagnostics().Diagnostics;
+        if (expected is null)
+        {
+            diagnostics.Should().BeEmpty();
+        }
+        else
+        {
+            diagnostics.Should().ContainSingle().Which.Level.Should().Be(DiagnosticLevel.Warning);
+            diagnostics.Single().Message.Should().Contain(expected).And.NotContain("wrong");
+        }
+    }
+
+    [TestMethod]
     public void Configuration_body_is_type_checked_for_single_and_array_forms()
     {
         var result = CompilationHelper.Compile(

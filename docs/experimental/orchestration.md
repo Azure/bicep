@@ -24,6 +24,10 @@ Use an array of symbolic component references for dependencies, for example `req
 
 ## Authoring checks
 
+In an orchestration entrypoint, IntelliSense uses the child parameter files' `config<T>()` calls to suggest keys, nested properties and literal choices inside inline `values` objects. Property documentation lists the consuming components. Literal layer labels narrow the suggestions using inherited group and component labels, or the explicit labels passed to `config<T>(labels)`. Dynamic labels keep possible matches in scope. Ordinary contracts do not describe named namespaces.
+
+A layer can supply a subset of the contract and include extra metadata. An incompatible supplied value (BCP495) or likely misspelling (BCP496) is a warning, not a build error. For example, a more specific layer can replace an incompatible default. These checks do not inspect arbitrary helper function results. Run `bicep orchestration build` to check the resolved configuration (BCP494).
+
 Inside a `component` body, IntelliSense suggests `labels`, `version`, `requires`, `region` and `inputs`, excluding properties already present. In a `requires` array, use component references such as `backend` or `apps::backend`, not quoted names.
 
 The compiler suggests corrections for likely misspellings of component properties and the `StagedRollout` rule type. Custom rule types and component metadata remain extensible. A direct unknown property on a typed `config<T>()` object or its nested objects is an error unless the contract explicitly allows additional properties. Use safe access for optional lookups.

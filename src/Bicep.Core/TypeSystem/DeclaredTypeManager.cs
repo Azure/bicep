@@ -29,6 +29,7 @@ namespace Bicep.Core.TypeSystem
         private readonly ConcurrentDictionary<TypeAliasSymbol, TypeSymbol> userDefinedTypeReferences = new();
         private readonly ConcurrentDictionary<ParameterizedTypeInstantiationSyntaxBase, ResultWithDiagnostic<TypeExpression>> reifiedTypes = new();
         private readonly Lazy<ImmutableDictionary<TypeAliasSymbol, ImmutableArray<TypeAliasSymbol>>> typeCycles;
+        private readonly Lazy<ImmutableArray<OrchestrationConfigContract>> configContracts;
         private readonly ITypeManager typeManager;
         private readonly IBinder binder;
         private readonly IFeatureProvider features;
@@ -40,6 +41,7 @@ namespace Bicep.Core.TypeSystem
             this.binder = binder;
             this.features = features;
             this.resourceDerivedTypeResolver = new(binder);
+            this.configContracts = new(() => [.. OrchestrationConfigContract.Discover(binder.FileSymbol)]);
             this.typeCycles = new(() => CyclicTypeCheckVisitor.FindCycles(
                 binder,
                 syntax => TryGetTypeFromTypeSyntax(syntax)?.Type));
@@ -1801,6 +1803,13 @@ namespace Bicep.Core.TypeSystem
         private DeclaredTypeAssignment? GetObjectType(ObjectSyntax syntax)
         {
             var parent = GetClosestMaybeTypedAncestor(syntax);
+
+            if (features.OrchestrationEnabled && parent is ConfigDeclarationSyntax or ForSyntax or IfConditionSyntax or ArrayItemSyntax or LambdaSyntax &&
+                binder.GetNearestAncestor<ConfigDeclarationSyntax>(syntax) is { } config &&
+                OrchestrationConfigContract.GetLayers(config).Contains(syntax))
+            {
+                return TryCreateAssignment(OrchestrationConfigContract.InferLayer(syntax, configContracts.Value), syntax);
+            }
 
             switch (parent)
             {

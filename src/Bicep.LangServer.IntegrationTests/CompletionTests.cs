@@ -149,6 +149,70 @@ namespace Bicep.LangServer.IntegrationTests.Completions
         }
 
         [TestMethod]
+        public async Task Orchestration_config_values_suggest_matching_child_contracts()
+        {
+            var server = new ServerRequestHelper(TestContext, ServerWithOrchestrationEnabled);
+            var folder = $"/{Guid.NewGuid():D}";
+            await server.OpenFile($"{folder}/app.bicepparam", """
+                using none
+                var cfg = config<{ settings: { port: int, tier: 'blue' | 'green' }, cluster: string }>()
+                """);
+            await server.OpenFile($"{folder}/db.bicepparam", """
+                using none
+                var cfg = config<{ vault: string }>()
+                var peer = config<{ remote: bool }>({ kind: 'app' })
+                """);
+            await server.OpenFile($"{folder}/main.bicep", """
+                targetScope = 'orchestrator'
+                group apps = {
+                  labels: { kind: 'app' }
+                  component frontend './app.bicepparam' = {}
+                }
+                component db './db.bicepparam' = { labels: { kind: 'db' } }
+                """);
+            var (text, cursors) = ParserHelper.GetFileWithCursors("""
+                using './main.bicep'
+                config base = {
+                  values: {
+                    |
+                  }
+                }
+                config application = {
+                  labels: { kind: 'app' }
+                  values: {
+                    |
+                    settings: {
+                      |
+                      tier: |
+                    }
+                  }
+                }
+                config databases = [for i in range(0, 2): {
+                  labels: { kind: 'db' }
+                  values: {
+                    |
+                  }
+                }]
+                config dynamicLayer = map(['app', 'db'], kind => {
+                  labels: { kind: kind }
+                  values: {
+                    |
+                  }
+                })
+                """, '|');
+            var file = await server.OpenFile($"{folder}/test.bicepparam", text);
+            var completions = await file.RequestCompletions(cursors);
+            completions[0].Select(x => x.Label).Should().Contain(["settings", "cluster", "vault", "remote"]);
+            completions[1].Select(x => x.Label).Should().Contain(["cluster", "remote"]).And.NotContain("vault").And.NotContain("settings");
+            completions[2].Select(x => x.Label).Should().Contain("port").And.NotContain("tier");
+            completions[3].Select(x => x.Label).Should().Contain(["'blue'", "'green'"]);
+            completions[4].Select(x => x.Label).Should().Contain("vault").And.NotContain("cluster").And.NotContain("remote");
+            completions[5].Select(x => x.Label).Should().Contain(["cluster", "vault", "remote"]);
+            completions[2].Single(x => x.Label == "port").Documentation!.MarkupContent!.Value.Should()
+                .Contain("Type: `int`").And.Contain("apps::frontend");
+        }
+
+        [TestMethod]
         public async Task Orchestration_component_bodies_offer_missing_properties_and_dependencies()
         {
             var (text, cursors) = ParserHelper.GetFileWithCursors("""

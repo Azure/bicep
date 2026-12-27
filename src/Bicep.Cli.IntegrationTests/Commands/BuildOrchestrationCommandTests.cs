@@ -494,6 +494,29 @@ public class BuildOrchestrationCommandTests : TestBase
     }
 
     [TestMethod]
+    public async Task Orchestration_overridden_config_mismatch_is_only_a_warning()
+    {
+        var dir = WriteRegionalOrchestration("""
+            targetScope = 'orchestrator'
+            component app './app.bicepparam' = { labels: { region: 'east' } }
+            """, firstParty: false);
+        File.WriteAllText(Path.Combine(dir, "app.bicepparam"), """
+            var cfg = config<{ port: int }>()
+            using './app.bicep' with { mode: 'deployment', scope: '/' }
+            """);
+        var path = Path.Combine(dir, "main.bicepparam");
+        File.WriteAllText(path, """
+            using './main.bicep'
+            config base = { values: { port: 'wrong' } }
+            config east = { labels: { region: 'east' }, values: { port: 8080 } }
+            """);
+        var (_, stderr, exit) = await Bicep("orchestration", "build", path, "--stdout");
+        exit.Should().Be(0, stderr);
+        stderr.Split('\n').Single(line => line.Contains("Warning BCP495")).Should()
+            .Contain("main.bicepparam(2,").And.Contain("'port'").And.Contain("int").And.NotContain("wrong");
+    }
+
+    [TestMethod]
     public async Task Orchestration_groups_shared_scope_errors_without_exposing_values()
     {
         var dir = WriteRegionalOrchestration("""

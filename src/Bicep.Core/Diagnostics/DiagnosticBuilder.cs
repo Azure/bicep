@@ -2180,6 +2180,12 @@ namespace Bicep.Core.Diagnostics
             public Diagnostic InvalidResolvedConfiguration(string component, string reason) => CoreError(
                 "BCP494", $"Configuration for component '{component}' {reason}");
 
+            internal Diagnostic InferredConfigTypeMismatch(string path, TypeSymbol expected) => CoreWarning(
+                "BCP495", $"The value for '{path}' does not match the inferred configuration type \"{expected}\". A more specific layer may override it.");
+
+            internal Diagnostic InferredConfigPropertySuggestion(string path, string suggestion) => CoreWarning(
+                "BCP496", $"No matching configuration contract declares '{path}'. Did you mean '{suggestion}'?");
+
             public Diagnostic GroupStackCanOnlyBeUsedInRequires() => CoreError(
                 "BCP478",
                 "A component in a group can only be referenced directly in a component's 'requires' array.");
