@@ -36,6 +36,7 @@ export const COLOR_THEME_TOKENS = [
   "charts-purple",
   "charts-green",
   "editorError-foreground",
+  "editorWarning-foreground",
   "errorForeground",
   "testing-iconPassed",
   "icon-foreground",
@@ -234,6 +235,9 @@ export function createColorTheme(base: DefaultTheme, tokens: ColorThemeTokens): 
     },
     focusBorder: formatColor(accent),
     error: formatColor(error),
+    warning: formatColor(
+      pickContrasting(backgrounds, min.graphic, [token("editorWarning-foreground")], curated(base.warning)),
+    ),
     success: formatColor(success),
   };
 }

@@ -161,23 +161,27 @@ metadata. The language server answers with the declaring document's URI: a file,
 
 ### Layout invalidation
 
-Layout may be stale when, compared with the previous graph:
+Automatic layout places nodes that have no center yet. Removing nodes, changing edges or resizing
+cards does not rearrange placed nodes. Cards resize around their centers, and edges and enclosing
+frames follow their actual dimensions. If cards overlap, Reset Layout uses the current measurements.
 
-- A node or edge was added or removed
-- A node changed kind or container
-- A node's `type` or `isCollection` changed, or it started or stopped being drawn around its children
+The designer matches unchanged IDs first. Within each matched parent it treats a unique removed
+and added declaration of the same kind and type as a possible rename, excluding pending creations.
+When a module name changes, its children's qualified IDs change too, so unchanged names match
+before the remaining candidates. Ambiguous matches are left as removals and additions. This is a
+visual heuristic: a same-type replacement can inherit placement, selection, fold state and visual
+history. `reconcileSourceGraphAtom` publishes these changes together with the new graph. A remote
+module restored during a rename still starts collapsed. Source edits use the host's original
+operation IDs and replay checks.
 
-An atomic module is the same size whether or not it has children, so children arriving while
-it is collapsed, or `sourceStatus` and `sourceError` changing, do not invalidate layout.
+Each declaration reports its own
+error and warning counts, excluding nested declarations. The Problems link uses the independent
+document total. Collapsed resources and modules show the number of immediate graph children
+on the right when known and nonzero. Severity icons and counts stay on the left, with the
+full wording in the card's accessible description.
+Expanded frames use their existing bottom padding.
 
-A correlated resource node with an explicit placement does not invalidate layout by itself.
-Undo of an independent top-level resource creation likewise removes only that node;
-surviving positions and the camera stay put, even if the graph update arrives late. An edge
-change or another layout-affecting change still requests layout. Changes limited to `hasError` or
-the error count do not invalidate layout. Errors change the border color, not its width,
-so node measurements stay the same. Each affected node also has an accessible error description.
-
-The graph compares measured leaf sizes, containment and edge endpoints, not the identity of
+For an in-flight layout the graph compares measured leaf sizes, containment and edge endpoints, not the identity of
 the arrays React receives. A status-only refresh can update rendered content without restarting
 a pending request. Dragging a sibling does not cancel the layout of an opening container.
 
@@ -217,7 +221,10 @@ in flight.
 ### Positions and drawing
 
 The graph owns one map of node **centers**, including those of nodes hidden in a collapsed module.
-Containers have none: they enclose their children. Layout, drags, and undo write the map, each saying
+Expanded frames follow their children. When a frame collapses or loses its last child, the resulting
+card takes the frame's current center. `getPositions()` excludes provisional animation origins so a
+rename during layout cannot turn a temporary starting point into a placement.
+Layout, drags, and undo write the map, each saying
 whether nodes animate there or move at once; the server's top-left layout positions are converted to
 centers with the measured sizes. `Graph` derives each node's target box from its center and the
 size it measured, and owns where each node is drawn: a node springs toward its target, a container
@@ -277,7 +284,7 @@ Later stages extend these boundaries rather than move them:
   The pending drop and export background are children
   of `Graph`, in graph coordinates. [GraphRenderer](../../../packages/components/src/graph/components/GraphRenderer.tsx) hides only nodes and edges while awaiting
   placement, so the first drop is visible even before the first node arrives.
-- Rename (stage 6) remaps IDs in the view state, the positions map, and the undo history.
+- A recognized rename transfers visual state to the new ID without modifying the source edit history.
 - Placeholders (stage 7) stay outside the graph; a committed drop becomes a position. A module dropped
   collapsed is added to the collapsed set before its node arrives. Keeping placed nodes fixed while
   others are laid out is a layout request option, not a client concern.
@@ -300,8 +307,8 @@ also restores the positions of nodes hidden in a collapsed module.
 Under the effective VS Code or system reduced-motion preference, positions snap to their target.
 
 Pan, zoom, focus, and graph reconciliation are not history steps. Reconciliation keeps layout
-history for nodes still in the graph, shown or hidden, and discards entries for removed IDs,
-including when a symbolic rename changes an ID. A node removed by _undo of its creation_ keeps its redo
+history for nodes still in the graph, shown or hidden, and remaps recognized renames before
+discarding entries for removed IDs. A node removed by _undo of its creation_ keeps its redo
 snapshots; other removed nodes cannot inherit stale position history. History is local to the
 visualizer session, not persisted in the Bicep file.
 
@@ -521,8 +528,8 @@ Resource creation uses the same graph coordinator:
 - Reconciliation places the matching node at that position.
 - Failed mutations still trigger normal graph reconciliation.
 
-The explicitly placed node does not trigger automatic layout by itself. Unrelated topology changes
-still request layout, and Reset Graph Layout may move the node later.
+The explicitly placed node does not trigger automatic layout by itself. Adding unplaced nodes
+or using Reset Graph Layout may move the node later.
 
 Placement and pending state last for the visualizer session only.
 

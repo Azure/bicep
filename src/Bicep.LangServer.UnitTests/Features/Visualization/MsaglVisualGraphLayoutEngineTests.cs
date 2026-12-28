@@ -302,7 +302,8 @@ public class MsaglVisualGraphLayoutEngineTests
             SymbolName: id,
             IsCollection: false,
             HasChildren: hasChildren,
-            HasError: false);
+            ErrorCount: 0,
+            WarningCount: 0);
 
     private static GraphEdge Edge(string sourceId, string targetId) =>
         new(Id: $"{sourceId}->{targetId}", SourceId: sourceId, TargetId: targetId);

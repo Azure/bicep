@@ -112,23 +112,90 @@ async function expectIntermediatePosition(page: Page, from: number, to: number) 
 }
 
 test.describe("Zoomed diagnostics", () => {
-  test("toggling an error preserves a content-sized card's dimensions", async ({ page }) => {
+  test("renaming a dragged declaration preserves its center, selection and undo history", async ({ page }) => {
+    await openVisualDesigner(page, { motionPolicy: "reduce" });
+    await loadSampleGraph(page, "flat");
+    const node = page.locator('[data-node-id="vnet"]');
+    const center = (id: string) =>
+      page.locator(`[data-node-id="${id}"]`).evaluate((element) => {
+        const { left, top, width, height } = element.getBoundingClientRect();
+        return { x: left + width / 2, y: top + height / 2 };
+      });
+    await node.click();
+    const original = await center("vnet");
+    await dragNode(page, "vnet", 95, 25);
+    const dragged = await center("vnet");
+    expect(dragged).not.toEqual(original);
+    await page.getByRole("button", { name: "Rename node" }).click();
+    const renamed = page.getByRole("group", { name: "vnet_renamed", exact: true });
+    await expect(renamed).toHaveAttribute("data-selected", "true");
+    await expect(renamed).toHaveAttribute("data-focused", "true");
+    expect(await center("vnet_renamed")).toEqual(dragged);
+    await clickHistoryButton(page, "Undo");
+    await expect.poll(() => center("vnet_renamed")).toEqual(original);
+    await clickHistoryButton(page, "Redo");
+    await expect.poll(() => center("vnet_renamed")).toEqual(dragged);
+  });
+
+  test("toggling an error preserves a long card's body dimensions", async ({ page }) => {
     await openVisualDesigner(page, { motionPolicy: "reduce" });
     await page.addStyleTag({ content: "[data-node-id] [data-selected] { zoom: 2; }" });
     await loadSampleGraph(page, "error");
     await page.getByRole("button", { name: "Rename node" }).click();
     const card = page.locator('[data-node-id="brokenStorage_renamed"] [data-selected]');
-    await expect(card).toHaveAccessibleDescription("Declaration has errors");
+    await expect(card).toHaveAccessibleDescription("1 error");
     const dimensions = () =>
       card.evaluate((element) => {
         const style = getComputedStyle(element);
-        return [parseFloat(style.width), parseFloat(style.height)];
+        return [parseFloat(style.width), parseFloat(style.height) - parseFloat(style.paddingBottom)];
       });
     const before = await dimensions();
     expect(before[0]).toBeGreaterThan(220);
     await page.getByRole("button", { name: "Toggle error" }).click();
     await expect(card).toHaveAccessibleDescription("");
     expect(await dimensions()).toEqual(before);
+  });
+
+  test("diagnostics resize a card around its center without moving a dragged neighbor", async ({ page }) => {
+    await openVisualDesigner(page, { motionPolicy: "reduce" });
+    await loadSampleGraph(page, "error");
+    await dragNode(page, "webApps", 45, 20);
+    const node = page.locator('[data-node-id="brokenStorage"]');
+    const card = node.getByRole("group");
+    await card.click();
+    const edge = page.locator('[data-edge-id="webApps->brokenStorage"] path');
+    const endpoint = () =>
+      edge.evaluate((path) => {
+        const line = path as SVGPathElement;
+        return line.getPointAtLength(line.getTotalLength()).y;
+      });
+    const bottom = () =>
+      node.evaluate(
+        (element) => parseFloat((element as HTMLElement).style.translate.split(" ")[1]!) + element.clientHeight,
+      );
+    const camera = await getGraphTransform(page);
+    const neighbor = page.locator('[data-node-id="webApps"]');
+    const dragged = await neighbor.boundingBox();
+    const center = () =>
+      card.evaluate((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return { x: x + width / 2, y: y + height / 2 };
+      });
+    const initial = await center();
+    for (const hasError of [false, true]) {
+      await page.getByRole("button", { name: "Toggle error" }).click();
+      await expect(card).toHaveAccessibleDescription(hasError ? "1 error" : "");
+      await expect(card).toHaveCSS("height", hasError ? "102px" : "76px");
+      await waitForStableNodePosition(page, "webApps");
+      expect(await endpoint()).toBeCloseTo(await bottom(), 1);
+      const current = await center();
+      expect(current.x).toBeCloseTo(initial.x, 2);
+      expect(current.y).toBeCloseTo(initial.y, 2);
+      expect(await neighbor.boundingBox()).toEqual(dragged);
+      expect(await getGraphTransform(page)).toBe(camera);
+      await expect(card).toHaveAttribute("data-selected", "true");
+      await expectHistoryButtonEnabled(page, "Undo", true);
+    }
   });
 });
 
@@ -171,10 +238,15 @@ test.describe("Status bar", () => {
     await expect(statusBar).toHaveAttribute("data-status", "errors");
     await expect(statusBar).toHaveAttribute("data-error-count", "3");
     const module = page.getByRole("group", { name: "badModule", exact: true });
-    await expect(module).toHaveAccessibleDescription("Declaration has errors");
-    await expect(page.getByRole("group", { name: "brokenStorage" })).toHaveAccessibleDescription(
-      "Declaration has errors",
-    );
+    await expect(module).toHaveAccessibleDescription("1 error, 2 warnings");
+    const storage = page.getByRole("group", { name: "brokenStorage" });
+    await expect(storage).toHaveAccessibleDescription("1 error");
+    const count = storage.getByText("1", { exact: true });
+    await expect(count).toBeVisible();
+    const card = await storage.boundingBox();
+    const indicator = await count.boundingBox();
+    if (!card || !indicator) throw new Error("Expected the storage card and its error count.");
+    expect(indicator.x).toBeLessThan(card.x + card.width / 2);
     await expect(page.getByRole("group", { name: "webApps" })).toHaveAccessibleDescription("");
     await page
       .locator('[data-node-id="badModule"] [data-module-collapsed="false"]')
@@ -182,7 +254,13 @@ test.describe("Status bar", () => {
       .click({ button: "right", position: { x: 45, y: 20 } });
     await page.getByRole("menuitem", { name: "Collapse" }).click();
     await expect(module).toHaveAttribute("data-module-collapsed", "true");
-    await expect(module).toHaveAccessibleDescription("Declaration has errors");
+    await expect(module).toContainText("1 child");
+    await expect(module).toHaveAccessibleDescription("1 error, 2 warnings, 1 child");
+    await waitForStableNodePosition(page, "badModule");
+    const collapsed = await module.boundingBox();
+    const childCount = await module.getByText("1 child", { exact: true }).boundingBox();
+    if (!collapsed || !childCount) throw new Error("Expected the collapsed module and its child count.");
+    expect(childCount.x).toBeGreaterThan(collapsed.x + collapsed.width / 2);
     await expect(statusBar).toHaveAttribute("data-error-count", "3");
     await expect(page.getByTestId("status-error-link")).toHaveText(/3\s+errors/);
   });

@@ -74,6 +74,7 @@ export interface GraphHandle {
   zoomOut(factor?: number): void;
   resetLayout(): Promise<ResetOutcome>;
   restorePositions(positions: GraphPositions): void;
+  /** Established centers only, excluding temporary starting points for nodes awaiting layout. */
   getPositions(): GraphPositions;
   getBounds(): Box | null;
   /** Convert a browser client point, accounting for the viewport's offset in the page. */

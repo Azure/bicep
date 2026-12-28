@@ -84,6 +84,7 @@ test.describe("Remote modules", () => {
     const unrelated = ["storage::account", "network"];
     const before = await Promise.all(unrelated.map((nodeId) => waitForStableNodePosition(page, nodeId)));
     const moduleBefore = await getBox(page, "monitoring");
+    await expect(page.locator('[data-node-id="monitoring"]')).not.toContainText("child");
     const transformBefore = await getGraphTransform(page);
     const toggle = (await hoverNode(page, "monitoring")).getByRole("button", { name: "Expand module monitoring" });
 
@@ -135,7 +136,7 @@ test.describe("Remote modules", () => {
     await expect(page.locator('[data-node-id^="monitoring::"]')).toHaveCount(0);
   });
 
-  test("keeps children that arrive in the background hidden, so nothing moves", async ({ page }) => {
+  test("keeps the module centered as background restoration adds its child count", async ({ page }) => {
     await openVisualDesigner(page, { backgroundRestore: "3000" });
     await loadSampleGraph(page, "remote");
     const before = await waitForStableNodePosition(page, "network");
@@ -144,6 +145,7 @@ test.describe("Remote modules", () => {
 
     // Once the children arrive the module is collapsed rather than waiting to be restored.
     await expect(page.locator('[data-node-id="monitoring"] [data-module-collapsed="true"]')).toBeVisible();
+    await expect(page.locator('[data-node-id="monitoring"]')).toContainText("3 children");
     await expect(page.locator('[data-node-id^="monitoring::"]')).toHaveCount(0);
     await expect(page.locator('[data-node-id="monitoring"]')).toHaveAttribute("data-node-kind", "atomic");
 
@@ -152,7 +154,7 @@ test.describe("Remote modules", () => {
     expect(after.x).toBeCloseTo(before.x, 0);
     expect(after.y).toBeCloseTo(before.y, 0);
     expect(moduleAfter.x).toBeCloseTo(moduleBefore.x, 0);
-    expect(moduleAfter.y).toBeCloseTo(moduleBefore.y, 0);
+    expect(moduleAfter.y + moduleAfter.height / 2).toBeCloseTo(moduleBefore.y + moduleBefore.height / 2, 0);
     expect(await getGraphTransform(page)).toBe(transformBefore);
 
     // Expanding it shows the children without a restore.

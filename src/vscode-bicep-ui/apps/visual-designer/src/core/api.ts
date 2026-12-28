@@ -221,7 +221,8 @@ export interface GraphNode {
   symbolName: string;
   isCollection: boolean;
   hasChildren: boolean;
-  hasError: boolean;
+  errorCount: number;
+  warningCount: number;
   /** Why a remote module shows no children, or null when it shows them or has none to show. */
   sourceStatus: GraphNodeSourceStatus | null;
   /** What went wrong, when `sourceStatus` is `error`. */

@@ -29,7 +29,8 @@ function toGraphNode(node: SampleGraphNode): GraphNode {
     symbolName: node.id.split("::").pop() ?? node.id,
     isCollection: node.isCollection,
     hasChildren: node.hasChildren,
-    hasError: node.hasError,
+    errorCount: node.errorCount ?? 0,
+    warningCount: node.warningCount ?? 0,
     sourceStatus: node.sourceStatus ?? null,
     sourceError: node.sourceError ?? null,
     isRemote: node.isRemote ?? false,
@@ -56,7 +57,7 @@ export function getGraphRevision({ nodes, edges }: Graph): string {
   ]);
 }
 
-type LayoutNode = Pick<GraphNode, "id" | "parentId">;
+type LayoutNode = BicepLayoutGraph["nodes"][number];
 
 /** Stack each scope's children vertically, sizing containers from their children. */
 function buildFakeLayout(nodes: LayoutNode[]): { positions: NodePosition[]; bounds: GraphBounds } {
@@ -81,8 +82,7 @@ function buildFakeLayout(nodes: LayoutNode[]): { positions: NodePosition[]; boun
     for (const node of siblings) {
       positions.push({ nodeId: node.id, x: offsetX, y: offsetY + cursorY });
 
-      let width = 220;
-      let height = 80;
+      let { width, height } = node;
 
       if (nodesByParent.has(node.id)) {
         const childBounds = layoutScope(node.id, offsetX + 40, offsetY + cursorY + 50);
@@ -122,9 +122,6 @@ export function layoutGraph(
     const override = fixed.get(position.nodeId);
     return override ? { nodeId: position.nodeId, ...override } : position;
   });
-  const sizes = new Map(measured.nodes.map((node) => [node.id, node]));
-  const width = Math.max(...positions.map(({ nodeId, x }) => x + (sizes.get(nodeId)?.width ?? 0)));
-  const height = Math.max(...positions.map(({ nodeId, y }) => y + (sizes.get(nodeId)?.height ?? 0)));
-
-  return { status: "ok", positions, bounds: { width, height } };
+  // Fixed coordinates need not start at (0, 0). Let the graph fit the actual leaves and enclosing frames.
+  return { status: "ok", positions, bounds: null };
 }

@@ -3,11 +3,10 @@
 
 import type { Point } from "@vscode-bicep-ui/math";
 import type { GraphProjection } from "../graph-projection";
-import type { GraphPositions, MeasuredGraph } from "../types";
+import type { GraphPositions } from "../types";
 
 import { isMostlyNewGraph } from "../graph-projection";
 import { getCentroid, getLeafIds } from "../positions";
-import { hasSameLayoutInputs } from "./geometry";
 
 export type LayoutPlan = { kind: "preserve" } | { kind: "arrange" } | { kind: "reveal"; anchors: GraphPositions };
 
@@ -24,10 +23,16 @@ export function preparePlacement(
   const leaves = getLeafIds(visible);
   const anchors = new Map<string, Point>();
   const previousContainers = new Set([...(previous?.visible.nodes.values() ?? [])].map((node) => node.parentId));
-  let needsPlacement = false;
+  const provisionalIds = new Set<string>();
 
-  for (const id of collapsedNodeIds) {
-    if (previous?.collapsedNodeIds.has(id)) continue;
+  // A hidden node with an explicit position must move with its collapsed ancestor.
+  for (const node of projection.source.nodes.values()) {
+    if (node.position && !visible.nodes.has(node.id) && !centers.has(node.id)) centers.set(node.id, node.position);
+  }
+
+  // A frame becomes a leaf on collapse or when its last child disappears.
+  for (const id of new Set([...leaves, ...collapsedNodeIds])) {
+    if (!previousContainers.has(id)) continue;
     const center = containerCenter(id);
     if (center) centers.set(id, center);
   }
@@ -35,11 +40,7 @@ export function preparePlacement(
   const origin = getCentroid(leaves.flatMap((id) => centers.get(id) ?? [])) ?? viewportCenter;
   for (const id of leaves) {
     const node = visible.nodes.get(id);
-    if (centers.has(id)) {
-      // An earlier request may have spawned this node but never finished positioning it.
-      if (!node?.position && !previous?.source.nodes.has(id)) needsPlacement = true;
-      continue;
-    }
+    if (centers.has(id)) continue;
     if (node?.position) {
       centers.set(id, { ...node.position });
       continue;
@@ -51,65 +52,16 @@ export function preparePlacement(
     const anchor = root === undefined ? undefined : centers.get(root);
     if (root !== undefined && anchor) anchors.set(root, anchor);
     else {
-      needsPlacement = true;
+      provisionalIds.add(id);
       centers.set(id, origin);
     }
   }
   const replacing = !previous || (isMostlyNewGraph(previous.visible, visible) && !anchors.size);
-  return { centers, anchors, needsPlacement, replacing };
+  return { centers, anchors, provisionalIds, replacing };
 }
 
-/** Compare the parts of the graph that a local fold or reveal cannot affect. */
-function outsideContainers(graph: MeasuredGraph<unknown>, roots: ReadonlySet<string>): MeasuredGraph<unknown> {
-  const parents = new Map(graph.nodes.map((node) => [node.id, node.parentId]));
-  const outside = new Set<string>();
-  const nodes = graph.nodes.filter((node) => {
-    for (let parent = node.parentId; parent !== null; parent = parents.get(parent) ?? null) {
-      if (roots.has(parent)) return false;
-    }
-    outside.add(node.id);
-    return true;
-  });
-  return {
-    // Keep the frame's identity and parent, but not its size or projected dependencies.
-    nodes: nodes.map((node) => (roots.has(node.id) ? { ...node, width: 0, height: 0 } : node)),
-    edges: graph.edges.filter(
-      ({ sourceId, targetId }) =>
-        outside.has(sourceId) && outside.has(targetId) && !roots.has(sourceId) && !roots.has(targetId),
-    ),
-  };
-}
-
-export function planLayout(
-  previous: MeasuredGraph<unknown> | undefined,
-  measured: MeasuredGraph<unknown>,
-  placement: ReturnType<typeof preparePlacement>,
-  reset: boolean,
-): LayoutPlan {
-  const { anchors, needsPlacement } = placement;
-  if (reset || needsPlacement) return { kind: "arrange" };
-  if (!previous || hasSameLayoutInputs(previous, measured)) return { kind: "preserve" };
-
-  const oldNodes = new Map(previous.nodes.map((node) => [node.id, node]));
-  const changedContainers = new Set(anchors.keys());
-  for (const node of measured.nodes) {
-    const before = oldNodes.get(node.id);
-    if (before && !!before.collapsed !== !!node.collapsed) changedContainers.add(node.id);
-  }
-  if (changedContainers.size) {
-    const before = outsideContainers(previous, changedContainers);
-    const after = outsideContainers(measured, changedContainers);
-    if (!hasSameLayoutInputs(before, after)) return { kind: "arrange" };
-    return anchors.size ? { kind: "reveal", anchors } : { kind: "preserve" };
-  }
-
-  // Placing or removing independent, explicitly positioned nodes doesn't disturb their neighbors.
-  const currentIds = new Set(measured.nodes.map((node) => node.id));
-  const survivors = measured.nodes.filter((node) => oldNodes.has(node.id) || !node.position || node.parentId !== null);
-  const remaining = previous.nodes.filter(
-    (node) => currentIds.has(node.id) || !node.position || node.parentId !== null,
-  );
-  return hasSameLayoutInputs({ ...previous, nodes: remaining }, { ...measured, nodes: survivors })
-    ? { kind: "preserve" }
-    : { kind: "arrange" };
+export function planLayout(placement: ReturnType<typeof preparePlacement>, reset: boolean): LayoutPlan {
+  const { anchors, provisionalIds } = placement;
+  if (reset || provisionalIds.size) return { kind: "arrange" };
+  return anchors.size ? { kind: "reveal", anchors } : { kind: "preserve" };
 }

@@ -8,11 +8,11 @@ import { getBoxCenter } from "@vscode-bicep-ui/math";
 import { atom } from "jotai";
 import { useCallback, useMemo } from "react";
 import { useGetPanZoomDimensions, useGetPanZoomTransform, usePanZoomControl } from "../../pan-zoom";
-import { getNodeTargetBox, graphBoundsAtom, nodePositionsAtom, viewportElementAtom } from "../atoms";
+import { getNodeTargetBox, graphBoundsAtom, viewportElementAtom } from "../atoms";
 import { useGraphStore } from "../context/graph-store";
 import { useFitView, useFitViewToBounds } from "./use-fit-view";
 
-export const commandsAtom = atom<Pick<GraphHandle, "resetLayout" | "restorePositions"> | null>(null);
+export const commandsAtom = atom<Pick<GraphHandle, "resetLayout" | "restorePositions" | "getPositions"> | null>(null);
 
 export function useGraph(): GraphHandle {
   const store = useGraphStore();
@@ -52,7 +52,7 @@ export function useGraph(): GraphHandle {
       zoomOut,
       resetLayout: () => commands().resetLayout(),
       restorePositions: (positions) => commands().restorePositions(positions),
-      getPositions: () => store.get(nodePositionsAtom).centers,
+      getPositions: () => commands().getPositions(),
       getBounds: () => store.get(graphBoundsAtom),
       clientToGraph(point: Point) {
         const { left, top } = viewportRect();

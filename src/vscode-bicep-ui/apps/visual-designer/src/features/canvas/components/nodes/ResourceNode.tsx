@@ -8,6 +8,7 @@ import { motion } from "motion/react";
 import { styled } from "styled-components";
 import { EXPAND_TRANSITION } from "@/ui";
 import { camelCaseToWords } from "@/utils";
+import { CONTEXT_STRIP_HEIGHT, ContextStrip, describeContext } from "./ContextStrip";
 import { RESOURCE_NODE_PREVIEW_HEIGHT, RESOURCE_NODE_PREVIEW_WIDTH } from "./ResourceNodePreview";
 
 export interface ResourceNodeProps {
@@ -18,6 +19,7 @@ export interface ResourceNodeProps {
 
 const $ResourceNode = styled(motion.div)<{
   $hasError?: boolean;
+  $hasContext: boolean;
   $isCollection?: boolean;
   $isSelected?: boolean;
 }>`
@@ -25,7 +27,8 @@ const $ResourceNode = styled(motion.div)<{
   flex: 1;
   display: flex;
   align-items: center;
-  padding: 14px 20px;
+  --strip-height: ${({ $hasContext }) => ($hasContext ? CONTEXT_STRIP_HEIGHT : 0)}px;
+  padding: 14px 20px calc(14px + var(--strip-height));
   margin: 4px;
   box-sizing: border-box;
   border: ${({ theme }) => theme.node.borderWidth} solid
@@ -33,7 +36,7 @@ const $ResourceNode = styled(motion.div)<{
       $hasError ? theme.error : $isSelected ? theme.node.focusBorder : theme.node.border};
   border-radius: 8px;
   background-color: ${({ theme }) => theme.node.background};
-  height: 76px;
+  height: calc(76px + var(--strip-height));
   min-width: 220px;
   box-shadow: ${({ $isSelected, $hasError, theme }) =>
     $isSelected ? ($hasError ? theme.node.selectedErrorShadow : theme.node.selectedShadow) : theme.node.shadow};
@@ -118,7 +121,7 @@ const $ResourceTypeContainer = styled.div`
 `;
 
 export function ResourceNode({ data, focused, selected }: ResourceNodeProps) {
-  const { symbolicName, resourceType, isCollection, hasError, replacesPlaceholder } = data;
+  const { symbolicName, resourceType, isCollection, context, replacesPlaceholder } = data;
   const resourceTypeDisplayName = camelCaseToWords(resourceType.split("/").pop());
   const initialScaleX = RESOURCE_NODE_PREVIEW_WIDTH / 220;
   const initialScaleY = RESOURCE_NODE_PREVIEW_HEIGHT / 76;
@@ -131,12 +134,13 @@ export function ResourceNode({ data, focused, selected }: ResourceNodeProps) {
       initial={replacesPlaceholder ? { scaleX: initialScaleX, scaleY: initialScaleY } : false}
       animate={{ scaleX: 1, scaleY: 1 }}
       transition={EXPAND_TRANSITION}
-      $hasError={hasError}
+      $hasError={!!context?.errorCount}
+      $hasContext={!!context}
       $isCollection={isCollection}
       $isSelected={selected}
       role="group"
       aria-label={symbolicName}
-      aria-description={hasError ? "Declaration has errors" : undefined}
+      aria-description={describeContext(context)}
       data-focused={focused}
       data-selected={selected}
     >
@@ -151,6 +155,7 @@ export function ResourceNode({ data, focused, selected }: ResourceNodeProps) {
         <$SymbolicNameContainer>{symbolicName}</$SymbolicNameContainer>
         <$ResourceTypeContainer>{resourceTypeDisplayName}</$ResourceTypeContainer>
       </$TextContainer>
+      {context && <ContextStrip {...context} />}
     </$ResourceNode>
   );
 }

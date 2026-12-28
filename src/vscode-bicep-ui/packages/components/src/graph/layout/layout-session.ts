@@ -37,7 +37,7 @@ interface LayoutRequest<T> {
 export class LayoutSession<T> {
   private projection?: GraphProjection<T>;
   private placement?: ReturnType<typeof preparePlacement>;
-  private settled?: { projection: GraphProjection<T>; measured: MeasuredGraph<T> };
+  private settled?: GraphProjection<T>;
   private active?: LayoutRequest<T>;
   private reset?: PromiseWithResolvers<ResetOutcome>;
 
@@ -52,17 +52,26 @@ export class LayoutSession<T> {
     this.options = options;
   }
 
+  getPositions(): GraphPositions {
+    const { centers } = this.store.get(nodePositionsAtom);
+    if (this.settled === this.projection || !this.placement?.provisionalIds.size) return centers;
+    const placed = new Map(centers);
+    for (const id of this.placement.provisionalIds) placed.delete(id);
+    return placed;
+  }
+
   present(projection: GraphProjection<T>) {
     const { store } = this;
     const previous = this.projection;
+    const positions = retainNodePositions(this.getPositions(), projection.source);
     this.projection = projection;
-    const positions = retainNodePositions(store.get(nodePositionsAtom).centers, projection.source);
-    const placement = preparePlacement(projection, this.settled?.projection, positions, this.viewportCenter(), (id) => {
+    const placement = preparePlacement(projection, this.settled, positions, this.viewportCenter(), (id) => {
       const box = getNodeTargetBox(store, id);
       return box ? getBoxCenter(box) : undefined;
     });
     this.placement = placement;
-    if ((placement.replacing && !this.active) || !projection.visible.nodes.size) store.set(layoutReadyAtom, false);
+    if ((placement.replacing && placement.provisionalIds.size && !this.active) || !projection.visible.nodes.size)
+      store.set(layoutReadyAtom, false);
     if (!projection.visible.nodes.size) {
       this.cancel();
       this.settled = undefined;
@@ -80,19 +89,19 @@ export class LayoutSession<T> {
   measure() {
     const { projection, placement, store } = this;
     if (!projection || !placement || !projection.visible.nodes.size) return;
+    if (this.settled === projection && !this.reset) return;
+    const plan = planLayout(placement, !!this.reset);
+    if (plan.kind === "preserve") {
+      this.cancel();
+      this.settled = projection;
+      store.set(layoutReadyAtom, true);
+      return;
+    }
     const measured = measureGraph(store, projection.visible);
     if (this.active && this.active.reset === !!this.reset && hasSameLayoutInputs(this.active.measured, measured)) {
       return;
     }
-
     this.active?.controller.abort();
-    this.active = undefined;
-    const plan = planLayout(this.settled?.measured, measured, placement, !!this.reset);
-    if (plan.kind === "preserve") {
-      this.settled = { projection, measured };
-      store.set(layoutReadyAtom, true);
-      return;
-    }
     const request = { controller: new AbortController(), plan, measured, reset: !!this.reset };
     this.active = request;
     void this.run(request);
@@ -132,7 +141,7 @@ export class LayoutSession<T> {
       );
       if (!overlaps) return;
     }
-    this.revealUnplaced(request);
+    this.revealUnplaced();
     this.cancel();
   }
 
@@ -147,7 +156,7 @@ export class LayoutSession<T> {
     this.reset = undefined;
   }
 
-  private revealUnplaced(request: LayoutRequest<T>) {
+  private revealUnplaced() {
     const { store, projection, placement } = this;
     if (!projection || !placement) return;
     const centers = new Map(store.get(nodePositionsAtom).centers);
@@ -158,7 +167,7 @@ export class LayoutSession<T> {
     }
     store.set(nodePositionsAtom, { centers, transition: "instant" });
     store.set(layoutReadyAtom, true);
-    this.settled = { projection, measured: request.measured };
+    this.settled = projection;
   }
 
   private async run(request: LayoutRequest<T>) {
@@ -180,7 +189,7 @@ export class LayoutSession<T> {
       );
       if (signal.aborted) return;
       if (!layout) {
-        this.revealUnplaced(request);
+        this.revealUnplaced();
         return;
       }
       const opening = !store.get(layoutReadyAtom);
@@ -201,11 +210,11 @@ export class LayoutSession<T> {
               layout.positions,
               before,
               this.viewportCenter(),
-              new Set(this.settled?.projection.visible.nodes.keys()),
+              new Set(this.settled?.visible.nodes.keys()),
             );
       const after = moveNodes(before, targets, projection.source, projection.collapsedNodeIds);
       store.set(nodePositionsAtom, { centers: after, transition: "animate" });
-      this.settled = { projection, measured };
+      this.settled = projection;
       const { options } = this;
       if (opening && layout.bounds) this.fit(layout.bounds, options.reduceMotion ? "instant" : "follow-nodes");
       if (request.reset) options.onPositionsChange?.({ cause: "reset", before, after });
@@ -213,7 +222,7 @@ export class LayoutSession<T> {
     } catch (error) {
       if (signal.aborted) return;
       outcome = "failed";
-      this.revealUnplaced(request);
+      this.revealUnplaced();
       const { onLayoutError } = this.options;
       if (onLayoutError) onLayoutError(error);
       else console.error("Graph layout failed:", error);

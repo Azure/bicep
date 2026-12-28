@@ -101,6 +101,7 @@ describe("Graph", () => {
     const layout = vi.fn<GraphLayout<string>>(place).mockReturnValueOnce(first.promise);
     const ref = createRef<GraphHandle>();
     await act(() => root.render(<Graph {...props} ref={ref} layout={layout} />));
+    expect(ref.current?.getPositions().size).toBe(0);
     const edges = [{ id: "ab", sourceId: "a", targetId: "b" }];
     await act(() => root.render(<Graph {...props} ref={ref} layout={layout} edges={edges} />));
     expect(layout.mock.calls[0]?.[1].aborted).toBe(true);

@@ -66,7 +66,8 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization.Models
         string SymbolName,
         bool IsCollection,
         bool HasChildren,
-        bool HasError,
+        int ErrorCount,
+        int WarningCount,
         string? SourceStatus = null,
         string? SourceError = null,
         bool IsRemote = false);
@@ -203,7 +204,8 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization.Models
                     SymbolName: string.Empty,
                     IsCollection: false,
                     HasChildren: parentIds.Contains(node.Id),
-                    HasError: false))
+                    ErrorCount: 0,
+                    WarningCount: 0))
                 .ToArray();
 
             return new CanonicalGraph(nodes, this.Edges);

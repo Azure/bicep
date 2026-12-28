@@ -26,7 +26,7 @@ public class VisualGraphModelsTests
         var changed = new CanonicalGraph(
             Nodes:
             [
-                Node("m::b", GraphNodeKind.Resource, parentId: "m", type: "Microsoft.Storage/storageAccounts", hasError: true),
+                Node("m::b", GraphNodeKind.Resource, parentId: "m", type: "Microsoft.Storage/storageAccounts", errorCount: 2, warningCount: 1),
                 Node("m", GraphNodeKind.Module, parentId: null, hasChildren: true, sourceStatus: GraphNodeSourceStatus.Unrestored),
                 Node("a", GraphNodeKind.Resource, parentId: null),
             ],
@@ -99,7 +99,8 @@ public class VisualGraphModelsTests
         string kind,
         string? parentId,
         string type = "Test.Rp/tests",
-        bool hasError = false,
+        int errorCount = 0,
+        int warningCount = 0,
         bool hasChildren = false,
         string? sourceStatus = null) =>
         new(
@@ -110,7 +111,8 @@ public class VisualGraphModelsTests
             SymbolName: id,
             IsCollection: false,
             HasChildren: hasChildren,
-            HasError: hasError,
+            ErrorCount: errorCount,
+            WarningCount: warningCount,
             SourceStatus: sourceStatus);
 
     private static GraphEdge Edge(string id, string sourceId, string targetId) => new(id, sourceId, targetId);

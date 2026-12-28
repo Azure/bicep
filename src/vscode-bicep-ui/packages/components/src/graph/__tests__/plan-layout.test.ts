@@ -10,9 +10,23 @@ import { planLayout, preparePlacement } from "../layout/plan-layout";
 const center = { x: 25, y: 50 };
 const node = (id: string) => ({ id, parentId: null, data: id, width: 120, height: 80 });
 
-it("keeps neighbors in place when removing a dropped node unless other geometry changed", () => {
-  const previous = { nodes: [node("a"), node("b"), { ...node("drop"), position: center }], edges: [] };
-  const next = { nodes: [node("a"), node("b")], edges: [] };
+it.each([true, false])("uses the last frame center after losing its only child (previously folded: %s)", (folded) => {
+  const previous = projectGraph({
+    nodes: [node("group"), { ...node("child"), parentId: "group" }, node("other")],
+    edges: [],
+  });
+  const next = projectGraph({ nodes: [node("group"), node("other")], edges: [] });
+  const positions = new Map([["other", center]]);
+  if (folded) positions.set("group", { x: 1, y: 2 });
+  const frame = { x: 125, y: 150 };
+  const placement = preparePlacement(next, previous, positions, center, () => frame);
+  expect(placement.centers.get("group")).toEqual(frame);
+  expect(planLayout(placement, false).kind).toBe("preserve");
+});
+
+it("keeps placed nodes in place after a removal, resize and edge change until reset", () => {
+  const previous = { nodes: [node("a"), node("b"), node("removed")], edges: [] };
+  const next = { nodes: [node("a"), { ...node("b"), width: 240 }], edges: [{ id: "e", sourceId: "a", targetId: "b" }] };
   const placement = preparePlacement(
     projectGraph(next),
     projectGraph(previous),
@@ -23,17 +37,11 @@ it("keeps neighbors in place when removing a dropped node unless other geometry 
     center,
     () => undefined,
   );
-  expect(planLayout(previous, next, placement, false).kind).toBe("preserve");
-  expect(planLayout(previous, next, placement, true).kind).toBe("arrange");
-  expect(
-    planLayout(previous, { ...next, nodes: [node("a"), { ...node("b"), width: 240 }] }, placement, false).kind,
-  ).toBe("arrange");
-  expect(
-    planLayout(previous, { ...next, edges: [{ id: "e", sourceId: "a", targetId: "b" }] }, placement, false).kind,
-  ).toBe("arrange");
+  expect(planLayout(placement, false).kind).toBe("preserve");
+  expect(planLayout(placement, true).kind).toBe("arrange");
 });
 
-it("arranges unrelated dependency changes even when a container folds or opens", () => {
+it("does not move unrelated nodes when a container folds or opens and dependencies change", () => {
   const previous = { nodes: [node("group"), node("a"), node("b")], edges: [] };
   const positions = new Map(previous.nodes.map((n) => [n.id, center]));
   const edge = { id: "a->b", sourceId: "a", targetId: "b" };
@@ -44,11 +52,7 @@ it("arranges unrelated dependency changes even when a container folds or opens",
     };
     const projection = projectGraph(next);
     const placement = preparePlacement(projection, projectGraph(previous), positions, center, () => center);
-    const visible = next.nodes.filter((n) => projection.visible.nodes.has(n.id));
-    expect(planLayout(previous, { nodes: visible, edges: [] }, placement, false).kind).toBe(
-      collapsed ? "preserve" : "reveal",
-    );
-    expect(planLayout(previous, { nodes: visible, edges: [edge] }, placement, false).kind).toBe("arrange");
+    expect(planLayout(placement, false).kind).toBe(collapsed ? "preserve" : "reveal");
   }
 });
 
@@ -66,7 +70,7 @@ it("prioritizes whole-graph layout over laying out an opening subtree", () => {
       center,
       () => undefined,
     );
-    return planLayout(previous, next, placement, reset);
+    return planLayout(placement, reset);
   };
   expect(plan(revealed)).toEqual({ kind: "reveal", anchors: new Map([["group", center]]) });
   expect(plan(revealed, true).kind).toBe("arrange");

@@ -11,6 +11,7 @@ import { useId, useLayoutEffect, useRef } from "react";
 import { keyframes, styled, useTheme } from "styled-components";
 import { ICON_BUTTON_ICON_SIZE } from "@/ui";
 import { camelCaseToWords } from "@/utils";
+import { CONTEXT_STRIP_HEIGHT, ContextStrip, describeContext } from "./ContextStrip";
 
 /** Matches `ResourceNode`, so a collapsed container reads as one more node on the graph. */
 const COLLAPSED_HEIGHT = 76;
@@ -36,6 +37,7 @@ type FrameProps = {
   $isCollection?: boolean;
   $isSelected?: boolean;
   $expanded: boolean;
+  $hasContext?: boolean;
 };
 
 /** Every container frame, module or resource, sits a step below the nodes inside it; collapsed, it is a node. */
@@ -80,7 +82,8 @@ const $Frame = styled.div<FrameProps>`
   box-sizing: border-box;
   min-width: ${({ $expanded }) => ($expanded ? "0" : "220px")};
   /* Keep the collapsed height stable while the header animates. */
-  min-height: ${({ $expanded }) => ($expanded ? "0" : `${COLLAPSED_HEIGHT}px`)};
+  min-height: ${({ $expanded, $hasContext }) =>
+    $expanded ? 0 : COLLAPSED_HEIGHT + ($hasContext ? CONTEXT_STRIP_HEIGHT : 0)}px;
   border: ${({ theme }) => theme.node.borderWidth} solid
     ${({ $hasError, $isSelected, theme }) =>
       $hasError ? theme.error : $isSelected ? theme.node.focusBorder : theme.node.border};
@@ -239,7 +242,7 @@ export function ContainerNode({ data, expanded, focused, restoring, selected }: 
   const {
     symbolicName,
     isCollection,
-    hasError,
+    context,
     isCollapsed,
     sourceStatus,
     sourceError,
@@ -292,13 +295,14 @@ export function ContainerNode({ data, expanded, focused, restoring, selected }: 
   return (
     <$Frame
       ref={frameRef}
-      $hasError={hasError}
+      $hasError={!!context?.errorCount}
+      $hasContext={!!context}
       $isCollection={isCollection}
       $isSelected={selected}
       $expanded={expanded}
       role="group"
       aria-label={symbolicName}
-      aria-description={hasError ? "Declaration has errors" : undefined}
+      aria-description={describeContext(context)}
       data-focused={focused}
       data-selected={selected}
       data-module-collapsed={isCollapsed}
@@ -342,6 +346,7 @@ export function ContainerNode({ data, expanded, focused, restoring, selected }: 
           )
         )}
       </$Row>
+      {context && <ContextStrip {...context} />}
     </$Frame>
   );
 }

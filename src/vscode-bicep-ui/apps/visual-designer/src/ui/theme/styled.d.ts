@@ -67,6 +67,7 @@ declare module "styled-components" {
     };
     focusBorder: string;
     error: string;
+    warning: string;
     success: string;
   }
 }

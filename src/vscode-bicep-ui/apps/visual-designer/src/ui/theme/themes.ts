@@ -66,6 +66,7 @@ export const lightTheme: DefaultTheme = {
   },
   focusBorder: "#0078d4",
   error: "#dc2626",
+  warning: "#996000",
   success: "#16a34a",
   marquee: {
     border: "#0078d4",
@@ -124,6 +125,7 @@ export const darkTheme: DefaultTheme = {
   },
   focusBorder: "#4da6ff",
   error: "#f87171",
+  warning: "#eab308",
   success: "#4ade80",
   marquee: {
     border: "#4da6ff",
@@ -182,6 +184,7 @@ export const highContrastTheme: DefaultTheme = {
   },
   focusBorder: "#ffd700",
   error: "#ff00ff",
+  warning: "#ffff00",
   success: "#00ffff",
   marquee: {
     border: "#ffd700",
@@ -240,6 +243,7 @@ export const highContrastLightTheme: DefaultTheme = {
   },
   focusBorder: "#0000cd",
   error: "#ff0000",
+  warning: "#805500",
   success: "#008000",
   marquee: {
     border: "#0000cd",

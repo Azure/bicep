@@ -11,6 +11,7 @@ using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Emit;
 using Bicep.Core.Extensions;
+using Bicep.Core.Navigation;
 using Bicep.Core.Semantics;
 using Bicep.Core.Semantics.Metadata;
 using Bicep.Core.SourceGraph;
@@ -115,9 +116,7 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
 
                 // Published source is not the user's to fix, and compiled on its own it reports errors (such as module
                 // paths that do not resolve) that the module does not have.
-                var errors = file.Archive is null
-                    ? semanticModel.GetAllDiagnostics().Where(x => x.IsError()).ToList()
-                    : [];
+                var diagnosticCounts = file.Archive is null ? GetDiagnosticCounts(semanticModel) : [];
 
                 string GetId(DeclaredSymbol symbol) => parentId is null ? symbol.Name : $"{parentId}::{symbol.Name}";
 
@@ -126,6 +125,7 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
                 foreach (var symbol in dependenciesBySymbol.Keys)
                 {
                     var id = GetId(symbol);
+                    var (errorCount, warningCount) = diagnosticCounts.GetValueOrDefault(symbol.DeclaringSyntax);
                     // A contained node keeps its id, the path of symbol names, and only changes its parent.
                     var nodeParentId = containers.TryGetValue(symbol, out var container) ? GetId(container) : parentId;
 
@@ -134,7 +134,6 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
                         var resourceType = resourceSymbol.TryGetResourceTypeReference()?.FormatType() ?? "<unknown>";
                         var resourceSpan = resourceSymbol.DeclaringResource.Span;
                         var range = resourceSpan.ToRange(semanticModel.SourceFile.LineStarts);
-                        var hasError = errors.Any(error => ContainsDiagnostic(resourceSpan, error.Span));
 
                         nodesBySymbol[symbol] = new GraphNode(
                             Id: id,
@@ -144,7 +143,8 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
                             SymbolName: symbol.Name,
                             IsCollection: resourceSymbol.IsCollection,
                             HasChildren: containers.ContainsValue(resourceSymbol),
-                            HasError: hasError);
+                            ErrorCount: errorCount,
+                            WarningCount: warningCount);
                         sources[id] = new NodeSource(documentUri, range);
                     }
 
@@ -152,7 +152,6 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
                     {
                         var moduleSpan = moduleSymbol.DeclaringModule.Span;
                         var range = moduleSpan.ToRange(semanticModel.SourceFile.LineStarts);
-                        var hasError = errors.Any(error => ContainsDiagnostic(moduleSpan, error.Span));
                         var expansion = this.GetModuleExpansion(moduleSymbol, id, file, entryModel.SourceFile);
                         var (sourceStatus, sourceError) = expansion switch
                         {
@@ -176,7 +175,8 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
                             // A module whose path does not resolve has no type to say it is a loop, as in published source.
                             IsCollection: moduleSymbol.IsCollection || moduleSymbol.DeclaringModule.Value is ForSyntax,
                             HasChildren: expansion is ModuleExpansion.Children,
-                            HasError: hasError,
+                            ErrorCount: errorCount,
+                            WarningCount: warningCount,
                             SourceStatus: sourceStatus,
                             SourceError: sourceError,
                             IsRemote: expansion.IsRemote);
@@ -457,10 +457,28 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
             ? new ExternalSourceReference(archived.RegistryReference.AddressComponents, archived.Archive).WithRequestForSourceFile(archived.Path).ToUri().ToString()
             : file.Model.SourceFile.FileHandle.Uri.ToDocumentUri().ToString();
 
-        private static bool ContainsDiagnostic(TextSpan declarationSpan, TextSpan diagnosticSpan) =>
-            TextSpan.AreOverlapping(declarationSpan, diagnosticSpan) ||
-            (diagnosticSpan.Length == 0 &&
-                diagnosticSpan.Position >= declarationSpan.Position &&
-                diagnosticSpan.Position <= declarationSpan.Position + declarationSpan.Length);
+        private static Dictionary<SyntaxBase, (int Errors, int Warnings)> GetDiagnosticCounts(SemanticModel model)
+        {
+            var counts = new Dictionary<SyntaxBase, (int Errors, int Warnings)>();
+            foreach (var diagnostic in model.GetAllDiagnostics())
+            {
+                if (diagnostic.Level is not (DiagnosticLevel.Error or DiagnosticLevel.Warning))
+                {
+                    continue;
+                }
+
+                // A nested resource owns its diagnostics, including zero-length parser errors at its end.
+                var declaration = model.SourceFile.ProgramSyntax.TryFindMostSpecificNodeInclusive(
+                    diagnostic.Span.Position,
+                    node => node is ResourceDeclarationSyntax or ModuleDeclarationSyntax && node.Span.ContainsInclusive(diagnostic.GetEndPosition()));
+                if (declaration is not null)
+                {
+                    var (errors, warnings) = counts.GetValueOrDefault(declaration);
+                    counts[declaration] = diagnostic.IsError() ? (errors + 1, warnings) : (errors, warnings + 1);
+                }
+            }
+
+            return counts;
+        }
     }
 }
