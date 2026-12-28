@@ -159,7 +159,7 @@ var parentheses = map(
   [
     123
   ],
-  i => i
+  i => '${i}'
 )
 var objectMap = toObject(
 //@[04:13) [no-unused-vars (Warning)] Variable "objectMap" is declared but never used. (bicep core linter https://aka.ms/bicep/linter-diagnostics#no-unused-vars) |objectMap|
@@ -168,12 +168,10 @@ var objectMap = toObject(
     456
     789
   ],
-  i => (i / 100)
-//@[02:16) [BCP070 (Error)] Argument of type "(123 | 456 | 789) => int" is not assignable to parameter of type "any => string". (bicep https://aka.ms/bicep/core-diagnostics#BCP070) |i => (i / 100)|
+  i => '${(i/100)}'
 )
-var objectMap2 = toObject(range(0, 10), i => i, i => {
+var objectMap2 = toObject(range(0, 10), i => '${i}', i => {
 //@[04:14) [no-unused-vars (Warning)] Variable "objectMap2" is declared but never used. (bicep core linter https://aka.ms/bicep/linter-diagnostics#no-unused-vars) |objectMap2|
-//@[40:46) [BCP070 (Error)] Argument of type "int => int" is not assignable to parameter of type "any => string". (bicep https://aka.ms/bicep/core-diagnostics#BCP070) |i => i|
   isEven: ((i % 2) == 0)
   isGreaterThan4: (i > 4)
 })

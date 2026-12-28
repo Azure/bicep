@@ -255,6 +255,11 @@ namespace Bicep.Decompiler.IntegrationTests
         [DataRow("format('{0:D3}-{0}', if(true(), format('{0}', variables('n')), 'a'))", "format('{0:D3}-{0}', (true ? '${n}' : 'a'))", "7-7")]
         [DataRow("format('{0:D3}-{0}', format('{0}', ''))", "format('{0:D3}-{0}', '')", "-")]
         [DataRow("format('{0:D3}-{0}', concat('a', variables('s')))", "format('{0:D3}-{0}', 'a${s}')", "ax-ax")]
+        // a format string which is a single hole also returns a string, so it can only be removed if the argument is a string
+        [DataRow("format('{0}-{0:D3}', variables('formatted'))", "format('{0}-{0:D3}', formatted)", "7-7")]
+        [DataRow("string(length(format('{0:}', variables('n'))))", "string(length('${n}'))", "1")]
+        [DataRow("format('{0}', variables('n'))", "'${n}'", "7")]
+        [DataRow("format('{0}', variables('s'))", "s", "x")]
         public async Task Decompiler_preserves_the_value_of_format_expressions(string expression, string expectedSyntax, string expectedValue)
         {
             var template = @"{
@@ -262,7 +267,8 @@ namespace Bicep.Decompiler.IntegrationTests
     ""contentVersion"": ""1.0.0.0"",
     ""variables"": {
         ""n"": 7,
-        ""s"": ""x""
+        ""s"": ""x"",
+        ""formatted"": ""[format('{0}', variables('n'))]""
     },
     ""resources"": [],
     ""outputs"": {
