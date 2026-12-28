@@ -55,22 +55,20 @@ function ArrowsIcon({ action }: { action: NodeToggle["action"] }) {
   );
 }
 
-export type NodeToggleIconProps = {
-  toggle: NodeToggle;
+type NodeToggleIconProps = {
+  action: NodeToggle["action"];
   isRestoring: boolean;
-  /** Identifies the progress ring in tests. */
-  progressTestId?: string;
 };
 
 /** A container toggle's icon: arrows out to expand, arrows in to collapse, or a progress ring while a module is restored. */
-export function NodeToggleIcon({ toggle, isRestoring, progressTestId }: NodeToggleIconProps) {
+export function NodeToggleIcon({ action, isRestoring }: NodeToggleIconProps) {
   if (isRestoring) {
     return (
-      <$ProgressRing data-testid={progressTestId}>
+      <$ProgressRing data-testid="module-restore-progress">
         <Codicon name="loading" size={ICON_BUTTON_ICON_SIZE} />
       </$ProgressRing>
     );
   }
 
-  return <ArrowsIcon action={toggle.action} />;
+  return <ArrowsIcon action={action} />;
 }

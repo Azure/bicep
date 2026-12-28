@@ -10,7 +10,13 @@ describe("canUndoAtom and canRedoAtom", () => {
   it("wait for node drags to end", () => {
     const store = createStore();
     store.set(undoHistoryAtom, (history) =>
-      recordLayoutChange(history, new Map([["a", { x: 0, y: 0 }]]), new Map([["a", { x: 10, y: 0 }]])),
+      recordLayoutChange(history, {
+        cause: "drag",
+        nodeId: "a",
+        draggedNodeCount: 1,
+        before: new Map([["a", { x: 0, y: 0 }]]),
+        after: new Map([["a", { x: 10, y: 0 }]]),
+      }),
     );
     expect(store.get(canUndoAtom)).toBe(true);
 

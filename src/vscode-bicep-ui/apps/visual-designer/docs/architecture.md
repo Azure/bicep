@@ -174,7 +174,8 @@ A correlated resource node with an explicit placement does not invalidate layout
 Undo of an independent top-level resource creation likewise removes only that node;
 surviving positions and the camera stay put, even if the graph update arrives late. An edge
 change or another layout-affecting change still requests layout. Changes limited to `hasError` or
-the error count do not invalidate layout.
+the error count do not invalidate layout. Errors change the border color, not its width,
+so node measurements stay the same. Each affected node also has an accessible error description.
 
 The graph compares measured leaf sizes, containment and edge endpoints, not the identity of
 the arrays React receives. A status-only refresh can update rendered content without restarting
@@ -268,9 +269,12 @@ Later stages extend these boundaries rather than move them:
   shapes the dock reuses as icons. The graph theme supplies the tool cursors.
   Without a grabbing cursor, panning hides the
   pointer behind the translucent grab indicator. In `select`, a press on a node shows neither.
-- The canvas owns the toolbar actions. `GraphNodeOverlay` tracks the animated node, adjusts
-  for the camera and keeps the toolbar inside the viewport. The context menu opens in
-  screen space for a single selection. The pending drop and export background are children
+- The canvas mounts only the menu for the current target. `CanvasContextMenu` reads designer
+  history. `NodeContextMenu` and `FloatingNodeToolbar` call `useNodeActions` for their own
+  target. `ContextMenu` and `NodeToolbar` render the supplied actions without a document session.
+  `GraphNodeOverlay` tracks the animated node, adjusts for the camera and keeps the toolbar
+  inside the viewport. Center on Node translates the camera without fitting the node.
+  The pending drop and export background are children
   of `Graph`, in graph coordinates. [GraphRenderer](../../../packages/components/src/graph/components/GraphRenderer.tsx) hides only nodes and edges while awaiting
   placement, so the first drop is visible even before the first node arrives.
 - Rename (stage 6) remaps IDs in the view state, the positions map, and the undo history.
@@ -285,7 +289,8 @@ of the gesture: the nodes whose positions changed, including the hidden descenda
 collapsed module. Dragging a module moves everything inside it in one step. Collapsing or expanding a
 module is one step. A successful Reset Layout
 records one step from the positions to the server's layout; a failed or unchanged layout adds none.
-Positions are where nodes are going, so a reset or drag that interrupts an animation records its target. **Undo** and **Redo** are buttons in their own panel below the control bar;
+Positions are where nodes are going, so a reset or drag that interrupts an animation records its target.
+**Undo** and **Redo** describe the next steps in the canvas context menu;
 the focused designer also accepts Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and Ctrl+Y (Windows/Linux). Both
 traverse one session-local timeline of layout steps **and** designer-created resource
 declarations. Layout replay uses the same spring as automatic layout

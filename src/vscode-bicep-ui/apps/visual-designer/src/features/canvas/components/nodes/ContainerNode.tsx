@@ -11,7 +11,6 @@ import { useId, useLayoutEffect, useRef } from "react";
 import { keyframes, styled, useTheme } from "styled-components";
 import { ICON_BUTTON_ICON_SIZE } from "@/ui";
 import { camelCaseToWords } from "@/utils";
-import { useIsModuleRestoring, useIsNodeFocused } from "../../hooks/use-node-state";
 
 /** Matches `ResourceNode`, so a collapsed container reads as one more node on the graph. */
 const COLLAPSED_HEIGHT = 76;
@@ -26,7 +25,8 @@ const LABEL_SHOWN = { height: TYPE_LABEL_LINE_HEIGHT, marginTop: 2, opacity: 1 }
 
 export interface ContainerNodeProps {
   selected: boolean;
-  id: string;
+  focused: boolean;
+  restoring: boolean;
   expanded: boolean;
   data: BicepNodeData;
 }
@@ -81,7 +81,7 @@ const $Frame = styled.div<FrameProps>`
   min-width: ${({ $expanded }) => ($expanded ? "0" : "220px")};
   /* Keep the collapsed height stable while the header animates. */
   min-height: ${({ $expanded }) => ($expanded ? "0" : `${COLLAPSED_HEIGHT}px`)};
-  border: ${({ $hasError, theme }) => ($hasError ? theme.node.errorBorderWidth : theme.node.borderWidth)} solid
+  border: ${({ theme }) => theme.node.borderWidth} solid
     ${({ $hasError, $isSelected, theme }) =>
       $hasError ? theme.error : $isSelected ? theme.node.focusBorder : theme.node.border};
   border-radius: 8px;
@@ -110,7 +110,7 @@ const $Frame = styled.div<FrameProps>`
       left: ${offset}px;
       right: -${offset}px;
       bottom: -${offset}px;
-      border: ${$hasError ? theme.node.errorBorderWidth : theme.node.borderWidth} solid ${$hasError ? theme.error : $isSelected ? theme.node.focusBorder : theme.node.border};
+      border: ${theme.node.borderWidth} solid ${$hasError ? theme.error : $isSelected ? theme.node.focusBorder : theme.node.border};
       border-radius: 10px;
       background-color: ${getFrameBackground($expanded, theme)};
       z-index: -1;
@@ -235,7 +235,7 @@ const $ProgressRing = styled.div`
  * A node that can be drawn around its children: a module, or a resource with child resources or declarations scoped to it.
  * Both kinds share one frame and differ only in the header's icon and type label.
  */
-export function ContainerNode({ id, expanded, data, selected: isSelected }: ContainerNodeProps) {
+export function ContainerNode({ data, expanded, focused, restoring, selected }: ContainerNodeProps) {
   const {
     symbolicName,
     isCollection,
@@ -252,11 +252,8 @@ export function ContainerNode({ id, expanded, data, selected: isSelected }: Cont
   const theme = useTheme();
   const frameRef = useRef<HTMLDivElement>(null);
   const iconRef = useRef<HTMLDivElement>(null);
-  const isFocused = useIsNodeFocused(id);
   const transition = useContainerTransition();
-  const isRestoring = useIsModuleRestoring(id);
-  const borderWidth = hasError ? theme.node.errorBorderWidth : theme.node.borderWidth;
-  const rowHeight = expanded ? HEADER_HEIGHT : COLLAPSED_HEIGHT - 2 * parseFloat(borderWidth);
+  const rowHeight = expanded ? HEADER_HEIGHT : COLLAPSED_HEIGHT - 2 * parseFloat(theme.node.borderWidth);
   const iconSize = expanded ? HEADER_ICON_SIZE : COLLAPSED_ICON_SIZE;
 
   // The graph morphs the node's box when the module opens or closes; the icon and background change
@@ -297,10 +294,13 @@ export function ContainerNode({ id, expanded, data, selected: isSelected }: Cont
       ref={frameRef}
       $hasError={hasError}
       $isCollection={isCollection}
-      $isSelected={isSelected}
+      $isSelected={selected}
       $expanded={expanded}
-      data-focused={isFocused}
-      data-selected={isSelected}
+      role="group"
+      aria-label={symbolicName}
+      aria-description={hasError ? "Declaration has errors" : undefined}
+      data-focused={focused}
+      data-selected={selected}
       data-module-collapsed={isCollapsed}
     >
       <$Row initial={false} animate={{ height: rowHeight }} transition={transition}>
@@ -322,7 +322,7 @@ export function ContainerNode({ id, expanded, data, selected: isSelected }: Cont
             {typeLabel}
           </$TypeLabel>
         </$Text>
-        {isRestoring ? (
+        {restoring ? (
           <$Status $isError={false} title="Restoring module..." data-export-exclude="">
             <$ProgressRing data-testid="module-restore-status">
               <Codicon name="loading" size={ICON_BUTTON_ICON_SIZE} />

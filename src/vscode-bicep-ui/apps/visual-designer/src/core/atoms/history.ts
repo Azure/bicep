@@ -5,7 +5,7 @@ import type { ReplayDirection } from "../api";
 import type { UndoHistory } from "../undo-history";
 
 import { atom } from "jotai";
-import { EMPTY_UNDO_HISTORY, getSourceStepKey, isSourceStep } from "../undo-history";
+import { EMPTY_UNDO_HISTORY, getSourceStepKey, historyDescription, isSourceStep } from "../undo-history";
 import { isGraphChangeInProgressAtom } from "./pending-changes";
 import { isResourceEditingEnabledAtom } from "./settings";
 import { isDraggingNodesAtom } from "./view";
@@ -16,6 +16,9 @@ export const undoHistoryAtom = atom<UndoHistory>(EMPTY_UNDO_HISTORY);
 export const nextUndoStepAtom = atom((get) => get(undoHistoryAtom).undoStack.at(-1) ?? null);
 
 export const nextRedoStepAtom = atom((get) => get(undoHistoryAtom).redoStack.at(-1) ?? null);
+
+export const undoDescriptionAtom = atom((get) => historyDescription(get(nextUndoStepAtom)));
+export const redoDescriptionAtom = atom((get) => historyDescription(get(nextRedoStepAtom)));
 
 /**
  * The source steps the host confirmed, with the latest graph update, it can replay exactly — keyed by

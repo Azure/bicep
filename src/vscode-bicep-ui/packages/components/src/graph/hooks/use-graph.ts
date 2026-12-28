@@ -4,6 +4,7 @@
 import type { Point } from "@vscode-bicep-ui/math";
 import type { GraphHandle } from "../types";
 
+import { getBoxCenter } from "@vscode-bicep-ui/math";
 import { atom } from "jotai";
 import { useCallback, useMemo } from "react";
 import { useGetPanZoomDimensions, useGetPanZoomTransform, usePanZoomControl } from "../../pan-zoom";
@@ -17,7 +18,8 @@ export function useGraph(): GraphHandle {
   const store = useGraphStore();
   const fitView = useFitView();
   const fitToBounds = useFitViewToBounds();
-  const { zoomIn, zoomOut } = usePanZoomControl();
+  const { zoomIn, zoomOut, transform: setTransform } = usePanZoomControl();
+  const dimensions = useGetPanZoomDimensions();
   const transform = useGetPanZoomTransform();
 
   return useMemo(() => {
@@ -37,6 +39,14 @@ export function useGraph(): GraphHandle {
         const box = getNodeTargetBox(store, id);
         if (!box) throw new Error(`Cannot focus unplaced graph node '${id}'.`);
         fitToBounds(box);
+      },
+      centerNode(id: string) {
+        const box = getNodeTargetBox(store, id);
+        if (!box) throw new Error(`Cannot center unplaced graph node '${id}'.`);
+        const { x, y } = getBoxCenter(box);
+        const { width, height } = dimensions();
+        const { scale } = transform();
+        setTransform(width / 2 - x * scale, height / 2 - y * scale, scale);
       },
       zoomIn,
       zoomOut,
@@ -59,7 +69,7 @@ export function useGraph(): GraphHandle {
         return { x: left + point.x * scale + x, y: top + point.y * scale + y };
       },
     } satisfies GraphHandle;
-  }, [fitView, fitToBounds, store, transform, zoomIn, zoomOut]);
+  }, [dimensions, fitView, fitToBounds, setTransform, store, transform, zoomIn, zoomOut]);
 }
 
 export function useViewportCenter() {

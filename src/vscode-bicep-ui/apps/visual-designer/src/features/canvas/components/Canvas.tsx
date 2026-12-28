@@ -5,8 +5,8 @@ import type { NodeRenderProps } from "@vscode-bicep-ui/components";
 import type { BicepNodeData } from "@/core";
 
 import { Graph } from "@vscode-bicep-ui/components";
-import { useAtomValue, useSetAtom } from "jotai";
-import { useCallback, useMemo } from "react";
+import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
+import { useCallback, useEffect, useMemo } from "react";
 import { styled, ThemeProvider, useTheme } from "styled-components";
 import {
   canvasElementAtom,
@@ -17,15 +17,22 @@ import {
   useGraphApi,
   useIsMotionReduced,
 } from "@/core";
-import { effectiveExportThemeAtom, ExportAreaCover, ExportPreviewLayer } from "@/features/export";
+import {
+  effectiveExportThemeAtom,
+  ExportAreaCover,
+  ExportPreviewLayer,
+  isExportOverlayOpenAtom,
+} from "@/features/export";
 import { getCursors } from "@/ui";
-import { isHandModeAtom } from "../atoms";
+import { canvasMenuAtom, isHandModeAtom } from "../atoms";
 import { useNavigationShortcuts } from "../hooks/use-navigation-shortcuts";
+import { useIsModuleRestoring, useIsNodeFocused } from "../hooks/use-node-state";
 import { useSelectionGestures } from "../hooks/use-selection-gestures";
+import { CanvasContextMenu } from "./CanvasContextMenu";
+import { FloatingNodeToolbar } from "./FloatingNodeToolbar";
 import { NodeContextMenu } from "./NodeContextMenu";
 import { ContainerNode } from "./nodes/ContainerNode";
 import { ResourceNode } from "./nodes/ResourceNode";
-import { NodeToolbar } from "./NodeToolbar";
 import { PendingResourceLayer } from "./PendingResourceLayer";
 import { ScopeIndicator } from "./ScopeIndicator";
 
@@ -48,11 +55,42 @@ const $CanvasWrapper = styled.div`
 
 const containerPadding = { top: 50 };
 
-function renderNode({ id, isContainer, data, selected }: NodeRenderProps<BicepNodeData>) {
+function SourceNode({ id, isContainer, data, selected }: NodeRenderProps<BicepNodeData>) {
+  const focused = useIsNodeFocused(id);
+  const restoring = useIsModuleRestoring(id);
   return data.nodeKind === "module" || data.canCollapse ? (
-    <ContainerNode id={id} expanded={isContainer} data={data} selected={selected} />
+    <ContainerNode focused={focused} restoring={restoring} expanded={isContainer} data={data} selected={selected} />
   ) : (
-    <ResourceNode id={id} data={data} selected={selected} />
+    <ResourceNode focused={focused} data={data} selected={selected} />
+  );
+}
+
+function renderNode(props: NodeRenderProps<BicepNodeData>) {
+  return <SourceNode {...props} />;
+}
+
+function ActiveContextMenu() {
+  const store = useStore();
+  const canvas = useAtomValue(canvasElementAtom);
+  const [menu, setMenu] = useAtom(canvasMenuAtom);
+  const close = useCallback(() => setMenu(null), [setMenu]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const unsubscribe = [
+      store.sub(selectedNodeIdsAtom, close),
+      store.sub(isHandModeAtom, close),
+      store.sub(isExportOverlayOpenAtom, close),
+    ];
+    return () => unsubscribe.forEach((dispose) => dispose());
+  }, [menu, store, close]);
+
+  if (!menu || !canvas) return null;
+  const anchor = { container: canvas, clientPoint: menu.clientPoint, onClose: close };
+  return menu.nodeId === null ? (
+    <CanvasContextMenu {...anchor} />
+  ) : (
+    <NodeContextMenu {...anchor} nodeId={menu.nodeId} />
   );
 }
 
@@ -100,8 +138,8 @@ export function Canvas() {
             <ExportAreaCover />
             <PendingResourceLayer />
           </Graph>
-          <NodeToolbar />
-          <NodeContextMenu />
+          <FloatingNodeToolbar />
+          <ActiveContextMenu />
         </$CanvasWrapper>
       </ThemeProvider>
       <ExportPreviewLayer />

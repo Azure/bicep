@@ -19,7 +19,7 @@ type ToggleSource = Pick<BicepNodeData, "nodeKind" | "canCollapse" | "isCollapse
 /**
  * A container's one toggle, or null when there is nothing to toggle. It opens or closes the container, and a remote
  * module whose children are not loaded is restored first, showing progress until it opens; when its source cannot be
- * shown, the toggle is disabled and says so. The container's own toggle, its toolbar, and its context menu all offer it.
+ * shown, the toggle is disabled and says so. The toolbar and node context menu share this behavior.
  */
 export function getNodeToggle(data: ToggleSource, isRestoring: boolean): NodeToggle | null {
   const noun = data.nodeKind === "module" ? "module" : "resource";

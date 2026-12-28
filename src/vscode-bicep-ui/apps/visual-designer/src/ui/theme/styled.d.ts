@@ -19,8 +19,6 @@ declare module "styled-components" {
       border: string;
       /** Border width for nodes. Thicker in high-contrast themes. */
       borderWidth: string;
-      /** Border width for error nodes. Slightly thicker than default in normal themes. */
-      errorBorderWidth: string;
       /** Resting box-shadow for default node elevation. */
       shadow: string;
       hoverBorder: string;

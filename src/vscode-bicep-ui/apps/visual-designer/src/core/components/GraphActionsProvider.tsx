@@ -53,8 +53,8 @@ export function GraphActionsProvider({ children }: { children: ReactNode }) {
     [store],
   );
   const handlePositionsChange = useCallback(
-    ({ before, after }: PositionChange) => {
-      store.set(undoHistoryAtom, (history) => recordLayoutChange(history, before, after));
+    (change: PositionChange) => {
+      store.set(undoHistoryAtom, (history) => recordLayoutChange(history, change));
     },
     [store],
   );

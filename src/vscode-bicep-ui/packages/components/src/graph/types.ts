@@ -39,7 +39,10 @@ export type GraphLayout<T> = (
   signal: AbortSignal,
 ) => LayoutResult | null | Promise<LayoutResult | null>;
 
-export type PositionChange = { cause: "drag" | "reset"; before: GraphPositions; after: GraphPositions };
+/** A drag identifies the grabbed node and counts the original targets, not the descendants that moved. */
+export type PositionChange = { before: GraphPositions; after: GraphPositions } & (
+  { cause: "drag"; nodeId: string; draggedNodeCount: number } | { cause: "reset" }
+);
 export type ResetOutcome = "applied" | "cancelled" | "failed";
 export type InteractionMode = "pan" | "select" | "hand";
 export type NodeClickModifiers = { additive: boolean };
@@ -63,7 +66,10 @@ export interface GraphTheme {
 
 export interface GraphHandle {
   fitView(): void;
+  /** Fit the node's bounds in the viewport, adjusting the scale if needed. */
   focusNode(id: string): void;
+  /** Pan to the node's center without changing the current scale. */
+  centerNode(id: string): void;
   zoomIn(factor?: number): void;
   zoomOut(factor?: number): void;
   resetLayout(): Promise<ResetOutcome>;

@@ -11,51 +11,64 @@ import { useGraphStore } from "../context/graph-store";
 import { getDescendantIds } from "../graph-projection";
 import { getLeafIds, moveNodes, translateNodes } from "../positions";
 
+type DragSession = {
+  initialPositions: GraphPositions;
+  movingNodeIds: string[];
+  draggedNodeCount: number;
+};
+
 export function useNodeDrag<T>(
   projection: GraphProjection<T>,
   { onDraggingChange, onPositionsChange }: GraphProps<T>,
   layout: LayoutSession<T>,
 ) {
   const store = useGraphStore();
-  const drags = useRef(new Map<string, { before: GraphPositions; ids: string[] }>());
+  const activeDrags = useRef(new Map<string, DragSession>());
+
   const start = useCallback(
     (id: string) => {
       const selectedNodeIds = store.get(selectedIdsAtom);
-      const roots = selectedNodeIds.has(id) ? selectedNodeIds : [id];
-      layout.interrupt(roots);
+      const draggedNodeIds = selectedNodeIds.has(id) ? selectedNodeIds : new Set([id]);
+      layout.interrupt(draggedNodeIds);
       store.set(bringToFrontAtom, id);
-      const subtree = new Set<string>();
-      for (const root of roots) {
-        subtree.add(root);
-        for (const child of getDescendantIds(projection.visible, root)) subtree.add(child);
+
+      // Expanded containers follow their children; only visible leaves move directly.
+      const affectedIds = new Set(draggedNodeIds);
+      for (const root of draggedNodeIds) {
+        for (const child of getDescendantIds(projection.visible, root)) affectedIds.add(child);
       }
-      const ids = getLeafIds(projection.visible).filter((key) => subtree.has(key));
-      const current = store.get(nodePositionsAtom).centers;
-      // A pending reveal may finish elsewhere during the drag. That change isn't part of its undo step.
-      const moved = new Set(subtree);
-      for (const key of ids) {
-        if (projection.collapsedNodeIds.has(key)) {
-          for (const child of getDescendantIds(projection.source, key)) moved.add(child);
+      const movingNodeIds = getLeafIds(projection.visible).filter((nodeId) => affectedIds.has(nodeId));
+
+      // Undo also needs the hidden descendants that move with a collapsed container.
+      for (const nodeId of movingNodeIds) {
+        if (projection.collapsedNodeIds.has(nodeId)) {
+          for (const child of getDescendantIds(projection.source, nodeId)) affectedIds.add(child);
         }
       }
-      const before = new Map([...current].filter(([key]) => moved.has(key)));
+      const current = store.get(nodePositionsAtom).centers;
+      const initialPositions = new Map([...current].filter(([nodeId]) => affectedIds.has(nodeId)));
       // A grab interrupts the spring at the drawn centers, but undo restores the previous targets.
-      const centers = moveNodes(current, getDrawnCenters(store, ids), projection.source, projection.collapsedNodeIds);
+      const centers = moveNodes(
+        current,
+        getDrawnCenters(store, movingNodeIds),
+        projection.source,
+        projection.collapsedNodeIds,
+      );
       store.set(nodePositionsAtom, { centers, transition: "instant" });
-      drags.current.set(id, { before, ids });
-      if (drags.current.size === 1) onDraggingChange?.(true);
+      activeDrags.current.set(id, { initialPositions, movingNodeIds, draggedNodeCount: draggedNodeIds.size });
+      if (activeDrags.current.size === 1) onDraggingChange?.(true);
     },
     [layout, onDraggingChange, projection, store],
   );
 
   const move = useCallback(
     (id: string, dx: number, dy: number) => {
-      const drag = drags.current.get(id);
+      const drag = activeDrags.current.get(id);
       if (!drag) return;
       const current = store.get(nodePositionsAtom).centers;
       const centers = moveNodes(
         current,
-        translateNodes(current, drag.ids, dx, dy),
+        translateNodes(current, drag.movingNodeIds, dx, dy),
         projection.source,
         projection.collapsedNodeIds,
       );
@@ -66,13 +79,19 @@ export function useNodeDrag<T>(
 
   const end = useCallback(
     (id: string) => {
-      const drag = drags.current.get(id);
+      const drag = activeDrags.current.get(id);
       if (!drag) return;
-      drags.current.delete(id);
-      if (!drags.current.size) onDraggingChange?.(false);
+      activeDrags.current.delete(id);
+      if (activeDrags.current.size === 0) onDraggingChange?.(false);
       const current = store.get(nodePositionsAtom).centers;
-      const after = new Map([...current].filter(([key]) => drag.before.has(key)));
-      onPositionsChange?.({ cause: "drag", before: drag.before, after });
+      const after = new Map([...current].filter(([nodeId]) => drag.initialPositions.has(nodeId)));
+      onPositionsChange?.({
+        cause: "drag",
+        nodeId: id,
+        draggedNodeCount: drag.draggedNodeCount,
+        before: drag.initialPositions,
+        after,
+      });
     },
     [onDraggingChange, onPositionsChange, store],
   );
