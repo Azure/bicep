@@ -58,6 +58,7 @@ public class BicepDecompiler
         var bicepFile = this.bicepCompiler.SourceFileFactory.CreateBicepFile(bicepUri, program.ToString());
         workspace.UpsertSourceFile(bicepFile);
 
+        await RewriteSyntax(workspace, bicepUri, semanticModel => new StringInterpolationSimplifierRewriter(semanticModel));
         await RewriteSyntax(workspace, bicepUri, semanticModel => new ParentChildResourceNameRewriter(semanticModel));
         await RewriteSyntax(workspace, bicepUri, semanticModel => new DependsOnRemovalRewriter(semanticModel));
         await RewriteSyntax(workspace, bicepUri, semanticModel => new ForExpressionSimplifierRewriter(semanticModel));

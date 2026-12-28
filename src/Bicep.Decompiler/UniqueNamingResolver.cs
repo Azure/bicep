@@ -5,7 +5,6 @@ using System.Text.RegularExpressions;
 using Azure.Deployments.Expression.Engines;
 using Azure.Deployments.Expression.Expressions;
 using Bicep.Core;
-using Bicep.Core.ArmHelpers;
 using Bicep.Decompiler.ArmHelpers;
 using Microsoft.WindowsAzure.ResourceStack.Common.Extensions;
 
@@ -134,18 +133,25 @@ namespace Bicep.Decompiler
         public string? TryLookupResourceName(string? typeString, LanguageExpression nameExpression)
         {
             // normalize strings - this flattens nested format() and concat() expressions, and outputs via concat()
-            nameExpression = LanguageExpressionRewriter.Rewrite(nameExpression, ExpressionHelpers.FlattenStringOperations);
+            nameExpression = ExpressionHelpers.NormalizeNameExpression(nameExpression);
 
             if (typeString is null)
             {
-                var nameString = ExpressionsEngine.SerializeExpression(nameExpression);
-                var resourceKeySuffix = EscapeIdentifier($"_{nameString}", isGenerated: true);
+                // remove the square brackets
+                var nameString = ExpressionsEngine.SerializeExpression(nameExpression)[1..^1];
+                // the end of 'parent/child' or concat(parameters('parent'), '/child'), or of concat(parameters('parent'), '/', parameters('child'))
+                var lastSegment = nameString.StartsWith('\'') ? $"/{nameString[1..]}" : $"/', {nameString}";
                 var matchingResources = assignedResourceNames
-                    .Where(kvp => kvp.Key.EndsWith(resourceKeySuffix, StringComparison.OrdinalIgnoreCase))
+                    .Where(kvp => IsNameOrLastSegment(kvp.Key[(kvp.Key.IndexOf('_') + 1)..]))
                     .Select(x => x.Value)
                     .SingleOrDefault();
 
                 return matchingResources;
+
+                bool IsNameOrLastSegment(string assignedName) =>
+                    assignedName.Equals($"[{nameString}]", StringComparison.OrdinalIgnoreCase) ||
+                    assignedName.EndsWith($"{lastSegment}]", StringComparison.OrdinalIgnoreCase) ||
+                    (assignedName.StartsWith("[concat(", StringComparison.OrdinalIgnoreCase) && assignedName.EndsWith($"{lastSegment})]", StringComparison.OrdinalIgnoreCase));
             }
 
             // it's valid to include a trailing slash, so we need to normalize it
@@ -164,7 +170,7 @@ namespace Bicep.Decompiler
         public string? TryRequestResourceName(string typeString, LanguageExpression nameExpression)
         {
             // normalize strings - this flattens nested format() and concat() expressions, and outputs via concat()
-            nameExpression = LanguageExpressionRewriter.Rewrite(nameExpression, ExpressionHelpers.FlattenStringOperations);
+            nameExpression = ExpressionHelpers.NormalizeNameExpression(nameExpression);
 
             // it's valid to include a trailing slash, so we need to normalize it
             typeString = typeString.TrimEnd('/');
@@ -235,7 +241,7 @@ namespace Bicep.Decompiler
             if (nameExpression is not null)
             {
                 // normalize strings - this flattens nested format() and concat() expressions, and outputs via concat()
-                nameExpression = LanguageExpressionRewriter.Rewrite(nameExpression, ExpressionHelpers.FlattenStringOperations);
+                nameExpression = ExpressionHelpers.NormalizeNameExpression(nameExpression);
                 var assignedResourceKey = GetResourceNameKey(typeString, nameExpression);
                 assignedResourceNames.TryAdd(assignedResourceKey, assignedName);
             }
@@ -261,11 +267,10 @@ namespace Bicep.Decompiler
             return ResourceNameRemoveTrailingNameRegex.Replace(escapedName, ResourceNameRemoveTrailingNameReplacement);
         }
 
-        private string GetResourceNameKey(string typeString, LanguageExpression nameExpression)
+        private static string GetResourceNameKey(string typeString, LanguageExpression nameExpression)
         {
-            var nameString = ExpressionsEngine.SerializeExpression(nameExpression);
-
-            return EscapeIdentifier($"{typeString}_{nameString}", isGenerated: true);
+            // don't escape the key: names which only differ in punctuation, such as 'a-b' and 'a_b', are different resources
+            return $"{typeString}_{ExpressionsEngine.SerializeExpression(nameExpression)}";
         }
 
         private static string GetNameRecursive(LanguageExpression expression)

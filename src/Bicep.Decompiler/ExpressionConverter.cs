@@ -76,7 +76,14 @@ internal sealed class ExpressionConverter
 
         if (!functionExpression.IsNamed("concat"))
         {
-            return ParseFunctionExpression(functionExpression);
+            var syntax = ParseFunctionExpression(functionExpression);
+
+            // Flattening simplifies format('{0}', x) to x, which isn't always a string, so convert it to a string again.
+            // StringInterpolationSimplifierRewriter removes the conversion if x is known to be a string.
+            var returnsString = expression is FunctionExpression original && (original.IsNamed("concat") || original.IsNamed("format"));
+            return returnsString && !functionExpression.IsNamed("format")
+                ? SyntaxFactory.CreateString(["", ""], [syntax])
+                : syntax;
         }
 
         // We have a 'concat' - let's simplify it using interpolation!
@@ -697,7 +704,10 @@ internal sealed class ExpressionConverter
                 }
                 break;
             case "format":
-                baseSyntax = TryParseStringExpression(expression);
+                if (ExpressionHelpers.TryConvertFormatToConcat(expression) is { } concatExpression)
+                {
+                    baseSyntax = TryParseStringExpression(concatExpression);
+                }
                 break;
             case "concat":
                 if (CanInterpolate(expression))
