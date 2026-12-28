@@ -29,6 +29,13 @@ namespace Bicep.Core.IntegrationTests.ArmHelpers
         [DataRow("[format('{2}/{0}/{1}', 'abc', concat('def'), 'ghi')]", "ghi/abc/def")]
         [DataRow("[concat('abc', parameters('def'), 'ghi')]", "[concat('abc', parameters('def'), 'ghi')]")]
         [DataRow("[format('{0}/{1}/{2}', 'abc', concat('def', 'ghi'), parameters('jkl'))]", "[concat('abc/defghi/', parameters('jkl'))]")]
+        [DataRow("[format('{0 }-{0}', parameters('abc'))]", "[concat(parameters('abc'), '-', parameters('abc'))]")]
+        [DataRow("[format('{0:}-{0,0}', parameters('abc'))]", "[concat(parameters('abc'), '-', parameters('abc'))]")]
+        [DataRow("[format('{{{0}}} {{1}}', parameters('abc'))]", "[concat('{', parameters('abc'), '} {1}')]")]
+        [DataRow("[format('a {{b}}')]", "a {b}")]
+        [DataRow("[format('{0}', concat('', ''))]", "")]
+        [DataRow("[concat('abc', format('{0:D3}', parameters('def')), 'ghi')]", "[concat('abc', format('{0:D3}', parameters('def')), 'ghi')]")]
+        [DataRow("[format('{0}-{1}', 'abc', format('{0:D3}', parameters('def')))]", "[concat('abc-', format('{0:D3}', parameters('def')))]")]
         public void FlattenStringOperations_flattens_expressions_correctly(string input, string expectedOutput)
         {
             var inputExpression = ExpressionHelpers.ParseExpression(input);
@@ -39,12 +46,33 @@ namespace Bicep.Core.IntegrationTests.ArmHelpers
         }
 
         [TestMethod]
+        [DataRow("[format('{0:N0}', parameters('abc'))]")]
+        [DataRow("[format('{0,5}', parameters('abc'))]")]
+        [DataRow("[format('{0,-5:D3}|', parameters('abc'))]")]
+        [DataRow("[format('{0}, {1}. Formatted number: {2:N0}', 'abc', 'def', parameters('ghi'))]")]
+        [DataRow("[format('{0:N2} {{x}} {1}', 1, parameters('abc'))]")]
+        [DataRow("[format('{0} {1}', parameters('abc'))]")]
+        [DataRow("[format('{0', parameters('abc'))]")]
+        [DataRow("[format('', parameters('abc'))]")]
+        [DataRow("[format('abc', parameters('def'))]")]
+        [DataRow("[format(parameters('abc'), parameters('def'))]")]
+        public void FlattenStringOperations_keeps_format_strings_which_cannot_be_interpolated(string input)
+        {
+            var inputExpression = ExpressionHelpers.ParseExpression(input);
+            var outputExpression = ExpressionHelpers.FlattenStringOperations(inputExpression);
+            var output = ExpressionSerializer.SerializeExpression(outputExpression);
+
+            output.Should().Be(input);
+        }
+
+        [TestMethod]
         [DataRow("[resourceId('Microsoft.Sql/servers', variables('dbServerName'))]", "Microsoft.Sql/servers", "[variables('dbServerName')]")]
         [DataRow("[resourceId('Microsoft.Sql/servers/databases', variables('dbServerName'), variables('dbName'))]", "Microsoft.Sql/servers/databases", "[concat(variables('dbServerName'), '/', variables('dbName'))]")]
         [DataRow("[concat('Microsoft.Sql/servers/', variables('dbServerName'), '/databases/', variables('dbName'))]", "Microsoft.Sql/servers/databases", "[concat(variables('dbServerName'), '/', variables('dbName'))]")]
         [DataRow("[concat('Microsoft.Sql/servers', '/', variables('dbServerName'), '/', 'databases', '/', variables('dbName'))]", "Microsoft.Sql/servers/databases", "[concat(variables('dbServerName'), '/', variables('dbName'))]")]
         [DataRow("[concat('Microsoft.Sql/servers/', variables('dbServerName'))]", "Microsoft.Sql/servers", "[variables('dbServerName')]")]
         [DataRow("[resourceId('Microsoft.Compute/virtualMachines/extensions', 'BE0', 'BE0Setup')]", "Microsoft.Compute/virtualMachines/extensions", "[concat('BE0', '/', 'BE0Setup')]")]
+        [DataRow("[format('{1}/{0 }', variables('dbServerName'), 'Microsoft.Sql/servers')]", "Microsoft.Sql/servers", "[variables('dbServerName')]")]
         public void TryGetResourceNormalizedForm_returns_normalized_resource_expression(string input, string expectedTypeString, string expectedNameExpression)
         {
             var inputExpression = ExpressionHelpers.ParseExpression(input);

@@ -22,6 +22,7 @@ namespace Bicep.Decompiler;
 internal sealed class ExpressionConverter
 {
     private readonly TemplateConversionContext context;
+    private bool isInsideFormatCall;
 
     public ExpressionConverter(TemplateConversionContext context)
     {
@@ -76,7 +77,13 @@ internal sealed class ExpressionConverter
 
         if (!functionExpression.IsNamed("concat"))
         {
-            return ParseFunctionExpression(functionExpression);
+            var syntax = ParseFunctionExpression(functionExpression);
+
+            // Flattening simplifies format('{0}', x) to x, which isn't always a string.
+            // Inside a 'format' function call this matters: a format specifier such as '{0:D3}' changes an integer, but not a string.
+            return isInsideFormatCall && !functionExpression.IsNamed("format")
+                ? SyntaxFactory.CreateString(["", ""], [syntax])
+                : syntax;
         }
 
         // We have a 'concat' - let's simplify it using interpolation!
@@ -591,6 +598,20 @@ internal sealed class ExpressionConverter
         return false;
     }
 
+    private SyntaxBase ParseFormatFunctionCall(FunctionExpression expression)
+    {
+        var wasInsideFormatCall = isInsideFormatCall;
+        isInsideFormatCall = true;
+        try
+        {
+            return SyntaxFactory.CreateFunctionCall("format", [.. expression.Parameters.Select(ParseLanguageExpression)]);
+        }
+        finally
+        {
+            isInsideFormatCall = wasInsideFormatCall;
+        }
+    }
+
     private static bool IsTargetFullOrEmpty(FunctionExpression expression)
         => expression.IsNamed("target") &&
             (expression.Parameters.Length == 0 ||
@@ -697,7 +718,9 @@ internal sealed class ExpressionConverter
                 }
                 break;
             case "format":
-                baseSyntax = TryParseStringExpression(expression);
+                baseSyntax = ExpressionHelpers.TryConvertFormatToConcat(expression) is { } concatExpression
+                    ? TryParseStringExpression(concatExpression)
+                    : ParseFormatFunctionCall(expression);
                 break;
             case "concat":
                 if (CanInterpolate(expression))

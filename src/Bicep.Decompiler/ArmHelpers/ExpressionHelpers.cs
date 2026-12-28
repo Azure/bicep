@@ -1,7 +1,6 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-using System.Collections.Immutable;
 using System.Text;
 using System.Text.RegularExpressions;
 using Azure.Deployments.Expression.Engines;
@@ -14,6 +13,10 @@ namespace Bicep.Decompiler.ArmHelpers
 
     public static class ExpressionHelpers
     {
+        // Matches the parts of a format string which string interpolation can represent: text, escaped braces, and holes which only insert an argument.
+        // string.Format ignores spaces after the index, an alignment of 0 and an empty format specifier, so '{0 }', '{0,0}' and '{0:}' are the same as '{0}'.
+        private static readonly Regex FormatStringSegmentRegex = new(@"\G(?:[^{}]+|{{|}}|{(?<index>[0-9]+) *(?:, *-?0+ *)?:?})", RegexOptions.Compiled);
+
         public static LanguageExpression ParseExpression(string value)
         {
             if (ExpressionsEngine.IsLanguageExpression(value))
@@ -56,30 +59,51 @@ namespace Bicep.Decompiler.ArmHelpers
             }
         }
 
-        private static ImmutableArray<(int index, int position, int length)> GetFormatStringHoles(string formatString)
+        /// <summary>
+        /// Converts a 'format' function call to a 'concat' function call, which the decompiler writes as string interpolation.
+        /// Returns null if the 'format' function call must be kept: if a hole has a non-zero alignment, a format specifier or no matching argument,
+        /// if the format string isn't a literal, is empty or isn't valid, or if there are no holes and the conversion would remove a function call from the arguments.
+        /// </summary>
+        public static FunctionExpression? TryConvertFormatToConcat(FunctionExpression expression)
         {
-            var formatHoleMatches = Regex.Matches(formatString, "{([0-9]+)}");
-            var formatHoles = formatHoleMatches
-                .Select(match => (
-                    index: int.Parse(match.Groups[1].Value),
-                    position: match.Groups[1].Index,
-                    length: match.Groups[1].Length
-                ));
+            if (!expression.NameEquals("format") ||
+                expression.Parameters.FirstOrDefault() is not JTokenExpression { Value: var formatToken } ||
+                formatToken.Value<string>() is not { Length: > 0 } formatString)
+            {
+                return null;
+            }
 
-            return formatHoles.ToImmutableArray();
-        }
+            var concatExpressions = new List<LanguageExpression>();
+            var hasHoles = false;
+            var nextStart = 0;
+            foreach (Match match in FormatStringSegmentRegex.Matches(formatString))
+            {
+                nextStart = match.Index + match.Length;
 
-        private static string UnescapeFormatString(string formatString)
-        {
-            var formatHoles = GetFormatStringHoles(formatString);
+                if (!match.Groups["index"].Success)
+                {
+                    // the deployment engine uses string.Format, which replaces '{{' and '}}' with '{' and '}'
+                    concatExpressions.Add(new JTokenExpression(match.Value is "{{" or "}}" ? match.Value[..1] : match.Value));
+                }
+                else if (int.TryParse(match.Groups["index"].Value, out var index) && index < expression.Parameters.Length - 1)
+                {
+                    // replace the hole with the appropriately-numbered expression
+                    concatExpressions.Add(expression.Parameters[index + 1]);
+                    hasHoles = true;
+                }
+                else
+                {
+                    return null;
+                }
+            }
 
-            var maxIndex = formatHoles.Select(x => x.index).Aggregate(Math.Max);
-            var replacements = Enumerable.Range(0, maxIndex + 1).Select(index => $"{{{index}}}");
+            if (nextStart != formatString.Length ||
+                (!hasHoles && expression.Parameters.Skip(1).Any(x => x is FunctionExpression)))
+            {
+                return null;
+            }
 
-            // Use string.Format to handle unescaping for us - by passing "{index}" for each hole.
-            // This will replace '{{' and '}}' with '{' and '}' as appropriate.
-            // This works because the deployment engine format uses the same algorithm (string.Format) to handle replacement.
-            return String.Format(formatString, replacements.ToArray());
+            return Concat([.. concatExpressions]);
         }
 
         public static LanguageExpression FlattenStringOperations(LanguageExpression original)
@@ -92,37 +116,14 @@ namespace Bicep.Decompiler.ArmHelpers
             // convert a 'format' to a 'concat' function
             if (functionExpression.NameEquals("format"))
             {
-                var formatString = (functionExpression.Parameters[0] as JTokenExpression)?.Value.Value<string>() ?? throw new ArgumentException($"Unable to read format statement {ExpressionsEngine.SerializeExpression(functionExpression)} as string");
-                formatString = UnescapeFormatString(formatString);
-
-                var formatHoles = GetFormatStringHoles(formatString);
-
-                var concatExpressions = new List<LanguageExpression>();
-                var nextStart = 0;
-                foreach (var (index, position, length) in formatHoles)
+                if (TryConvertFormatToConcat(functionExpression) is not { } concatExpression)
                 {
-                    // compensate for the {
-                    if (nextStart < position - 1)
-                    {
-                        var betweenPortion = formatString.Substring(nextStart, position - 1 - nextStart);
-                        concatExpressions.Add(new JTokenExpression(betweenPortion));
-                    }
-
-                    // replace it with the appropriately-numbered expression
-                    concatExpressions.Add(functionExpression.Parameters[index + 1]);
-
-                    // compensate for the }
-                    nextStart = position + length + 1;
-                }
-
-                if (nextStart < formatString.Length)
-                {
-                    var betweenPortion = formatString.Substring(nextStart, formatString.Length - nextStart);
-                    concatExpressions.Add(new JTokenExpression(betweenPortion));
+                    // the 'format' function can't be converted, so keep it
+                    return functionExpression;
                 }
 
                 // overwrite the original expression
-                functionExpression = Concat([.. concatExpressions]);
+                functionExpression = concatExpression;
             }
 
             // flatten nested 'concat' functions
@@ -146,6 +147,12 @@ namespace Bicep.Decompiler.ArmHelpers
 
                 // overwrite the original expression
                 functionExpression = Concat(CombineConcatArguments(concatExpressions).ToArray());
+            }
+
+            // CombineConcatArguments removes empty strings, so a concat without entries is an empty string
+            if (functionExpression.NameEquals("concat") && functionExpression.Parameters.Length == 0)
+            {
+                return new JTokenExpression("");
             }
 
             // just return the inner portion if there's only one concat entry

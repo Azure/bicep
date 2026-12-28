@@ -9,13 +9,16 @@ using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.UnitTests.Baselines;
 using Bicep.Core.UnitTests.Utils;
+using Bicep.Core.Utils;
 using Bicep.Decompiler;
 using Bicep.Decompiler.Exceptions;
 using Bicep.IO.Abstraction;
 using Bicep.Testing;
+using Bicep.Testing.Assertions.Json;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Newtonsoft.Json.Linq;
 
 namespace Bicep.Decompiler.IntegrationTests
 {
@@ -237,6 +240,48 @@ namespace Bicep.Decompiler.IntegrationTests
             var (entryPointUri, filesToSave) = await CreateDecompilerWithEmptyAzResourceTypes().Decompile(fileUri, template);
 
             filesToSave[entryPointUri].Should().Contain($"output calculated {type} = {expectedValue}");
+        }
+
+        [TestMethod]
+        [DataRow("format('{0:D3}', variables('n'))", "format('{0:D3}', n)", "007")]
+        [DataRow("format('{0,3}|{0,-3}|', variables('n'))", "format('{0,3}|{0,-3}|', n)", "  7|7  |")]
+        [DataRow("format('{0 }/{1:}/{0,0}', variables('n'), variables('s'))", "'${n}/${s}/${n}'", "7/x/7")]
+        [DataRow("format('{{0}} {0}', variables('n'))", "'{0} ${n}'", "{0} 7")]
+        [DataRow("format('abc', variables('n'))", "format('abc', n)", "abc")]
+        [DataRow("format('{0:D3}-{0}', variables('n'))", "format('{0:D3}-{0}', n)", "007-7")]
+        // a nested format() or concat() returns a string, and a format specifier doesn't change a string
+        [DataRow("format('{0:D3}-{0}', format('{0}', variables('n')))", "format('{0:D3}-{0}', '${n}')", "7-7")]
+        [DataRow("format('{0:D3}-{0}', concat(format('{0}', variables('n'))))", "format('{0:D3}-{0}', '${n}')", "7-7")]
+        [DataRow("format('{0:D3}-{0}', if(true(), format('{0}', variables('n')), 'a'))", "format('{0:D3}-{0}', (true ? '${n}' : 'a'))", "7-7")]
+        [DataRow("format('{0:D3}-{0}', format('{0}', ''))", "format('{0:D3}-{0}', '')", "-")]
+        [DataRow("format('{0:D3}-{0}', concat('a', variables('s')))", "format('{0:D3}-{0}', 'a${s}')", "ax-ax")]
+        public async Task Decompiler_preserves_the_value_of_format_expressions(string expression, string expectedSyntax, string expectedValue)
+        {
+            var template = @"{
+    ""$schema"": ""https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#"",
+    ""contentVersion"": ""1.0.0.0"",
+    ""variables"": {
+        ""n"": 7,
+        ""s"": ""x""
+    },
+    ""resources"": [],
+    ""outputs"": {
+        ""calculated"": {
+            ""type"": ""string"",
+            ""value"": ""[" + expression + @"]""
+        }
+    }
+}";
+
+            var fileUri = new IOUri("file", "", "/path/to/main.bicep");
+            var (entryPointUri, filesToSave) = await CreateDecompilerWithEmptyAzResourceTypes().Decompile(fileUri, template);
+            filesToSave[entryPointUri].Should().Contain($"output calculated string = {expectedSyntax}");
+
+            var result = CompilationHelper.Compile(filesToSave[entryPointUri]);
+            foreach (var templateToEvaluate in new[] { JToken.Parse(template), result.Template })
+            {
+                TemplateEvaluator.Evaluate(templateToEvaluate).ToJToken().Should().HaveValueAtPath("$.outputs.calculated.value", expectedValue);
+            }
         }
 
         [TestMethod]

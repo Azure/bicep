@@ -1,0 +1,70 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "greeting": {
+      "type": "string"
+    },
+    "number": {
+      "type": "int"
+    },
+    "customFormat": {
+      "type": "string"
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "name": "[format('id{0:D3}', parameters('number'))]",
+      "location": "[resourceGroup().location]"
+    },
+    {
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "name": "other",
+      "location": "[resourceGroup().location]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id{0:D3}', parameters('number')))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "formatSpecifier": {
+      "type": "string",
+      "value": "[format('{0}, {1}. Formatted number: {2:N0}', parameters('greeting'), 'User', parameters('number'))]"
+    },
+    "alignment": {
+      "type": "string",
+      "value": "[format('{0,5}|{1,-10:N2}|', parameters('greeting'), parameters('number'))]"
+    },
+    "dollarPrefix": {
+      "type": "string",
+      "value": "[format('${0:N2}', parameters('number'))]"
+    },
+    "nestedInConcat": {
+      "type": "string",
+      "value": "[concat(parameters('greeting'), '-', format('{0:D3}', parameters('number')))]"
+    },
+    "nestedInFormat": {
+      "type": "string",
+      "value": "[format('{0}-{1}', parameters('greeting'), format('{0:D3}', parameters('number')))]"
+    },
+    "formatArguments": {
+      "type": "string",
+      "value": "[format('{0:D3}-{1}', parameters('number'), concat('a', parameters('greeting')))]"
+    },
+    "nonLiteralFormatString": {
+      "type": "string",
+      "value": "[format(parameters('customFormat'), parameters('greeting'))]"
+    },
+    "escapedBraces": {
+      "type": "string",
+      "value": "[format('{{0}} is {0}', parameters('greeting'))]"
+    },
+    "noHoles": {
+      "type": "string",
+      "value": "[format('{{no holes}}')]"
+    }
+  }
+}
