@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+import type { ContainerInsets } from "@vscode-bicep-ui/components";
 import type { ResourceTypeReference } from "./types";
 
 import { defineNotification, defineRequest, useWebviewMessageChannel } from "@vscode-bicep-ui/messaging";
@@ -257,6 +258,7 @@ export interface BicepLayoutNode {
   parentId: string | null;
   width: number;
   height: number;
+  insets?: ContainerInsets;
 }
 
 export interface NodePosition {

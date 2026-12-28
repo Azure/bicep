@@ -2,7 +2,6 @@
 // Licensed under the MIT License.
 
 import type { Point } from "@vscode-bicep-ui/math";
-import type { Padding } from "../atoms";
 import type { GraphLayout, MeasuredGraph } from "../types";
 import type { LayoutPlan } from "./plan-layout";
 
@@ -14,13 +13,12 @@ export async function executeLayout<T>(
   measured: MeasuredGraph<T>,
   layout: GraphLayout<T>,
   signal: AbortSignal,
-  padding: Padding,
   viewportCenter: () => Point,
 ) {
   if (plan.kind === "arrange") {
     const result = await layout(measured, signal);
     signal.throwIfAborted();
-    return result && anchorLayout(measured, result, viewportCenter(), padding);
+    return result && anchorLayout(measured, result, viewportCenter());
   }
 
   const positions = new Map<string, Point>();
@@ -29,7 +27,7 @@ export async function executeLayout<T>(
     const result = await layout(subtree, signal);
     signal.throwIfAborted();
     if (!result) return null;
-    for (const [key, point] of anchorLayout(subtree, result, anchor, padding).positions) {
+    for (const [key, point] of anchorLayout(subtree, result, anchor).positions) {
       positions.set(key, point);
     }
   }

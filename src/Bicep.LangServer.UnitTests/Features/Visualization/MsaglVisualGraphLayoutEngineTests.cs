@@ -177,6 +177,26 @@ public class MsaglVisualGraphLayoutEngineTests
     }
 
     [TestMethod]
+    [DataRow(-1.0)]
+    [DataRow(double.NaN)]
+    [DataRow(double.PositiveInfinity)]
+    public void Layout_WithInvalidInsets_FallsBackToConfiguredPadding(double top)
+    {
+        var graph = new CanonicalGraph(
+            Nodes: [Node("container", hasChildren: true), Node("child", parentId: "container")],
+            Edges: []);
+        var sizes = new Dictionary<string, NodeSize>
+        {
+            ["container"] = new NodeSize(100, 80, new ModulePadding(top, 1, 2, 3)),
+        };
+        var engine = CreateEngine();
+
+        var layout = engine.Layout(graph, sizes, DefaultOptions, CancellationToken.None);
+
+        layout.Should().BeEquivalentTo(engine.Layout(graph, NoSizes, DefaultOptions, CancellationToken.None));
+    }
+
+    [TestMethod]
     public void Layout_ForRepresentativeNestedGraph_PositionsEveryNode()
     {
         var engine = CreateEngine();

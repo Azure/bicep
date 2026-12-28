@@ -10,19 +10,12 @@ import {
   graphBoundsAtom,
   graphCommittedAtom,
   graphVersionAtom,
-  nodePaddingAtom,
   nodePositionsAtom,
   nodesByIdAtom,
   setGraphAtom,
 } from "../atoms";
 
 const padding = { top: 10, right: 10, bottom: 10, left: 10 };
-
-function createGraphStore() {
-  const store = createStore();
-  store.set(nodePaddingAtom, padding);
-  return store;
-}
 
 const graph = {
   nodes: [
@@ -35,7 +28,7 @@ const graph = {
 
 describe("setGraphAtom", () => {
   it("derives containers from parents and edges from the input", () => {
-    const store = createGraphStore();
+    const store = createStore();
     store.set(setGraphAtom, graph);
 
     const { container, a } = store.get(nodesByIdAtom);
@@ -45,7 +38,7 @@ describe("setGraphAtom", () => {
   });
 
   it("keeps a node's state while its parent is unchanged, including when it stops being a container", () => {
-    const store = createGraphStore();
+    const store = createStore();
     store.set(setGraphAtom, graph);
     const before = store.get(nodesByIdAtom);
 
@@ -59,7 +52,7 @@ describe("setGraphAtom", () => {
   });
 
   it("replaces a node whose parent changed", () => {
-    const store = createGraphStore();
+    const store = createStore();
     store.set(setGraphAtom, graph);
     const before = store.get(nodesByIdAtom).a;
 
@@ -71,7 +64,7 @@ describe("setGraphAtom", () => {
 
 describe("target boxes", () => {
   it("centers a leaf on its position at its measured size and encloses a container's children", () => {
-    const store = createGraphStore();
+    const store = createStore();
     store.set(setGraphAtom, graph);
     store.set(nodePositionsAtom, {
       centers: new Map([
@@ -84,7 +77,8 @@ describe("target boxes", () => {
 
     expect(getNodeTargetBox(store, "a")).toBeNull();
 
-    const { a, b } = store.get(nodesByIdAtom);
+    const { container, a, b } = store.get(nodesByIdAtom);
+    store.set(container!.insetsAtom, padding);
     store.set(a!.sizeAtom, { width: 20, height: 10 });
     store.set(b!.sizeAtom, { width: 20, height: 10 });
 
@@ -94,11 +88,12 @@ describe("target boxes", () => {
   });
 
   it("keeps a container whose children are not placed where it would be as a leaf, until one is", () => {
-    const store = createGraphStore();
+    const store = createStore();
     store.set(setGraphAtom, graph);
     store.set(nodePositionsAtom, { centers: new Map([["container", { x: 0, y: 0 }]]), transition: "instant" });
 
     const { container, a, b } = store.get(nodesByIdAtom);
+    store.set(container!.insetsAtom, padding);
     store.set(container!.sizeAtom, { width: 40, height: 20 });
     store.set(a!.sizeAtom, { width: 20, height: 10 });
     store.set(b!.sizeAtom, { width: 20, height: 10 });
@@ -132,7 +127,7 @@ describe("target boxes", () => {
 
 describe("graphCommittedAtom", () => {
   it("is false from setting a graph until the node layer commits it", () => {
-    const store = createGraphStore();
+    const store = createStore();
     expect(store.get(graphCommittedAtom)).toBe(true);
 
     store.set(setGraphAtom, graph);
@@ -143,7 +138,7 @@ describe("graphCommittedAtom", () => {
   });
 
   it("is false again when only node data changes", () => {
-    const store = createGraphStore();
+    const store = createStore();
     store.set(setGraphAtom, graph);
     store.set(committedGraphVersionAtom, store.get(graphVersionAtom));
 

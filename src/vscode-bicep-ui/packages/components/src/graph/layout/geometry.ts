@@ -3,22 +3,21 @@
 
 import type { Point } from "@vscode-bicep-ui/math";
 import type { createStore } from "jotai";
-import type { Padding } from "../atoms";
 import type { IndexedGraph } from "../graph-projection";
 import type { LayoutResult, MeasuredGraph } from "../types";
 
 import { getBoxHeight, getBoxWidth } from "@vscode-bicep-ui/math";
-import { getNodeSizes, getNodeTargetBoxes } from "../atoms";
+import { defaultInsets, getNodeSizes, getNodeTargetBoxes, nodesByIdAtom, sameInsets } from "../atoms";
 
 /** The layout supplies relative centers. A reveal is centered on the old container, not the viewport. */
-export function anchorLayout(graph: MeasuredGraph<unknown>, layout: LayoutResult, anchor: Point, padding: Padding) {
+export function anchorLayout(graph: MeasuredGraph<unknown>, layout: LayoutResult, anchor: Point) {
   const positions = "positions" in layout ? layout.positions : layout;
   const parents = new Set(graph.nodes.map((node) => node.parentId));
-  const parentById = new Map(graph.nodes.map((node) => [node.id, node.parentId]));
-  let left = Infinity,
-    top = Infinity,
-    right = -Infinity,
-    bottom = -Infinity;
+  const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
   const result = new Map<string, Point>();
   for (const { id, width, height, parentId } of graph.nodes) {
     if (parents.has(id)) continue;
@@ -27,12 +26,24 @@ export function anchorLayout(graph: MeasuredGraph<unknown>, layout: LayoutResult
       throw new Error(`Layout did not supply a valid center for '${id}'.`);
     }
     // Each ancestor encloses its children with padding, including the frame being opened.
-    let depth = 0;
-    for (let parent = parentId; parent !== null; parent = parentById.get(parent) ?? null) depth++;
-    left = Math.min(left, point.x - width / 2 - depth * padding.left);
-    right = Math.max(right, point.x + width / 2 + depth * padding.right);
-    top = Math.min(top, point.y - height / 2 - depth * padding.top);
-    bottom = Math.max(bottom, point.y + height / 2 + depth * padding.bottom);
+    let x = point.x - width / 2;
+    let y = point.y - height / 2;
+    let endX = x + width;
+    let endY = y + height;
+    for (let parent = parentId; parent !== null;) {
+      const frame = nodes.get(parent);
+      if (!frame) throw new Error(`Unknown graph parent '${parent}'.`);
+      const insets = frame.insets ?? defaultInsets;
+      x -= insets.left;
+      y -= insets.top;
+      endX += insets.right;
+      endY += insets.bottom;
+      parent = frame.parentId;
+    }
+    left = Math.min(left, x);
+    right = Math.max(right, endX);
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, endY);
     result.set(id, point);
   }
   if ("bounds" in layout) {
@@ -50,17 +61,20 @@ export function anchorLayout(graph: MeasuredGraph<unknown>, layout: LayoutResult
 export function measureGraph<T>(store: ReturnType<typeof createStore>, graph: IndexedGraph<T>): MeasuredGraph<T> {
   const boxes = getNodeTargetBoxes(store);
   const sizes = getNodeSizes(store);
+  const states = store.get(nodesByIdAtom);
   return {
     nodes: [...graph.nodes.values()].map((node) => {
       const box = boxes.get(node.id);
       const size = box ? { width: getBoxWidth(box), height: getBoxHeight(box) } : sizes.get(node.id);
-      return { ...node, width: size?.width ?? 0, height: size?.height ?? 0 };
+      const state = states[node.id];
+      const insets = state && store.get(state.childIdsAtom).length ? store.get(state.insetsAtom) : undefined;
+      return { ...node, width: size?.width ?? 0, height: size?.height ?? 0, insets };
     }),
     edges: [...graph.edges.values()],
   };
 }
 
-/** Container boxes also change on drag. Only measured leaf sizes are intrinsic. */
+/** Container boxes change on drag. Only their insets and the measured leaf sizes are intrinsic. */
 export function hasSameLayoutInputs(left: MeasuredGraph<unknown> | undefined, right: MeasuredGraph<unknown>): boolean {
   if (!left || left.nodes.length !== right.nodes.length || left.edges.length !== right.edges.length) return false;
   const nodes = new Map(left.nodes.map((node) => [node.id, node]));
@@ -71,7 +85,9 @@ export function hasSameLayoutInputs(left: MeasuredGraph<unknown> | undefined, ri
       const previous = nodes.get(node.id);
       return (
         previous?.parentId === node.parentId &&
-        (parents.has(node.id) || (previous.width === node.width && previous.height === node.height))
+        (parents.has(node.id)
+          ? sameInsets(previous.insets, node.insets)
+          : previous.width === node.width && previous.height === node.height)
       );
     }) &&
     right.edges.every((edge) => {

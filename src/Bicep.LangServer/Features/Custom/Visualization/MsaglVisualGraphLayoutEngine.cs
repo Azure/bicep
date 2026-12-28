@@ -104,7 +104,7 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
         {
             var children = childrenByScope.TryGetValue(scope, out var scopedChildren) ? scopedChildren : [];
             var sizeByChild = new Dictionary<string, NodeSize>(children.Count, StringComparer.Ordinal);
-            var subtreeByModule = new Dictionary<string, IReadOnlyDictionary<string, NodeLayout>>(StringComparer.Ordinal);
+            var subtrees = new Dictionary<string, (IReadOnlyDictionary<string, NodeLayout> Positions, ModulePadding Insets)>(StringComparer.Ordinal);
 
             // Lay out module children first so each module can be sized as a single box in this scope's layout.
             foreach (var child in children)
@@ -113,10 +113,11 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
                 {
                     var subtree = this.LayoutScope(child.Id, childrenByScope, edgesByScope, nodeSizes, options, cancelToken);
 
-                    subtreeByModule[child.Id] = subtree.Positions;
+                    var insets = ResolveInsets(nodeSizes.GetValueOrDefault(child.Id)?.Insets, options);
+                    subtrees[child.Id] = (subtree.Positions, insets);
                     sizeByChild[child.Id] = new NodeSize(
-                        subtree.Width + options.ModulePadding.Left + options.ModulePadding.Right,
-                        subtree.Height + options.ModulePadding.Top + options.ModulePadding.Bottom);
+                        subtree.Width + insets.Left + insets.Right,
+                        subtree.Height + insets.Top + insets.Bottom);
                 }
                 else
                 {
@@ -135,12 +136,12 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
                 var childPosition = localPositions[child.Id];
                 positions[child.Id] = childPosition;
 
-                if (subtreeByModule.TryGetValue(child.Id, out var subtree))
+                if (subtrees.TryGetValue(child.Id, out var subtree))
                 {
-                    var offsetX = childPosition.X + options.ModulePadding.Left;
-                    var offsetY = childPosition.Y + options.ModulePadding.Top;
+                    var offsetX = childPosition.X + subtree.Insets.Left;
+                    var offsetY = childPosition.Y + subtree.Insets.Top;
 
-                    foreach (var (innerId, innerPosition) in subtree)
+                    foreach (var (innerId, innerPosition) in subtree.Positions)
                     {
                         positions[innerId] = new NodeLayout(innerPosition.X + offsetX, innerPosition.Y + offsetY);
                     }
@@ -321,6 +322,15 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
             path.Reverse();
 
             return path;
+        }
+
+        private static ModulePadding ResolveInsets(ModulePadding? insets, VisualGraphLayoutOptions options)
+        {
+            static bool IsValid(double value) => double.IsFinite(value) && value >= 0;
+
+            return insets is not null && IsValid(insets.Top) && IsValid(insets.Right) && IsValid(insets.Bottom) && IsValid(insets.Left)
+                ? insets
+                : options.ModulePadding;
         }
 
         private static NodeSize ResolveSize(

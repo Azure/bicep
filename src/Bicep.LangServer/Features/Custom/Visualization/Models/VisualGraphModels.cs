@@ -228,12 +228,13 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization.Models
     }
 
     /// <summary>
-    /// A node's identity and containment, and its client-measured size.
+    /// A node's identity, containment, measured size and optional space around its children.
     /// </summary>
     public record MeasuredGraphNode(
         string Id,
         string Kind,
         string? ParentId,
         double Width,
-        double Height);
+        double Height,
+        ModulePadding? Insets = null);
 }

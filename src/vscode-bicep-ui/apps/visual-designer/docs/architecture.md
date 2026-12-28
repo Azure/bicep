@@ -134,7 +134,7 @@ is laid out and nothing moves; the user opens it when they want to see inside.
 ### Layout contract
 
 The Bicep layout adapter converts the graph library's `MeasuredGraph<BicepNodeData>` into a
-`BicepLayoutGraph` for `graph/layout`. It sends node IDs, kinds, parents, dimensions and edges,
+`BicepLayoutGraph` for `graph/layout`. It sends node IDs, kinds, parents, dimensions, container insets and edges,
 not the renderer's node data. It may omit nodes the webview hides, such as the children of a
 collapsed module. Positions are not sent to the server. The request also carries the `revision` that
 `graph/get` returned with the graph it was rendered from: a hash of the graph's topology (node IDs,
@@ -179,9 +179,9 @@ error and warning counts, excluding nested declarations. The Problems link uses 
 document total. Collapsed resources and modules show the number of immediate graph children
 on the right when known and nonzero. Severity icons and counts stay on the left, with the
 full wording in the card's accessible description.
-Expanded frames use their existing bottom padding.
+Expanded frames place the strip below the child region, preserving the gap below the children.
 
-For an in-flight layout the graph compares measured leaf sizes, containment and edge endpoints, not the identity of
+For an in-flight layout the graph compares measured leaf sizes, container insets, containment and edge endpoints, not the identity of
 the arrays React receives. A status-only refresh can update rendered content without restarting
 a pending request. Dragging a sibling does not cancel the layout of an opening container.
 
@@ -219,6 +219,24 @@ the collapse state it was recorded in. Like a drag, folding is ignored while a s
 in flight.
 
 ### Positions and drawing
+
+An expanded node renders `NodeRenderProps.children` once in normal flow. This is a placeholder,
+not the child nodes: those remain siblings in the graph layer. Before placement a 1px probe
+lets Graph measure the surrounding insets without knowing the child positions. On first
+expansion a hidden frame supplies the measurements while the card waits for layout. The server
+uses the insets to lay out all levels in one request.
+
+Once placed, the drawn child bounds size the placeholder. CSS sizes the frame around it, not
+the other way around. The same insets let Graph compute the enclosing box for ancestor frames,
+edges and hit testing without reading the DOM during a drag. Renderers should keep the insets
+independent of the placeholder size: avoid percentage padding, transforms and size constraints
+on the region. The designer uses inline-size containment on the header and footer so a long
+label cannot widen the frame. Renderers that omit the placeholder retain explicit frame sizing.
+
+The first measurement runs before layout is submitted. During animation and drag, equal changes
+to the frame and region sizes need no layout reads. When their difference changes, observers
+queue measurements together for the next frame, outside resize delivery and before the graph's
+batched style writes.
 
 The graph owns one map of node **centers**, including those of nodes hidden in a collapsed module.
 Expanded frames follow their children. When a frame collapses or loses its last child, the resulting

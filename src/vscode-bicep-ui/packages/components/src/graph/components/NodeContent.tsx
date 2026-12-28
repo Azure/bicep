@@ -14,8 +14,14 @@ export const NodeRenderer = createContext<(props: NodeRenderProps<unknown>) => R
   throw new Error("Graph requires a graph provider.");
 });
 
-export function NodeContent(props: { id: string; kind: NodeKind; data: unknown }) {
+export function NodeContent(props: { id: string; kind: NodeKind; data: unknown; children?: ReactNode }) {
   const renderNode = useContext(NodeRenderer);
   const selected = useGraphValue(useMemo(() => atom((get) => get(selectedIdsAtom).has(props.id)), [props.id]));
-  return renderNode({ id: props.id, data: props.data, isContainer: props.kind === "compound", selected });
+  return renderNode({
+    id: props.id,
+    data: props.data,
+    isContainer: props.kind === "compound",
+    selected,
+    children: props.children,
+  });
 }

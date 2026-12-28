@@ -119,6 +119,34 @@ namespace Bicep.LangServer.IntegrationTests
         }
 
         [TestMethod]
+        public async Task VisualGraphLayout_WithNestedInsets_UsesEachContainersMeasurements()
+        {
+            using var helper = await StartServerAndOpenAsync();
+            var (_, revision) = await MeasureGraph(helper);
+            var measured = new MeasuredGraph(
+                Nodes:
+                [
+                    new MeasuredGraphNode("mod", GraphNodeKind.Module, null, 180, 72, new ModulePadding(11, 12, 13, 14)),
+                    new MeasuredGraphNode("vnet", GraphNodeKind.Resource, "mod", 180, 72, new ModulePadding(5.5, 0, 7, 8)),
+                    new MeasuredGraphNode("subnet", GraphNodeKind.Resource, "vnet", 100, 60),
+                ],
+                Edges: []);
+
+            var result = await helper.Helper.Client.SendRequest(
+                new VisualGraphLayoutParams(new TextDocumentIdentifier(helper.MainUri), measured, Options: null, revision),
+                default);
+
+            result.Status.Should().Be(VisualGraphLayoutStatus.Ok);
+            result.Positions.Should().BeEquivalentTo<NodePosition>(
+            [
+                new NodePosition("mod", 0, 0),
+                new NodePosition("vnet", 14, 11),
+                new NodePosition("subnet", 14 + 8, 11 + 5.5),
+            ]);
+            result.Bounds.Should().Be(new GraphBounds(100 + 8 + 14 + 12, 60 + 5.5 + 7 + 11 + 13));
+        }
+
+        [TestMethod]
         public async Task VisualGraphLayout_ForGraphRenderedWithHiddenModuleChildren_LaysOutTheRenderedGraph()
         {
             using var helper = await StartServerAndOpenAsync();

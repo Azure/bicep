@@ -59,10 +59,12 @@ export function getGraphRevision({ nodes, edges }: Graph): string {
 
 type LayoutNode = BicepLayoutGraph["nodes"][number];
 
+// Match VisualGraphLayoutOptions.Default.LayerSeparation in the language server.
+const LAYER_SEPARATION = 50;
+
 /** Stack each scope's children vertically, sizing containers from their children. */
 function buildFakeLayout(nodes: LayoutNode[]): { positions: NodePosition[]; bounds: GraphBounds } {
   const nodesByParent = new Map<string | null, LayoutNode[]>();
-  const positions: NodePosition[] = [];
 
   for (const node of nodes) {
     const siblings = nodesByParent.get(node.parentId) ?? [];
@@ -74,32 +76,39 @@ function buildFakeLayout(nodes: LayoutNode[]): { positions: NodePosition[]; boun
     siblings.sort((a, b) => a.id.localeCompare(b.id));
   }
 
-  function layoutScope(parentId: string | null, offsetX: number, offsetY: number): { width: number; height: number } {
+  function layoutScope(parentId: string | null): { positions: NodePosition[]; bounds: GraphBounds } {
     const siblings = nodesByParent.get(parentId) ?? [];
-    let maxWidth = 0;
-    let cursorY = 0;
-
-    for (const node of siblings) {
-      positions.push({ nodeId: node.id, x: offsetX, y: offsetY + cursorY });
-
-      let { width, height } = node;
-
-      if (nodesByParent.has(node.id)) {
-        const childBounds = layoutScope(node.id, offsetX + 40, offsetY + cursorY + 50);
-        width = childBounds.width + 80;
-        height = childBounds.height + 90;
+    const layers = siblings.map((node) => {
+      if (!nodesByParent.has(node.id)) {
+        return { id: node.id, width: node.width, height: node.height, children: [] };
       }
+      if (!node.insets) throw new Error(`Missing measured insets for container '${node.id}'.`);
+      const { left, top, right, bottom } = node.insets;
+      const { positions, bounds } = layoutScope(node.id);
+      return {
+        id: node.id,
+        width: bounds.width + left + right,
+        height: bounds.height + top + bottom,
+        children: positions.map(({ nodeId, x, y }) => ({ nodeId, x: x + left, y: y + top })),
+      };
+    });
 
-      maxWidth = Math.max(maxWidth, width);
-      cursorY += height + 80;
+    const width = Math.max(0, ...layers.map((layer) => layer.width));
+    const positions: NodePosition[] = [];
+    let height = 0;
+    for (const layer of layers) {
+      if (positions.length) height += LAYER_SEPARATION;
+      const x = (width - layer.width) / 2;
+      positions.push({ nodeId: layer.id, x, y: height });
+      for (const child of layer.children) {
+        positions.push({ nodeId: child.nodeId, x: x + child.x, y: height + child.y });
+      }
+      height += layer.height;
     }
-
-    return { width: maxWidth, height: Math.max(cursorY - 80, 0) };
+    return { positions, bounds: { width, height } };
   }
 
-  const root = layoutScope(null, 0, 0);
-
-  return { positions, bounds: { width: root.width, height: root.height } };
+  return layoutScope(null);
 }
 
 /** Like the language server, refuse a stale revision and otherwise lay out the measured graph as sent. */

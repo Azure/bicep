@@ -145,10 +145,7 @@ test.describe("Zoomed diagnostics", () => {
     const card = page.locator('[data-node-id="brokenStorage_renamed"] [data-selected]');
     await expect(card).toHaveAccessibleDescription("1 error");
     const dimensions = () =>
-      card.evaluate((element) => {
-        const style = getComputedStyle(element);
-        return [parseFloat(style.width), parseFloat(style.height) - parseFloat(style.paddingBottom)];
-      });
+      card.locator(":scope > :first-child").evaluate((body) => [body.clientWidth, body.clientHeight]);
     const before = await dimensions();
     expect(before[0]).toBeGreaterThan(220);
     await page.getByRole("button", { name: "Toggle error" }).click();

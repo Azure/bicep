@@ -25,6 +25,9 @@ const $BaseNode = styled(motion.div)<{ $isExiting: boolean }>`
   display: flex;
   position: absolute;
   box-sizing: border-box;
+  &[data-node-kind="compound"] {
+    width: max-content;
+  }
   /* The canvas or tool decides the cursor. */
   cursor: inherit;
   transform-origin: 0 0;

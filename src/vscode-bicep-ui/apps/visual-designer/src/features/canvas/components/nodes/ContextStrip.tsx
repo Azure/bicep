@@ -6,20 +6,18 @@ import type { BicepNodeData } from "@/core";
 import { Codicon } from "@vscode-bicep-ui/components";
 import { styled } from "styled-components";
 
-export const CONTEXT_STRIP_HEIGHT = 26;
-
 type Context = NonNullable<BicepNodeData["context"]>;
 
 const $Strip = styled.div`
-  position: absolute;
-  inset: auto 0 0;
-  height: ${CONTEXT_STRIP_HEIGHT}px;
+  flex: none;
+  min-height: 26px;
+  contain: inline-size;
   box-sizing: border-box;
   border-top: 1px solid ${({ theme }) => theme.node.border};
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 12px;
+  padding: 0 var(--strip-inset, 12px);
   overflow: hidden;
   white-space: nowrap;
   font-size: 12px;

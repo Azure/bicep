@@ -113,4 +113,76 @@ test.describe("Resource containers", () => {
     expect(edge).toBeGreaterThan(await zIndex('[data-node-id="blobService"]'));
     expect(edge).toBeLessThan(await zIndex('[data-node-id="uploads"]'));
   });
+
+  test("keeps the gap below children as a nested frame's footer grows and shrinks", async ({ page }) => {
+    await openVisualDesigner(page, { motionPolicy: "reduce" });
+    await loadSampleGraph(page, "nestedResourceContainers");
+    const frame = page.getByRole("group", { name: "blobService", exact: true });
+    const footer = frame.getByText("1", { exact: true }).first().locator("..");
+    const child = page.getByRole("group", { name: "logs", exact: true });
+    const outer = page.getByRole("group", { name: "storage", exact: true });
+    const height = () => outer.evaluate((element) => element.clientHeight);
+    const checkGap = async () => {
+      const childBox = await child.boundingBox();
+      const stripBox = await footer.boundingBox();
+      if (!childBox || !stripBox) throw new Error("Expected the nested child and footer.");
+      const scale = stripBox.width / (await footer.evaluate((element) => element.clientWidth));
+      const gap = stripBox.y - (childBox.y + childBox.height);
+      expect(gap / scale).toBeCloseTo(24, 0);
+      expect((childBox.x - stripBox.x) / scale).toBeCloseTo(32, 0);
+      const outerBox = await outer.boundingBox();
+      const frameBox = await frame.boundingBox();
+      if (!outerBox || !frameBox) throw new Error("Expected both nested frames.");
+      const gapWithoutFooter = outerBox.y + outerBox.height - (frameBox.y + frameBox.height);
+      expect(gapWithoutFooter).toBeGreaterThan(gap);
+      const diagnostic = await footer.getByText("1", { exact: true }).first().boundingBox();
+      if (!diagnostic) throw new Error("Expected the frame's diagnostic indicator.");
+      expect((diagnostic.x - stripBox.x) / scale).toBeCloseTo(20, 0);
+    };
+    await waitForStableNodePosition(page, "logs");
+    const before = await height();
+    const original = await child.boundingBox();
+    await checkGap();
+    const initialHeight = await footer.evaluate((element) => parseFloat(getComputedStyle(element).height));
+    for (const growth of [26, 220]) {
+      const style = await page.addStyleTag({
+        content: `[data-node-id="blobService"] [data-selected] > :last-child { min-height: ${initialHeight + growth}px; }`,
+      });
+      await expect.poll(height).toBe(before + growth);
+      await checkGap();
+      expect(await child.boundingBox()).toEqual(original);
+      await style.evaluate((element) => element.parentNode?.removeChild(element));
+      await expect.poll(height).toBe(before);
+      await checkGap();
+    }
+  });
+
+  test("intrinsic regions match the child bounds through nested frames and local CSS zoom", async ({ page }) => {
+    await openVisualDesigner(page, { motionPolicy: "reduce" });
+    await loadSampleGraph(page, "nestedResourceContainers");
+    await waitForStableNodePosition(page, "logs");
+    const node = (id: string) => page.locator(`[data-node-id="${id}"]`);
+    const checkRegion = async (parent: string, first: string, last: string) => {
+      const frame = node(parent);
+      await expect
+        .poll(async () => {
+          const region = await frame.getByTestId("graph-child-region").boundingBox();
+          const left = await node(first).boundingBox();
+          const right = await node(last).boundingBox();
+          if (!region || !left || !right) throw new Error("Expected a measured child region and both endpoints.");
+          return Math.max(
+            Math.abs(region.x - left.x),
+            Math.abs(region.y - left.y),
+            Math.abs(region.x + region.width - (right.x + right.width)),
+            Math.abs(region.y + region.height - (right.y + right.height)),
+          );
+        })
+        .toBeLessThan(1);
+    };
+    await checkRegion("blobService", "logs", "uploads");
+    await checkRegion("storage", "blobService", "blobService");
+    await page.addStyleTag({ content: '[data-node-kind="compound"] [data-selected] { zoom: 1.25; }' });
+    await checkRegion("blobService", "logs", "uploads");
+    await checkRegion("storage", "blobService", "blobService");
+  });
 });

@@ -60,7 +60,10 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
                 return new VisualGraphLayoutResult(VisualGraphLayoutStatus.LayoutFailed, [], null);
             }
 
-            var nodeSizes = request.Graph.Nodes.ToDictionary(node => node.Id, node => new NodeSize(node.Width, node.Height), StringComparer.Ordinal);
+            var nodeSizes = request.Graph.Nodes.ToDictionary(
+                node => node.Id,
+                node => new NodeSize(node.Width, node.Height, node.Insets),
+                StringComparer.Ordinal);
             var options = request.Options ?? VisualGraphLayoutOptions.Default;
 
             // Offload the CPU-bound MSAGL layout so a pathological graph cannot block the request dispatch

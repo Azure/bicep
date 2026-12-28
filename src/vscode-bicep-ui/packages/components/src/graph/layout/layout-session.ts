@@ -14,7 +14,6 @@ import {
   getNodeTargetBox,
   graphCommittedAtom,
   layoutReadyAtom,
-  nodePaddingAtom,
   nodePositionsAtom,
   setGraphAtom,
 } from "../atoms";
@@ -179,14 +178,7 @@ export class LayoutSession<T> {
     const { store } = this;
     let outcome: ResetOutcome = "cancelled";
     try {
-      const layout = await executeLayout(
-        plan,
-        measured,
-        this.options.layout,
-        signal,
-        store.get(nodePaddingAtom),
-        this.viewportCenter,
-      );
+      const layout = await executeLayout(plan, measured, this.options.layout, signal, this.viewportCenter);
       if (signal.aborted) return;
       if (!layout) {
         this.revealUnplaced();
