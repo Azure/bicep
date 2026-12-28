@@ -10,12 +10,8 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc && vite build",
+    "build": "tsc",
     "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
     "lint:fix": "eslint . --fix"
-  },
-  "devDependencies": {
-    "vite": "^8.3.0",
-    "vite-plugin-dts": "^5.1.0"
   }
 }
