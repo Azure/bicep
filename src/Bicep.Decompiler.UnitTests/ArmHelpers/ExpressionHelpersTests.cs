@@ -68,6 +68,23 @@ namespace Bicep.Core.IntegrationTests.ArmHelpers
         }
 
         [TestMethod]
+        public void NormalizeNameExpression_visits_nested_expressions_once()
+        {
+            // visiting the arguments twice on every level would take 2^50 visits
+            var nested = "parameters('abc')";
+            for (var i = 0; i < 50; i++)
+            {
+                nested = $"length(format('{{0}}', {nested}))";
+            }
+
+            var inputExpression = ExpressionHelpers.ParseExpression($"[format('id{{0}}', {nested})]");
+            var outputExpression = ExpressionHelpers.NormalizeNameExpression(inputExpression);
+            var output = ExpressionSerializer.SerializeExpression(outputExpression);
+
+            output.Should().Be($"[concat('id', {nested})]");
+        }
+
+        [TestMethod]
         [DataRow("[resourceId('Microsoft.Sql/servers', variables('dbServerName'))]", "Microsoft.Sql/servers", "[variables('dbServerName')]")]
         [DataRow("[resourceId('Microsoft.Sql/servers/databases', variables('dbServerName'), variables('dbName'))]", "Microsoft.Sql/servers/databases", "[concat(variables('dbServerName'), '/', variables('dbName'))]")]
         [DataRow("[concat('Microsoft.Sql/servers/', variables('dbServerName'), '/databases/', variables('dbName'))]", "Microsoft.Sql/servers/databases", "[concat(variables('dbServerName'), '/', variables('dbName'))]")]

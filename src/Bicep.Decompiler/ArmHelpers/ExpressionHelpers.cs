@@ -172,39 +172,44 @@ namespace Bicep.Decompiler.ArmHelpers
         /// Flattens the string operations in a resource name, including nested ones, so that different ways to write the same name can be compared.
         /// </summary>
         public static LanguageExpression NormalizeNameExpression(LanguageExpression nameExpression)
-            => NormalizeNameExpression(nameExpression, isText: true);
+            => NormalizeNameExpressionCore(nameExpression).AsText;
 
-        // isText: the expression is only used as text, so format('{0}', x) and x are the same
-        private static LanguageExpression NormalizeNameExpression(LanguageExpression expression, bool isText)
+        // AsText: the expression is only used as text, so format('{0}', x) and x are the same
+        // AsValue: the expression is used by a function which can tell them apart
+        // Both are returned together, so that every nested expression is only visited once.
+        private static (LanguageExpression AsText, LanguageExpression AsValue) NormalizeNameExpressionCore(LanguageExpression expression)
         {
             if (expression is not FunctionExpression function)
             {
-                return expression;
+                return (expression, expression);
             }
 
-            LanguageExpression NormalizeArguments(bool areText)
-                => new FunctionExpression(
-                    function.Function,
-                    [.. function.Parameters.Select(x => NormalizeNameExpression(x, areText))],
-                    [.. function.Properties.Select(x => NormalizeNameExpression(x, isText: false))]);
+            var parameters = function.Parameters.Select(NormalizeNameExpressionCore).ToArray();
+            var properties = function.Properties.Select(x => NormalizeNameExpressionCore(x).AsValue).ToArray();
+            var withTextParameters = new FunctionExpression(function.Function, [.. parameters.Select(x => x.AsText)], properties);
+            var withValueParameters = new FunctionExpression(function.Function, [.. parameters.Select(x => x.AsValue)], properties);
 
             // A 'format' function which can't be converted can have a format specifier, which changes an integer, but not a string.
             if (function.Properties.Length > 0 ||
                 !(function.NameEquals("concat") || TryConvertFormatToConcat(function) is not null))
             {
+                if (StringFunctions.Contains(function.Function))
+                {
+                    return (withTextParameters, withTextParameters);
+                }
+
                 // an 'if' function returns one of its arguments as it is
-                return NormalizeArguments(areText: StringFunctions.Contains(function.Function) || (isText && function.NameEquals("if")));
+                return (function.NameEquals("if") ? withTextParameters : withValueParameters, withValueParameters);
             }
 
             // Other functions can tell format('{0}', x) from x, and format('{0}{1}', x, y) from concat(x, y), because x and y can be integers or arrays.
             // Below them, only flatten an expression if the result is always a string.
-            var flattened = FlattenStringOperations(NormalizeArguments(areText: true));
-            return isText ||
-                flattened is not FunctionExpression result ||
+            var flattened = FlattenStringOperations(withTextParameters);
+            var isAlwaysString = flattened is not FunctionExpression result ||
                 result.NameEquals("format") ||
-                (result.NameEquals("concat") && result.Parameters.Any(x => x is JTokenExpression))
-                ? flattened
-                : NormalizeArguments(areText: false);
+                (result.NameEquals("concat") && result.Parameters.Any(x => x is JTokenExpression));
+
+            return (flattened, isAlwaysString ? flattened : withValueParameters);
         }
 
         private static LanguageExpression FormatNameExpression(IEnumerable<LanguageExpression> nameSegments)
