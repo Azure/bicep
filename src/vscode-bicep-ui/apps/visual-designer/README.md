@@ -272,7 +272,7 @@ import { Graph } from "@vscode-bicep-ui/components";
   edges={[{ id: "uses", sourceId: "app", targetId: "db" }]}
   renderNode={({ data }) => <div>{data}</div>}
   layout={({ nodes }) => new Map(nodes.map(({ id }, i) => [id, { x: i * 240, y: 0 }]))}
-/>
+/>;
 ```
 
 The library measures the rendered nodes, calls the layout function with the measured graph

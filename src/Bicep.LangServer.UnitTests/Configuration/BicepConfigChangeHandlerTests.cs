@@ -3,9 +3,9 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Abstractions.TestingHelpers;
-using Bicep.Core.AzureApi;
 using Bicep.Core;
 using Bicep.Core.Analyzers.Linter;
+using Bicep.Core.AzureApi;
 using Bicep.Core.Configuration;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.UnitTests;

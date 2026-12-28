@@ -312,26 +312,26 @@ Text fields and the source editor retain their native undo behavior. See the
 
 ### Client implementation
 
-| Module                                                                      | Responsibility                                                              |
-| --------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| [graph-model.ts](../src/core/graph-model.ts)                                | Indexed client graph and render comparison                                  |
-| [use-bicep-layout.ts](../src/core/hooks/use-bicep-layout.ts)                | Layout requests, stale replies, and conversion to leaf centers and bounds   |
-| [graph-projection.ts](../../../packages/components/src/graph/graph-projection.ts)                 | Validates containment and projects visible nodes and edges                  |
-| [GraphRenderer.tsx](../../../packages/components/src/graph/components/GraphRenderer.tsx)          | Draws edges, nodes and custom children in the same graph coordinate system  |
-| [positions.ts](../../../packages/components/src/graph/positions.ts)                               | The pure rules for moving nodes and their hidden descendants                |
-| [atoms/graph.ts](../src/core/atoms/graph.ts)                                | Derives `graphDataAtom` from `sourceGraphAtom`, collapse choices and drops  |
-| [undo-history.ts](../src/core/undo-history.ts)                              | Pure undo/redo stacks of layout and source steps                            |
-| [source-graph-coordinator.ts](../src/core/source-graph-coordinator.ts)      | Document update coalescing and mutation serialization                       |
-| [GraphActionsProvider.tsx](../src/core/components/GraphActionsProvider.tsx) | Composes the hooks below and provides `useGraphActions`                     |
-| [use-graph-sync.ts](../src/core/hooks/use-graph-sync.ts)                    | Reconciles source declarations and document metadata                        |
-| [use-graph-layout.ts](../../../packages/components/src/graph/layout/use-graph-layout.ts)          | Connects React measurement and resize notifications to the layout session   |
-| [plan-layout.ts](../../../packages/components/src/graph/layout/plan-layout.ts)                    | Decides whether to preserve positions, arrange the graph or reveal subtrees |
-| [execute-layout.ts](../../../packages/components/src/graph/layout/execute-layout.ts)              | Runs the chosen layout algorithm for the requested scope                    |
-| [layout-session.ts](../../../packages/components/src/graph/layout/layout-session.ts)              | Owns pending requests, cancellation, position changes and camera framing    |
-| [use-node-drag.ts](../../../packages/components/src/graph/hooks/use-node-drag.ts)                 | Moving nodes and reporting a single change per drag                         |
-| [use-module-collapse.ts](../src/core/hooks/use-module-collapse.ts)          | Collapse, expand, and restoring a remote module the user expands            |
-| [use-resource-creation.ts](../src/core/hooks/use-resource-creation.ts)      | Placeholder, extension insertion, and creation history step                 |
-| [use-undo-redo.ts](../src/core/hooks/use-undo-redo.ts)                      | Undo/redo of layout and resource-creation steps                             |
+| Module                                                                                   | Responsibility                                                              |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| [graph-model.ts](../src/core/graph-model.ts)                                             | Indexed client graph and render comparison                                  |
+| [use-bicep-layout.ts](../src/core/hooks/use-bicep-layout.ts)                             | Layout requests, stale replies, and conversion to leaf centers and bounds   |
+| [graph-projection.ts](../../../packages/components/src/graph/graph-projection.ts)        | Validates containment and projects visible nodes and edges                  |
+| [GraphRenderer.tsx](../../../packages/components/src/graph/components/GraphRenderer.tsx) | Draws edges, nodes and custom children in the same graph coordinate system  |
+| [positions.ts](../../../packages/components/src/graph/positions.ts)                      | The pure rules for moving nodes and their hidden descendants                |
+| [atoms/graph.ts](../src/core/atoms/graph.ts)                                             | Derives `graphDataAtom` from `sourceGraphAtom`, collapse choices and drops  |
+| [undo-history.ts](../src/core/undo-history.ts)                                           | Pure undo/redo stacks of layout and source steps                            |
+| [source-graph-coordinator.ts](../src/core/source-graph-coordinator.ts)                   | Document update coalescing and mutation serialization                       |
+| [GraphActionsProvider.tsx](../src/core/components/GraphActionsProvider.tsx)              | Composes the hooks below and provides `useGraphActions`                     |
+| [use-graph-sync.ts](../src/core/hooks/use-graph-sync.ts)                                 | Reconciles source declarations and document metadata                        |
+| [use-graph-layout.ts](../../../packages/components/src/graph/layout/use-graph-layout.ts) | Connects React measurement and resize notifications to the layout session   |
+| [plan-layout.ts](../../../packages/components/src/graph/layout/plan-layout.ts)           | Decides whether to preserve positions, arrange the graph or reveal subtrees |
+| [execute-layout.ts](../../../packages/components/src/graph/layout/execute-layout.ts)     | Runs the chosen layout algorithm for the requested scope                    |
+| [layout-session.ts](../../../packages/components/src/graph/layout/layout-session.ts)     | Owns pending requests, cancellation, position changes and camera framing    |
+| [use-node-drag.ts](../../../packages/components/src/graph/hooks/use-node-drag.ts)        | Moving nodes and reporting a single change per drag                         |
+| [use-module-collapse.ts](../src/core/hooks/use-module-collapse.ts)                       | Collapse, expand, and restoring a remote module the user expands            |
+| [use-resource-creation.ts](../src/core/hooks/use-resource-creation.ts)                   | Placeholder, extension insertion, and creation history step                 |
+| [use-undo-redo.ts](../src/core/hooks/use-undo-redo.ts)                                   | Undo/redo of layout and resource-creation steps                             |
 
 The source graph coordinator serializes source changes. The graph independently schedules layout:
 
@@ -568,7 +568,7 @@ CSS variable on `<html>`. [atoms.ts](../src/ui/theme/atoms.ts) observes both and
 | --------------- | -------------------------------------------------------------------------------------------- |
 | Core            | Client graph, pending resources, initial drop positions, undo history, document sync         |
 | Core view       | Focus, selection, collapse choices and restoration progress                                  |
-| `Graph`     | Visibility, node centers (including hidden nodes), layout, camera, animation and paint order |
+| `Graph`         | Visibility, node centers (including hidden nodes), layout, camera, animation and paint order |
 | Canvas          | The rendered surface and its drop target                                                     |
 | Dock            | Select/Hand navigation modes, creation tools, and palette launcher                           |
 | Palette         | Catalog, search, browsing view, recent types, drag state, and preview                        |
