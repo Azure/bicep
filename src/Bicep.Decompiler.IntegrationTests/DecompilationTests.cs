@@ -291,6 +291,68 @@ namespace Bicep.Decompiler.IntegrationTests
         }
 
         [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task Decompiler_keeps_references_to_resources_with_similar_formatted_names_apart(bool includeSecondResource)
+        {
+            // the names are 'id7' and 'id007', because a format specifier changes an integer, but not a string
+            const string firstName = "format('id{0:D3}', format('{0}', parameters('n')))";
+            const string secondName = "format('id{0:D3}', parameters('n'))";
+
+            var template = JObject.Parse($$"""
+                {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "contentVersion": "1.0.0.0",
+                  "parameters": {
+                    "n": {
+                      "type": "int",
+                      "defaultValue": 7
+                    }
+                  },
+                  "resources": [
+                    {
+                      "type": "Microsoft.Foo/foos",
+                      "apiVersion": "2020-01-01",
+                      "name": "[{{firstName}}]"
+                    },
+                    {
+                      "type": "Microsoft.Foo/foos",
+                      "apiVersion": "2020-01-01",
+                      "name": "[{{secondName}}]"
+                    }
+                  ],
+                  "outputs": {
+                    "firstId": {
+                      "type": "string",
+                      "value": "[resourceId('Microsoft.Foo/foos', {{firstName}})]"
+                    },
+                    "secondId": {
+                      "type": "string",
+                      "value": "[resourceId('Microsoft.Foo/foos', {{secondName}})]"
+                    }
+                  }
+                }
+                """);
+
+            if (!includeSecondResource)
+            {
+                template["resources"]![1]!.Remove();
+            }
+
+            var fileUri = new IOUri("file", "", "/path/to/main.bicep");
+            var (entryPointUri, filesToSave) = await CreateDecompilerWithEmptyAzResourceTypes().Decompile(fileUri, template.ToString());
+
+            var result = CompilationHelper.Compile(filesToSave[entryPointUri]);
+            result.Should().NotHaveAnyCompilationBlockingDiagnostics();
+            foreach (var templateToEvaluate in new[] { template, result.Template })
+            {
+                var evaluated = TemplateEvaluator.Evaluate(templateToEvaluate).ToJToken();
+                evaluated.SelectToken("$.outputs.firstId.value")!.ToString().Should().EndWith("/Microsoft.Foo/foos/id7");
+                evaluated.SelectToken("$.outputs.secondId.value")!.ToString().Should().EndWith("/Microsoft.Foo/foos/id007");
+            }
+        }
+
+        [TestMethod]
         public async Task Decompiler_should_not_interpret_numbers_with_locale_settings()
         {
             // https://github.com/Azure/bicep/issues/7615

@@ -164,6 +164,39 @@ namespace Bicep.Decompiler.ArmHelpers
             return functionExpression;
         }
 
+        /// <summary>
+        /// Flattens the string operations in a resource name, including nested ones, so that different ways to write the same name can be compared.
+        /// </summary>
+        public static LanguageExpression NormalizeNameExpression(LanguageExpression nameExpression)
+            => NormalizeNameExpression(nameExpression, keepStringConversion: false);
+
+        private static LanguageExpression NormalizeNameExpression(LanguageExpression expression, bool keepStringConversion)
+        {
+            if (expression is not FunctionExpression function)
+            {
+                return expression;
+            }
+
+            var returnsString = function.IsNamed("format") || function.IsNamed("concat");
+
+            var flattened = FlattenStringOperations(new FunctionExpression(
+                function.Function,
+                [.. function.Parameters.Select((x, i) => NormalizeNameExpression(x, returnsString ? HasFormatSpecifier(function, i - 1) : keepStringConversion))],
+                [.. function.Properties.Select(x => NormalizeNameExpression(x, keepStringConversion: false))]));
+
+            // Flattening simplifies format('{0}', x) to x, which isn't always a string.
+            // Keep the conversion if a format specifier uses the result: '{0:D3}' changes an integer, but not a string, so the names are different.
+            return keepStringConversion && returnsString && flattened is FunctionExpression result && !result.IsNamed("format") && !result.IsNamed("concat")
+                ? new FunctionExpression("format", [new JTokenExpression("{0}"), result], [])
+                : flattened;
+        }
+
+        private static bool HasFormatSpecifier(FunctionExpression expression, int argumentIndex)
+            => argumentIndex >= 0 &&
+                expression.IsNamed("format") &&
+                (expression.Parameters[0] is not JTokenExpression { Value: var formatString } ||
+                    Regex.IsMatch(formatString.ToString(), $"(?<!{{)(?:{{{{)*{{0*{argumentIndex} *(?:,[^:}}]*)?:[^}}]"));
+
         private static LanguageExpression FormatNameExpression(IEnumerable<LanguageExpression> nameSegments)
         {
             var pathSegments = nameSegments
