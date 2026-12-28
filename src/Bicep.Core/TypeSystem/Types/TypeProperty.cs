@@ -1,6 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using System.Collections.Immutable;
+
 namespace Bicep.Core.TypeSystem.Types
 {
     public record TypeProperty(
@@ -8,6 +10,12 @@ namespace Bicep.Core.TypeSystem.Types
         TypePropertyFlags Flags = TypePropertyFlags.None,
         string? Description = null)
     {
+        /// <summary>
+        /// Where the property was declared. Empty unless the property comes from a user-defined type, and may contain multiple
+        /// declarations if the property was combined from multiple types. This has no bearing on assignability.
+        /// </summary>
+        public ImmutableArray<TypePropertyDeclaration> Declarations { get; init; } = [];
+
         public TType WithoutFlags<TType>(TypePropertyFlags flagsToRemove) where TType : TypeProperty
             => (TType)this with { Flags = Flags & ~flagsToRemove };
 

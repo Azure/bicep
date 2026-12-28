@@ -117,6 +117,40 @@ public class TypeHelperTests
     }
 
     [TestMethod]
+    public void Collapsed_objects_keep_the_declarations_of_their_properties()
+    {
+        var file = BicepTestConstants.DummyBicepFile;
+        TypePropertyDeclaration catName = new(file, SyntaxFactory.CreateIdentifier("name"));
+        TypePropertyDeclaration catLives = new(file, SyntaxFactory.CreateIdentifier("lives"));
+        TypePropertyDeclaration catAsterisk = new(file, SyntaxFactory.AsteriskToken);
+        TypePropertyDeclaration dogName = new(file, SyntaxFactory.CreateIdentifier("name"));
+        TypePropertyDeclaration dogAsterisk = new(file, SyntaxFactory.AsteriskToken);
+
+        ObjectType cat = new("cat", default,
+            [
+                new("name", LanguageConstants.String, TypePropertyFlags.Required) { Declarations = [catName] },
+                new("lives", LanguageConstants.Int, TypePropertyFlags.Required) { Declarations = [catLives] },
+            ],
+            new(LanguageConstants.Int) { Declarations = [catAsterisk] });
+        ObjectType dog = new("dog", default,
+            [new("name", LanguageConstants.String, TypePropertyFlags.Required) { Declarations = [dogName] }],
+            new(LanguageConstants.String) { Declarations = [dogAsterisk] });
+        // Shares a declaration with 'cat', which shouldn't be repeated.
+        ObjectType kitten = new("kitten", default, [new("name", LanguageConstants.String) { Declarations = [catName] }]);
+
+        var collapsed = TypeHelper.TryCollapseTypes([cat, dog, kitten]).Should().BeOfType<ObjectType>().Subject;
+
+        // The order isn't guaranteed. Compare by value because distinct declarations may otherwise look equivalent.
+        static void AssertDeclarations(TypeProperty property, params TypePropertyDeclaration[] expected)
+            => property.Declarations.Should().BeEquivalentTo(expected, options => options.ComparingByValue<TypePropertyDeclaration>());
+
+        AssertDeclarations(collapsed.Properties["name"], catName, dogName);
+        // 'dog' may also supply 'lives', through its additional properties.
+        AssertDeclarations(collapsed.Properties["lives"], catLives, dogAsterisk);
+        AssertDeclarations(collapsed.AdditionalProperties!, catAsterisk, dogAsterisk);
+    }
+
+    [TestMethod]
     [DynamicData(nameof(GetPrimitiveCollapsePositiveTestCases))]
     public void Primitive_collapse_preserves_and_fuses_refinements(TypeSymbol expected, params TypeSymbol[] toCollapse)
     {

@@ -116,12 +116,9 @@ namespace Bicep.LanguageServer.Features.Language.Hover
                 return null;
             }
 
-            var description = model.GetTypeInfo(access.BaseExpression) is ObjectType objectType &&
-                objectType.Properties.TryGetValue(access.PropertyName.IdentifierName, out var property)
-                    ? property.Description
-                    : null;
+            var property = (model.GetTypeInfo(access.BaseExpression) as ObjectType)?.Properties.GetValueOrDefault(access.PropertyName.IdentifierName);
             return new SymbolResolutionResult(access,
-                new PropertySymbol(access.PropertyName.IdentifierName, description, model.GetTypeInfo(access)), context);
+                new PropertySymbol(access.PropertyName.IdentifierName, property?.Description, model.GetTypeInfo(access), property?.Declarations ?? []), context);
         }
 
         private static string? TryGetDescription(SymbolResolutionResult result, DeclaredSymbol symbol)

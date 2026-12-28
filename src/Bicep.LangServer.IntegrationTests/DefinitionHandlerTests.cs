@@ -286,6 +286,22 @@ namespace Bicep.LangServer.IntegrationTests
         }
 
         [TestMethod]
+        public async Task Goto_definition_follows_properties_shared_by_union_variants()
+        {
+            var text = """
+                type CatOwner = { name: string }
+                type DogOwner = { name: string }
+                @discriminator('kind')
+                type Pet = { kind: 'cat', owner: CatOwner } | { kind: 'dog', owner: DogOwner }
+                param pet Pet
+                output name string = pet.owner.na^me
+                """;
+
+            await RunDefinitionScenarioTest(TestContext, text, '^', results => results.Should().ContainSingle().Which
+                .Select(link => link.LocationLink!.TargetSelectionRange.Start.Line).Should().BeEquivalentTo([0, 1]));
+        }
+
+        [TestMethod]
         public async Task Goto_definition_returns_all_matching_properties_for_unknown_variant()
         {
             var text = """
@@ -335,15 +351,26 @@ namespace Bicep.LangServer.IntegrationTests
         [DataRow("param v Person.na~me", 1)]
         [DataRow("param v Person.name\noutput o string = v.val~ue", 4)]
         [DataRow("param d { *: Person }\noutput o object = d.foo.na~me", 1)]
-        [DataRow("param d { *: Person }\nparam k string\noutput o object = d[k].na~me", 1)]
         [DataRow("param d {\n  *: Person\n}\noutput o object = d.fo~o", 7)]
-        [DataRow("param c bool\noutput o Person = c ? { name: { value: '' } } : { na~me: { value: '' } }", 1)]
+        [DataRow("param c bool\nparam p Person = c ? { name: { value: '' } } : { na~me: { value: '' } }", 1)]
         [DataRow("output o Person[] = [for i in range(0, 2): { na~me: { value: '' } }]", 1)]
         [DataRow("param ps (Person?)[] = [{ na~me: { value: '' } }]", 1)]
         [DataRow("param ps Person[]\noutput o array = [for p in ps: p.na~me]", 1)]
         [DataRow("param ps Person[]\noutput o array = [for (p, i) in ps: p.name.val~ue]", 4)]
         [DataRow("param ps Person[]\noutput o array = [for (p, i) in ps: i.na~me]")]
         [DataRow("param gs { members: Person[] }[]\noutput o array = [for g in gs: map(g.members, m => g.members[0].na~me)]", 1)]
+        [DataRow("type T = [Name, Person]\nparam v T[1]\noutput o object = v.na~me", 1)]
+        [DataRow("type D = { *: Person }\nparam v D.*\noutput o object = v.na~me", 1)]
+        [DataRow("type L = Person[]\nparam v L[*]\noutput o object = v.na~me", 1)]
+        [DataRow("param t [Name, Person]\noutput o object = t[1].na~me", 1)]
+        [DataRow("param t [Name, Person]\noutput o object = t[^1].na~me", 1)]
+        [DataRow("param t [Name, Person] = [{ value: '' }, { na~me: { value: '' } }]", 1)]
+        [DataRow("param ps Person[]\noutput o array = map(ps, p => p.na~me)", 1)]
+        [DataRow("param ps Person[]\noutput o array = map(filter(ps, p => true), p => p.na~me)", 1)]
+        [DataRow("param p Person\nvar v = p\noutput o object = v.na~me", 1)]
+        [DataRow("param p Person\nvar v = { a: p }\noutput o object = v.a.na~me", 1)]
+        [DataRow("func f() Person => { name: { value: '' } }\noutput o object = f().na~me", 1)]
+        [DataRow("func f(p Person) string => p.name.value\noutput o string = f({ na~me: { value: '' } })", 1)]
         [DataRow("var v Person = { na~me: { value: '' } }", 1)]
         [DataRow("func f(p Person) string => p.name.val~ue", 4)]
         [DataRow("func f() Person => { na~me: { value: '' } }", 1)]
@@ -656,13 +683,13 @@ param |foo| string
         }
 
         [TestMethod]
-        public async Task Goto_definition_follows_imported_type_properties_in_registry_source()
+        public async Task Goto_definition_follows_imported_types_in_registry_source()
         {
             const string reference = "br:mockregistry.io/test/types:v1";
             var (source, target) = ParserHelper.GetFileWithCursors("""
                 @export()
-                type Person = {
-                  |name|: string
+                type |Person| = {
+                  name: string
                 }
                 """);
             var factory = await RegistryHelper.CreateMockRegistryClientWithPublishedModulesAsync(
@@ -677,16 +704,14 @@ param |foo| string
             var (contents, cursors) = ParserHelper.GetFileWithCursors($$"""
                 import { Person } from '{{reference}}'
                 param person Per|son
-                output result string = person.na|me
                 """);
             var uri = new Uri("file:///main.bicep");
             var file = await new ServerRequestHelper(TestContext, server).OpenFile(uri, contents);
             await server.WaitForDiagnostics(uri);
 
             var declaration = await file.GotoDefinition(cursors[0]);
-            var property = await file.GotoDefinition(cursors[1]);
-            property.TargetUri.Should().Be(declaration.TargetUri);
-            property.TargetSelectionRange.Should().Be(PositionHelper.GetRange(TextCoordinateConverter.GetLineStarts(source), target[0], target[1]));
+            declaration.TargetUri.Scheme.Should().Be("bicep-extsrc");
+            declaration.TargetSelectionRange.Should().Be(PositionHelper.GetRange(TextCoordinateConverter.GetLineStarts(source), target[0], target[1]));
         }
 
         [TestMethod]

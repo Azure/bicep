@@ -94,13 +94,13 @@ namespace Bicep.LanguageServer.Features.Language.Definition
         {
             int offset = PositionHelper.GetOffset(context.LineStarts, request.Position);
             var matchingNodes = SyntaxMatcher.FindNodesMatchingOffset(context.Compilation.SourceFileGrouping.EntryPoint.ProgramSyntax, offset);
-            // Some property names don't bind to a symbol, e.g. string indexes and properties of a union whose variant isn't known.
+            // Properties of nullable types and unions, and properties accessed with a string index, aren't bound to a symbol.
             switch (matchingNodes)
             {
                 case [.., ObjectPropertySyntax property, var key, Token] when property.Key == key:
                     return HandleObjectPropertyLocation(request, context, property);
                 case [.., AccessExpressionSyntax access, var name, Token] when access.IndexExpression == name:
-                    return GetTypePropertyLocation(request, context, access, name);
+                    return GetPropertyDeclarationLocations(context, access, name);
             }
 
             { // Definition handler for a non symbol bound to implement module path goto.
@@ -245,7 +245,6 @@ namespace Bicep.LanguageServer.Features.Language.Definition
         {
             int offset = PositionHelper.GetOffset(context.LineStarts, request.Position);
             var matchingNodes = SyntaxMatcher.FindNodesMatchingOffset(context.Compilation.SourceFileGrouping.EntryPoint.ProgramSyntax, offset);
-            // Module params are declared in the module's file. Other object properties are looked up in the type declared for the object.
             // matchingNodes[0] should be ProgramSyntax
             if (matchingNodes[1] is ModuleDeclarationSyntax moduleDeclarationSyntax)
             {
@@ -266,7 +265,7 @@ namespace Bicep.LanguageServer.Features.Language.Definition
                 }
             }
 
-            return GetTypePropertyLocation(request, context, property, property.Key);
+            return GetPropertyDeclarationLocations(context, property, property.Key);
         }
 
         private LocationOrLocationLinks HandlePropertyLocation(DefinitionParams request, SymbolResolutionResult result, CompilationContext context)
@@ -346,17 +345,33 @@ namespace Bicep.LanguageServer.Features.Language.Definition
 
             return result.Origin switch
             {
-                PropertyAccessSyntax access => GetTypePropertyLocation(request, context, access, access.PropertyName),
-                TypePropertyAccessSyntax access => GetTypePropertyLocation(request, context, access, access.PropertyName),
+                PropertyAccessSyntax access => GetPropertyDeclarationLocations(context, access, access.PropertyName),
+                TypePropertyAccessSyntax access => GetPropertyDeclarationLocations(context, access, access.PropertyName),
                 _ => new(),
             };
         }
 
-        private LocationOrLocationLinks GetTypePropertyLocation(DefinitionParams request, CompilationContext context, SyntaxBase property, SyntaxBase name)
+        /// <summary>
+        /// Gets the locations at which a property was declared in user-defined types. There may be several if the property belongs to a union.
+        /// </summary>
+        private static LocationOrLocationLinks GetPropertyDeclarationLocations(CompilationContext context, SyntaxBase property, SyntaxBase name)
         {
-            var finder = new TypePropertyDefinitionFinder(context.Compilation.GetEntrypointSemanticModel(), request.TextDocument.Uri, TryGetImportedBicepDeclaration);
+            var model = context.Compilation.GetEntrypointSemanticModel();
+            var declarations = property switch
+            {
+                _ when model.GetSymbolInfo(property) is PropertySymbol symbol => symbol.Declarations,
+                ObjectPropertySyntax objectProperty when model.Binder.GetParent(objectProperty) is { } parent =>
+                    TypeHelper.GetPropertyDeclarations(model.GetDeclaredType(parent), objectProperty.TryGetKeyText()),
+                PropertyAccessSyntax access => TypeHelper.GetPropertyDeclarations(model.GetTypeInfo(access.BaseExpression), access.PropertyName.IdentifierName),
+                ArrayAccessSyntax { IndexExpression: StringSyntax index } access => TypeHelper.GetPropertyDeclarations(model.GetTypeInfo(access.BaseExpression), index.TryGetLiteralValue()),
+                _ => [],
+            };
 
-            return new(finder.Find(property).SelectMany(definition => GetFileDefinitionLocation(definition.Uri, name, context, definition.Range)));
+            return new(declarations.SelectMany(declaration => GetFileDefinitionLocation(
+                declaration.SourceFile.FileHandle.Uri.ToDocumentUri(),
+                name,
+                context,
+                declaration.Name.ToRange(declaration.SourceFile.LineStarts))));
         }
 
         private LocationOrLocationLinks HandleParameterAssignment(DefinitionParams request, SymbolResolutionResult result, CompilationContext context, ParameterAssignmentSymbol param)
@@ -402,10 +417,9 @@ namespace Bicep.LanguageServer.Features.Language.Definition
 
         private LocationOrLocationLinks HandleImportedSymbolLocation(Range originSelectionRange, CompilationContext context, ISemanticModel sourceModel, string? originalSymbolName, IArtifactReferenceSyntax enclosingDeclaration)
         {
-            if (TryGetImportedBicepDeclaration(context.Compilation.SourceFileGrouping, sourceModel, originalSymbolName, enclosingDeclaration) is { } target)
+            if (TryHandleImportedSymbolLocationInBicepSource(originSelectionRange, context, sourceModel, originalSymbolName, enclosingDeclaration) is { } bicepSourceLink)
             {
-                var range = PositionHelper.GetNameRange(target.Model.SourceFile.LineStarts, target.Declaration.DeclaringSyntax);
-                return GetFileDefinitionLocation(target.Uri, originSelectionRange, range);
+                return bicepSourceLink;
             }
 
             var (armTemplate, armTemplateUri) = GetArmSourceTemplateInfo(context, enclosingDeclaration);
@@ -482,15 +496,14 @@ namespace Bicep.LanguageServer.Features.Language.Definition
             return new();
         }
 
-        private ImportedBicepDeclaration? TryGetImportedBicepDeclaration(
-            SourceFileGrouping grouping, ISemanticModel sourceModel, string? originalSymbolName, IArtifactReferenceSyntax enclosingDeclaration)
+        private LocationOrLocationLinks? TryHandleImportedSymbolLocationInBicepSource(Range originSelectionRange, CompilationContext context, ISemanticModel sourceModel, string? originalSymbolName, IArtifactReferenceSyntax enclosingDeclaration)
         {
             Uri? externalSourceUri = null;
             SemanticModel? bicepModel = sourceModel as SemanticModel; // if the source model is a local Bicep file
 
             // CONSIDER using only the syntax tree, not the semantic model
             if (sourceModel is ArmTemplateSemanticModel &&
-                grouping.TryGetArtifact(enclosingDeclaration) is ModuleArtifact { Reference: OciArtifactReference ociArtifactReference } moduleArtifact
+                context.Compilation.SourceFileGrouping.TryGetArtifact(enclosingDeclaration) is ModuleArtifact { Reference: OciArtifactReference ociArtifactReference } moduleArtifact
                 && moduleArtifact.TryGetSources().TryUnwrap() is SourceArchive sourceArchive)
             {
                 // An imported remote artifact was published with source, so we want to take the user to the definition in the source archive.
@@ -508,10 +521,18 @@ namespace Bicep.LanguageServer.Features.Language.Definition
                 externalSourceUri = BicepExternalSourceRequestHandler.GetRegistryModuleSourceLinkUri(ociArtifactReference, sourceArchive);
             }
 
-            if (originalSymbolName is not null && bicepModel?.Root.GetDeclarationsByName(originalSymbolName).FirstOrDefault() is { } originalDeclaration)
+            if (bicepModel?.Root.Declarations.Where(type => LanguageConstants.IdentifierComparer.Equals(type.Name, originalSymbolName)).FirstOrDefault() is { } originalDeclaration)
             {
-                var uri = externalSourceUri ?? bicepModel.SourceFile.FileHandle.Uri.ToDocumentUri();
-                return new(bicepModel, uri, originalDeclaration);
+                // entire span of the declaredSymbol
+                var targetRange = PositionHelper.GetNameRange(bicepModel.SourceFile.LineStarts, originalDeclaration.DeclaringSyntax);
+
+                return new(new LocationOrLocationLink(new LocationLink
+                {
+                    OriginSelectionRange = originSelectionRange,
+                    TargetUri = externalSourceUri ?? bicepModel.SourceFile.FileHandle.Uri.ToDocumentUri(),
+                    TargetRange = targetRange,
+                    TargetSelectionRange = targetRange,
+                }));
             }
 
             return null;
@@ -581,13 +602,10 @@ namespace Bicep.LanguageServer.Features.Language.Definition
             SyntaxBase originalSelectionSyntax,
             CompilationContext context,
             Range targetRange)
-            => GetFileDefinitionLocation(fileUri, originalSelectionSyntax.ToRange(context.LineStarts), targetRange);
-
-        private static LocationOrLocationLinks GetFileDefinitionLocation(DocumentUri fileUri, Range originSelectionRange, Range targetRange)
         {
             return new LocationOrLocationLinks(new LocationOrLocationLink(new LocationLink
             {
-                OriginSelectionRange = originSelectionRange,
+                OriginSelectionRange = originalSelectionSyntax.ToRange(context.LineStarts),
                 TargetUri = fileUri,
                 TargetRange = targetRange,
                 TargetSelectionRange = targetRange

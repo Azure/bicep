@@ -210,19 +210,13 @@ public class ResourceDerivedTypeResolver
             var unboundPropertyType = unresolvedProperty.TypeReference.Type;
             if (currentlyResolving.Contains(unboundPropertyType))
             {
-                resolvedProperties.Add(new(unresolvedProperty.Name,
-                    new DeferredTypeReference(() => resolvedTypes[unboundPropertyType]),
-                    unresolvedProperty.Flags,
-                    unresolvedProperty.Description));
+                resolvedProperties.Add(unresolvedProperty with { TypeReference = new DeferredTypeReference(() => resolvedTypes[unboundPropertyType]) });
                 hasChanges = hasChanges || ContainsUnresolvedTypes(unboundPropertyType);
             }
             else
             {
                 var resolvedPropertyType = ResolveResourceDerivedTypes(unboundPropertyType);
-                resolvedProperties.Add(new(unresolvedProperty.Name,
-                    resolvedPropertyType,
-                    unresolvedProperty.Flags,
-                    unresolvedProperty.Description));
+                resolvedProperties.Add(unresolvedProperty with { TypeReference = resolvedPropertyType });
                 hasChanges = hasChanges || !ReferenceEquals(unboundPropertyType, resolvedPropertyType);
             }
         }
@@ -241,7 +235,7 @@ public class ResourceDerivedTypeResolver
                 unresolved.ValidationFlags,
                 resolvedProperties.ToImmutable(),
                 addlPropertiesType is not null && unresolved.AdditionalProperties is { } additionalProperties
-                    ? new TypeProperty(addlPropertiesType, additionalProperties.Flags, additionalProperties.Description)
+                    ? additionalProperties with { TypeReference = addlPropertiesType }
                     : null)
             : unresolved;
     }
