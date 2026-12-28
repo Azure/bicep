@@ -55,6 +55,8 @@ namespace Bicep.Core.IntegrationTests.ArmHelpers
         [DataRow("[format('{0', parameters('abc'))]")]
         [DataRow("[format('', parameters('abc'))]")]
         [DataRow("[format('abc', parameters('def'))]")]
+        [DataRow("[format('{0:}', 'abc', div(1, 0))]")]
+        [DataRow("[format('{1} {0}', 'abc', 'def', parameters('ghi'))]")]
         [DataRow("[format(parameters('abc'), parameters('def'))]")]
         public void FlattenStringOperations_keeps_format_strings_which_cannot_be_interpolated(string input)
         {
@@ -71,6 +73,8 @@ namespace Bicep.Core.IntegrationTests.ArmHelpers
         [DataRow("[concat('Microsoft.Sql/servers/', variables('dbServerName'), '/databases/', variables('dbName'))]", "Microsoft.Sql/servers/databases", "[concat(variables('dbServerName'), '/', variables('dbName'))]")]
         [DataRow("[concat('Microsoft.Sql/servers', '/', variables('dbServerName'), '/', 'databases', '/', variables('dbName'))]", "Microsoft.Sql/servers/databases", "[concat(variables('dbServerName'), '/', variables('dbName'))]")]
         [DataRow("[concat('Microsoft.Sql/servers/', variables('dbServerName'))]", "Microsoft.Sql/servers", "[variables('dbServerName')]")]
+        [DataRow("[concat('Microsoft.Sql/servers/', variables('dbServerName'), '-', variables('suffix'))]", "Microsoft.Sql/servers", "[concat(variables('dbServerName'), '-', variables('suffix'))]")]
+        [DataRow("[concat('Microsoft.Sql/servers/', variables('dbServerName'), '/databases/', variables('dbName'), '-', variables('suffix'))]", "Microsoft.Sql/servers/databases", "[concat(variables('dbServerName'), '/', concat(variables('dbName'), '-', variables('suffix')))]")]
         [DataRow("[resourceId('Microsoft.Compute/virtualMachines/extensions', 'BE0', 'BE0Setup')]", "Microsoft.Compute/virtualMachines/extensions", "[concat('BE0', '/', 'BE0Setup')]")]
         [DataRow("[format('{1}/{0 }', variables('dbServerName'), 'Microsoft.Sql/servers')]", "Microsoft.Sql/servers", "[variables('dbServerName')]")]
         public void TryGetResourceNormalizedForm_returns_normalized_resource_expression(string input, string expectedTypeString, string expectedNameExpression)

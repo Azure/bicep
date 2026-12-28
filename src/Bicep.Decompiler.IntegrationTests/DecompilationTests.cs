@@ -291,14 +291,17 @@ namespace Bicep.Decompiler.IntegrationTests
         }
 
         [TestMethod]
-        [DataRow(true)]
-        [DataRow(false)]
-        public async Task Decompiler_keeps_references_to_resources_with_similar_formatted_names_apart(bool includeSecondResource)
+        // a format specifier changes an integer, but not a string
+        [DataRow("format('id{0:D3}', format('{0}', parameters('n')))", "id7", "format('id{0:D3}', parameters('n'))", "id007")]
+        // names can differ only in punctuation
+        [DataRow("format('id{0,5}x', parameters('n'))", "id    7x", "format('id{0,-5}x', parameters('n'))", "id7    x")]
+        [DataRow("concat('id-', parameters('n'))", "id-7", "concat('id_', parameters('n'))", "id_7")]
+        // the length of a string is the number of characters, and the length of an array is the number of items
+        [DataRow("format('id{0:D3}', concat(length(format('{0}', parameters('items')))))", "id9", "format('id{0:D3}', concat(length(parameters('items'))))", "id2")]
+        [DataRow("format('id{0:D3}', length(format('{0}', parameters('items'))))", "id009", "format('id{0:D3}', length(parameters('items')))", "id002")]
+        [DataRow("format('id{0:D3}', length(format('{0}{1}', parameters('items'), parameters('items'))))", "id018", "format('id{0:D3}', length(concat(parameters('items'), parameters('items'))))", "id004")]
+        public async Task Decompiler_keeps_references_to_resources_with_similar_formatted_names_apart(string firstName, string firstResult, string secondName, string secondResult)
         {
-            // the names are 'id7' and 'id007', because a format specifier changes an integer, but not a string
-            const string firstName = "format('id{0:D3}', format('{0}', parameters('n')))";
-            const string secondName = "format('id{0:D3}', parameters('n'))";
-
             var template = JObject.Parse($$"""
                 {
                   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
@@ -307,6 +310,10 @@ namespace Bicep.Decompiler.IntegrationTests
                     "n": {
                       "type": "int",
                       "defaultValue": 7
+                    },
+                    "items": {
+                      "type": "array",
+                      "defaultValue": [ "a", "b" ]
                     }
                   },
                   "resources": [
@@ -334,21 +341,29 @@ namespace Bicep.Decompiler.IntegrationTests
                 }
                 """);
 
-            if (!includeSecondResource)
+            await VerifyReferences(template);
+
+            // if only one of the resources is in the template, the ID of the other one must not become a reference to it
+            foreach (var index in new[] { 0, 1 })
             {
-                template["resources"]![1]!.Remove();
+                var templateWithOneResource = (JObject)template.DeepClone();
+                templateWithOneResource["resources"]![index]!.Remove();
+                await VerifyReferences(templateWithOneResource);
             }
 
-            var fileUri = new IOUri("file", "", "/path/to/main.bicep");
-            var (entryPointUri, filesToSave) = await CreateDecompilerWithEmptyAzResourceTypes().Decompile(fileUri, template.ToString());
-
-            var result = CompilationHelper.Compile(filesToSave[entryPointUri]);
-            result.Should().NotHaveAnyCompilationBlockingDiagnostics();
-            foreach (var templateToEvaluate in new[] { template, result.Template })
+            async Task VerifyReferences(JObject template)
             {
-                var evaluated = TemplateEvaluator.Evaluate(templateToEvaluate).ToJToken();
-                evaluated.SelectToken("$.outputs.firstId.value")!.ToString().Should().EndWith("/Microsoft.Foo/foos/id7");
-                evaluated.SelectToken("$.outputs.secondId.value")!.ToString().Should().EndWith("/Microsoft.Foo/foos/id007");
+                var fileUri = new IOUri("file", "", "/path/to/main.bicep");
+                var (entryPointUri, filesToSave) = await CreateDecompilerWithEmptyAzResourceTypes().Decompile(fileUri, template.ToString());
+
+                var result = CompilationHelper.Compile(filesToSave[entryPointUri]);
+                result.Should().NotHaveAnyCompilationBlockingDiagnostics();
+                foreach (var templateToEvaluate in new[] { template, result.Template })
+                {
+                    var evaluated = TemplateEvaluator.Evaluate(templateToEvaluate).ToJToken();
+                    evaluated.SelectToken("$.outputs.firstId.value")!.ToString().Should().EndWith($"/Microsoft.Foo/foos/{firstResult}");
+                    evaluated.SelectToken("$.outputs.secondId.value")!.ToString().Should().EndWith($"/Microsoft.Foo/foos/{secondResult}");
+                }
             }
         }
 

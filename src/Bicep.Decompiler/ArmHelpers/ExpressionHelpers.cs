@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using System.Collections.Immutable;
 using System.Text;
 using System.Text.RegularExpressions;
 using Azure.Deployments.Expression.Engines;
@@ -16,6 +17,9 @@ namespace Bicep.Decompiler.ArmHelpers
         // Matches the parts of a format string which string interpolation can represent: text, escaped braces, and holes which only insert an argument.
         // string.Format ignores spaces after the index, an alignment of 0 and an empty format specifier, so '{0 }', '{0,0}' and '{0:}' are the same as '{0}'.
         private static readonly Regex FormatStringSegmentRegex = new(@"\G(?:[^{}]+|{{|}}|{(?<index>[0-9]+) *(?:, *-?0+ *)?:?})", RegexOptions.Compiled);
+
+        // These functions fail if an argument has the wrong type, so if both format('{0}', x) and x are valid below them, they are the same.
+        private static readonly ImmutableHashSet<string> StringFunctions = ImmutableHashSet.Create(StringComparer.OrdinalIgnoreCase, "guid", "replace", "substring", "toLower", "toUpper", "uniqueString");
 
         public static LanguageExpression ParseExpression(string value)
         {
@@ -62,7 +66,7 @@ namespace Bicep.Decompiler.ArmHelpers
         /// <summary>
         /// Converts a 'format' function call to a 'concat' function call, which the decompiler writes as string interpolation.
         /// Returns null if the 'format' function call must be kept: if a hole has a non-zero alignment, a format specifier or no matching argument,
-        /// if the format string isn't a literal, is empty or isn't valid, or if there are no holes and the conversion would remove a function call from the arguments.
+        /// if the format string isn't a literal, is empty or isn't valid, or if the conversion would remove a function call from the arguments.
         /// </summary>
         public static FunctionExpression? TryConvertFormatToConcat(FunctionExpression expression)
         {
@@ -74,7 +78,7 @@ namespace Bicep.Decompiler.ArmHelpers
             }
 
             var concatExpressions = new List<LanguageExpression>();
-            var hasHoles = false;
+            var usedArguments = new HashSet<int>();
             var nextStart = 0;
             foreach (Match match in FormatStringSegmentRegex.Matches(formatString))
             {
@@ -89,7 +93,7 @@ namespace Bicep.Decompiler.ArmHelpers
                 {
                     // replace the hole with the appropriately-numbered expression
                     concatExpressions.Add(expression.Parameters[index + 1]);
-                    hasHoles = true;
+                    usedArguments.Add(index);
                 }
                 else
                 {
@@ -98,7 +102,7 @@ namespace Bicep.Decompiler.ArmHelpers
             }
 
             if (nextStart != formatString.Length ||
-                (!hasHoles && expression.Parameters.Skip(1).Any(x => x is FunctionExpression)))
+                expression.Parameters.Skip(1).Where((x, i) => x is FunctionExpression && !usedArguments.Contains(i)).Any())
             {
                 return null;
             }
@@ -168,34 +172,40 @@ namespace Bicep.Decompiler.ArmHelpers
         /// Flattens the string operations in a resource name, including nested ones, so that different ways to write the same name can be compared.
         /// </summary>
         public static LanguageExpression NormalizeNameExpression(LanguageExpression nameExpression)
-            => NormalizeNameExpression(nameExpression, keepStringConversion: false);
+            => NormalizeNameExpression(nameExpression, isText: true);
 
-        private static LanguageExpression NormalizeNameExpression(LanguageExpression expression, bool keepStringConversion)
+        // isText: the expression is only used as text, so format('{0}', x) and x are the same
+        private static LanguageExpression NormalizeNameExpression(LanguageExpression expression, bool isText)
         {
             if (expression is not FunctionExpression function)
             {
                 return expression;
             }
 
-            var returnsString = function.IsNamed("format") || function.IsNamed("concat");
+            LanguageExpression NormalizeArguments(bool areText)
+                => new FunctionExpression(
+                    function.Function,
+                    [.. function.Parameters.Select(x => NormalizeNameExpression(x, areText))],
+                    [.. function.Properties.Select(x => NormalizeNameExpression(x, isText: false))]);
 
-            var flattened = FlattenStringOperations(new FunctionExpression(
-                function.Function,
-                [.. function.Parameters.Select((x, i) => NormalizeNameExpression(x, returnsString ? HasFormatSpecifier(function, i - 1) : keepStringConversion))],
-                [.. function.Properties.Select(x => NormalizeNameExpression(x, keepStringConversion: false))]));
+            // A 'format' function which can't be converted can have a format specifier, which changes an integer, but not a string.
+            if (function.Properties.Length > 0 ||
+                !(function.NameEquals("concat") || TryConvertFormatToConcat(function) is not null))
+            {
+                // an 'if' function returns one of its arguments as it is
+                return NormalizeArguments(areText: StringFunctions.Contains(function.Function) || (isText && function.NameEquals("if")));
+            }
 
-            // Flattening simplifies format('{0}', x) to x, which isn't always a string.
-            // Keep the conversion if a format specifier uses the result: '{0:D3}' changes an integer, but not a string, so the names are different.
-            return keepStringConversion && returnsString && flattened is FunctionExpression result && !result.IsNamed("format") && !result.IsNamed("concat")
-                ? new FunctionExpression("format", [new JTokenExpression("{0}"), result], [])
-                : flattened;
+            // Other functions can tell format('{0}', x) from x, and format('{0}{1}', x, y) from concat(x, y), because x and y can be integers or arrays.
+            // Below them, only flatten an expression if the result is always a string.
+            var flattened = FlattenStringOperations(NormalizeArguments(areText: true));
+            return isText ||
+                flattened is not FunctionExpression result ||
+                result.NameEquals("format") ||
+                (result.NameEquals("concat") && result.Parameters.Any(x => x is JTokenExpression))
+                ? flattened
+                : NormalizeArguments(areText: false);
         }
-
-        private static bool HasFormatSpecifier(FunctionExpression expression, int argumentIndex)
-            => argumentIndex >= 0 &&
-                expression.IsNamed("format") &&
-                (expression.Parameters[0] is not JTokenExpression { Value: var formatString } ||
-                    Regex.IsMatch(formatString.ToString(), $"(?<!{{)(?:{{{{)*{{0*{argumentIndex} *(?:,[^:}}]*)?:[^}}]"));
 
         private static LanguageExpression FormatNameExpression(IEnumerable<LanguageExpression> nameSegments)
         {
@@ -222,7 +232,22 @@ namespace Bicep.Decompiler.ArmHelpers
                 // this is a heuristic but appears to be quite common - e.g. to format a resourceId using concat('My.Rp/type', parameters(name)) rather than resourceId().
                 // It doesn't really hurt to see if we can find a match for it.
 
-                var segments = functionExpression.Parameters
+                // text without a '/' between two expressions isn't a type, so concat(parameters('a'), '-', parameters('b')) is a single segment
+                var parameters = functionExpression.Parameters.ToList();
+                for (var i = 2; i < parameters.Count - 1;)
+                {
+                    if (TryGetStringValue(parameters[i])?.Contains('/') == false)
+                    {
+                        parameters[i - 1] = Concat([.. parameters.GetRange(i - 1, 3)]);
+                        parameters.RemoveRange(i, 2);
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                }
+
+                var segments = parameters
                     .SelectMany(x => x is JTokenExpression jTokenExpression ? jTokenExpression.Value.ToString().Split('/').Where(y => y != "").Select(y => new JTokenExpression(y)) : x.AsEnumerable())
                     .ToArray();
 

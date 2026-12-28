@@ -137,14 +137,21 @@ namespace Bicep.Decompiler
 
             if (typeString is null)
             {
-                var nameString = ExpressionsEngine.SerializeExpression(nameExpression);
-                var resourceKeySuffix = EscapeIdentifier($"_{nameString}", isGenerated: true);
+                // remove the square brackets
+                var nameString = ExpressionsEngine.SerializeExpression(nameExpression)[1..^1];
+                // the end of 'parent/child' or concat(parameters('parent'), '/child'), or of concat(parameters('parent'), '/', parameters('child'))
+                var lastSegment = nameString.StartsWith('\'') ? $"/{nameString[1..]}" : $"/', {nameString}";
                 var matchingResources = assignedResourceNames
-                    .Where(kvp => kvp.Key.EndsWith(resourceKeySuffix, StringComparison.OrdinalIgnoreCase))
+                    .Where(kvp => IsNameOrLastSegment(kvp.Key[(kvp.Key.IndexOf('_') + 1)..]))
                     .Select(x => x.Value)
                     .SingleOrDefault();
 
                 return matchingResources;
+
+                bool IsNameOrLastSegment(string assignedName) =>
+                    assignedName.Equals($"[{nameString}]", StringComparison.OrdinalIgnoreCase) ||
+                    assignedName.EndsWith($"{lastSegment}]", StringComparison.OrdinalIgnoreCase) ||
+                    (assignedName.StartsWith("[concat(", StringComparison.OrdinalIgnoreCase) && assignedName.EndsWith($"{lastSegment})]", StringComparison.OrdinalIgnoreCase));
             }
 
             // it's valid to include a trailing slash, so we need to normalize it
@@ -260,11 +267,10 @@ namespace Bicep.Decompiler
             return ResourceNameRemoveTrailingNameRegex.Replace(escapedName, ResourceNameRemoveTrailingNameReplacement);
         }
 
-        private string GetResourceNameKey(string typeString, LanguageExpression nameExpression)
+        private static string GetResourceNameKey(string typeString, LanguageExpression nameExpression)
         {
-            var nameString = ExpressionsEngine.SerializeExpression(nameExpression);
-
-            return EscapeIdentifier($"{typeString}_{nameString}", isGenerated: true);
+            // don't escape the key: names which only differ in punctuation, such as 'a-b' and 'a_b', are different resources
+            return $"{typeString}_{ExpressionsEngine.SerializeExpression(nameExpression)}";
         }
 
         private static string GetNameRecursive(LanguageExpression expression)
