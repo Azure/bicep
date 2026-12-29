@@ -33,7 +33,7 @@ on:
         sparse-checkout-cone-mode: false
     - name: Decide whether the PR needs classification
       id: decide
-      if: github.repository == 'Azure/bicep' && (github.event_name == 'workflow_dispatch' || vars.DOCS_LABELER_ENABLED == 'true')
+      if: github.repository == 'Azure/bicep'
       env:
         GH_TOKEN: ${{ github.token }}
         PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
@@ -55,10 +55,8 @@ jobs:
       - run: echo "Classifying head $HEAD_SHA"
         env:
           HEAD_SHA: ${{ needs.pre_activation.outputs.head_sha }}
-# Automatic runs stay off until a maintainer sets the DOCS_LABELER_ENABLED repository variable to 'true'.
 if: >-
   github.repository == 'Azure/bicep' &&
-  (github.event_name == 'workflow_dispatch' || vars.DOCS_LABELER_ENABLED == 'true') &&
   (needs.pre_activation.outputs.mode == 'label' || needs.pre_activation.outputs.mode == 'advisory')
 concurrency:
   group: "docs-label-${{ github.event.pull_request.number || inputs.pr_number }}"
