@@ -84,7 +84,11 @@ public class ReplEvaluator(Func<string, Compilation> compile)
         var evaluator = new ParameterAssignmentEvaluator(model);
         var boundVariable = model.Root.VariableDeclarations.First(v => v.Name == tempVarName);
         var result = evaluator.EvaluateExpression(boundVariable.DeclaringVariable.Value);
-        return new(result.Value, result.Diagnostics, userExpression, textLength);
+
+        // Warnings from the declarations were already returned when they were submitted.
+        var expressionWarnings = diagnostics.Where(x => x.Span.Position >= textLength - userExpression.Length);
+
+        return new(result.Value, [.. expressionWarnings, .. result.Diagnostics], userExpression, textLength);
     }
 
     private (SemanticModel Model, List<IDiagnostic> Diagnostics, int TextLength) CompileSubmission(IEnumerable<string> declarations, string submission)

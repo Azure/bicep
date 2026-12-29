@@ -268,6 +268,69 @@
     }
   },
   {
+    "name": "evaluate_bicep",
+    "description": "Evaluates a Bicep expression and returns its value as JSON along with any diagnostics, using the same engine as the 'bicep console' command.\n\nUse this tool to:\n- Verify what an expression or function call actually produces, rather than predicting it (e.g. uniqueString(), cidrSubnet(), format())\n- Test array and object transformations (e.g. map(), filter(), reduce(), for-expressions) against sample inputs\n- Check naming conventions and string interpolation, including the length of the result\n- Test user-defined functions, or compare an expression before and after refactoring\n\nThe code consists of 'var', 'type' and 'func' declarations, each starting on a new line and declared before it is used, followed by the expression to evaluate. If there is no expression, the declarations are only checked for errors and no value is returned. Evaluation stops at the first statement with errors. No state is retained between calls.\nParameters, resources, modules and imports can't be declared; use variables with sample values instead. Functions that need a deployment (e.g. resourceGroup(), reference()) aren't available, and load*() functions can't read files.\nTo check a whole Bicep file, use the build_bicep tool instead.",
+    "jsonSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "description": "The Bicep code to evaluate: any declarations, optionally followed by a single expression on its own line, e.g. \"var prefix = 'contoso'\\ntoUpper('${prefix}-app')\"",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ]
+    },
+    "returnJsonSchema": {
+      "type": "object",
+      "properties": {
+        "success": {
+          "description": "Whether the code was evaluated without errors",
+          "type": "boolean"
+        },
+        "diagnostics": {
+          "description": "The list of diagnostics for the submitted code",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "description": "The diagnostic code",
+                "type": "string"
+              },
+              "level": {
+                "description": "The diagnostic level",
+                "type": "string"
+              },
+              "message": {
+                "description": "The diagnostic message",
+                "type": "string"
+              },
+              "line": {
+                "description": "The one-based line number in the submitted code where the diagnostic starts",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "code",
+              "level",
+              "message",
+              "line"
+            ]
+          }
+        },
+        "value": {
+          "description": "The value of the final expression as JSON. Omitted if evaluation failed, or if the code only contains declarations"
+        }
+      },
+      "required": [
+        "success",
+        "diagnostics"
+      ]
+    }
+  },
+  {
     "name": "format_bicep_file",
     "description": "Formats a Bicep file (.bicep) or Bicep parameters file (.bicepparam) according to official Bicep formatting standards.\n\nUse this tool to:\n- Apply consistent code formatting (indentation, spacing, line breaks) to Bicep files\n- Clean up manually edited or generated Bicep code before saving\n- Ensure code follows team formatting conventions\n\nThe formatter respects configuration settings from bicepconfig.json if present in the file's directory hierarchy, including:\n- Indentation style (spaces vs tabs) and size\n- Newline character (LF, CRLF, CR)\n- Whether to insert a final newline\n\nThe file path must be absolute. This tool returns the formatted content without modifying the file on disk. Formatting preserves semantic meaning and only changes whitespace and layout. Files with syntax errors will still be formatted to the extent possible.",
     "jsonSchema": {
