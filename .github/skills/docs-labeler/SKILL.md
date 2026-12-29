@@ -94,8 +94,8 @@ this skill. Edit the `.md` file, then regenerate `docs-label.lock.yml` with
 
 The workflow runs on `pull_request_target` for same-repository PRs targeting
 `main` when they are opened, reopened, updated, or marked ready for review.
-Automatic runs stay off until the `DOCS_LABELER_ENABLED` repository variable is
-`true`. Fork PRs never run automatically; a maintainer classifies them with a
+To pause automatic runs, disable the workflow from the Actions tab. Fork PRs
+never run automatically; a maintainer classifies them with a
 manual run, which takes a PR number and defaults to `dry_run=true` (the result
 is shown in the run summary without labeling or commenting).
 
