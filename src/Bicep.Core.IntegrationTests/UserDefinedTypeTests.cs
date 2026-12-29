@@ -215,6 +215,38 @@ param fizzBuzzPopParam 'fizz'|'buzz'|'pop'
     }
 
     [TestMethod]
+    [DataRow("{ x: B? }", "A.x")]
+    [DataRow("{ x: B }", "A.x")]
+    [DataRow("B[]", "A[*]")]
+    [DataRow("[B]", "A[0]")]
+    [DataRow("{ *: B }", "A.*")]
+    [DataRow("{ x: { y: B? } }", "A.x.y")]
+    public void Accessing_a_member_that_requires_the_alias_reports_a_cycle(string container, string access)
+    {
+        var result = CompilationHelper.Compile($"type A = {container}\ntype B = {access}");
+
+        result.Should().ContainDiagnostic("BCP298", DiagnosticLevel.Error, "This type definition includes itself as required component, which creates a constraint that cannot be fulfilled.");
+    }
+
+    [TestMethod]
+    public void Required_property_and_plain_alias_form_a_cycle()
+    {
+        var result = CompilationHelper.Compile("type A = { x: B }\ntype B = A");
+
+        result.Should().ContainDiagnostic("BCP299", DiagnosticLevel.Error, "This type definition includes itself as a required component via a cycle (\"A\" -> \"B\").");
+    }
+
+    [TestMethod]
+    [DataRow("{ x: B? }", "A")]
+    [DataRow("{ x: string, y: B }", "A.x")]
+    public void Recursive_types_with_a_base_case_are_valid(string container, string alias)
+    {
+        var result = CompilationHelper.Compile($"type A = {container}\ntype B = {alias}\nparam value B\noutput result B = value");
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+    }
+
+    [TestMethod]
     public void Unions_that_incorporate_their_parent_object_do_not_blow_the_stack()
     {
         var blockedBecauseOfCycle = CompilationHelper.Compile(@"

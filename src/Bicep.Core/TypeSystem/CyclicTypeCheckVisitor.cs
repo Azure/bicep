@@ -23,6 +23,13 @@ public sealed class CyclicTypeCheckVisitor : AstVisitor
         {
             var visitor = new CyclicTypeCheckVisitor(binder, getDeclaredType);
             visitor.VisitTypeDeclarationSyntax(typeAliasSymbol.DeclaringType);
+            // A top-level alias can close a cycle through a required member.
+            // Omit cycles already diagnosed by the binder.
+            if (typeAliasSymbol.DeclaringType.Value is TypeVariableAccessSyntax alias && binder.TryGetCycle(typeAliasSymbol) is null)
+            {
+                visitor.declarationAccesses.Add(alias);
+            }
+
             declarationAccessDict[typeAliasSymbol] = visitor.DeclarationAccesses;
         }
 
