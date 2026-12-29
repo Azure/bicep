@@ -296,6 +296,77 @@
     }
   },
   {
+    "name": "generate_snapshot_parameter_files",
+    "description": "Analyzes a Bicep module's parameter schema (including user-defined types, resource-derived types, nested objects, typed dictionaries, arrays, tuples, discriminated and undiscriminated unions, and constraints) and generates multiple Bicep parameters file (.bicepparam) scenarios with synthetic mock values for local snapshot testing.\n\nUse this tool to:\n- Scaffold baseline .bicepparam test files for a Bicep module to use with get_deployment_snapshot or `bicep snapshot`\n- Exercise optional parameters, discriminated and union branches, boolean toggles, and allowed/literal union values\n- Catch regressions across module parameter schemas without deploying to Azure\n\nThe file path must be absolute and must point to a .bicep module or a .bicepparam file with a resolvable 'using' target.\nThis tool returns the suggested file names, descriptions, and formatted .bicepparam contents without writing files to disk.\nGenerated values are synthetic mock data intended strictly for local snapshot testing and should not be deployed as-is (especially for @secure() parameters).",
+    "jsonSchema": {
+      "type": "object",
+      "properties": {
+        "filePath": {
+          "description": "The absolute path to the .bicep or .bicepparam file",
+          "type": "string"
+        },
+        "usingPath": {
+          "description": "Optional path for the 'using' statement in generated .bicepparam files. Defaults to './<fileName>' for .bicep files or the existing 'using' declaration for .bicepparam files.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "maxScenarios": {
+          "description": "Maximum number of scenario files to generate (1-64). Default: 16",
+          "type": "integer",
+          "default": 16
+        }
+      },
+      "required": [
+        "filePath"
+      ]
+    },
+    "returnJsonSchema": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "description": "The generated .bicepparam test scenario files",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "fileName": {
+                "description": "Suggested file name for the generated .bicepparam file (e.g., 'minimal.bicepparam')",
+                "type": "string"
+              },
+              "description": {
+                "description": "Human-readable description of the scenario covered by this parameters file",
+                "type": "string"
+              },
+              "content": {
+                "description": "The generated Bicep parameters file (.bicepparam) content",
+                "type": "string"
+              }
+            },
+            "required": [
+              "fileName",
+              "description",
+              "content"
+            ]
+          }
+        },
+        "warnings": {
+          "description": "Warnings about parameters or module diagnostics that could not be fully synthesized",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "files",
+        "warnings"
+      ]
+    }
+  },
+  {
     "name": "get_azure_resource_type_schema",
     "description": "Retrieves the complete JSON schema definition for a specific Azure resource type and API version, including all properties, nested types, and constraints.\nUse this tool to:\n- Understand what properties are available on an Azure resource\n- Learn about required vs optional properties, their types, and allowed values\n- Discover nested resource types and their schemas\n- Find available resource functions and their signatures\n- Generate accurate Bicep code with proper property names and types\nThe returned JSON schema includes resource type definitions, nested complex types, resource function signatures (like list* operations), and property constraints.\nData comes from Bicep's bundled Azure resource type catalog, not a live Azure API query.\nSpecify the resource type (e.g., Microsoft.KeyVault/vaults). Omit apiVersion or pass null to select the newest API version by date, including preview versions; stable versions win same-date ties.\nSet includePreview to false to select only the newest stable version, with no preview fallback. An explicit API version (e.g., 2024-11-01 or 2024-12-01-preview) pins the schema and overrides includePreview.\nPreview includes other prerelease versions recognized by Bicep. Unknown resource types return an error. Unsupported API versions or unavailable selections return an error listing all valid API version options for the resource type.\nThe schema title includes the selected resource type and API version, even when read-only properties are excluded.",
     "jsonSchema": {

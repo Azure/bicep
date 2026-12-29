@@ -25,6 +25,51 @@ public sealed class BicepDeploymentTools(
         [Description("The predicted outputs in the deployment snapshot")]
         ImmutableDictionary<string, JsonElement> Outputs);
 
+    public record SnapshotParameterFileScenario(
+        [Description("Suggested file name for the generated .bicepparam file (e.g., 'minimal.bicepparam')")]
+        string FileName,
+        [Description("Human-readable description of the scenario covered by this parameters file")]
+        string Description,
+        [Description("The generated Bicep parameters file (.bicepparam) content")]
+        string Content);
+
+    public record GenerateSnapshotParameterFilesResult(
+        [Description("The generated .bicepparam test scenario files")]
+        ImmutableArray<SnapshotParameterFileScenario> Files,
+        [Description("Warnings about parameters or module diagnostics that could not be fully synthesized")]
+        ImmutableArray<string> Warnings);
+
+    [McpServerTool(Title = "Generate snapshot parameter files", Destructive = false, Idempotent = true, OpenWorld = true, ReadOnly = true, UseStructuredContent = true)]
+    [Description("""
+    Analyzes a Bicep module's parameter schema (including user-defined types, resource-derived types, nested objects, typed dictionaries, arrays, tuples, discriminated and undiscriminated unions, and constraints) and generates multiple Bicep parameters file (.bicepparam) scenarios with synthetic mock values for local snapshot testing.
+
+    Use this tool to:
+    - Scaffold baseline .bicepparam test files for a Bicep module to use with get_deployment_snapshot or `bicep snapshot`
+    - Exercise optional parameters, discriminated and union branches, boolean toggles, and allowed/literal union values
+    - Catch regressions across module parameter schemas without deploying to Azure
+
+    The file path must be absolute and must point to a .bicep module or a .bicepparam file with a resolvable 'using' target.
+    This tool returns the suggested file names, descriptions, and formatted .bicepparam contents without writing files to disk.
+    Generated values are synthetic mock data intended strictly for local snapshot testing and should not be deployed as-is (especially for @secure() parameters).
+    """)]
+    public async Task<GenerateSnapshotParameterFilesResult> GenerateSnapshotParameterFiles(
+        [Description("The absolute path to the .bicep or .bicepparam file")] string filePath,
+        [Description("Optional path for the 'using' statement in generated .bicepparam files. Defaults to './<fileName>' for .bicep files or the existing 'using' declaration for .bicepparam files.")] string? usingPath = null,
+        [Description("Maximum number of scenario files to generate (1-64). Default: 16")] int maxScenarios = SnapshotParamsFileGenerator.DefaultMaxScenarios,
+        CancellationToken cancellationToken = default)
+    {
+        var fileUri = IOUri.FromFilePath(filePath);
+        if (!fileUri.HasBicepExtension() && !fileUri.HasBicepParamExtension())
+        {
+            throw new ArgumentException("The specified file must have a .bicep or .bicepparam extension.", nameof(filePath));
+        }
+
+        var compilation = await compiler.CreateCompilation(fileUri);
+        var semanticModel = compilation.GetEntrypointSemanticModel();
+
+        return SnapshotParamsFileGenerator.Generate(semanticModel, usingPath, maxScenarios, cancellationToken);
+    }
+
     [McpServerTool(Title = "Get deployment snapshot", Destructive = false, Idempotent = true, OpenWorld = true, ReadOnly = true, UseStructuredContent = true)]
     [Description("""
     Creates a deployment snapshot from a Bicep parameters file (.bicepparam) by compiling it and pre-expanding the resulting ARM template.
