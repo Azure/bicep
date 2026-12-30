@@ -159,8 +159,8 @@ namespace Bicep.Core.Parsing
             }
 
             if (stringToken.Text.Length < start.Length + end.Length ||
-                stringToken.Text.Substring(0, start.Length) != start ||
-                stringToken.Text.Substring(stringToken.Text.Length - end.Length) != end)
+                !stringToken.Text.StartsWith(start, StringComparison.Ordinal) ||
+                !stringToken.Text.EndsWith(end, StringComparison.Ordinal))
             {
                 // any lexer-generated token should not hit this problem as the start & end are already verified
                 return null;
@@ -201,8 +201,8 @@ namespace Bicep.Core.Parsing
                 return null;
             }
 
-            var (isMultiLine, _) = GetStringTokenInfo(stringToken);
-            return isMultiLine ? TryGetMultilineStringValue(stringToken, 0) : TryGetSingleLineStringValue(stringToken);
+            var (isMultiLine, interpolationEscapeCount) = GetStringTokenInfo(stringToken);
+            return isMultiLine ? TryGetMultilineStringValue(stringToken, interpolationEscapeCount) : TryGetSingleLineStringValue(stringToken);
         }
 
         /// <summary>
@@ -218,6 +218,11 @@ namespace Bicep.Core.Parsing
             var (start, end) = result;
 
             var contents = stringToken.Text.AsSpan(start.Length, stringToken.Text.Length - start.Length - end.Length);
+
+            if (!contents.ContainsAny('\\', '\''))
+            {
+                return contents.ToString();
+            }
 
             // the value of the string will be shorter because escapes are longer than the characters they represent
             var buffer = new StringBuilder(contents.Length);
