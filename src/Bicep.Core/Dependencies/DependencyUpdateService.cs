@@ -162,15 +162,20 @@ public class DependencyUpdateService(
 
         // All pre-write checks passed; prepare all JSONC edits in memory first, then write.
         var plannedWrites = new List<PlannedFileWrite>(matchingPins.Count);
-        var changes = ImmutableArray.CreateBuilder<DependencyUpdateChange>(matchingPins.Count);
 
         foreach (var (pin, current) in matchingPins)
         {
-            var fileHandle = fileExplorer.GetFile(pin.ConfigFileUri);
-            var (content, encoding) = await ReadFileWithEncodingAsync(fileHandle, cancellationToken);
+            var pinLocation = new DependencyLocation(pin.RelativeFilePath, pin.Line, pin.Column);
+            var read = await ReadFileWithEncodingAsync(pin.ConfigFileUri, pinLocation, cancellationToken);
+            if (!read.IsSuccess(out var file, out var error))
+            {
+                return new([], [], [error]);
+            }
+
+            var (content, encoding) = file;
             if (content != scan.ConfigContents.GetValueOrDefault(pin.ConfigFileUri))
             {
-                return StaleConfig(new DependencyLocation(pin.RelativeFilePath, pin.Line, pin.Column));
+                return StaleConfig(pinLocation);
             }
 
             var location = BicepConfigJsonEditor.TryFindBicepVersion(content);
@@ -179,32 +184,15 @@ public class DependencyUpdateService(
                 return Failure(
                     DependencyErrorCodes.ConfigReadFailed,
                     $"Could not locate 'bicep.version' string literal in '{pin.RelativeFilePath}'.",
-                    new DependencyLocation(pin.RelativeFilePath, pin.Line, pin.Column));
-            }
-
-            // ConfigurationManager and BicepConfigJsonEditor must agree on the exact value.
-            if (!string.Equals(location.Value, pin.RawConstraint, StringComparison.Ordinal))
-            {
-                return Failure(
-                    DependencyErrorCodes.ConfigReadFailed,
-                    $"File '{pin.RelativeFilePath}' changed since scanning; expected 'bicep.version' to be '{pin.RawConstraint}'.",
-                    new DependencyLocation(pin.RelativeFilePath, location.Line, location.Column));
+                    pinLocation);
             }
 
             var updated = BicepConfigJsonEditor.ReplaceStringLiteral(content, location, targetVersion);
-            plannedWrites.Add(new(pin.ConfigFileUri, pin.RelativeFilePath, updated, encoding));
-            changes.Add(new(
-                pin.RelativeFilePath,
-                "bicep",
-                current.ToString(),
-                targetVersion,
-                location.Line,
-                location.Column));
+            plannedWrites.Add(new(pin.ConfigFileUri, pinLocation, updated, encoding,
+                [new(pin.RelativeFilePath, "bicep", current.ToString(), targetVersion, location.Line, location.Column)]));
         }
 
-        await WritePlannedEditsAsync(plannedWrites, cancellationToken);
-
-        return new([.. plannedWrites.Select(w => w.RelativePath)], changes.ToImmutable(), []);
+        return await WritePlannedEditsAsync(plannedWrites, cancellationToken);
     }
 
     private async Task<DependencyUpdateResult> UpdateArtifactAsync(
@@ -252,14 +240,19 @@ public class DependencyUpdateService(
 
         // All pre-write checks passed; prepare all file edits in memory first, then write.
         var plannedWrites = new List<PlannedFileWrite>();
-        var changes = ImmutableArray.CreateBuilder<DependencyUpdateChange>(selection.Sites.Length);
 
         foreach (var fileGroup in selection.Sites.GroupBy(s => s.FileUri))
         {
             var sitesInFile = fileGroup.ToImmutableArray();
             var firstSite = sitesInFile.First();
             var relativePath = firstSite.Occurrence.Location.File;
-            var (content, encoding) = await ReadFileWithEncodingAsync(fileExplorer.GetFile(fileGroup.Key), cancellationToken);
+            var read = await ReadFileWithEncodingAsync(fileGroup.Key, firstSite.Occurrence.Location, cancellationToken);
+            if (!read.IsSuccess(out var file, out var error))
+            {
+                return new([], [], [error]);
+            }
+
+            var (content, encoding) = file;
             if (firstSite.SourceFile is null && content != scan.ConfigContents.GetValueOrDefault(fileGroup.Key))
             {
                 return StaleConfig(firstSite.Occurrence.Location);
@@ -277,7 +270,7 @@ public class DependencyUpdateService(
                 return new([], [], [editError]);
             }
 
-            plannedWrites.Add(new(fileGroup.Key, relativePath, updated, encoding));
+            var changes = ImmutableArray.CreateBuilder<DependencyUpdateChange>(sitesInFile.Length);
             foreach (var site in sitesInFile)
             {
                 changes.Add(new(
@@ -288,11 +281,11 @@ public class DependencyUpdateService(
                     site.Occurrence.Location.Line,
                     site.Occurrence.Location.Column));
             }
+
+            plannedWrites.Add(new(fileGroup.Key, firstSite.Occurrence.Location, updated, encoding, changes.MoveToImmutable()));
         }
 
-        await WritePlannedEditsAsync(plannedWrites, cancellationToken);
-
-        return new([.. plannedWrites.Select(w => w.RelativePath)], changes.ToImmutable(), []);
+        return await WritePlannedEditsAsync(plannedWrites, cancellationToken);
     }
 
     // Resolves the CLI target string (e.g. `br:registry/repo:tag`, `br/public:...`, or `company::...`)
@@ -463,7 +456,6 @@ public class DependencyUpdateService(
         return new(new SelectedArtifactSites(matchingSites, ociReference));
     }
 
-    // Verifies each bicepconfig.json extension reference against the freshly read file before replacing its tag suffix.
     private static Result<string, DependencyError> PlanJsonConfigEdit(
         string relativePath,
         ImmutableArray<DiscoveredArtifactSite> sitesInFile,
@@ -475,12 +467,11 @@ public class DependencyUpdateService(
         {
             if (site.JsonStringLocation is not { } jsonLoc ||
                 site.Occurrence.Version is not { } oldVersion ||
-                !site.Occurrence.Reference.EndsWith($":{oldVersion}", StringComparison.Ordinal) ||
-                !BicepConfigJsonEditor.VerifyStringLiteral(content, jsonLoc))
+                !site.Occurrence.Reference.EndsWith($":{oldVersion}", StringComparison.Ordinal))
             {
                 return new(new DependencyError(
                     DependencyErrorCodes.ConfigReadFailed,
-                    $"File '{relativePath}' changed since scanning; could not verify extension reference at line {site.Occurrence.Location.Line}.",
+                    $"Could not identify an editable tag suffix for the extension in '{relativePath}' at line {site.Occurrence.Location.Line}.",
                     site.Occurrence.Location));
             }
 
@@ -550,25 +541,47 @@ public class DependencyUpdateService(
         return new(builder.ToString());
     }
 
-    private static async Task<(string Content, Encoding Encoding)> ReadFileWithEncodingAsync(IFileHandle file, CancellationToken cancellationToken)
+    private async Task<Result<(string Content, Encoding Encoding), DependencyError>> ReadFileWithEncodingAsync(
+        IOUri fileUri, DependencyLocation location, CancellationToken cancellationToken)
     {
-        using var reader = new StreamReader(file.OpenRead(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), detectEncodingFromByteOrderMarks: true);
-        var content = await reader.ReadToEndAsync(cancellationToken);
-        return (content, reader.CurrentEncoding);
+        try
+        {
+            using var reader = new StreamReader(fileExplorer.GetFile(fileUri).OpenRead(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), detectEncodingFromByteOrderMarks: true);
+            var content = await reader.ReadToEndAsync(cancellationToken);
+            return new((content, reader.CurrentEncoding));
+        }
+        catch (Exception exception) when (exception.IsFileSystemException())
+        {
+            return new(new DependencyError(DependencyErrorCodes.FileReadFailed, $"Could not read '{location.File}': {exception.Message}", location));
+        }
     }
 
-    private async Task WritePlannedEditsAsync(List<PlannedFileWrite> plannedWrites, CancellationToken cancellationToken)
+    private async Task<DependencyUpdateResult> WritePlannedEditsAsync(List<PlannedFileWrite> plannedWrites, CancellationToken cancellationToken)
     {
+        var files = ImmutableArray.CreateBuilder<string>(plannedWrites.Count);
+        var changes = ImmutableArray.CreateBuilder<DependencyUpdateChange>();
         foreach (var write in plannedWrites)
         {
-            await fileExplorer.GetFile(write.FileUri).ReplaceContentsAsync(async (stream, token) =>
+            try
             {
-                await using var writer = new StreamWriter(stream, write.Encoding, leaveOpen: true);
-                await writer.WriteAsync(write.UpdatedContent.AsMemory(), token);
-            }, cancellationToken);
+                await fileExplorer.GetFile(write.FileUri).ReplaceContentsAsync(async (stream, token) =>
+                {
+                    await using var writer = new StreamWriter(stream, write.Encoding, leaveOpen: true);
+                    await writer.WriteAsync(write.UpdatedContent.AsMemory(), token);
+                }, cancellationToken);
+            }
+            catch (Exception exception) when (exception.IsFileSystemException())
+            {
+                var error = new DependencyError(DependencyErrorCodes.FileWriteFailed, $"Could not write '{write.Location.File}': {exception.Message}", write.Location);
+                return new(files.ToImmutable(), changes.ToImmutable(), [error]);
+            }
 
+            files.Add(write.Location.File);
+            changes.AddRange(write.Changes);
             configurationManager.InvalidateFile(write.FileUri);
         }
+
+        return new(files.MoveToImmutable(), changes.ToImmutable(), []);
     }
 
     private static DependencyUpdateResult StaleConfig(DependencyLocation location)
@@ -588,7 +601,8 @@ public class DependencyUpdateService(
 
     private sealed record PlannedFileWrite(
         IOUri FileUri,
-        string RelativePath,
+        DependencyLocation Location,
         string UpdatedContent,
-        Encoding Encoding);
+        Encoding Encoding,
+        ImmutableArray<DependencyUpdateChange> Changes);
 }

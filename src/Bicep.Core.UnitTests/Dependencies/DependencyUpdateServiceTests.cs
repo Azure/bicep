@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Text;
+using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Configuration;
 using Bicep.Core.Dependencies;
 using Bicep.Core.UnitTests.Mock;
@@ -464,6 +465,66 @@ public class DependencyUpdateServiceTests
             e.Code == DependencyErrorCodes.InvalidInput &&
             e.Location == new DependencyLocation("main.bicep", 1, 10));
         explorer.GetFile(IOUri.FromFilePath("/repo/main.bicep")).ReadAllText().Should().Be(externallyModified);
+    }
+
+    [TestMethod]
+    [DataRow(true, false)]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    public async Task UpdateAsync_SecondFileFails_ReportsOnlyCompletedWrites(bool cli, bool failRead)
+    {
+        const string config = """{ "bicep": { "version": "1.0.0" } }""";
+        const string source = """
+            module a 'br:corp.azurecr.io/app:1.0.0' = { name: 'a' }
+            module b 'br:corp.azurecr.io/app:1.0.0' = { name: 'b' }
+            """;
+        var files = new InMemoryFileExplorer();
+        foreach (var folder in new[] { "a", "b", "c" })
+        {
+            files.GetFile(IOUri.FromFilePath($"/repo/{folder}/main.bicep")).WriteAllText(source);
+            files.GetFile(IOUri.FromFilePath($"/repo/{folder}/bicepconfig.json")).WriteAllText(config);
+        }
+
+        var name = cli ? "bicepconfig.json" : "main.bicep";
+        var original = cli ? config : source;
+        var failingUri = IOUri.FromFilePath($"/repo/b/{name}");
+        var failing = StrictMock.Of<IFileHandle>();
+        if (failRead)
+        {
+            failing.Setup(x => x.OpenRead()).Throws(new IOException("Read failed."));
+        }
+        else
+        {
+            failing.Setup(x => x.OpenRead()).Returns(() => files.GetFile(failingUri).OpenRead());
+            failing.Setup(x => x.ReplaceContentsAsync(It.IsAny<Func<Stream, CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new UnauthorizedAccessException("Write denied."));
+        }
+
+        var edits = StrictMock.Of<IFileExplorer>();
+        edits.Setup(x => x.GetFile(It.IsAny<IOUri>())).Returns((IOUri uri) => uri == failingUri ? failing.Object : files.GetFile(uri));
+        var services = new ServiceBuilder().WithFileExplorer(files).Build();
+        var service = new DependencyUpdateService(
+            edits.Object,
+            services.Construct<ArtifactReferenceResolver>(),
+            services.Construct<WorkspaceDependencyScanner>(),
+            CreateArtifactProvider(new() { ["corp.azurecr.io/app"] = [new("2.0.0")] }).Object,
+            CreateCliProvider(["2.0.0"]).Object,
+            services.Construct<IBicepConfigurationManager>());
+
+        var result = await UpdateAsync(service, ["/repo/a/main.bicep", "/repo/b/main.bicep", "/repo/c/main.bicep"],
+            cli ? "bicep@2.0.0" : "br:corp.azurecr.io/app:2.0.0");
+
+        var error = result.Errors.Should().ContainSingle().Which;
+        error.Code.Should().Be(failRead ? "file-read-failed" : "file-write-failed");
+        (error.Location?.File).Should().Be($"b/{name}");
+        error.Message.Should().Contain(failRead ? "Read failed." : "Write denied.");
+        string[] expectedFiles = failRead ? [] : [$"a/{name}"];
+        result.ChangedFiles.Should().Equal(expectedFiles);
+        result.Changes.Select(change => change.File).Should().Equal(Enumerable.Repeat($"a/{name}", failRead ? 0 : cli ? 1 : 2));
+        files.GetFile(IOUri.FromFilePath($"/repo/a/{name}")).ReadAllText().Should().Be(failRead ? original : original.Replace("1.0.0", "2.0.0"));
+        files.GetFile(failingUri).ReadAllText().Should().Be(original);
+        files.GetFile(IOUri.FromFilePath($"/repo/c/{name}")).ReadAllText().Should().Be(original);
     }
 
     [TestMethod]
