@@ -421,7 +421,6 @@ namespace Bicep.LangServer.IntegrationTests
         }
 
         [TestMethod]
-        [Timeout(60000)]
         public async Task Goto_definition_handles_long_chains_of_index_accesses()
         {
             var text = $$"""
@@ -1151,11 +1150,11 @@ param |foo| string
             var results = new List<LocationOrLocationLinks>();
             foreach (var cursor in cursors)
             {
-                var result = await client.RequestDefinition(new DefinitionParams()
+                var result = await IntegrationTestHelper.WithTimeoutAsync(client.RequestDefinition(new DefinitionParams()
                 {
                     TextDocument = bicepFile.Uri,
                     Position = bicepFile.GetPosition(cursor),
-                });
+                }).AsTask());
 
                 results.Add(result!);
             }
