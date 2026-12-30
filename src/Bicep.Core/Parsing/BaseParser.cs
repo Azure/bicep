@@ -367,7 +367,7 @@ namespace Bicep.Core.Parsing
             return current;
         }
 
-        protected bool Check(Token? token, params TokenType[] types)
+        protected bool Check(Token? token, params ReadOnlySpan<TokenType> types)
         {
             if (token is null)
             {
@@ -377,7 +377,9 @@ namespace Bicep.Core.Parsing
             return types.Contains(token.Type);
         }
 
-        protected bool Check(params TokenType[] types)
+        protected bool Check(TokenType type) => !IsAtEnd() && reader.Peek().Type == type;
+
+        protected bool Check(params ReadOnlySpan<TokenType> types)
         {
             if (IsAtEnd())
             {
@@ -762,7 +764,7 @@ namespace Bicep.Core.Parsing
             return new IdentifierSyntax(skipped);
         }
 
-        protected IdentifierSyntax IdentifierWithRecovery(DiagnosticBuilder.DiagnosticBuilderDelegate errorFunc, RecoveryFlags flags, params TokenType[] terminatingTypes)
+        protected IdentifierSyntax IdentifierWithRecovery(DiagnosticBuilder.DiagnosticBuilderDelegate errorFunc, RecoveryFlags flags, params ReadOnlySpan<TokenType> terminatingTypes)
         {
             if (Check(TokenType.Identifier))
             {
@@ -944,7 +946,7 @@ namespace Bicep.Core.Parsing
             };
         }
 
-        private bool Match(params TokenType[] types)
+        private bool Match(params ReadOnlySpan<TokenType> types)
         {
             if (Check(types))
             {
@@ -1222,7 +1224,7 @@ namespace Bicep.Core.Parsing
             return new ObjectSyntax(openBrace, itemsOrTokens, reader.Read());
         }
 
-        private SpreadExpressionSyntax SpreadExpression(TokenType[] terminatingTypes)
+        private SpreadExpressionSyntax SpreadExpression(ReadOnlySpan<TokenType> terminatingTypes)
         {
             var ellipsis = reader.Read();
             var expression = WithRecovery(reader.Position, this.ParseExpression(ExpressionFlags.AllowComplexLiterals), GetSuppressionFlag(ellipsis), terminatingTypes);
@@ -1347,7 +1349,7 @@ namespace Bicep.Core.Parsing
             return new ParenthesizedExpressionSyntax(openParen, innerSyntax, closeParen);
         }
 
-        private SyntaxBase TypedLocalVariable(params TokenType[] terminatingTypes)
+        private SyntaxBase TypedLocalVariable(params ReadOnlySpan<TokenType> terminatingTypes)
         {
             var name = IdentifierOrSkip(b => b.ExpectedVariableIdentifier());
             var type = WithRecovery(reader.Position, Type(allowOptionalResourceType: false), RecoveryFlags.None, terminatingTypes);
@@ -1485,7 +1487,7 @@ namespace Bicep.Core.Parsing
             return new SkippedTriviaSyntax(span, ImmutableArray<SyntaxBase>.Empty, errors);
         }
 
-        private (TextSpan span, Token[] tokens) Synchronize(int startReaderPosition, bool consumeTerminator, params TokenType[] expectedTypes)
+        private (TextSpan span, Token[] tokens) Synchronize(int startReaderPosition, bool consumeTerminator, params ReadOnlySpan<TokenType> expectedTypes)
         {
             while (!IsAtEnd())
             {
@@ -1883,10 +1885,10 @@ namespace Bicep.Core.Parsing
         }
 
         // Pass reader.Position before the parse call so recovery includes any tokens it consumed.
-        protected SyntaxBase WithRecovery(int startReaderPosition, ParseResult result, RecoveryFlags flags, params TokenType[] terminatingTypes)
+        protected SyntaxBase WithRecovery(int startReaderPosition, ParseResult result, RecoveryFlags flags, params ReadOnlySpan<TokenType> terminatingTypes)
             => result.Syntax ?? Recover(startReaderPosition, result, flags, terminatingTypes);
 
-        private SkippedTriviaSyntax Recover(int startReaderPosition, ParseResult result, RecoveryFlags flags, TokenType[] terminatingTypes)
+        private SkippedTriviaSyntax Recover(int startReaderPosition, ParseResult result, RecoveryFlags flags, ReadOnlySpan<TokenType> terminatingTypes)
         {
             var error = result.Error ?? throw new InvalidOperationException("Expected a parse failure.");
             var (span, tokens) = Synchronize(startReaderPosition, flags.HasFlag(RecoveryFlags.ConsumeTerminator), terminatingTypes);
