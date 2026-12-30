@@ -75,7 +75,10 @@ Pass the dependency's `kind` and the selected version's `target` to `dependency 
 bicep dependency update main.bicep --kind artifact --target br:mcr.microsoft.com/bicep/avm/res/storage/storage-account:0.14.3 --from 0.14.0 --format json
 ```
 
-The command edits files in place. `changedFiles` lists the paths it changed relative to the working directory.
+The command edits files in place. `changedFiles` lists only the files Bicep successfully replaced, relative to the working directory. Check both `changedFiles` and `errors` even when the command exits with a nonzero code.
+
+- `file-read-failed`: Bicep couldn't read a file while preparing the edits. No files changed, so `changedFiles` is empty.
+- `file-write-failed`: Bicep stopped at the first file it couldn't replace. The error's `location` points to the first affected dependency in that file. Earlier replacements remain in `changedFiles` and on disk. Bicep doesn't roll them back or attempt later files.
 
 ```json
 {

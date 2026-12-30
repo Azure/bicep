@@ -45,7 +45,9 @@ The versions in these examples illustrate the syntax. Choose a target that's com
 
 Without `--from`, Bicep updates only versions older than the target. For artifacts, both tags must follow semantic versioning (SemVer) for Bicep to compare them. With `--from`, Bicep replaces only matching versions, even if the target is older. You can also use `--from` to replace a specific registry tag that doesn't follow SemVer. If no matching reference needs a change, the command returns an error.
 
-Review the changes before you commit them. A module or extension can be referenced in multiple files, and an extension or compiler version can be declared in a shared configuration file.
+If Bicep can't read a file while preparing the edits (`file-read-failed`), it leaves all files unchanged. Once writing starts, Bicep replaces one file at a time. On the first write failure (`file-write-failed`), it stops and exits with a nonzero code. It doesn't roll back earlier replacements or try the remaining files. The default output lists completed updates on standard output and reports the error on standard error.
+
+Review the changes even if the command fails. A module or extension can be referenced in multiple files, and an extension or compiler version can be declared in a shared configuration file.
 
 ## Update an exact version pin
 

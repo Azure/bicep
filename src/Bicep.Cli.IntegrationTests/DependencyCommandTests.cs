@@ -6,6 +6,7 @@ using System.Text.Json;
 using Bicep.Cli.Helpers;
 using Bicep.Core.Configuration;
 using Bicep.Core.Dependencies;
+using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Utils;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
@@ -206,6 +207,38 @@ public class DependencyCommandTests : TestBase
         {
             result.Stdout.Should().BeEmpty();
         }
+    }
+
+    [TestMethod]
+    public async Task Outdated_InvalidTrustedClouds_ReportsConfigFallbackInsteadOfSilentlyMissingPin()
+    {
+        var root = FileHelper.SaveResultFiles(TestContext, [
+            new("main.bicep", ""),
+            new("bicepconfig.json", """
+                {
+                  "bicep": { "version": "0.33.1" },
+                  "cloud": {
+                    "currentProfile": "Custom",
+                    "profiles": {
+                      "Custom": {
+                        "resourceManagerEndpoint": "https://management.example.invalid",
+                        "activeDirectoryAuthority": "https://login.example.invalid"
+                      }
+                    }
+                  }
+                }
+                """),
+        ]);
+
+        var result = await Bicep(
+            services => services.WithEnvironmentVariables((BicepEnvironmentVariables.TrustedClouds, "{ not json"))
+                .AddSingleton(CreateCliProvider(["0.34.44"]).Object),
+            "dependency", "outdated", Path.Combine(root, "main.bicep"), "--kind", "compiler", "--format", "json");
+
+        result.ExitCode.Should().Be(1);
+        result.Stderr.Should().Contain(BicepEnvironmentVariables.TrustedClouds);
+        using var doc = JsonDocument.Parse(result.Stdout);
+        doc.RootElement.GetProperty("errors").EnumerateArray().Should().Contain(e => e.GetProperty("code").GetString() == "config-read-failed");
     }
 
     [TestMethod]
@@ -482,6 +515,52 @@ public class DependencyCommandTests : TestBase
         var updatedConfig = File.ReadAllText(Path.Combine(root, "bicepconfig.json"));
         updatedConfig.Should().Contain("// Keep this comment");
         updatedConfig.Should().Contain("\"version\": \"0.34.44\"");
+    }
+
+    [TestMethod]
+    [DataRow("human")]
+    [DataRow("json")]
+    public async Task Update_WriteFailure_ReportsOnlyCompletedReplacements(string format)
+    {
+        const string module = "module app 'br:example.azurecr.io/app:1.0.0' = { name: 'app' }";
+        var root = FileHelper.SaveResultFiles(TestContext, [
+            new("a.bicep", module),
+            new("b.bicep", module),
+            new("c.bicep", module),
+        ]);
+        var artifactProvider = CreateArtifactProvider(new Dictionary<string, ImmutableArray<ArtifactVersionInfo>>
+        {
+            ["example.azurecr.io/app"] = [new("1.0.0"), new("1.1.0")],
+        });
+        var explorer = new WriteFailingFileExplorer(BicepTestConstants.FileExplorer, "b.bicep", new IOException("write failed"));
+
+        var result = await Bicep(
+            services =>
+            {
+                services.WithFileExplorer(explorer);
+                RegisterMockProviders(services, artifactProvider.Object, CreateCliProvider([]).Object);
+            },
+            "dependency", "update", "--pattern", Path.Combine(root, "*.bicep"),
+            "--kind", "artifact", "--target", "br:example.azurecr.io/app:1.1.0", "--format", format);
+
+        result.ExitCode.Should().Be(1);
+        result.Stderr.Should().Contain("file-write-failed").And.Contain("b.bicep");
+        File.ReadAllText(Path.Combine(root, "a.bicep")).Should().Contain("app:1.1.0");
+        File.ReadAllText(Path.Combine(root, "b.bicep")).Should().Be(module);
+        File.ReadAllText(Path.Combine(root, "c.bicep")).Should().Be(module);
+        if (format == "json")
+        {
+            using var doc = JsonDocument.Parse(result.Stdout);
+            doc.RootElement.GetProperty("changedFiles").EnumerateArray().Should().ContainSingle().Which.GetString().Should().EndWith("a.bicep");
+            var error = doc.RootElement.GetProperty("errors").EnumerateArray().Should().ContainSingle().Which;
+            error.GetProperty("code").GetString().Should().Be("file-write-failed");
+            error.GetProperty("location").GetProperty("file").GetString().Should().EndWith("b.bicep");
+        }
+        else
+        {
+            result.Stdout.Should().Contain("Updated br:example.azurecr.io/app 1.0.0 -> 1.1.0 in ").And.Contain("a.bicep")
+                .And.NotContain("b.bicep").And.NotContain("c.bicep");
+        }
     }
 
     [TestMethod]
