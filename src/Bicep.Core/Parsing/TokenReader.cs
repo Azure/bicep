@@ -1,16 +1,22 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
+using System.Collections.Immutable;
 using Bicep.Core.Syntax;
 
 namespace Bicep.Core.Parsing
 {
     public class TokenReader
     {
-        private Token[] Tokens { get; }
+        private ImmutableArray<Token> Tokens { get; }
 
         public TokenReader(IEnumerable<Token> tokens)
+            : this(tokens.ToImmutableArray())
         {
-            this.Tokens = [.. tokens];
+        }
+
+        public TokenReader(ImmutableArray<Token> tokens)
+        {
+            this.Tokens = tokens;
             this.Position = 0;
         }
 

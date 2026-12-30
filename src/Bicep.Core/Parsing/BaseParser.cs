@@ -15,6 +15,26 @@ namespace Bicep.Core.Parsing
     {
         protected readonly TokenReader reader;
 
+        // A failure propagates to the nearest WithRecovery. A skipped syntax node, in contrast,
+        // has already been recovered and can be used to construct the surrounding syntax.
+        protected readonly struct ParseResult
+        {
+            public SyntaxBase? Syntax { get; }
+            public Diagnostic? Error { get; }
+
+            private ParseResult(SyntaxBase syntax) => Syntax = syntax;
+            public ParseResult(Diagnostic error) => Error = error;
+
+            public static implicit operator ParseResult(SyntaxBase syntax) => new(syntax);
+        }
+
+        protected static ParseResult Failure(Token token, DiagnosticBuilder.DiagnosticBuilderDelegate errorFunc)
+        {
+            // Keep the squiggle on one line when the unexpected token is a newline.
+            var span = token.Type == TokenType.NewLine ? token.ToZeroLengthSpan() : token.Span;
+            return new(errorFunc(DiagnosticBuilder.ForPosition(span)));
+        }
+
         protected BaseParser(string text)
         {
             // treating the lexer as an implementation detail of the parser
@@ -36,47 +56,52 @@ namespace Bicep.Core.Parsing
 
         protected SyntaxBase VariableDeclaration(IEnumerable<SyntaxBase> leadingNodes)
         {
-            var keyword = ExpectKeyword(LanguageConstants.VariableKeyword);
+            var keyword = reader.Read();
             var name = this.IdentifierWithRecovery(b => b.ExpectedVariableIdentifier(), RecoveryFlags.None, TokenType.Identifier, TokenType.NewLine);
-            var type = WithRecoveryNullable(() => reader.Peek().Type switch
+            var type = reader.Peek().Type switch
             {
                 TokenType.EndOfFile or
                 TokenType.NewLine or
                 TokenType.Assignment => null,
-                _ => Type(allowOptionalResourceType: false),
-            }, GetSuppressionFlag(name), TokenType.Assignment, TokenType.NewLine);
-            var assignment = this.WithRecovery(this.Assignment, GetSuppressionFlag(type ?? name), TokenType.NewLine);
-            var value = this.WithRecovery(() => this.Expression(ExpressionFlags.AllowComplexLiterals), GetSuppressionFlag(assignment), TokenType.NewLine);
+                _ => WithRecovery(reader.Position, Type(allowOptionalResourceType: false), GetSuppressionFlag(name), TokenType.Assignment, TokenType.NewLine),
+            };
+            var assignment = WithRecovery(reader.Position, this.Assignment(), GetSuppressionFlag(type ?? name), TokenType.NewLine);
+            var value = WithRecovery(reader.Position, this.ParseExpression(ExpressionFlags.AllowComplexLiterals), GetSuppressionFlag(assignment), TokenType.NewLine);
 
             return new VariableDeclarationSyntax(leadingNodes, keyword, name, type, assignment, value);
         }
 
         protected SyntaxBase TypeDeclaration(IEnumerable<SyntaxBase> leadingNodes)
         {
-            var keyword = ExpectKeyword(LanguageConstants.TypeKeyword);
+            var keyword = reader.Read();
             var name = this.IdentifierWithRecovery(b => b.ExpectedTypeIdentifier(), RecoveryFlags.None, TokenType.Assignment, TokenType.NewLine);
-            var assignment = this.WithRecovery(this.Assignment, GetSuppressionFlag(name), TokenType.NewLine);
-            var value = this.WithRecovery(() => Type(allowOptionalResourceType: false), GetSuppressionFlag(name), TokenType.Assignment, TokenType.LeftBrace, TokenType.NewLine);
+            var assignment = WithRecovery(reader.Position, this.Assignment(), GetSuppressionFlag(name), TokenType.NewLine);
+            var value = WithRecovery(reader.Position, Type(allowOptionalResourceType: false), GetSuppressionFlag(name), TokenType.Assignment, TokenType.LeftBrace, TokenType.NewLine);
 
             return new TypeDeclarationSyntax(leadingNodes, keyword, name, assignment, value);
         }
 
-        protected CompileTimeImportDeclarationSyntax CompileTimeImportDeclaration(Token keyword, IEnumerable<SyntaxBase> leadingNodes)
+        protected ParseResult CompileTimeImportDeclaration(Token keyword, IEnumerable<SyntaxBase> leadingNodes)
         {
-            SyntaxBase importExpression = reader.Peek().Type switch
+            ParseResult import = reader.Peek().Type switch
             {
                 TokenType.EndOfFile or
                 TokenType.NewLine or
                 TokenType.Identifier => SkipEmpty(b => b.ExpectedSymbolListOrWildcard()),
                 TokenType.LeftBrace => ImportedSymbolsList(),
-                TokenType.Asterisk => WithRecovery(WildcardImport, GetSuppressionFlag(keyword), TokenType.NewLine),
+                TokenType.Asterisk => WithRecovery(reader.Position, WildcardImport(), GetSuppressionFlag(keyword), TokenType.NewLine),
                 _ => Skip(reader.Read(), b => b.ExpectedSymbolListOrWildcard()),
             };
 
-            return new(leadingNodes,
+            if (import.Syntax is not { } importExpression)
+            {
+                return import;
+            }
+
+            return new CompileTimeImportDeclarationSyntax(leadingNodes,
                 keyword,
                 importExpression,
-                WithRecovery(CompileTimeImportFromClause, GetSuppressionFlag(keyword), TokenType.NewLine));
+                WithRecovery(reader.Position, CompileTimeImportFromClause(), GetSuppressionFlag(keyword), TokenType.NewLine));
         }
 
         protected ExtensionDeclarationSyntax ExtensionDeclaration(Token keyword, IEnumerable<SyntaxBase> leadingNodes)
@@ -85,8 +110,9 @@ namespace Bicep.Core.Parsing
             {
                 TokenType.Identifier => new IdentifierSyntax(reader.Read()),
 
-                _ => this.WithRecovery(
-                    () => ThrowIfSkipped(this.InterpolableString, b => b.ExpectedExtensionSpecification()),
+                _ => WithRecovery(
+                    reader.Position,
+                    RequiredString(b => b.ExpectedExtensionSpecification()),
                     RecoveryFlags.None,
                     TokenType.NewLine)
             };
@@ -98,7 +124,7 @@ namespace Bicep.Core.Parsing
                 TokenType.NewLine => this.SkipEmpty(),
                 TokenType.Identifier when current.Text == LanguageConstants.AsKeyword => this.SkipEmpty(),
 
-                _ => this.WithRecovery(() => this.ExtensionWithClause(), GetSuppressionFlag(specificationSyntax), TokenType.NewLine),
+                _ => WithRecovery(reader.Position, this.ExtensionWithClause(), GetSuppressionFlag(specificationSyntax), TokenType.NewLine),
             };
 
             current = this.reader.Peek();
@@ -107,26 +133,34 @@ namespace Bicep.Core.Parsing
                 TokenType.EndOfFile or
                 TokenType.NewLine => this.SkipEmpty(),
 
-                _ => this.WithRecovery(() => this.ExtensionAsClause(), GetSuppressionFlag(withClause), TokenType.NewLine),
+                _ => WithRecovery(reader.Position, this.ExtensionAsClause(), GetSuppressionFlag(withClause), TokenType.NewLine),
             };
 
             return new(leadingNodes, keyword, specificationSyntax, withClause, asClause);
         }
 
-        private ExtensionWithClauseSyntax ExtensionWithClause()
+        private ParseResult ExtensionWithClause()
         {
-            var keyword = this.ExpectKeyword(LanguageConstants.WithKeyword, b => b.ExpectedWithOrAsKeywordOrNewLine());
-            var config = this.WithRecovery(() => this.Object(ExpressionFlags.AllowComplexLiterals), RecoveryFlags.None, TokenType.NewLine);
+            if (GetOptionalKeyword(LanguageConstants.WithKeyword) is not { } keyword)
+            {
+                return Failure(reader.Peek(), b => b.ExpectedWithOrAsKeywordOrNewLine());
+            }
 
-            return new(keyword, config);
+            var config = WithRecovery(reader.Position, this.Object(ExpressionFlags.AllowComplexLiterals), RecoveryFlags.None, TokenType.NewLine);
+
+            return new ExtensionWithClauseSyntax(keyword, config);
         }
 
-        private AliasAsClauseSyntax ExtensionAsClause()
+        private ParseResult ExtensionAsClause()
         {
-            var keyword = this.ExpectKeyword(LanguageConstants.AsKeyword, b => b.ExpectedWithOrAsKeywordOrNewLine());
+            if (GetOptionalKeyword(LanguageConstants.AsKeyword) is not { } keyword)
+            {
+                return Failure(reader.Peek(), b => b.ExpectedWithOrAsKeywordOrNewLine());
+            }
+
             var modifier = this.IdentifierWithRecovery(b => b.ExpectedExtensionAliasName(), RecoveryFlags.None, TokenType.NewLine);
 
-            return new(keyword, modifier);
+            return new AliasAsClauseSyntax(keyword, modifier);
         }
 
         private static bool CheckKeyword(Token? token, string keyword) => token?.Type == TokenType.Identifier && token.Text == keyword;
@@ -187,9 +221,16 @@ namespace Bicep.Core.Parsing
             return flags & ~unset;
         }
 
-        public SyntaxBase Expression(ExpressionFlags expressionFlags)
+        public SyntaxBase Expression(ExpressionFlags expressionFlags) =>
+            WithRecovery(reader.Position, ParseExpression(expressionFlags), RecoveryFlags.None);
+
+        protected ParseResult ParseExpression(ExpressionFlags expressionFlags)
         {
-            var candidate = this.BinaryExpression(expressionFlags);
+            var result = this.BinaryExpression(expressionFlags);
+            if (result.Syntax is not { } candidate)
+            {
+                return result;
+            }
 
             var newlinesBeforeQuestion =
                 this.reader.Peek(skipNewlines: true).IsOf(TokenType.Question)
@@ -199,8 +240,9 @@ namespace Bicep.Core.Parsing
             if (this.Check(TokenType.Question))
             {
                 var question = this.reader.Read();
-                var trueExpression = this.WithRecovery(
-                    () => this.Expression(expressionFlags),
+                var trueExpression = WithRecovery(
+                    reader.Position,
+                    this.ParseExpression(expressionFlags),
                     RecoveryFlags.None,
                     TokenType.Colon,
                     TokenType.StringRightPiece,
@@ -214,16 +256,18 @@ namespace Bicep.Core.Parsing
                         ? this.NewLines().ToImmutableArray()
                         : [];
 
-                var colon = this.WithRecovery(
-                    () => this.Expect(TokenType.Colon, b => b.ExpectedCharacter(":")),
+                var colon = WithRecovery(
+                    reader.Position,
+                    this.Expect(TokenType.Colon, b => b.ExpectedCharacter(":")),
                     GetSuppressionFlag(trueExpression),
                     TokenType.StringRightPiece,
                     TokenType.RightBrace,
                     TokenType.RightParen,
                     TokenType.RightSquare,
                     TokenType.NewLine);
-                var falseExpression = this.WithRecovery(
-                    () => this.Expression(expressionFlags),
+                var falseExpression = WithRecovery(
+                    reader.Position,
+                    this.ParseExpression(expressionFlags),
                     GetSuppressionFlag(colon),
                     TokenType.StringRightPiece,
                     TokenType.RightBrace,
@@ -239,46 +283,58 @@ namespace Bicep.Core.Parsing
 
         public abstract ProgramSyntax Program();
 
-        protected abstract SyntaxBase Declaration(params string[] expectedKeywords);
+        protected SyntaxBase Declaration(params string[] expectedKeywords) =>
+            WithRecovery(reader.Position, ParseDeclaration(expectedKeywords), RecoveryFlags.None, TokenType.NewLine);
 
-        private SyntaxBase Array()
+        protected abstract ParseResult ParseDeclaration(string[] expectedKeywords);
+
+        private ParseResult Array()
         {
-            var openBracket = Expect(TokenType.LeftSquare, b => b.ExpectedCharacter("["));
+            var openBracket = reader.Read();
 
             var itemsOrTokens = HandleArrayOrObjectElements(
                 closingTokenType: TokenType.RightSquare,
                 parseChildElement: ArrayElement);
 
-            var closeBracket = Expect(TokenType.RightSquare, b => b.ExpectedCharacter("]"));
+            if (!Check(TokenType.RightSquare))
+            {
+                return Failure(reader.Peek(), b => b.ExpectedCharacter("]"));
+            }
 
-            return new ArraySyntax(openBracket, itemsOrTokens, closeBracket);
+            return new ArraySyntax(openBracket, itemsOrTokens, reader.Read());
         }
 
         private SyntaxBase ArrayElement()
         {
-            return this.WithRecovery<SyntaxBase>(() =>
-            {
-                var current = this.reader.Peek();
-
-                if (current.Type == TokenType.Ellipsis)
-                {
-                    return SpreadExpression([TokenType.Comma, TokenType.NewLine, TokenType.RightSquare]);
-                }
-
-                var value = this.Expression(ExpressionFlags.AllowComplexLiterals);
-
-                return new ArrayItemSyntax(value);
-            }, RecoveryFlags.None, TokenType.NewLine, TokenType.RightSquare);
+            return WithRecovery(reader.Position, ParseArrayElement(), RecoveryFlags.None, TokenType.NewLine, TokenType.RightSquare);
         }
 
-        protected Token Assignment()
+        private ParseResult ParseArrayElement()
+        {
+            var current = this.reader.Peek();
+
+            if (current.Type == TokenType.Ellipsis)
+            {
+                return SpreadExpression([TokenType.Comma, TokenType.NewLine, TokenType.RightSquare]);
+            }
+
+            var value = this.ParseExpression(ExpressionFlags.AllowComplexLiterals);
+
+            return value.Syntax is { } syntax ? new ArrayItemSyntax(syntax) : value;
+        }
+
+        protected ParseResult Assignment()
         {
             return this.Expect(TokenType.Assignment, b => b.ExpectedCharacter("="));
         }
 
-        private SyntaxBase BinaryExpression(ExpressionFlags expressionFlags, int precedence = 0)
+        private ParseResult BinaryExpression(ExpressionFlags expressionFlags, int precedence = 0)
         {
-            var current = this.UnaryExpression(expressionFlags);
+            var result = this.UnaryExpression(expressionFlags);
+            if (result.Syntax is not { } current)
+            {
+                return result;
+            }
 
             while (true)
             {
@@ -295,8 +351,9 @@ namespace Bicep.Core.Parsing
 
                 this.reader.Read();
 
-                SyntaxBase rightExpression = this.WithRecovery(
-                    () => this.BinaryExpression(expressionFlags, operatorPrecedence),
+                SyntaxBase rightExpression = WithRecovery(
+                    reader.Position,
+                    this.BinaryExpression(expressionFlags, operatorPrecedence),
                     RecoveryFlags.None,
                     TokenType.StringRightPiece,
                     TokenType.RightBrace,
@@ -310,7 +367,7 @@ namespace Bicep.Core.Parsing
             return current;
         }
 
-        protected bool Check(Token? token, params TokenType[] types)
+        protected bool Check(Token? token, params ReadOnlySpan<TokenType> types)
         {
             if (token is null)
             {
@@ -320,7 +377,9 @@ namespace Bicep.Core.Parsing
             return types.Contains(token.Type);
         }
 
-        protected bool Check(params TokenType[] types)
+        protected bool Check(TokenType type) => !IsAtEnd() && reader.Peek().Type == type;
+
+        protected bool Check(params ReadOnlySpan<TokenType> types)
         {
             if (IsAtEnd())
             {
@@ -350,7 +409,7 @@ namespace Bicep.Core.Parsing
 
         private bool CheckKeyword(string keyword) => !this.IsAtEnd() && CheckKeyword(this.reader.Peek(), keyword);
 
-        protected Token Expect(TokenType type, DiagnosticBuilder.DiagnosticBuilderDelegate errorFunc)
+        protected ParseResult Expect(TokenType type, DiagnosticBuilder.DiagnosticBuilderDelegate errorFunc)
         {
             if (this.Check(type))
             {
@@ -359,22 +418,17 @@ namespace Bicep.Core.Parsing
                 return reader.Read();
             }
 
-            throw new ExpectedTokenException(this.reader.Peek(), errorFunc);
+            return Failure(this.reader.Peek(), errorFunc);
         }
 
-        protected Token ExpectKeyword(string expectedKeyword, DiagnosticBuilder.DiagnosticBuilderDelegate? errorFunc = null)
-        {
-            errorFunc ??= b => b.ExpectedKeyword(expectedKeyword);
-            return GetOptionalKeyword(expectedKeyword) ??
-                throw new ExpectedTokenException(this.reader.Peek(), errorFunc);
-        }
+        protected ParseResult ExpectedKeyword(string keyword) => Failure(reader.Peek(), b => b.ExpectedKeyword(keyword));
 
-        private SyntaxBase ForBody(ExpressionFlags expressionFlags, bool isResourceOrModuleContext)
+        private ParseResult ForBody(ExpressionFlags expressionFlags, bool isResourceOrModuleContext)
         {
             if (!isResourceOrModuleContext)
             {
                 // we're not parsing a resource or module body, which means we can have any expression at this point
-                return this.Expression(WithExpressionFlag(expressionFlags, ExpressionFlags.AllowComplexLiterals));
+                return this.ParseExpression(WithExpressionFlag(expressionFlags, ExpressionFlags.AllowComplexLiterals));
             }
 
             // we're parsing a resource or module body
@@ -385,40 +439,48 @@ namespace Bicep.Core.Parsing
                 TokenType.LeftBrace => this.Object(expressionFlags),
                 TokenType.Identifier when current.Text == LanguageConstants.IfKeyword => this.IfCondition(expressionFlags, insideForExpression: true),
 
-                _ => throw new ExpectedTokenException(current, b => b.ExpectBodyStartOrIf())
+                _ => Failure(current, b => b.ExpectBodyStartOrIf())
             };
         }
 
-        protected ForSyntax ForExpression(ExpressionFlags expressionFlags, bool isResourceOrModuleContext)
+        protected ParseResult ForExpression(ExpressionFlags expressionFlags, bool isResourceOrModuleContext)
         {
-            var openBracket = this.Expect(TokenType.LeftSquare, b => b.ExpectedCharacter("["));
+            var openBracket = reader.Read();
             var openNewlines = this.NewLines().ToImmutableArray();
-            var forKeyword = this.ExpectKeyword(LanguageConstants.ForKeyword);
+            if (GetOptionalKeyword(LanguageConstants.ForKeyword) is not { } forKeyword)
+            {
+                return ExpectedKeyword(LanguageConstants.ForKeyword);
+            }
+
             SyntaxBase variableSection = this.reader.Peek().Type switch
             {
-                TokenType.Identifier => new LocalVariableSyntax(this.Identifier(b => b.ExpectedLoopVariableIdentifier())),
+                TokenType.Identifier => new LocalVariableSyntax(new IdentifierSyntax(reader.Read())),
                 TokenType.LeftParen => this.ForVariableBlock(),
                 _ => this.SkipEmpty(b => b.ExpectedLoopItemIdentifierOrVariableBlockStart())
             };
 
-            var inKeyword = this.WithRecovery(() => this.ExpectKeyword(LanguageConstants.InKeyword), this.HasSyntaxError(variableSection) ? RecoveryFlags.SuppressDiagnostics : RecoveryFlags.None, TokenType.RightSquare, TokenType.NewLine);
-            var expression = this.WithRecovery(() => this.Expression(ExpressionFlags.AllowComplexLiterals), GetSuppressionFlag(inKeyword), TokenType.Colon, TokenType.RightSquare, TokenType.NewLine);
-            var colon = this.WithRecovery(() => this.Expect(TokenType.Colon, b => b.ExpectedCharacter(":")), GetSuppressionFlag(expression), TokenType.RightSquare, TokenType.NewLine);
-            var body = this.WithRecovery(
-                () => this.ForBody(expressionFlags, isResourceOrModuleContext),
+            var inKeyword = WithRecovery(
+                reader.Position,
+                GetOptionalKeyword(LanguageConstants.InKeyword) is { } token ? token : ExpectedKeyword(LanguageConstants.InKeyword),
+                this.HasSyntaxError(variableSection) ? RecoveryFlags.SuppressDiagnostics : RecoveryFlags.None, TokenType.RightSquare, TokenType.NewLine);
+            var expression = WithRecovery(reader.Position, this.ParseExpression(ExpressionFlags.AllowComplexLiterals), GetSuppressionFlag(inKeyword), TokenType.Colon, TokenType.RightSquare, TokenType.NewLine);
+            var colon = WithRecovery(reader.Position, this.Expect(TokenType.Colon, b => b.ExpectedCharacter(":")), GetSuppressionFlag(expression), TokenType.RightSquare, TokenType.NewLine);
+            var body = WithRecovery(
+                reader.Position,
+                this.ForBody(expressionFlags, isResourceOrModuleContext),
                 GetSuppressionFlag(colon),
                 TokenType.RightSquare, TokenType.NewLine);
             var closeNewlines = body.IsSkipped
                 ? []
                 : this.NewLines().ToImmutableArray();
-            var closeBracket = this.WithRecovery(() => this.Expect(TokenType.RightSquare, b => b.ExpectedCharacter("]")), GetSuppressionFlag(body), TokenType.RightSquare, TokenType.NewLine);
+            var closeBracket = WithRecovery(reader.Position, this.Expect(TokenType.RightSquare, b => b.ExpectedCharacter("]")), GetSuppressionFlag(body), TokenType.RightSquare, TokenType.NewLine);
 
-            return new(openBracket, openNewlines, forKeyword, variableSection, inKeyword, expression, colon, body, closeNewlines, closeBracket);
+            return new ForSyntax(openBracket, openNewlines, forKeyword, variableSection, inKeyword, expression, colon, body, closeNewlines, closeBracket);
         }
 
         private SyntaxBase ForVariableBlock()
         {
-            var (openParen, expressionsOrCommas, closeParen) = ParenthesizedExpressionList(() => Expression(ExpressionFlags.None), permitNewLines: false);
+            var (openParen, expressionsOrCommas, closeParen) = ParenthesizedExpressionList(() => ParseExpression(ExpressionFlags.None), permitNewLines: false);
 
             var variableBlock = GetVariableBlock(openParen, expressionsOrCommas, closeParen);
 
@@ -432,7 +494,7 @@ namespace Bicep.Core.Parsing
 
         private SyntaxBase FunctionArgument(ExpressionFlags expressionFlags)
         {
-            var expression = this.WithRecovery<SyntaxBase>(() => Expression(expressionFlags), RecoveryFlags.None, TokenType.NewLine, TokenType.Comma, TokenType.RightParen);
+            var expression = WithRecovery(reader.Position, ParseExpression(expressionFlags), RecoveryFlags.None, TokenType.NewLine, TokenType.Comma, TokenType.RightParen);
 
             // always return a function argument syntax, even if we have skipped trivia
             // this simplifies calculations done to show argument completions and signature help
@@ -444,7 +506,7 @@ namespace Bicep.Core.Parsing
         /// </summary>
         protected (IdentifierSyntax Identifier, Token OpenParen, IEnumerable<SyntaxBase> ArgumentNodes, SyntaxBase CloseParen) FunctionCallAccess(IdentifierSyntax functionName, ExpressionFlags expressionFlags)
         {
-            var openParen = this.Expect(TokenType.LeftParen, b => b.ExpectedCharacter("("));
+            var openParen = reader.Read();
 
             var itemsOrTokens = HandleFunctionElements(
                 closingTokenType: TokenType.RightParen,
@@ -460,7 +522,7 @@ namespace Bicep.Core.Parsing
 
         private SyntaxBase FunctionCallOrVariableAccess(ExpressionFlags expressionFlags)
         {
-            var identifierToken = Expect(TokenType.Identifier, b => b.ExpectedVariableOrFunctionName());
+            var identifierToken = reader.Read();
             var identifier = new IdentifierSyntax(identifierToken);
 
             if (Check(TokenType.LeftParen))
@@ -476,12 +538,12 @@ namespace Bicep.Core.Parsing
 
             if (Check(TokenType.Arrow))
             {
-                var arrow = this.Expect(TokenType.Arrow, b => b.ExpectedCharacter("=>"));
+                var arrow = reader.Read();
                 var next = this.reader.Peek(skipNewlines: true);
                 var newlinesBeforeBody = !LanguageConstants.DeclarationKeywords.Contains(next.Text)
                     ? this.NewLines().ToImmutableArray()
                     : [];
-                var expression = this.WithRecovery(() => this.Expression(ExpressionFlags.AllowComplexLiterals), RecoveryFlags.None, TokenType.NewLine, TokenType.RightParen);
+                var expression = WithRecovery(reader.Position, this.ParseExpression(ExpressionFlags.AllowComplexLiterals), RecoveryFlags.None, TokenType.NewLine, TokenType.RightParen);
 
                 return new LambdaSyntax(new LocalVariableSyntax(identifier), arrow, newlinesBeforeBody, expression);
             }
@@ -491,14 +553,14 @@ namespace Bicep.Core.Parsing
 
         private SyntaxBase ParameterizedTypeArgument()
         {
-            var expression = this.WithRecovery(TypeExpression, RecoveryFlags.None, TokenType.NewLine, TokenType.Comma, TokenType.RightChevron);
+            var expression = WithRecovery(reader.Position, TypeExpression(), RecoveryFlags.None, TokenType.NewLine, TokenType.Comma, TokenType.RightChevron);
 
             return new ParameterizedTypeArgumentSyntax(expression);
         }
 
         protected (IdentifierSyntax Identifier, Token OpenChevron, IEnumerable<SyntaxBase> ParameterNodes, SyntaxBase CloseChevron) ParameterizedTypeInstantiation(IdentifierSyntax parameterizedTypeName)
         {
-            var openChevron = this.Expect(TokenType.LeftChevron, b => b.ExpectedCharacter("<"));
+            var openChevron = reader.Read();
 
             var itemsOrTokens = HandleFunctionElements(
                 closingTokenType: TokenType.RightChevron,
@@ -513,7 +575,7 @@ namespace Bicep.Core.Parsing
 
         private TypeSyntax ParameterizedTypeOrTypeVariableAccess()
         {
-            var identifierToken = Expect(TokenType.Identifier, b => b.ExpectedTypeIdentifier());
+            var identifierToken = reader.Read();
             var identifier = new IdentifierSyntax(identifierToken);
 
             if (Check(TokenType.LeftChevron))
@@ -595,7 +657,7 @@ namespace Bicep.Core.Parsing
                             // this may be a common mistake for anyone converting from single- to multi-line
                             // array or object declarations. special-case the diagnostics to reduce confusion.
                             itemsOrTokens.Add(SkipEmpty(x => x.UnexpectedNewLineAfterCommaSeparator()));
-                            itemsOrTokens.Add(NewLine());
+                            itemsOrTokens.Add(reader.Read());
                         }
                     }
                     else
@@ -691,58 +753,42 @@ namespace Bicep.Core.Parsing
             return itemsOrTokens;
         }
 
-        protected IdentifierSyntax Identifier(DiagnosticBuilder.DiagnosticBuilderDelegate errorFunc)
-        {
-            var identifier = Expect(TokenType.Identifier, errorFunc);
-
-            return new IdentifierSyntax(identifier);
-        }
-
         protected IdentifierSyntax IdentifierOrSkip(DiagnosticBuilder.DiagnosticBuilderDelegate errorFunc)
         {
             if (this.Check(TokenType.Identifier))
             {
-                var identifier = Expect(TokenType.Identifier, errorFunc);
-                return new IdentifierSyntax(identifier);
+                return new IdentifierSyntax(reader.Read());
             }
 
             var skipped = SkipEmpty(errorFunc);
             return new IdentifierSyntax(skipped);
         }
 
-        protected IdentifierSyntax IdentifierWithRecovery(DiagnosticBuilder.DiagnosticBuilderDelegate errorFunc, RecoveryFlags flags, params TokenType[] terminatingTypes)
+        protected IdentifierSyntax IdentifierWithRecovery(DiagnosticBuilder.DiagnosticBuilderDelegate errorFunc, RecoveryFlags flags, params ReadOnlySpan<TokenType> terminatingTypes)
         {
-            var identifierOrSkipped = this.WithRecovery(
-                () => Identifier(errorFunc),
-                flags,
-                terminatingTypes);
-
-            switch (identifierOrSkipped)
+            if (Check(TokenType.Identifier))
             {
-                case IdentifierSyntax identifier:
-                    return identifier;
-
-                case SkippedTriviaSyntax skipped:
-                    return new IdentifierSyntax(skipped);
-
-                default:
-                    throw new NotImplementedException($"Unexpected identifier syntax type '{identifierOrSkipped.GetType().Name}'");
+                return new IdentifierSyntax(reader.Read());
             }
+
+            return new IdentifierSyntax(Recover(reader.Position, Failure(reader.Peek(), errorFunc), flags, terminatingTypes));
         }
 
         protected SyntaxBase IfCondition(ExpressionFlags expressionFlags, bool insideForExpression)
         {
-            var keyword = this.ExpectKeyword(LanguageConstants.IfKeyword);
+            var keyword = this.reader.Read();
 
             // when inside a for-expression, we must include ] as a recovery terminator
             // otherwise, the ] character may get consumed by recovery
             // then, the for-expression parsing will produce an "expected ] character" diagnostic, which is confusing
-            var conditionExpression = this.WithRecovery(
-                () => this.ParenthesizedExpression(WithoutExpressionFlag(expressionFlags, ExpressionFlags.AllowResourceDeclarations)),
+            var conditionExpression = WithRecovery(
+                reader.Position,
+                this.ParenthesizedExpression(WithoutExpressionFlag(expressionFlags, ExpressionFlags.AllowResourceDeclarations)),
                 RecoveryFlags.None,
                 insideForExpression ? [TokenType.RightSquare, TokenType.LeftBrace, TokenType.NewLine] : [TokenType.LeftBrace, TokenType.NewLine]);
-            var body = this.WithRecovery(
-                () => this.Object(expressionFlags),
+            var body = WithRecovery(
+                reader.Position,
+                this.Object(expressionFlags),
                 GetSuppressionFlag(conditionExpression, conditionExpression is ParenthesizedExpressionSyntax { CloseParen: not SkippedTriviaSyntax }),
                 insideForExpression ? [TokenType.RightSquare, TokenType.NewLine] : [TokenType.NewLine]);
             return new IfConditionSyntax(keyword, conditionExpression, body);
@@ -751,6 +797,11 @@ namespace Bicep.Core.Parsing
         protected SyntaxBase InterpolableString()
         {
             var startToken = reader.Peek();
+            if (startToken.Type == TokenType.StringComplete && Lexer.TryGetStringValue(startToken) is { } value)
+            {
+                return new StringSyntax([reader.Read()], [], [value]);
+            }
+
             var tokensOrSyntax = new List<SyntaxBase>();
 
             SyntaxBase? ProcessStringSegment(bool isFirstSegment)
@@ -781,11 +832,11 @@ namespace Bicep.Core.Parsing
                     // Look for an expression syntax inside the interpolation 'hole' (between "${" and "}").
                     // The lexer doesn't allow an expression contained inside an interpolation to span multiple lines, so we can safely use recovery to look for a NewLine character.
                     // We are also blocking complex literals (arrays and objects) from inside string interpolation
-                    var interpExpression = WithRecovery(() => Expression(ExpressionFlags.None), RecoveryFlags.None, TokenType.StringMiddlePiece, TokenType.StringRightPiece, TokenType.NewLine);
+                    var interpExpression = WithRecovery(reader.Position, ParseExpression(ExpressionFlags.None), RecoveryFlags.None, TokenType.StringMiddlePiece, TokenType.StringRightPiece, TokenType.NewLine);
                     if (!Check(TokenType.StringMiddlePiece, TokenType.StringRightPiece, TokenType.NewLine))
                     {
                         // We may have successfully parsed the expression, but have not reached the end of the expression hole. Skip to the end of the hole.
-                        var skippedSyntax = SynchronizeAndReturnTrivia(reader.Position, RecoveryFlags.None, b => b.UnexpectedTokensInInterpolation(), TokenType.StringMiddlePiece, TokenType.StringRightPiece, TokenType.NewLine);
+                        var skippedSyntax = SkipUnexpectedInterpolationTokens();
 
                         // Things start to get hairy to build the string if we return an uneven number of tokens and expressions.
                         // Rather than trying to add two expression nodes, combine them.
@@ -804,7 +855,7 @@ namespace Bicep.Core.Parsing
                 else
                 {
                     // Don't consume any tokens that aren't part of this syntax - allow synchronize to handle that safely.
-                    var skippedSyntax = SynchronizeAndReturnTrivia(reader.Position, RecoveryFlags.None, b => b.UnexpectedTokensInInterpolation(), TokenType.StringMiddlePiece, TokenType.StringRightPiece, TokenType.NewLine);
+                    var skippedSyntax = SkipUnexpectedInterpolationTokens();
                     tokensOrSyntax.Add(skippedSyntax);
 
                     // If we're able to match a continuation, we should keep going, even if the expression parsing fails.
@@ -874,35 +925,33 @@ namespace Bicep.Core.Parsing
             return reader.IsAtEnd() || reader.Peek().Type == TokenType.EndOfFile;
         }
 
-        private SyntaxBase LiteralValue()
+        private ParseResult LiteralValue()
         {
             var current = reader.Peek();
             return current.Type switch
             {
                 TokenType.TrueKeyword => new BooleanLiteralSyntax(reader.Read(), true),
                 TokenType.FalseKeyword => new BooleanLiteralSyntax(reader.Read(), false),
-                TokenType.Integer when NumericLiteral() is { literal: Token literal, value: ulong value }
-                    => new IntegerLiteralSyntax(literal, value),
+                TokenType.Integer => NumericLiteral(isType: false),
                 TokenType.NullKeyword => new NullLiteralSyntax(reader.Read()),
-                _ => throw new ExpectedTokenException(current, b => b.InvalidType()),
+                _ => Failure(current, b => b.InvalidType()),
             };
         }
 
-        private TypeSyntax LiteralType()
+        private ParseResult LiteralType()
         {
             var current = reader.Peek();
             return current.Type switch
             {
                 TokenType.TrueKeyword => new BooleanTypeLiteralSyntax(reader.Read(), true),
                 TokenType.FalseKeyword => new BooleanTypeLiteralSyntax(reader.Read(), false),
-                TokenType.Integer when NumericLiteral() is { literal: Token literal, value: ulong value }
-                    => new IntegerTypeLiteralSyntax(literal, value),
+                TokenType.Integer => NumericLiteral(isType: true),
                 TokenType.NullKeyword => new NullTypeLiteralSyntax(reader.Read()),
-                _ => throw new ExpectedTokenException(current, b => b.InvalidType()),
+                _ => Failure(current, b => b.InvalidType()),
             };
         }
 
-        private bool Match(params TokenType[] types)
+        private bool Match(params ReadOnlySpan<TokenType> types)
         {
             if (Check(types))
             {
@@ -913,9 +962,13 @@ namespace Bicep.Core.Parsing
             return false;
         }
 
-        private SyntaxBase MemberExpression(ExpressionFlags expressionFlags)
+        private ParseResult MemberExpression(ExpressionFlags expressionFlags)
         {
-            var current = this.PrimaryExpression(expressionFlags);
+            var result = this.PrimaryExpression(expressionFlags);
+            if (result.Syntax is not { } current)
+            {
+                return result;
+            }
 
             while (true)
             {
@@ -940,16 +993,24 @@ namespace Bicep.Core.Parsing
                     {
                         // empty indexer - we are allowing this special case in the parser to help with completions
                         SyntaxBase skipped = SkipEmpty(b => b.EmptyIndexerNotAllowed());
-                        Token closeSquare = this.Expect(TokenType.RightSquare, b => b.ExpectedCharacter("]"));
+                        Token closeSquare = reader.Read();
 
                         current = new ArrayAccessSyntax(current, openSquare, safeAccessMarker, fromEndMarker, skipped, closeSquare);
                     }
                     else
                     {
-                        SyntaxBase indexExpression = this.Expression(expressionFlags);
-                        Token closeSquare = this.Expect(TokenType.RightSquare, b => b.ExpectedCharacter("]"));
+                        var index = this.ParseExpression(expressionFlags);
+                        if (index.Syntax is not { } indexExpression)
+                        {
+                            return index;
+                        }
 
-                        current = new ArrayAccessSyntax(current, openSquare, safeAccessMarker, fromEndMarker, indexExpression, closeSquare);
+                        if (!Check(TokenType.RightSquare))
+                        {
+                            return Failure(reader.Peek(), b => b.ExpectedCharacter("]"));
+                        }
+
+                        current = new ArrayAccessSyntax(current, openSquare, safeAccessMarker, fromEndMarker, indexExpression, reader.Read());
                     }
 
                     continue;
@@ -1020,9 +1081,13 @@ namespace Bicep.Core.Parsing
             return current;
         }
 
-        private SyntaxBase MemberTypeExpression()
+        private ParseResult MemberTypeExpression()
         {
-            var current = this.PrimaryTypeExpression();
+            var result = this.PrimaryTypeExpression();
+            if (result.Syntax is not { } current)
+            {
+                return result;
+            }
 
             while (true)
             {
@@ -1033,21 +1098,32 @@ namespace Bicep.Core.Parsing
 
                     if (this.Check(TokenType.RightSquare))
                     {
-                        Token closeSquare = this.Expect(TokenType.RightSquare, b => b.ExpectedCharacter("]"));
+                        Token closeSquare = reader.Read();
                         current = new ArrayTypeSyntax(new ArrayTypeMemberSyntax(current), openSquare, closeSquare);
                     }
                     else if (this.Check(TokenType.Asterisk))
                     {
-                        Token asterisk = this.Expect(TokenType.Asterisk, b => b.ExpectedCharacter("*"));
-                        Token closeSquare = this.Expect(TokenType.RightSquare, b => b.ExpectedCharacter("]"));
-                        current = new TypeItemsAccessSyntax(current, openSquare, asterisk, closeSquare);
+                        Token asterisk = reader.Read();
+                        if (!Check(TokenType.RightSquare))
+                        {
+                            return Failure(reader.Peek(), b => b.ExpectedCharacter("]"));
+                        }
+                        current = new TypeItemsAccessSyntax(current, openSquare, asterisk, reader.Read());
                     }
                     else
                     {
-                        SyntaxBase indexExpression = this.Expression(ExpressionFlags.None);
-                        Token closeSquare = this.Expect(TokenType.RightSquare, b => b.ExpectedCharacter("]"));
+                        var index = this.ParseExpression(ExpressionFlags.None);
+                        if (index.Syntax is not { } indexExpression)
+                        {
+                            return index;
+                        }
 
-                        current = new TypeArrayAccessSyntax(current, openSquare, indexExpression, closeSquare);
+                        if (!Check(TokenType.RightSquare))
+                        {
+                            return Failure(reader.Peek(), b => b.ExpectedCharacter("]"));
+                        }
+
+                        current = new TypeArrayAccessSyntax(current, openSquare, indexExpression, reader.Read());
                     }
 
                     continue;
@@ -1060,7 +1136,7 @@ namespace Bicep.Core.Parsing
 
                     if (this.Check(TokenType.Asterisk))
                     {
-                        Token asterisk = this.Expect(TokenType.Asterisk, b => b.ExpectedCharacter("*"));
+                        Token asterisk = reader.Read();
                         current = new TypeAdditionalPropertiesAccessSyntax(current, dot, asterisk);
 
                         continue;
@@ -1094,12 +1170,12 @@ namespace Bicep.Core.Parsing
             return current;
         }
 
-        protected Token NewLine()
+        protected ParseResult NewLine()
         {
             return Expect(TokenType.NewLine, b => b.ExpectedNewLine());
         }
 
-        protected Token? NewLineOrEof()
+        protected SyntaxBase? NewLineOrEof()
         {
             if (reader.Peek().Type == TokenType.EndOfFile)
             {
@@ -1107,103 +1183,91 @@ namespace Bicep.Core.Parsing
                 return null;
             }
 
-            return NewLine();
+            return WithRecovery(reader.Position, NewLine(), RecoveryFlags.ConsumeTerminator, TokenType.NewLine);
         }
 
         protected IEnumerable<Token> NewLines()
         {
             while (Check(TokenType.NewLine))
             {
-                yield return this.NewLine();
+                yield return reader.Read();
             }
         }
 
-        private (Token literal, ulong value) NumericLiteral()
+        private ParseResult NumericLiteral(bool isType)
         {
-            var literal = Expect(TokenType.Integer, b => b.ExpectedNumericLiteral());
+            var literal = reader.Read();
 
             if (ulong.TryParse(literal.Text, NumberStyles.None, CultureInfo.InvariantCulture, out ulong value))
             {
-                return (literal, value);
+                return isType ? new IntegerTypeLiteralSyntax(literal, value) : new IntegerLiteralSyntax(literal, value);
             }
 
             // TODO: Should probably be moved to type checking
             // integer is invalid (too long to fit in an int32)
-            throw new ExpectedTokenException(literal, b => b.InvalidInteger());
+            return Failure(literal, b => b.InvalidInteger());
         }
 
-        protected ObjectSyntax Object(ExpressionFlags expressionFlags)
+        protected ParseResult Object(ExpressionFlags expressionFlags)
         {
-            var openBrace = Expect(TokenType.LeftBrace, b => b.ExpectedCharacter("{"));
+            if (!Check(TokenType.LeftBrace))
+            {
+                return Failure(reader.Peek(), b => b.ExpectedCharacter("{"));
+            }
+
+            var openBrace = reader.Read();
 
             var itemsOrTokens = HandleArrayOrObjectElements(
                 closingTokenType: TokenType.RightBrace,
                 parseChildElement: () => ObjectElement(expressionFlags));
 
-            var closeBrace = Expect(TokenType.RightBrace, b => b.ExpectedCharacter("}"));
+            if (!Check(TokenType.RightBrace))
+            {
+                return Failure(reader.Peek(), b => b.ExpectedCharacter("}"));
+            }
 
-            return new ObjectSyntax(openBrace, itemsOrTokens, closeBrace);
+            return new ObjectSyntax(openBrace, itemsOrTokens, reader.Read());
         }
 
-        private SpreadExpressionSyntax SpreadExpression(TokenType[] terminatingTypes)
+        private SpreadExpressionSyntax SpreadExpression(ReadOnlySpan<TokenType> terminatingTypes)
         {
-            var ellipsis = this.Expect(TokenType.Ellipsis, b => b.ExpectedCharacter("..."));
-            var expression = this.WithRecovery(() => this.Expression(ExpressionFlags.AllowComplexLiterals), GetSuppressionFlag(ellipsis), terminatingTypes);
+            var ellipsis = reader.Read();
+            var expression = WithRecovery(reader.Position, this.ParseExpression(ExpressionFlags.AllowComplexLiterals), GetSuppressionFlag(ellipsis), terminatingTypes);
 
             return new SpreadExpressionSyntax(ellipsis, expression);
         }
 
         private SyntaxBase ObjectElement(ExpressionFlags expressionFlags)
         {
-            return this.WithRecovery<SyntaxBase>(() =>
+            // Only treat 'resource' as a declaration when followed by an identifier.
+            // Otherwise it may be a property name.
+            if (HasExpressionFlag(expressionFlags, ExpressionFlags.AllowResourceDeclarations) &&
+                (Check(TokenType.At) ||
+                 (CheckKeyword(LanguageConstants.ResourceKeyword) && Check(reader.PeekAhead(), TokenType.Identifier))))
             {
-                var current = this.reader.Peek();
+                return this.Declaration(LanguageConstants.ResourceKeyword);
+            }
 
-                // Nested resource declarations may be allowed - but we need lookahead to avoid
-                // treating 'resource' as a reserved property name.
-                if (HasExpressionFlag(expressionFlags, ExpressionFlags.AllowResourceDeclarations) &&
-                    (Check(TokenType.At)
-                    // You are here: |@batchSize(1)
-                    //                resource <name> ...
-                    //
-                    // If we see a decorator declaration then we need to expect a declaration that follows it
-                    || (CheckKeyword(LanguageConstants.ResourceKeyword) &&
-                     // You are here: |resource <name> ...
-                     //
-                     // If we see an identifier then it's a resource declaration. Otherwise, fall back to the property parser.
-                     Check(this.reader.PeekAhead(), TokenType.Identifier))))
-                {
-                    return this.Declaration(LanguageConstants.ResourceKeyword);
-                }
+            if (reader.Peek().Type == TokenType.Ellipsis)
+            {
+                return SpreadExpression([TokenType.Comma, TokenType.NewLine, TokenType.RightBrace]);
+            }
 
-                if (current.Type == TokenType.Ellipsis)
-                {
-                    return SpreadExpression([TokenType.Comma, TokenType.NewLine, TokenType.RightBrace]);
-                }
+            var key = PropertyKey(allowMatcher: false);
+            var colon = WithRecovery(reader.Position, Expect(TokenType.Colon, b => b.ExpectedCharacter(":")), GetSuppressionFlag(key), TokenType.NewLine, TokenType.RightBrace);
+            var value = WithRecovery(reader.Position, ParseExpression(ExpressionFlags.AllowComplexLiterals), GetSuppressionFlag(colon), TokenType.NewLine, TokenType.RightBrace);
 
-                var key = this.WithRecovery(
-                    () => ThrowIfSkipped(
-                        () =>
-                            current.Type switch
-                            {
-                                TokenType.Identifier => this.Identifier(b => b.ExpectedPropertyName()),
-                                TokenType.StringComplete => this.InterpolableString(),
-                                TokenType.StringLeftPiece => this.InterpolableString(),
-                                _ => throw new ExpectedTokenException(current, b => b.ExpectedPropertyName()),
-                            }, b => b.ExpectedPropertyName()),
-                    RecoveryFlags.None,
-                    TokenType.Colon, TokenType.NewLine, TokenType.RightBrace);
-
-                var colon = this.WithRecovery(() => Expect(TokenType.Colon, b => b.ExpectedCharacter(":")), GetSuppressionFlag(key), TokenType.NewLine, TokenType.RightBrace);
-                var value = this.WithRecovery(() => Expression(ExpressionFlags.AllowComplexLiterals), GetSuppressionFlag(colon), TokenType.NewLine, TokenType.RightBrace);
-
-                return new ObjectPropertySyntax(key, colon, value);
-            }, RecoveryFlags.None, TokenType.NewLine, TokenType.RightBrace);
+            return new ObjectPropertySyntax(key, colon, value);
         }
 
-        private SyntaxBase ParenthesizedExpression(ExpressionFlags expressionFlags)
+        private ParseResult ParenthesizedExpression(ExpressionFlags expressionFlags)
         {
-            var (openParen, expressionsOrCommas, closeParen) = ParenthesizedExpressionList(() => Expression(expressionFlags), permitNewLines: true);
+            if (!Check(TokenType.LeftParen))
+            {
+                return Failure(reader.Peek(), b => b.ExpectedCharacter("("));
+            }
+
+            var (openParen, expressionsOrCommas, closeParen) = ParenthesizedExpressionList(() => ParseExpression(expressionFlags), permitNewLines: true);
             var innerSyntax = GetParenthesizedExpressionInnerContent(openParen, expressionsOrCommas, closeParen);
             return new ParenthesizedExpressionSyntax(openParen, innerSyntax, closeParen);
         }
@@ -1215,9 +1279,9 @@ namespace Bicep.Core.Parsing
             return new ParenthesizedTypeSyntax(openParen, innerSyntax, closeParen);
         }
 
-        private (Token openParen, ImmutableArray<SyntaxBase> expressionsOrCommas, SyntaxBase closeParen) ParenthesizedExpressionList(Func<SyntaxBase> expressionParser, bool permitNewLines)
+        private (Token openParen, ImmutableArray<SyntaxBase> expressionsOrCommas, SyntaxBase closeParen) ParenthesizedExpressionList(Func<ParseResult> expressionParser, bool permitNewLines)
         {
-            var openParen = this.Expect(TokenType.LeftParen, b => b.ExpectedCharacter("("));
+            var openParen = reader.Read();
             var itemsOrTokens = new List<SyntaxBase>();
 
             void parseNewLines()
@@ -1231,8 +1295,9 @@ namespace Bicep.Core.Parsing
             parseNewLines();
             while (!this.Check(TokenType.RightParen))
             {
-                var expression = this.WithRecovery(
-                    expressionParser,
+                var expression = WithRecovery(
+                    reader.Position,
+                    expressionParser(),
                     RecoveryFlags.None,
                     TokenType.StringRightPiece,
                     TokenType.RightBrace,
@@ -1245,7 +1310,7 @@ namespace Bicep.Core.Parsing
 
                 if (this.Check(TokenType.Comma))
                 {
-                    var comma = this.Expect(TokenType.Comma, b => b.ExpectedCharacter(","));
+                    var comma = reader.Read();
                     itemsOrTokens.Add(comma);
                     parseNewLines();
                 }
@@ -1256,8 +1321,9 @@ namespace Bicep.Core.Parsing
                 }
             }
 
-            var closeParen = this.WithRecovery(
-                () => this.Expect(TokenType.RightParen, b => b.ExpectedCharacter(")")),
+            var closeParen = WithRecovery(
+                reader.Position,
+                this.Expect(TokenType.RightParen, b => b.ExpectedCharacter(")")),
                 itemsOrTokens.Any() ? GetSuppressionFlag(itemsOrTokens.Last()) : RecoveryFlags.None,
                 TokenType.StringRightPiece,
                 TokenType.RightBrace,
@@ -1269,16 +1335,16 @@ namespace Bicep.Core.Parsing
 
         private SyntaxBase ParenthesizedExpressionOrLambda(ExpressionFlags expressionFlags)
         {
-            var (openParen, expressionsOrCommas, closeParen) = ParenthesizedExpressionList(() => Expression(expressionFlags), permitNewLines: true);
+            var (openParen, expressionsOrCommas, closeParen) = ParenthesizedExpressionList(() => ParseExpression(expressionFlags), permitNewLines: true);
 
             if (Check(TokenType.Arrow))
             {
-                var arrow = this.Expect(TokenType.Arrow, b => b.ExpectedCharacter("=>"));
+                var arrow = reader.Read();
                 var next = this.reader.Peek(skipNewlines: true);
                 var newlinesBeforeBody = !LanguageConstants.DeclarationKeywords.Contains(next.Text)
                     ? this.NewLines().ToImmutableArray()
                     : [];
-                var expression = this.WithRecovery(() => this.Expression(ExpressionFlags.AllowComplexLiterals), RecoveryFlags.None, TokenType.NewLine, TokenType.RightParen);
+                var expression = WithRecovery(reader.Position, this.ParseExpression(ExpressionFlags.AllowComplexLiterals), RecoveryFlags.None, TokenType.NewLine, TokenType.RightParen);
                 var variableBlock = GetVariableBlock(openParen, expressionsOrCommas, closeParen);
 
                 return new LambdaSyntax(variableBlock, arrow, [.. newlinesBeforeBody], expression);
@@ -1288,31 +1354,36 @@ namespace Bicep.Core.Parsing
             return new ParenthesizedExpressionSyntax(openParen, innerSyntax, closeParen);
         }
 
-        private SyntaxBase TypedLocalVariable(params TokenType[] terminatingTypes)
+        private SyntaxBase TypedLocalVariable(params ReadOnlySpan<TokenType> terminatingTypes)
         {
             var name = IdentifierOrSkip(b => b.ExpectedVariableIdentifier());
-            var type = this.WithRecovery(() => Type(allowOptionalResourceType: false), RecoveryFlags.None, terminatingTypes);
+            var type = WithRecovery(reader.Position, Type(allowOptionalResourceType: false), RecoveryFlags.None, terminatingTypes);
 
             return new TypedLocalVariableSyntax(name, type);
         }
 
-        protected SyntaxBase TypedLambda()
+        protected ParseResult TypedLambda()
         {
+            if (!Check(TokenType.LeftParen))
+            {
+                return Failure(reader.Peek(), b => b.ExpectedCharacter("("));
+            }
+
             var (openParen, expressionsOrCommas, closeParen) = ParenthesizedExpressionList(() => TypedLocalVariable(TokenType.NewLine, TokenType.Comma, TokenType.RightParen), permitNewLines: true);
 
-            var returnType = this.WithRecovery(() => Type(allowOptionalResourceType: false), RecoveryFlags.None, TokenType.NewLine, TokenType.RightParen);
-            var arrow = this.WithRecovery(() => Expect(TokenType.Arrow, b => b.ExpectedCharacter("=>")), RecoveryFlags.None, TokenType.NewLine, TokenType.RightParen);
+            var returnType = WithRecovery(reader.Position, Type(allowOptionalResourceType: false), RecoveryFlags.None, TokenType.NewLine, TokenType.RightParen);
+            var arrow = WithRecovery(reader.Position, Expect(TokenType.Arrow, b => b.ExpectedCharacter("=>")), RecoveryFlags.None, TokenType.NewLine, TokenType.RightParen);
             var next = this.reader.Peek(skipNewlines: true);
             var newlinesBeforeBody = !arrow.IsSkipped && !LanguageConstants.DeclarationKeywords.Contains(next.Text)
                 ? this.NewLines().ToImmutableArray()
                 : [];
-            var expression = this.WithRecovery(() => this.Expression(ExpressionFlags.AllowComplexLiterals), RecoveryFlags.None, TokenType.NewLine, TokenType.RightParen);
+            var expression = WithRecovery(reader.Position, this.ParseExpression(ExpressionFlags.AllowComplexLiterals), RecoveryFlags.None, TokenType.NewLine, TokenType.RightParen);
             var variableBlock = new TypedVariableBlockSyntax(openParen, expressionsOrCommas, closeParen);
 
             return new TypedLambdaSyntax(variableBlock, returnType, arrow, newlinesBeforeBody, expression);
         }
 
-        private SyntaxBase PrimaryExpression(ExpressionFlags expressionFlags)
+        private ParseResult PrimaryExpression(ExpressionFlags expressionFlags)
         {
             Token nextToken = this.reader.Peek();
 
@@ -1338,7 +1409,7 @@ namespace Bicep.Core.Parsing
 
                 case TokenType.LeftBrace:
                 case TokenType.LeftSquare:
-                    throw new ExpectedTokenException(nextToken, b => b.ComplexLiteralsNotAllowed());
+                    return Failure(nextToken, b => b.ComplexLiteralsNotAllowed());
 
                 case TokenType.LeftParen:
                     return this.ParenthesizedExpressionOrLambda(expressionFlags);
@@ -1347,11 +1418,11 @@ namespace Bicep.Core.Parsing
                     return this.FunctionCallOrVariableAccess(expressionFlags);
 
                 default:
-                    throw new ExpectedTokenException(nextToken, b => b.UnrecognizedExpression());
+                    return Failure(nextToken, b => b.UnrecognizedExpression());
             }
         }
 
-        private SyntaxBase PrimaryTypeExpression()
+        private ParseResult PrimaryTypeExpression()
         {
             Token nextToken = this.reader.Peek();
 
@@ -1380,7 +1451,7 @@ namespace Bicep.Core.Parsing
                     return this.ParameterizedTypeOrTypeVariableAccess();
 
                 default:
-                    throw new ExpectedTokenException(nextToken, b => b.UnrecognizedTypeExpression());
+                    return Failure(nextToken, b => b.UnrecognizedTypeExpression());
             }
         }
 
@@ -1421,92 +1492,63 @@ namespace Bicep.Core.Parsing
             return new SkippedTriviaSyntax(span, ImmutableArray<SyntaxBase>.Empty, errors);
         }
 
-        private void Synchronize(bool consumeTerminator, params TokenType[] expectedTypes)
+        private (TextSpan span, Token[] tokens) Synchronize(int startReaderPosition, bool consumeTerminator, params ReadOnlySpan<TokenType> expectedTypes)
         {
             while (!IsAtEnd())
             {
                 if (consumeTerminator ? Match(expectedTypes) : Check(expectedTypes))
                 {
-                    return;
+                    break;
                 }
 
                 reader.Read();
             }
-        }
 
-        private SkippedTriviaSyntax SynchronizeAndReturnTrivia(int startReaderPosition, RecoveryFlags flags, DiagnosticBuilder.DiagnosticBuilderDelegate diagnosticBuilder, params TokenType[] expectedTypes)
-        {
-            var startToken = reader.AtPosition(startReaderPosition);
-
-            // Generally we don't want the error span to include the terminating token, so synchronize with and without if required.
-            // The skipped trivia returned should always include the full span
-            Synchronize(false, expectedTypes);
             var skippedTokens = reader.Slice(startReaderPosition, reader.Position - startReaderPosition).ToArray();
-            var skippedSpan = TextSpan.SafeBetween(skippedTokens, startToken.Span.Position);
-            var errorSpan = skippedSpan;
-
-            if (flags.HasFlag(RecoveryFlags.ConsumeTerminator))
-            {
-                Synchronize(true, expectedTypes);
-
-                skippedTokens = [.. reader.Slice(startReaderPosition, reader.Position - startReaderPosition)];
-                skippedSpan = TextSpan.SafeBetween(skippedTokens, startToken.Span.Position);
-            }
-
-            var errors = flags.HasFlag(RecoveryFlags.SuppressDiagnostics)
-                ? ImmutableArray<Diagnostic>.Empty
-                : [diagnosticBuilder(DiagnosticBuilder.ForPosition(errorSpan))];
-
-            return new SkippedTriviaSyntax(skippedSpan, skippedTokens, errors);
+            return (TextSpan.SafeBetween(skippedTokens, reader.AtPosition(startReaderPosition).Span.Position), skippedTokens);
         }
 
-        protected SyntaxBase ThrowIfSkipped(Func<SyntaxBase> syntaxFunc, DiagnosticBuilder.DiagnosticBuilderDelegate errorFunc)
+        private SkippedTriviaSyntax SkipUnexpectedInterpolationTokens()
+        {
+            var (span, tokens) = Synchronize(reader.Position, false, TokenType.StringMiddlePiece, TokenType.StringRightPiece, TokenType.NewLine);
+            return new SkippedTriviaSyntax(span, tokens, [DiagnosticBuilder.ForPosition(span).UnexpectedTokensInInterpolation()]);
+        }
+
+        protected ParseResult RequiredString(DiagnosticBuilder.DiagnosticBuilderDelegate errorFunc)
         {
             var startToken = reader.Peek();
-            var syntax = syntaxFunc();
-
-            if (syntax.IsSkipped)
-            {
-                throw new ExpectedTokenException(startToken, errorFunc);
-            }
-
-            return syntax;
+            var syntax = InterpolableString();
+            return syntax.IsSkipped ? Failure(startToken, errorFunc) : syntax;
         }
 
-        protected SyntaxBase Type(bool allowOptionalResourceType)
+        protected ParseResult Type(bool allowOptionalResourceType)
         {
             if (CheckKeyword(LanguageConstants.ResourceKeyword) && this.reader.PeekAhead(1)?.Type != TokenType.LeftChevron)
             {
                 var resourceKeyword = reader.Read();
-                var type = this.WithRecoveryNullable(
-                    () =>
-                    {
-                        // The resource type is optional for an output
-                        if (allowOptionalResourceType && !this.Check(this.reader.Peek(), TokenType.StringComplete, TokenType.StringLeftPiece))
-                        {
-                            return null;
-                        }
-                        else
-                        {
-                            return ThrowIfSkipped(this.InterpolableString, b => b.ExpectedResourceTypeString());
-                        }
-                    },
-                    RecoveryFlags.None,
-                    TokenType.Assignment, TokenType.NewLine);
+                // The resource type is optional for an output.
+                var type = allowOptionalResourceType && !Check(TokenType.StringComplete, TokenType.StringLeftPiece)
+                    ? null
+                    : WithRecovery(reader.Position, RequiredString(b => b.ExpectedResourceTypeString()),
+                        RecoveryFlags.None, TokenType.Assignment, TokenType.NewLine);
                 return new ResourceTypeSyntax(resourceKeyword, type);
             }
 
             return TypeExpression();
         }
 
-        protected SyntaxBase TypeExpression()
+        protected ParseResult TypeExpression()
         {
             // Parse optional leading '|' for union types.
             List<SyntaxBase>? unionTypeNodes = HasUnionMemberSeparator()
                 ? new(NewLines()) { reader.Read() }
                 : null;
 
-            var candidate = this.UnaryTypeExpression();
+            var result = this.UnaryTypeExpression();
+            if (result.Syntax is not { } candidate)
+            {
+                return result;
+            }
 
             if (unionTypeNodes is not null || HasUnionMemberSeparator())
             {
@@ -1526,7 +1568,9 @@ namespace Bicep.Core.Parsing
                     }
                     else
                     {
-                        unionTypeNodes.Add(WithRecovery(() => new UnionTypeMemberSyntax(UnaryTypeExpression()), RecoveryFlags.None));
+                        var start = reader.Position;
+                        var member = UnaryTypeExpression();
+                        unionTypeNodes.Add(WithRecovery(start, member.Syntax is { } syntax ? new UnionTypeMemberSyntax(syntax) : member, RecoveryFlags.None));
                     }
                 }
 
@@ -1538,40 +1582,42 @@ namespace Bicep.Core.Parsing
 
         private bool HasUnionMemberSeparator() => Check(TokenType.Pipe) || (Check(TokenType.NewLine) && Check(reader.PeekAhead(), TokenType.Pipe));
 
-        private ObjectTypeSyntax ObjectType()
+        private ParseResult ObjectType()
         {
-            var openBrace = Expect(TokenType.LeftBrace, b => b.ExpectedCharacter("{"));
+            var openBrace = reader.Read();
 
             var itemsOrTokens = HandleArrayOrObjectElements(
                 closingTokenType: TokenType.RightBrace,
                 parseChildElement: ObjectPropertyType);
 
-            var closeBrace = Expect(TokenType.RightBrace, b => b.ExpectedCharacter("}"));
+            if (!Check(TokenType.RightBrace))
+            {
+                return Failure(reader.Peek(), b => b.ExpectedCharacter("}"));
+            }
 
-            return new ObjectTypeSyntax(openBrace, itemsOrTokens, closeBrace);
+            return new ObjectTypeSyntax(openBrace, itemsOrTokens, reader.Read());
         }
+
+        private SyntaxBase PropertyKey(bool allowMatcher) =>
+            WithRecovery(
+                reader.Position,
+                reader.Peek().Type switch
+                {
+                    TokenType.Identifier => new IdentifierSyntax(reader.Read()),
+                    TokenType.StringComplete or TokenType.StringLeftPiece => RequiredString(b => b.ExpectedPropertyName()),
+                    TokenType.Asterisk when allowMatcher => reader.Read(),
+                    _ when allowMatcher => Failure(reader.Peek(), b => b.ExpectedPropertyNameOrMatcher()),
+                    _ => Failure(reader.Peek(), b => b.ExpectedPropertyName()),
+                },
+                RecoveryFlags.None,
+                TokenType.Colon, TokenType.NewLine, TokenType.RightBrace);
 
         private SyntaxBase ObjectPropertyType()
         {
             var leadingNodes = DecorableSyntaxLeadingNodes().ToImmutableArray();
-
-            var current = this.reader.Peek();
-
-            var key = this.WithRecovery(
-                () => ThrowIfSkipped(
-                    () =>
-                        current.Type switch
-                        {
-                            TokenType.Identifier => this.Identifier(b => b.ExpectedPropertyName()),
-                            TokenType.StringComplete or TokenType.StringLeftPiece => this.InterpolableString(),
-                            TokenType.Asterisk => this.Expect(TokenType.Asterisk, b => b.ExpectedCharacter("*")),
-                            _ => throw new ExpectedTokenException(current, b => b.ExpectedPropertyNameOrMatcher()),
-                        }, b => b.ExpectedPropertyName()),
-                RecoveryFlags.None,
-                TokenType.Colon, TokenType.NewLine, TokenType.RightBrace);
-
-            var colon = this.WithRecovery(() => Expect(TokenType.Colon, b => b.ExpectedCharacter(":")), GetSuppressionFlag(key), TokenType.NewLine, TokenType.RightBrace);
-            var value = this.WithRecovery(TypeExpression, GetSuppressionFlag(colon), TokenType.NewLine, TokenType.RightBrace);
+            var key = PropertyKey(allowMatcher: true);
+            var colon = WithRecovery(reader.Position, Expect(TokenType.Colon, b => b.ExpectedCharacter(":")), GetSuppressionFlag(key), TokenType.NewLine, TokenType.RightBrace);
+            var value = WithRecovery(reader.Position, TypeExpression(), GetSuppressionFlag(colon), TokenType.NewLine, TokenType.RightBrace);
 
             if (key is Token { Type: TokenType.Asterisk })
             {
@@ -1581,24 +1627,29 @@ namespace Bicep.Core.Parsing
             return new ObjectTypePropertySyntax(leadingNodes, key, colon, value);
         }
 
-        private TupleTypeSyntax TupleType()
+        private ParseResult TupleType()
         {
-            var openBracket = Expect(TokenType.LeftSquare, b => b.ExpectedCharacter("["));
+            var openBracket = reader.Read();
 
             var itemsOrTokens = HandleArrayOrObjectElements(
                 closingTokenType: TokenType.RightSquare,
                 parseChildElement: TupleMemberType);
 
-            var closeBracket = Expect(TokenType.RightSquare, b => b.ExpectedCharacter("]"));
+            if (!Check(TokenType.RightSquare))
+            {
+                return Failure(reader.Peek(), b => b.ExpectedCharacter("]"));
+            }
 
-            return new TupleTypeSyntax(openBracket, itemsOrTokens, closeBracket);
+            return new TupleTypeSyntax(openBracket, itemsOrTokens, reader.Read());
         }
 
-        private SyntaxBase TupleMemberType() => WithRecovery(
-            () => new TupleTypeItemSyntax(DecorableSyntaxLeadingNodes().ToImmutableArray(), TypeExpression()),
-            RecoveryFlags.None,
-            TokenType.NewLine,
-            TokenType.RightSquare);
+        private SyntaxBase TupleMemberType()
+        {
+            var start = reader.Position;
+            var leadingNodes = DecorableSyntaxLeadingNodes().ToImmutableArray();
+            var member = TypeExpression();
+            return WithRecovery(start, member.Syntax is { } syntax ? new TupleTypeItemSyntax(leadingNodes, syntax) : member, RecoveryFlags.None, TokenType.NewLine, TokenType.RightSquare);
+        }
 
         protected IEnumerable<SyntaxBase> DecorableSyntaxLeadingNodes()
         {
@@ -1607,31 +1658,63 @@ namespace Bicep.Core.Parsing
                 yield return this.Decorator();
 
                 // All decorators must be followed by a newline.
-                yield return this.WithRecovery(this.NewLine, RecoveryFlags.ConsumeTerminator, TokenType.NewLine);
+                yield return WithRecovery(reader.Position, this.NewLine(), RecoveryFlags.ConsumeTerminator, TokenType.NewLine);
 
 
                 while (this.Check(TokenType.NewLine))
                 {
                     // In case there are skipped trivial syntaxes after a decorator, we need to consume
                     // all the newlines after them.
-                    yield return this.NewLine();
+                    yield return reader.Read();
                 }
             }
         }
 
         protected SyntaxBase Decorator()
         {
-            Token at = this.Expect(TokenType.At, b => b.ExpectedCharacter("@"));
-            SyntaxBase expression = this.WithRecovery(() =>
+            Token at = reader.Read();
+            var expression = WithRecovery(reader.Position, DecoratorExpression(), RecoveryFlags.None, TokenType.NewLine);
+            return new DecoratorSyntax(at, expression);
+        }
+
+        private ParseResult DecoratorExpression()
+        {
+            SyntaxBase current;
+            if (!Check(TokenType.Identifier))
             {
-                SyntaxBase current;
-                IdentifierSyntax identifier = this.Identifier(b => b.ExpectedNamespaceOrDecoratorName());
+                return Failure(reader.Peek(), b => b.ExpectedNamespaceOrDecoratorName());
+            }
+
+            var identifier = new IdentifierSyntax(reader.Read());
+
+            if (Check(TokenType.LeftParen))
+            {
+                var functionCall = FunctionCallAccess(identifier, ExpressionFlags.AllowComplexLiterals);
+
+                current = new FunctionCallSyntax(
+                    functionCall.Identifier,
+                    functionCall.OpenParen,
+                    functionCall.ArgumentNodes,
+                    functionCall.CloseParen);
+            }
+            else
+            {
+                current = new VariableAccessSyntax(identifier);
+            }
+
+
+            while (this.Check(TokenType.Dot))
+            {
+                Token dot = this.reader.Read();
+                identifier = this.IdentifierOrSkip(b => b.ExpectedFunctionOrPropertyName());
 
                 if (Check(TokenType.LeftParen))
                 {
                     var functionCall = FunctionCallAccess(identifier, ExpressionFlags.AllowComplexLiterals);
 
-                    current = new FunctionCallSyntax(
+                    current = new InstanceFunctionCallSyntax(
+                        current,
+                        dot,
                         functionCall.Identifier,
                         functionCall.OpenParen,
                         functionCall.ArgumentNodes,
@@ -1639,42 +1722,14 @@ namespace Bicep.Core.Parsing
                 }
                 else
                 {
-                    current = new VariableAccessSyntax(identifier);
+                    current = new PropertyAccessSyntax(current, dot, null, identifier);
                 }
+            }
 
-
-                while (this.Check(TokenType.Dot))
-                {
-                    Token dot = this.reader.Read();
-                    identifier = this.IdentifierOrSkip(b => b.ExpectedFunctionOrPropertyName());
-
-                    if (Check(TokenType.LeftParen))
-                    {
-                        var functionCall = FunctionCallAccess(identifier, ExpressionFlags.AllowComplexLiterals);
-
-                        current = new InstanceFunctionCallSyntax(
-                            current,
-                            dot,
-                            functionCall.Identifier,
-                            functionCall.OpenParen,
-                            functionCall.ArgumentNodes,
-                            functionCall.CloseParen);
-                    }
-                    else
-                    {
-                        current = new PropertyAccessSyntax(current, dot, null, identifier);
-                    }
-                }
-
-                return current;
-            },
-            RecoveryFlags.None,
-            TokenType.NewLine);
-
-            return new DecoratorSyntax(at, expression);
+            return current;
         }
 
-        private SyntaxBase UnaryExpression(ExpressionFlags expressionFlags)
+        private ParseResult UnaryExpression(ExpressionFlags expressionFlags)
         {
             Token operatorToken = this.reader.Peek();
 
@@ -1682,8 +1737,9 @@ namespace Bicep.Core.Parsing
             {
                 this.reader.Read();
 
-                var expression = this.WithRecovery(
-                    () => this.MemberExpression(expressionFlags),
+                var expression = WithRecovery(
+                    reader.Position,
+                    this.MemberExpression(expressionFlags),
                     RecoveryFlags.None,
                     TokenType.StringRightPiece,
                     TokenType.RightBrace,
@@ -1697,21 +1753,25 @@ namespace Bicep.Core.Parsing
             return this.MemberExpression(expressionFlags);
         }
 
-        private SyntaxBase UnaryTypeExpression()
+        private ParseResult UnaryTypeExpression()
         {
-            var candidate = UnaryTypeBaseExpression();
+            var result = UnaryTypeBaseExpression();
+            if (result.Syntax is not { } candidate)
+            {
+                return result;
+            }
 
             while (true)
             {
                 if (Check(TokenType.Question))
                 {
-                    candidate = new NullableTypeSyntax(candidate, Expect(TokenType.Question, b => b.ExpectedCharacter("?")));
+                    candidate = new NullableTypeSyntax(candidate, reader.Read());
                     continue;
                 }
 
                 if (Check(TokenType.Exclamation))
                 {
-                    candidate = new NonNullableTypeSyntax(candidate, Expect(TokenType.Exclamation, b => b.ExpectedCharacter("!")));
+                    candidate = new NonNullableTypeSyntax(candidate, reader.Read());
                     continue;
                 }
 
@@ -1721,7 +1781,7 @@ namespace Bicep.Core.Parsing
             return candidate;
         }
 
-        private SyntaxBase UnaryTypeBaseExpression()
+        private ParseResult UnaryTypeBaseExpression()
         {
             Token operatorToken = this.reader.Peek();
 
@@ -1729,8 +1789,9 @@ namespace Bicep.Core.Parsing
             {
                 this.reader.Read();
 
-                var expression = this.WithRecovery(
-                    MemberTypeExpression,
+                var expression = WithRecovery(
+                    reader.Position,
+                    MemberTypeExpression(),
                     RecoveryFlags.None,
                     TokenType.StringRightPiece,
                     TokenType.RightBrace,
@@ -1744,24 +1805,27 @@ namespace Bicep.Core.Parsing
             return this.MemberTypeExpression();
         }
 
-        private ImportedSymbolsListSyntax ImportedSymbolsList()
+        private ParseResult ImportedSymbolsList()
         {
-            var openBrace = Expect(TokenType.LeftBrace, b => b.ExpectedCharacter("{"));
+            var openBrace = reader.Read();
 
             var itemsOrTokens = HandleArrayOrObjectElements(
                 closingTokenType: TokenType.RightBrace,
                 parseChildElement: ImportedSymbolsListItem);
 
-            var closeBrace = Expect(TokenType.RightBrace, b => b.ExpectedCharacter("}"));
+            if (!Check(TokenType.RightBrace))
+            {
+                return Failure(reader.Peek(), b => b.ExpectedCharacter("}"));
+            }
 
-            return new(openBrace, itemsOrTokens, closeBrace);
+            return new ImportedSymbolsListSyntax(openBrace, itemsOrTokens, reader.Read());
         }
 
         private SyntaxBase ImportedSymbolsListItem()
         {
             SyntaxBase originalSymbolName = reader.Peek().Type switch
             {
-                TokenType.Identifier => Identifier(b => b.ExpectedExportedSymbolName()),
+                TokenType.Identifier => new IdentifierSyntax(reader.Read()),
                 TokenType.StringComplete => InterpolableString(),
                 TokenType.StringLeftPiece => Skip(InterpolableString(), b => b.CompileTimeConstantRequired()),
                 _ => Skip(reader.Read(), b => b.ExpectedExportedSymbolName()),
@@ -1780,60 +1844,60 @@ namespace Bicep.Core.Parsing
         }
 
         private AliasAsClauseSyntax? ImportedSymbolsListItemAsClause() => CheckKeyword(reader.Peek(), LanguageConstants.AsKeyword)
-            ? new(ExpectKeyword(LanguageConstants.AsKeyword),
+            ? new(reader.Read(),
                 IdentifierWithRecovery(b => b.ExpectedTypeIdentifier(), RecoveryFlags.None, TokenType.Comma, TokenType.NewLine))
             : null;
 
-        private WildcardImportSyntax WildcardImport() => new(Expect(TokenType.Asterisk, b => b.ExpectedCharacter("*")),
-            new AliasAsClauseSyntax(ExpectKeyword(LanguageConstants.AsKeyword),
-                Identifier(b => b.ExpectedNamespaceIdentifier())));
+        private ParseResult WildcardImport()
+        {
+            var asterisk = reader.Read();
+            if (GetOptionalKeyword(LanguageConstants.AsKeyword) is not { } keyword)
+            {
+                return ExpectedKeyword(LanguageConstants.AsKeyword);
+            }
+
+            if (!Check(TokenType.Identifier))
+            {
+                return Failure(reader.Peek(), b => b.ExpectedNamespaceIdentifier());
+            }
+
+            return new WildcardImportSyntax(asterisk, new AliasAsClauseSyntax(keyword, new IdentifierSyntax(reader.Read())));
+        }
 
         protected SyntaxBase FunctionDeclaration(IEnumerable<SyntaxBase> leadingNodes)
         {
-            var keyword = ExpectKeyword(LanguageConstants.FunctionKeyword);
+            var keyword = reader.Read();
             var name = this.IdentifierWithRecovery(b => b.ExpectedVariableIdentifier(), RecoveryFlags.None, TokenType.Assignment, TokenType.NewLine);
-            var lambda = this.WithRecovery(() => this.TypedLambda(), GetSuppressionFlag(name), TokenType.NewLine);
+            var lambda = WithRecovery(reader.Position, this.TypedLambda(), GetSuppressionFlag(name), TokenType.NewLine);
 
             return new FunctionDeclarationSyntax(leadingNodes, keyword, name, lambda);
         }
 
-        private CompileTimeImportFromClauseSyntax CompileTimeImportFromClause()
+        private ParseResult CompileTimeImportFromClause()
         {
-            var keyword = ExpectKeyword(LanguageConstants.FromKeyword);
+            if (GetOptionalKeyword(LanguageConstants.FromKeyword) is not { } keyword)
+            {
+                return ExpectedKeyword(LanguageConstants.FromKeyword);
+            }
+
             var path = WithRecovery(
-                () => ThrowIfSkipped(InterpolableString, b => b.ExpectedModulePathString()),
+                reader.Position,
+                RequiredString(b => b.ExpectedModulePathString()),
                 GetSuppressionFlag(keyword),
                 TokenType.NewLine);
 
-            return new(keyword, path);
+            return new CompileTimeImportFromClauseSyntax(keyword, path);
         }
 
-        protected SyntaxBase WithRecovery<TSyntax>(Func<TSyntax> syntaxFunc, RecoveryFlags flags, params TokenType[] terminatingTypes)
-            where TSyntax : SyntaxBase
-        {
-            var startReaderPosition = reader.Position;
-            try
-            {
-                return syntaxFunc();
-            }
-            catch (ExpectedTokenException exception)
-            {
-                return SynchronizeAndReturnTrivia(startReaderPosition, flags, _ => exception.Error, terminatingTypes);
-            }
-        }
+        // Pass reader.Position before the parse call so recovery includes any tokens it consumed.
+        protected SyntaxBase WithRecovery(int startReaderPosition, ParseResult result, RecoveryFlags flags, params ReadOnlySpan<TokenType> terminatingTypes)
+            => result.Syntax ?? Recover(startReaderPosition, result, flags, terminatingTypes);
 
-        protected SyntaxBase? WithRecoveryNullable<TSyntax>(Func<TSyntax> syntaxFunc, RecoveryFlags flags, params TokenType[] terminatingTypes)
-            where TSyntax : SyntaxBase?
+        private SkippedTriviaSyntax Recover(int startReaderPosition, ParseResult result, RecoveryFlags flags, ReadOnlySpan<TokenType> terminatingTypes)
         {
-            var startReaderPosition = reader.Position;
-            try
-            {
-                return syntaxFunc();
-            }
-            catch (ExpectedTokenException exception)
-            {
-                return SynchronizeAndReturnTrivia(startReaderPosition, flags, _ => exception.Error, terminatingTypes);
-            }
+            var error = result.Error ?? throw new InvalidOperationException("Expected a parse failure.");
+            var (span, tokens) = Synchronize(startReaderPosition, flags.HasFlag(RecoveryFlags.ConsumeTerminator), terminatingTypes);
+            return new SkippedTriviaSyntax(span, tokens, flags.HasFlag(RecoveryFlags.SuppressDiagnostics) ? [] : [error]);
         }
 
         private bool HasSyntaxError(SyntaxBase syntax)

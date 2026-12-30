@@ -12,6 +12,20 @@ namespace Bicep.Core.UnitTests.Parsing
     public class ParserTests
     {
         [TestMethod]
+        [DataRow("items[0", "BCP018")]
+        [DataRow("items[", "BCP009")]
+        public void StandaloneExpressionRecoversFromIncompleteIndexer(string text, string expectedCode)
+        {
+            var skipped = ParserHelper.ParseExpression(text).Should().BeOfType<SkippedTriviaSyntax>().Subject;
+
+            skipped.ToString().Should().Be(text);
+            var diagnostic = skipped.Diagnostics.Should().ContainSingle().Which;
+            diagnostic.Code.Should().Be(expectedCode);
+            diagnostic.Span.Position.Should().Be(text.Length);
+            diagnostic.Span.Length.Should().Be(0);
+        }
+
+        [TestMethod]
         [DataRow("true", "true", typeof(BooleanLiteralSyntax))]
         [DataRow("false", "false", typeof(BooleanLiteralSyntax))]
         [DataRow("432", "432", typeof(IntegerLiteralSyntax))]
