@@ -21,7 +21,7 @@ public class OciArtifactVersionProvider(IOciRegistryTransportFactory transportFa
     private const int MaxConcurrentManifestFetches = 8;
 
     public async Task<ArtifactVersionLookupResult> ListVersionsAsync(
-        IBicepCloudConfiguration cloud,
+        CloudConfiguration cloud,
         string registry,
         string repository,
         bool useOrasSdk,

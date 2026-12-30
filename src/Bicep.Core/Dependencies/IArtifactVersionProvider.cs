@@ -8,7 +8,7 @@ namespace Bicep.Core.Dependencies;
 public interface IArtifactVersionProvider
 {
     Task<ArtifactVersionLookupResult> ListVersionsAsync(
-        IBicepCloudConfiguration cloud,
+        CloudConfiguration cloud,
         string registry,
         string repository,
         bool useOrasSdk,
