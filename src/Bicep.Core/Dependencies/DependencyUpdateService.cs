@@ -57,7 +57,7 @@ public sealed record DependencyUpdateResult(
 // memory before writing sequentially with config cache invalidation on write.
 public class DependencyUpdateService(
     IFileExplorer fileExplorer,
-    ArtifactDependencyResolver artifactResolver,
+    ArtifactReferenceResolver artifactResolver,
     WorkspaceDependencyScanner workspaceScanner,
     IArtifactVersionProvider artifactVersionProvider,
     ICliReleaseProvider cliReleaseProvider,
@@ -146,11 +146,18 @@ public class DependencyUpdateService(
             return new([], [], [releaseLookup.Error]);
         }
 
-        var targetExists = releaseLookup.Releases.Any(r => string.Equals(r.Version, targetVersion, StringComparison.Ordinal)) ||
-            await cliReleaseProvider.ReleaseExistsAsync(targetVersion, cancellationToken);
-        if (!targetExists)
+        if (!releaseLookup.Releases.Any(r => string.Equals(r.Version, targetVersion, StringComparison.Ordinal)))
         {
-            return Failure(DependencyErrorCodes.TargetVersionNotFound, $"Bicep CLI version '{targetVersion}' was not found in published releases.");
+            var fallback = await cliReleaseProvider.ReleaseExistsAsync(targetVersion, cancellationToken);
+            if (fallback.Error is not null)
+            {
+                return new([], [], [fallback.Error]);
+            }
+
+            if (!fallback.Exists)
+            {
+                return Failure(DependencyErrorCodes.TargetVersionNotFound, $"Bicep CLI version '{targetVersion}' was not found in published releases.");
+            }
         }
 
         // All pre-write checks passed; prepare all JSONC edits in memory first, then write.
@@ -161,6 +168,11 @@ public class DependencyUpdateService(
         {
             var fileHandle = fileExplorer.GetFile(pin.ConfigFileUri);
             var (content, encoding) = await ReadFileWithEncodingAsync(fileHandle, cancellationToken);
+            if (content != scan.ConfigContents.GetValueOrDefault(pin.ConfigFileUri))
+            {
+                return StaleConfig(new DependencyLocation(pin.RelativeFilePath, pin.Line, pin.Column));
+            }
+
             var location = BicepConfigJsonEditor.TryFindBicepVersion(content);
             if (location is null)
             {
@@ -170,9 +182,7 @@ public class DependencyUpdateService(
                     new DependencyLocation(pin.RelativeFilePath, pin.Line, pin.Column));
             }
 
-            // Pre-splice sanity check (not concurrency locking): catches edits made during the
-            // network lookup above and verifies ConfigurationManager and BicepConfigJsonEditor agree
-            // on the exact value before replacing it.
+            // ConfigurationManager and BicepConfigJsonEditor must agree on the exact value.
             if (!string.Equals(location.Value, pin.RawConstraint, StringComparison.Ordinal))
             {
                 return Failure(
@@ -250,6 +260,10 @@ public class DependencyUpdateService(
             var firstSite = sitesInFile.First();
             var relativePath = firstSite.Occurrence.Location.File;
             var (content, encoding) = await ReadFileWithEncodingAsync(fileExplorer.GetFile(fileGroup.Key), cancellationToken);
+            if (firstSite.SourceFile is null && content != scan.ConfigContents.GetValueOrDefault(fileGroup.Key))
+            {
+                return StaleConfig(firstSite.Occurrence.Location);
+            }
 
             Result<string, DependencyError> editResult = firstSite switch
             {
@@ -305,9 +319,14 @@ public class DependencyUpdateService(
         {
             // ArtifactType.Module accepts every OCI reference form (br:, oci:, <alias>::, br/<alias>:),
             // including OCI extension references.
-            if (artifactResolver.TryResolveModule(entryPointUri, target).IsSuccess(out var artifactRef, out var errorBuilder))
+            if (artifactResolver.TryResolveModule(entryPointUri, new(target)).IsSuccess(out var resolution, out var errorBuilder))
             {
-                if (artifactRef is OciArtifactReference ociRef)
+                if (resolution.Redirect is not null)
+                {
+                    return new(new DependencyError(DependencyErrorCodes.InvalidInput, $"Target dependency '{target}' is redirected in '{entryPointUri}'."));
+                }
+
+                if (resolution.Reference is OciArtifactReference ociRef)
                 {
                     resolvedTargets.Add(ociRef);
                 }
@@ -551,6 +570,9 @@ public class DependencyUpdateService(
             configurationManager.InvalidateFile(write.FileUri);
         }
     }
+
+    private static DependencyUpdateResult StaleConfig(DependencyLocation location)
+        => Failure(DependencyErrorCodes.ConfigReadFailed, $"File '{location.File}' changed since scanning; refusing to apply stale edits.", location);
 
     private static DependencyUpdateResult Failure(string code, string message, DependencyLocation? location = null)
         => new([], [], [new DependencyError(code, message, location)]);

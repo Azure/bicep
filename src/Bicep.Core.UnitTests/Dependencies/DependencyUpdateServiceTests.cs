@@ -138,7 +138,7 @@ public class DependencyUpdateServiceTests
         // Single registry lookup across multiple matching files, with includePublishedAt: false, includeNonComparableTags: true.
         artifactProvider.Verify(
             x => x.ListVersionsAsync(
-                It.IsAny<IBicepCloudConfiguration>(),
+                It.IsAny<CloudConfiguration>(),
                 "mcr.microsoft.com",
                 "bicep/avm/res/storage/storage-account",
                 It.IsAny<bool>(),
@@ -318,6 +318,116 @@ public class DependencyUpdateServiceTests
     }
 
     [TestMethod]
+    [DataRow("br:corp.azurecr.io/graph:2.0.0")]
+    [DataRow("bicep@0.34.44")]
+    public async Task UpdateAsync_ConfigKeyRenamedDuringLookup_RejectsUnchangedLiteralAtSameOffset(string target)
+    {
+        const string original = """
+            {
+              "extensions": { "graph": "br:corp.azurecr.io/graph:1.0.0" },
+              "bicep": { "version": "0.33.1" }
+            }
+            """;
+        var renamed = original.Replace("\"graph\"", "\"other\"");
+        var artifacts = StrictMock.Of<IArtifactVersionProvider>();
+        var releases = StrictMock.Of<ICliReleaseProvider>();
+        var (service, explorer) = CreateService(new Dictionary<string, string>
+        {
+            ["/repo/main.bicep"] = "extension graph",
+            ["/repo/bicepconfig.json"] = original,
+        }, artifacts.Object, releases.Object);
+        var config = explorer.GetFile(IOUri.FromFilePath("/repo/bicepconfig.json"));
+        artifacts.Setup(x => x.ListVersionsAsync(It.IsAny<CloudConfiguration>(), "corp.azurecr.io", "graph",
+                It.IsAny<bool>(), "2.0.0", It.IsAny<CancellationToken>(), false, true))
+            .Callback(() => config.WriteAllText(renamed))
+            .ReturnsAsync(new ArtifactVersionLookupResult([new("2.0.0")]));
+        releases.Setup(x => x.ListReleasesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => config.WriteAllText(renamed))
+            .ReturnsAsync(new CliReleaseLookupResult([new("0.34.44")]));
+
+        var result = await UpdateAsync(service, ["/repo/main.bicep"], target);
+
+        result.Errors.Should().ContainSingle(e => e.Code == DependencyErrorCodes.ConfigReadFailed && e.Location!.File == "bicepconfig.json");
+        result.ChangedFiles.Should().BeEmpty();
+        config.ReadAllText().Should().Be(renamed);
+    }
+
+    [TestMethod]
+    [DataRow("corp.azurecr.io")]
+    [DataRow("other.azurecr.io")]
+    public async Task UpdateAsync_SharedExtensionResolvesDifferently_RejectsEitherRegistryBeforeLookup(string registry)
+    {
+        const string shared = """
+            {
+              "experimentalFeaturesEnabled": { "artifactAliasesAndRedirects": true },
+              "extensions": { "graph": "company::graph:1.0.0" }
+            }
+            """;
+        var files = new Dictionary<string, string> { ["/repo/shared.json"] = shared };
+        foreach (var host in new[] { "corp.azurecr.io", "other.azurecr.io" })
+        {
+            files[$"/repo/{host}/main.bicep"] = "extension graph";
+            files[$"/repo/{host}/bicepconfig.json"] = $$"""
+                {
+                  "extends": "../shared.json",
+                  "artifacts": { "aliases": { "company": { "type": "oci", "registry": "{{host}}" } } }
+                }
+                """;
+        }
+
+        var (service, explorer) = CreateService(files, StrictMock.Of<IArtifactVersionProvider>().Object, StrictMock.Of<ICliReleaseProvider>().Object);
+        var result = await UpdateAsync(service, ["/repo/corp.azurecr.io/main.bicep", "/repo/other.azurecr.io/main.bicep"], $"br:{registry}/graph:2.0.0");
+
+        result.Errors.Should().ContainSingle(e => e.Code == DependencyErrorCodes.AmbiguousDependency);
+        result.ChangedFiles.Should().BeEmpty();
+        explorer.GetFile(IOUri.FromFilePath("/repo/shared.json")).ReadAllText().Should().Be(shared);
+    }
+
+    [TestMethod]
+    public async Task UpdateAsync_TargetRedirectedToLocalModule_DoesNotRewriteRemoteReference()
+    {
+        const string original = "module app 'br:corp.azurecr.io/app:1.0.0' = { name: 'app' }";
+        var (service, explorer) = CreateService(new Dictionary<string, string>
+        {
+            ["/repo/main.bicep"] = original,
+            ["/repo/local.bicep"] = "",
+            ["/repo/bicepconfig.json"] = """
+                {
+                  "experimentalFeaturesEnabled": { "artifactAliasesAndRedirects": true },
+                  "artifacts": { "redirects": { "br:corp.azurecr.io/app:2.0.0": "./local.bicep" } }
+                }
+                """,
+        }, StrictMock.Of<IArtifactVersionProvider>().Object, StrictMock.Of<ICliReleaseProvider>().Object);
+
+        var result = await UpdateAsync(service, ["/repo/main.bicep"], "br:corp.azurecr.io/app:2.0.0");
+
+        result.Errors.Should().ContainSingle(e => e.Code == DependencyErrorCodes.InvalidInput);
+        result.ChangedFiles.Should().BeEmpty();
+        explorer.GetFile(IOUri.FromFilePath("/repo/main.bicep")).ReadAllText().Should().Be(original);
+    }
+
+    [TestMethod]
+    public async Task UpdateAsync_CliReleaseFallbackFails_PropagatesLookupErrorWithoutWriting()
+    {
+        const string original = """{ "bicep": { "version": "0.30.0" } }""";
+        var error = new DependencyError(DependencyErrorCodes.CompilerReleaseLookupFailed, "503 Service Unavailable");
+        var releases = CreateCliProvider(["0.34.44"]);
+        releases.Setup(x => x.ReleaseExistsAsync("0.31.92", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CliReleaseExistenceResult(false, error));
+        var (service, explorer) = CreateService(new Dictionary<string, string>
+        {
+            ["/repo/main.bicep"] = "",
+            ["/repo/bicepconfig.json"] = original,
+        }, StrictMock.Of<IArtifactVersionProvider>().Object, releases.Object);
+
+        var result = await UpdateAsync(service, ["/repo/main.bicep"], "bicep@0.31.92");
+
+        result.Errors.Should().Equal(error);
+        result.ChangedFiles.Should().BeEmpty();
+        explorer.GetFile(IOUri.FromFilePath("/repo/bicepconfig.json")).ReadAllText().Should().Be(original);
+    }
+
+    [TestMethod]
     public async Task UpdateAsync_SameLengthDependencySubstitutionDuringLookup_RefusesStaleEditAndPreservesExternalChange()
     {
         var files = new Dictionary<string, string>
@@ -329,7 +439,7 @@ public class DependencyUpdateServiceTests
         InMemoryFileExplorer? explorerRef = null;
         var artifactProvider = StrictMock.Of<IArtifactVersionProvider>();
         artifactProvider.Setup(x => x.ListVersionsAsync(
-                It.IsAny<IBicepCloudConfiguration>(),
+                It.IsAny<CloudConfiguration>(),
                 "contoso.azurecr.io",
                 "modules/app",
                 It.IsAny<bool>(),
@@ -371,7 +481,7 @@ public class DependencyUpdateServiceTests
         InMemoryFileExplorer? explorerRef = null;
         var artifactProvider = StrictMock.Of<IArtifactVersionProvider>();
         artifactProvider.Setup(x => x.ListVersionsAsync(
-                It.IsAny<IBicepCloudConfiguration>(),
+                It.IsAny<CloudConfiguration>(),
                 "contoso.azurecr.io",
                 "modules/app",
                 It.IsAny<bool>(),
@@ -460,7 +570,7 @@ public class DependencyUpdateServiceTests
         var authError = new DependencyError(DependencyErrorCodes.RegistryAuthFailed, "401 Unauthorized");
         var artifactProvider = StrictMock.Of<IArtifactVersionProvider>();
         artifactProvider.Setup(x => x.ListVersionsAsync(
-                It.IsAny<IBicepCloudConfiguration>(),
+                It.IsAny<CloudConfiguration>(),
                 "contoso.azurecr.io",
                 "modules/app",
                 It.IsAny<bool>(),
@@ -1282,7 +1392,7 @@ public class DependencyUpdateServiceTests
             var registry = key[..slashIndex];
             var repo = key[(slashIndex + 1)..];
             mock.Setup(x => x.ListVersionsAsync(
-                    It.IsAny<IBicepCloudConfiguration>(),
+                    It.IsAny<CloudConfiguration>(),
                     registry,
                     repo,
                     It.IsAny<bool>(),
@@ -1316,7 +1426,7 @@ public class DependencyUpdateServiceTests
             }
 
             mock.Setup(x => x.ReleaseExistsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync((string version, CancellationToken _) => versionSet.Contains(version));
+                .ReturnsAsync((string version, CancellationToken _) => new CliReleaseExistenceResult(versionSet.Contains(version)));
         }
 
         return mock;
