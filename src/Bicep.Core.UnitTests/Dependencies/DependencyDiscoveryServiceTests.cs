@@ -383,6 +383,79 @@ public class DependencyDiscoveryServiceTests
     }
 
     [TestMethod]
+    public void ScanWorkspace_InvalidTrustedClouds_ReportsFallbackThatHidesVersionPin()
+    {
+        var scanner = CreateBuilder(new Dictionary<string, string>
+        {
+            ["/repo/main.bicep"] = "",
+            ["/repo/other.bicep"] = "",
+            ["/repo/bicepconfig.json"] = """
+                {
+                  "bicep": { "version": "0.33.1" },
+                  "cacheRootDirectory": "ignored",
+                  "cloud": {
+                    "currentProfile": "Custom",
+                    "profiles": {
+                      "Custom": {
+                        "resourceManagerEndpoint": "https://management.example.invalid",
+                        "activeDirectoryAuthority": "https://login.example.invalid"
+                      }
+                    }
+                  }
+                }
+                """,
+        }).WithEnvironmentVariables((BicepEnvironmentVariables.TrustedClouds, "{ not json"))
+            .Build().Construct<WorkspaceDependencyScanner>();
+
+        var scan = scanner.ScanWorkspace(
+            [IOUri.FromFilePath("/repo/main.bicep"), IOUri.FromFilePath("/repo/other.bicep")], RepoRoot, []);
+
+        scan.CliPinSites.Should().BeEmpty();
+        var error = scan.ConfigAndLoadErrors.Should().ContainSingle().Subject;
+        error.Code.Should().Be(DependencyErrorCodes.ConfigReadFailed);
+        error.Message.Should().Contain(BicepEnvironmentVariables.TrustedClouds);
+        error.Location.Should().BeNull();
+    }
+
+    [TestMethod]
+    public void ScanWorkspace_ConfigDirectoryLookupFails_ReportsConfigReadFailed()
+    {
+        var uri = IOUri.FromFilePath("/repo/main.bicep");
+        var explorer = StrictMock.Of<IFileExplorer>();
+        var directory = StrictMock.Of<IDirectoryHandle>();
+        directory.SetupGet(x => x.Uri).Returns(RepoRoot);
+        directory.Setup(x => x.GetFile(LanguageConstants.BicepConfigurationFileName)).Throws(new IOException("Lookup failed."));
+        explorer.Setup(x => x.GetFile(uri).GetParent()).Returns(directory.Object);
+        var manager = BicepTestConstants.CreateConfigurationManager(explorer.Object);
+        var scanner = CreateBuilder(new Dictionary<string, string> { ["/repo/main.bicep"] = "" })
+            .WithRegistration(services => services.WithConfigurationManager(manager))
+            .Build().Construct<WorkspaceDependencyScanner>();
+
+        var scan = scanner.ScanWorkspace([uri], RepoRoot, []);
+
+        var error = scan.ConfigAndLoadErrors.Should().ContainSingle().Subject;
+        error.Code.Should().Be(DependencyErrorCodes.ConfigReadFailed);
+        error.Message.Should().Contain("Lookup failed");
+    }
+
+    [TestMethod]
+    public void ScanWorkspace_IgnoredSettingAndMissingConfig_DoNotFailDiscovery()
+    {
+        var scanner = CreateBuilder(new Dictionary<string, string>
+        {
+            ["/repo/main.bicep"] = "",
+            ["/repo/app/main.bicep"] = "",
+            ["/repo/app/bicepconfig.json"] = """{ "cacheRootDirectory": "ignored", "bicep": { "version": "0.33.1" } }""",
+        }).Build().Construct<WorkspaceDependencyScanner>();
+
+        var scan = scanner.ScanWorkspace(
+            [IOUri.FromFilePath("/repo/main.bicep"), IOUri.FromFilePath("/repo/app/main.bicep")], RepoRoot, []);
+
+        scan.ConfigAndLoadErrors.Should().BeEmpty();
+        scan.CliPinSites.Should().ContainSingle().Which.RawConstraint.Should().Be("0.33.1");
+    }
+
+    [TestMethod]
     public async Task DiscoverAsync_InvalidBicepVersion_ReportsErrorWithoutCdnLookup()
     {
         var files = new Dictionary<string, string>
@@ -396,7 +469,7 @@ public class DependencyDiscoveryServiceTests
             StrictMock.Of<IArtifactVersionProvider>().Object,
             StrictMock.Of<ICliReleaseProvider>().Object);
 
-        result.Errors.Should().ContainSingle(e => e.Code == DependencyErrorCodes.BicepVersionInvalid);
+        result.Errors.Should().ContainSingle().Which.Code.Should().Be(DependencyErrorCodes.BicepVersionInvalid);
     }
 
     [TestMethod]

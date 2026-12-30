@@ -276,7 +276,7 @@ public class WorkspaceDependencyScanner(
     {
         private readonly ImmutableArray<DependencyError>.Builder errors = ImmutableArray.CreateBuilder<DependencyError>();
         // Multiple reachable files often share a bicepconfig.json chain, so deduplicate repeated diagnostics.
-        private readonly HashSet<(string Code, string Message, string File, int Line)> seenErrors = [];
+        private readonly HashSet<(string Code, string Message, string? File, int? Line)> seenErrors = [];
 
         public ImmutableArray<DependencyError> Errors => errors.ToImmutable();
 
@@ -314,7 +314,16 @@ public class WorkspaceDependencyScanner(
         {
             foreach (var entry in chain.Diagnostics)
             {
-                if (entry.File is not { } uri || entry.Diagnostic.Level != DiagnosticLevel.Error)
+                if (entry.File is not { } uri)
+                {
+                    if (entry.CausedFallback)
+                    {
+                        AddError(DependencyErrorCodes.ConfigReadFailed, entry.Diagnostic.Message, null);
+                    }
+                    continue;
+                }
+
+                if (!entry.CausedFallback && entry.Diagnostic.Level != DiagnosticLevel.Error)
                 {
                     continue;
                 }
@@ -326,9 +335,9 @@ public class WorkspaceDependencyScanner(
             }
         }
 
-        private void AddError(string code, string message, DependencyLocation location)
+        private void AddError(string code, string message, DependencyLocation? location)
         {
-            if (seenErrors.Add((code, message, location.File, location.Line)))
+            if (seenErrors.Add((code, message, location?.File, location?.Line)))
             {
                 errors.Add(new DependencyError(code, message, location));
             }
