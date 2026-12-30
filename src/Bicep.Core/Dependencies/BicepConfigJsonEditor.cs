@@ -38,33 +38,6 @@ public static class BicepConfigJsonEditor
     public static JsonStringLiteralLocation? TryFindExtensionEntry(string content, string alias)
         => TryFindNestedStringProperty(content, "extensions", alias);
 
-    // Verifies that the saved span still contains a single JSON string literal spanning the exact range
-    // and decoding to location.Value, preventing stale-offset overwrites if the file changed since scanning.
-    public static bool VerifyStringLiteral(string content, JsonStringLiteralLocation location)
-    {
-        var start = location.Span.Position;
-        var end = location.Span.GetEndPosition();
-        if (start < 0 || location.Span.Length <= 0 || end > content.Length)
-        {
-            return false;
-        }
-
-        var bytes = Encoding.UTF8.GetBytes(content.AsSpan(start, location.Span.Length).ToString());
-        var reader = new Utf8JsonReader(bytes);
-        try
-        {
-            return reader.Read() &&
-                reader.TokenType == JsonTokenType.String &&
-                reader.TokenStartIndex == 0 &&
-                reader.BytesConsumed == bytes.Length &&
-                reader.ValueTextEquals(location.Value);
-        }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
-        {
-            return false;
-        }
-    }
-
     public static string ReplaceStringLiteral(string content, JsonStringLiteralLocation location, string newValue)
     {
         var encoded = JsonEncodedText.Encode(newValue, JavaScriptEncoder.UnsafeRelaxedJsonEscaping).ToString();

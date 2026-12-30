@@ -200,21 +200,4 @@ public class BicepConfigJsonEditorTests
             [(versionLoc, "0.34.1"), (versionLoc, "0.34.2")]);
         duplicate.Should().Throw<ArgumentException>();
     }
-
-    [TestMethod]
-    public void VerifyStringLiteral_RequiresExactSpanAndHandlesMalformedEscapes()
-    {
-        var original = """{"extensions":{"k8s":"br\u002Fpublic:extensions/kubernetes:1.0.0"}}""";
-        var loc = BicepConfigJsonEditor.TryFindExtensionEntry(original, "k8s")!;
-
-        BicepConfigJsonEditor.VerifyStringLiteral(original, loc).Should().BeTrue();
-
-        // Replacing \u002F with / keeps the decoded value identical but shortens the literal by 5 chars.
-        var shortened = """{"extensions":{"k8s":"br/public:extensions/kubernetes:1.0.0"}}     """;
-        BicepConfigJsonEditor.VerifyStringLiteral(shortened, loc).Should().BeFalse();
-
-        // Malformed Unicode surrogate escape should return false rather than throwing InvalidOperationException.
-        var malformed = """{"extensions":{"k8s":"\uD800                                   "}}""";
-        BicepConfigJsonEditor.VerifyStringLiteral(malformed, loc).Should().BeFalse();
-    }
 }

@@ -3,17 +3,19 @@
 
 using System.Net;
 using System.Runtime.InteropServices;
-using System.Text;
 using Bicep.Core.Dependencies;
 using Bicep.Core.UnitTests.Utils;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using RichardSzalay.MockHttp;
 
 namespace Bicep.Core.UnitTests.Dependencies;
 
 [TestClass]
 public class CdnCliReleaseProviderTests
 {
+    private const string DownloadUrl = "https://downloads.bicep.azure.com/v0.28.1/bicep-linux-x64";
+
     [TestMethod]
     public async Task ListReleasesAsync_ParsesAndOrdersReleasesAscending_IgnoringDraftsAndNonSemVer()
     {
@@ -27,7 +29,9 @@ public class CdnCliReleaseProviderTests
             ]
             """;
 
-        using var httpClient = new HttpClient(new StubHttpMessageHandler(HttpStatusCode.OK, payload));
+        using var http = new MockHttpMessageHandler();
+        http.Expect(HttpMethod.Get, CdnCliReleaseProvider.ReleasesUrl).Respond("application/json", payload);
+        using var httpClient = http.ToHttpClient();
         var provider = new CdnCliReleaseProvider(httpClient, TestEnvironment.Default);
 
         var result = await provider.ListReleasesAsync(CancellationToken.None);
@@ -42,31 +46,33 @@ public class CdnCliReleaseProviderTests
     [TestMethod]
     public async Task ListReleasesAsync_HttpFailure_ReturnsCompilerReleaseLookupFailed()
     {
-        using var httpClient = new HttpClient(new StubHttpMessageHandler(HttpStatusCode.ServiceUnavailable, "unavailable"));
+        using var http = new MockHttpMessageHandler();
+        http.Expect(HttpMethod.Get, CdnCliReleaseProvider.ReleasesUrl).Respond(HttpStatusCode.ServiceUnavailable);
+        using var httpClient = http.ToHttpClient();
         var provider = new CdnCliReleaseProvider(httpClient, TestEnvironment.Default);
 
         var result = await provider.ListReleasesAsync(CancellationToken.None);
 
+        http.VerifyNoOutstandingExpectation();
         result.Releases.Should().BeEmpty();
         result.Error.Should().NotBeNull();
         result.Error!.Code.Should().Be(DependencyErrorCodes.CompilerReleaseLookupFailed);
     }
 
     [TestMethod]
-    public async Task ReleaseExistsAsync_SendsHeadRequestToDownloadUrl()
+    [DataRow(HttpStatusCode.OK, true)]
+    [DataRow(HttpStatusCode.NotFound, false)]
+    public async Task ReleaseExistsAsync_SendsHeadRequestToDownloadUrl(HttpStatusCode status, bool exists)
     {
-        HttpRequestMessage? captured = null;
-        using var okClient = new HttpClient(new StubHttpMessageHandler(HttpStatusCode.OK, string.Empty, req => captured = req));
-        var okProvider = new CdnCliReleaseProvider(okClient, TestEnvironment.Default.WithPlatform(OSPlatform.Linux, Architecture.X64));
+        using var http = new MockHttpMessageHandler();
+        http.Expect(HttpMethod.Head, DownloadUrl).Respond(status);
+        using var client = http.ToHttpClient();
+        var provider = new CdnCliReleaseProvider(client, TestEnvironment.Default.WithPlatform(OSPlatform.Linux, Architecture.X64));
 
-        (await okProvider.ReleaseExistsAsync("0.28.1", CancellationToken.None)).Should().Be(new CliReleaseExistenceResult(true));
-        captured.Should().NotBeNull();
-        captured!.Method.Should().Be(HttpMethod.Head);
-        captured.RequestUri!.ToString().Should().Be("https://downloads.bicep.azure.com/v0.28.1/bicep-linux-x64");
+        var result = await provider.ReleaseExistsAsync("0.28.1", CancellationToken.None);
 
-        using var notFoundClient = new HttpClient(new StubHttpMessageHandler(HttpStatusCode.NotFound, string.Empty));
-        var notFoundProvider = new CdnCliReleaseProvider(notFoundClient, TestEnvironment.Default.WithPlatform(OSPlatform.Linux, Architecture.X64));
-        (await notFoundProvider.ReleaseExistsAsync("0.28.1", CancellationToken.None)).Should().Be(new CliReleaseExistenceResult(false));
+        http.VerifyNoOutstandingExpectation();
+        result.Should().Be(new CliReleaseExistenceResult(exists));
     }
 
     [TestMethod]
@@ -74,7 +80,9 @@ public class CdnCliReleaseProviderTests
     [DataRow(HttpStatusCode.TooManyRequests)]
     public async Task ReleaseExistsAsync_HttpFailure_ReturnsLookupError(HttpStatusCode status)
     {
-        using var client = new HttpClient(new StubHttpMessageHandler(status, string.Empty));
+        using var http = new MockHttpMessageHandler();
+        http.Expect(HttpMethod.Head, DownloadUrl).Respond(status);
+        using var client = http.ToHttpClient();
         var provider = new CdnCliReleaseProvider(client, TestEnvironment.Default.WithPlatform(OSPlatform.Linux, Architecture.X64));
 
         var result = await provider.ReleaseExistsAsync("0.28.1", CancellationToken.None);
@@ -89,7 +97,9 @@ public class CdnCliReleaseProviderTests
     public async Task ReleaseExistsAsync_TransportFailureOrTimeout_ReturnsLookupError(bool timeout)
     {
         Exception failure = timeout ? new TaskCanceledException("Timed out") : new HttpRequestException("Connection failed");
-        using var client = new HttpClient(new StubHttpMessageHandler(HttpStatusCode.OK, string.Empty, _ => throw failure));
+        using var http = new MockHttpMessageHandler();
+        http.Expect(HttpMethod.Head, DownloadUrl).Throw(failure);
+        using var client = http.ToHttpClient();
         var provider = new CdnCliReleaseProvider(client, TestEnvironment.Default.WithPlatform(OSPlatform.Linux, Architecture.X64));
 
         var result = await provider.ReleaseExistsAsync("0.28.1", CancellationToken.None);
@@ -102,37 +112,28 @@ public class CdnCliReleaseProviderTests
     public async Task ReleaseExistsAsync_CallerCancellation_Propagates()
     {
         using var cancellation = new CancellationTokenSource();
-        using var client = new HttpClient(new StubHttpMessageHandler(HttpStatusCode.OK, string.Empty, _ =>
+        using var http = new MockHttpMessageHandler();
+        http.Expect(HttpMethod.Head, DownloadUrl).Respond(_ =>
         {
             cancellation.Cancel();
-            cancellation.Token.ThrowIfCancellationRequested();
-        }));
+            return Task.FromCanceled<HttpResponseMessage>(cancellation.Token);
+        });
+        using var client = http.ToHttpClient();
         var provider = new CdnCliReleaseProvider(client, TestEnvironment.Default.WithPlatform(OSPlatform.Linux, Architecture.X64));
 
         await FluentActions.Awaiting(() => provider.ReleaseExistsAsync("0.28.1", cancellation.Token))
             .Should().ThrowAsync<OperationCanceledException>();
+        http.VerifyNoOutstandingExpectation();
     }
 
     [TestMethod]
     public async Task ReleaseExistsAsync_UnsupportedPlatform_ReturnsLookupError()
     {
-        using var client = new HttpClient(new StubHttpMessageHandler(HttpStatusCode.OK, string.Empty));
+        using var client = new HttpClient(new MockHttpMessageHandler());
         var provider = new CdnCliReleaseProvider(client, TestEnvironment.Default.WithPlatform(OSPlatform.Linux, Architecture.X86));
 
         var result = await provider.ReleaseExistsAsync("0.28.1", CancellationToken.None);
 
         (result.Error?.Code).Should().Be(DependencyErrorCodes.CompilerReleaseLookupFailed);
-    }
-
-    private sealed class StubHttpMessageHandler(HttpStatusCode statusCode, string body, Action<HttpRequestMessage>? onRequest = null) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            onRequest?.Invoke(request);
-            return Task.FromResult(new HttpResponseMessage(statusCode)
-            {
-                Content = new StringContent(body, Encoding.UTF8, "application/json"),
-            });
-        }
     }
 }
