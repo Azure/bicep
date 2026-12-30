@@ -268,7 +268,7 @@ public class DependencyCommand(
                 throw new CommandLineException("The --pattern argument cannot be empty.");
             }
 
-            var (rootUri, relativePaths) = argumentsResolver.ResolveFilePattern(pattern);
+            var (rootUri, relativePaths) = argumentsResolver.ResolveFilePattern(pattern, WorkspacePathMatcher.GlobComparison);
             foreach (var relativePath in relativePaths)
             {
                 var uri = rootUri.Resolve(relativePath);

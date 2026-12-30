@@ -485,6 +485,37 @@ public class DependencyCommandTests : TestBase
     }
 
     [TestMethod]
+    public async Task Update_PatternAndExclude_UseTheSameCaseSensitivity()
+    {
+        const string module = "module app 'br:example.azurecr.io/app:1.0.0' = { name: 'app' }";
+        var root = FileHelper.SaveResultFiles(TestContext, [
+            new("AppMain.bicep", module),
+            new("appOther.bicep", module),
+            new("AppLegacy.bicep", module),
+            new("AppExcluded.bicep", module),
+        ]);
+        var artifactProvider = CreateArtifactProvider(new Dictionary<string, ImmutableArray<ArtifactVersionInfo>>
+        {
+            ["example.azurecr.io/app"] = [new("1.0.0"), new("1.1.0")],
+        });
+
+        var result = await Bicep(
+            services => RegisterMockProviders(services, artifactProvider.Object, CreateCliProvider([]).Object),
+            "dependency", "update",
+            "--pattern", Path.Combine(root, "App*.bicep"),
+            "--exclude", Path.GetRelativePath(Directory.GetCurrentDirectory(), Path.Combine(root, "applegacy.bicep")),
+            "--exclude", Path.GetRelativePath(Directory.GetCurrentDirectory(), Path.Combine(root, "AppExcluded.bicep")),
+            "--kind", "artifact",
+            "--target", "br:example.azurecr.io/app:1.1.0");
+
+        result.ExitCode.Should().Be(0, $"stderr was: {result.Stderr}");
+        File.ReadAllText(Path.Combine(root, "AppMain.bicep")).Should().Contain("app:1.1.0");
+        File.ReadAllText(Path.Combine(root, "AppExcluded.bicep")).Should().Contain("app:1.0.0");
+        File.ReadAllText(Path.Combine(root, "appOther.bicep")).Should().Contain(OperatingSystem.IsWindows() ? "app:1.1.0" : "app:1.0.0");
+        File.ReadAllText(Path.Combine(root, "AppLegacy.bicep")).Should().Contain(OperatingSystem.IsWindows() ? "app:1.0.0" : "app:1.1.0");
+    }
+
+    [TestMethod]
     public async Task Update_WithFromOption_OnlyUpdatesMatchingVersion()
     {
         var root = FileHelper.SaveResultFiles(

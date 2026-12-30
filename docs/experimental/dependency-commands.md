@@ -19,7 +19,7 @@ The default `human` format lists available updates in separate tables for artifa
 
 If all references are unsupported and there are no errors, Bicep reports how many it couldn't check. Use `--format json` to see why.
 
-To process multiple files with either command, use `--pattern` instead of an input file. Quote each pattern so your shell doesn't expand it. For example, this command checks two folders and excludes one file from the results:
+To process multiple files with either command, use `--pattern` instead of an input file. Quote each pattern so your shell doesn't expand it. Both `--pattern` and `--exclude` ignore case on Windows and match case on Linux and macOS. For example, this command checks two folders and excludes one file from the results:
 
 ```sh
 bicep dependency outdated --pattern './infra/*.bicep' --pattern './apps/*.bicep' --exclude 'infra/legacy.bicep' --format json
