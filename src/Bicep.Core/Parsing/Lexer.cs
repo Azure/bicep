@@ -219,6 +219,7 @@ namespace Bicep.Core.Parsing
 
             var contents = stringToken.Text.AsSpan(start.Length, stringToken.Text.Length - start.Length - end.Length);
 
+            // Avoid allocating a StringBuilder when the string contains no escapes.
             if (!contents.ContainsAny('\\', '\''))
             {
                 return contents.ToString();

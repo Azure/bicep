@@ -9,11 +9,6 @@ namespace Bicep.Core.Parsing
     {
         private ImmutableArray<Token> Tokens { get; }
 
-        public TokenReader(IEnumerable<Token> tokens)
-            : this(tokens.ToImmutableArray())
-        {
-        }
-
         public TokenReader(ImmutableArray<Token> tokens)
         {
             this.Tokens = tokens;

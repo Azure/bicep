@@ -10,11 +10,6 @@ namespace Bicep.Core.Parsing
     [DebuggerDisplay("{Type} = {Text}")]
     public class Token : SyntaxBase
     {
-        public Token(TokenType type, TextSpan span, IEnumerable<SyntaxTrivia> leadingTrivia, IEnumerable<SyntaxTrivia> trailingTrivia)
-            : this(type, span, leadingTrivia.ToImmutableArray(), trailingTrivia.ToImmutableArray())
-        {
-        }
-
         public Token(TokenType type, TextSpan span, ImmutableArray<SyntaxTrivia> leadingTrivia, ImmutableArray<SyntaxTrivia> trailingTrivia)
         {
             Type = type;

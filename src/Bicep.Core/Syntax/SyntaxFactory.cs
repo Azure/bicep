@@ -20,20 +20,10 @@ namespace Bicep.Core.Syntax
         public static readonly ProgramSyntax EmptyProgram = new(Array.Empty<SyntaxBase>(), EndOfFileToken);
 
         public static Token CreateToken(TokenType tokenType, IEnumerable<SyntaxTrivia>? leadingTrivia = null, IEnumerable<SyntaxTrivia>? trailingTrivia = null)
-        {
-            leadingTrivia ??= EmptyTrivia;
-            trailingTrivia ??= EmptyTrivia;
-
-            return new(tokenType, TextSpan.Nil, leadingTrivia, trailingTrivia);
-        }
+            => new(tokenType, TextSpan.Nil, leadingTrivia?.ToImmutableArray() ?? [], trailingTrivia?.ToImmutableArray() ?? []);
 
         public static FreeformToken CreateFreeformToken(TokenType tokenType, string text, IEnumerable<SyntaxTrivia>? leadingTrivia = null, IEnumerable<SyntaxTrivia>? trailingTrivia = null)
-        {
-            leadingTrivia ??= EmptyTrivia;
-            trailingTrivia ??= EmptyTrivia;
-
-            return new(tokenType, TextSpan.Nil, text, leadingTrivia, trailingTrivia);
-        }
+            => new(tokenType, TextSpan.Nil, text, leadingTrivia?.ToImmutableArray() ?? [], trailingTrivia?.ToImmutableArray() ?? []);
 
         public static FreeformToken CreateIdentifierToken(string text, IEnumerable<SyntaxTrivia>? leadingTrivia = null, IEnumerable<SyntaxTrivia>? trailingTrivia = null) =>
             CreateFreeformToken(TokenType.Identifier, text, leadingTrivia, trailingTrivia);

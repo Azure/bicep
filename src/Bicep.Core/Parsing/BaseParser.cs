@@ -751,6 +751,7 @@ namespace Bicep.Core.Parsing
         protected SyntaxBase InterpolableString()
         {
             var startToken = reader.Peek();
+            // Return before allocating the collections used to assemble interpolated strings.
             if (startToken.Type == TokenType.StringComplete && Lexer.TryGetStringValue(startToken) is { } value)
             {
                 return new StringSyntax([reader.Read()], [], [value]);
