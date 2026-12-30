@@ -103,7 +103,7 @@ public class BicepReplToolsTests
     }
 
     [TestMethod]
-    public void EvaluateBicep_returns_each_warning_once_with_the_value()
+    public void EvaluateBicep_returns_declaration_warnings_once_with_the_value()
     {
         var result = tools.EvaluateBicep("""
             func getObject(exists bool) { a: string }? => exists ? { a: 'x' } : null
@@ -115,8 +115,7 @@ public class BicepReplToolsTests
         result.Success.Should().BeTrue();
         result.Value?.GetRawText().Should().Be("\"x\"");
         result.Diagnostics.Select(x => (x.Code, x.Level, x.Line)).Should().Equal(
-            ("BCP318", "Warning", 2),
-            ("BCP318", "Warning", 4));
+            ("BCP318", "Warning", 2));
     }
 
     [TestMethod]
