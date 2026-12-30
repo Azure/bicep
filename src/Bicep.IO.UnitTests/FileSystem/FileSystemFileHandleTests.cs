@@ -73,6 +73,88 @@ namespace Bicep.IO.UnitTests.FileSystem
             fileSystem.File.ReadAllText("/dir/subdir/file.txt").Should().Be("Hello, World!");
         }
 
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task ReplaceContentsAsync_InterruptedWrite_PreservesOriginalAndRemovesTemporaryFile(bool cancel)
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var path = Path.Combine(directory.FullName, "main.bicep");
+            try
+            {
+                File.WriteAllText(path, "original");
+                var handle = new FileSystemFileHandle(new System.IO.Abstractions.FileSystem(), IOUri.FromFilePath(path));
+                using var cancellation = new CancellationTokenSource();
+                Func<Task> replace = () => handle.ReplaceContentsAsync(async (stream, token) =>
+                {
+                    await stream.WriteAsync("partial"u8.ToArray(), token);
+                    if (!cancel)
+                    {
+                        throw new IOException("Write failed.");
+                    }
+
+                    cancellation.Cancel();
+                }, cancellation.Token);
+
+                if (cancel)
+                {
+                    await replace.Should().ThrowAsync<OperationCanceledException>();
+                }
+                else
+                {
+                    await replace.Should().ThrowAsync<IOException>().WithMessage("Write failed.");
+                }
+
+                File.ReadAllText(path).Should().Be("original");
+                Directory.GetFiles(directory.FullName).Should().Equal(path);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task ReplaceContentsAsync_SymbolicLink_PreservesLinkAndTargetPermissions()
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            try
+            {
+                var path = Path.Combine(directory.FullName, "main.bicep");
+                var link = Path.Combine(directory.FullName, "link.bicep");
+                File.WriteAllText(path, "original");
+                const UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead;
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(path, mode);
+                }
+
+                try
+                {
+                    File.CreateSymbolicLink(link, "main.bicep");
+                }
+                catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows())
+                {
+                    Assert.Inconclusive("Creating symbolic links requires Developer Mode or elevated privileges on Windows.");
+                }
+
+                var handle = new FileSystemFileHandle(new System.IO.Abstractions.FileSystem(), IOUri.FromFilePath(link));
+
+                await handle.ReplaceContentsAsync((stream, token) => stream.WriteAsync("updated"u8.ToArray(), token).AsTask());
+
+                new FileInfo(link).LinkTarget.Should().Be("main.bicep");
+                File.ReadAllText(path).Should().Be("updated");
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.GetUnixFileMode(path).Should().Be(mode);
+                }
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
         private static FileSystemFileHandle CreateFileSystemFileHandle(MockFileSystem fileSystem, string path)
         {
             path = fileSystem.Path.GetFullPath(path);

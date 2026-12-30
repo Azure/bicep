@@ -20,6 +20,8 @@ namespace Bicep.IO.Abstraction
 
         Stream OpenWrite();
 
+        Task ReplaceContentsAsync(Func<Stream, CancellationToken, Task> write, CancellationToken cancellationToken = default);
+
         string ReadAllText();
 
         Task<string> ReadAllTextAsync(CancellationToken cancellationToken = default);

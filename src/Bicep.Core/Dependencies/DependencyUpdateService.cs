@@ -542,11 +542,11 @@ public class DependencyUpdateService(
     {
         foreach (var write in plannedWrites)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            await using (var writer = new StreamWriter(fileExplorer.GetFile(write.FileUri).OpenWrite(), write.Encoding))
+            await fileExplorer.GetFile(write.FileUri).ReplaceContentsAsync(async (stream, token) =>
             {
-                await writer.WriteAsync(write.UpdatedContent.AsMemory(), cancellationToken);
-            }
+                await using var writer = new StreamWriter(stream, write.Encoding, leaveOpen: true);
+                await writer.WriteAsync(write.UpdatedContent.AsMemory(), token);
+            }, cancellationToken);
 
             configurationManager.InvalidateFile(write.FileUri);
         }

@@ -26,7 +26,7 @@ public class DependencyUpdateServiceTests
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
-    public async Task UpdateAsync_PreservesUtf8BomChoiceForSourceAndConfig(bool withBom)
+    public async Task UpdateAsync_ReplacesSourceAndConfigAtomicallyPreservingUtf8BomChoice(bool withBom)
     {
         const string source = "module app 'br:contoso.azurecr.io/modules/app:1.0.0' = { name: 'app' }";
         const string config = """{ "bicep": { "version": "0.33.1" } }""";
@@ -53,11 +53,15 @@ public class DependencyUpdateServiceTests
             Target: new ArtifactDependencyUpdateTarget("br:contoso.azurecr.io/modules/app:1.1.0"),
             FromVersion: null,
             ExcludePatterns: []);
+        using var originalSource = new StreamReader(File.Open(mainPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        using var originalConfig = new StreamReader(File.Open(configPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
         var artifact = await service.UpdateAsync(request, CancellationToken.None);
         var cli = await service.UpdateAsync(request with { Target = new CliDependencyUpdateTarget("0.34.44") }, CancellationToken.None);
 
         artifact.Errors.Should().BeEmpty();
         cli.Errors.Should().BeEmpty();
+        originalSource.ReadToEnd().Should().Be(source);
+        originalConfig.ReadToEnd().Should().Be(config);
         File.ReadAllBytes(mainPath).Should().Equal(encoding.GetPreamble().Concat(encoding.GetBytes(source.Replace("1.0.0", "1.1.0"))));
         File.ReadAllBytes(configPath).Should().Equal(encoding.GetPreamble().Concat(encoding.GetBytes(config.Replace("0.33.1", "0.34.44"))));
     }

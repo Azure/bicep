@@ -33,6 +33,8 @@ internal sealed class ThrowingFileExplorer(Exception exceptionToThrow) : IFileEx
 
         public Stream OpenWrite() => throw new NotSupportedException();
 
+        public Task ReplaceContentsAsync(Func<Stream, CancellationToken, Task> write, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public void WriteAllText(string text) => throw new NotSupportedException();
 
         public Task WriteAllTextAsync(string text, CancellationToken cancellationToken = default) => throw new NotSupportedException();
