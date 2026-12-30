@@ -58,7 +58,7 @@ export function describeContext(context: Context | undefined) {
 
 export function ContextStrip({ childCount, errorCount, warningCount }: Context) {
   return (
-    <$Strip aria-hidden="true">
+    <$Strip aria-hidden="true" data-testid="context-strip">
       {errorCount > 0 && (
         <$Diagnostic $error>
           <Codicon name="error" size={14} />

@@ -171,7 +171,8 @@ When a module name changes, its children's qualified IDs change too, so unchange
 before the remaining candidates. Ambiguous matches are left as removals and additions. This is a
 visual heuristic: a same-type replacement can inherit placement, selection, fold state and visual
 history. `reconcileSourceGraphAtom` publishes these changes together with the new graph. A remote
-module restored during a rename still starts collapsed. Source edits use the host's original
+module restored in the background during a rename still starts collapsed. An explicit expansion
+follows the renamed module without changing or repeating the host request. Source edits use the host's original
 operation IDs and replay checks.
 
 Each declaration reports its own
@@ -205,7 +206,9 @@ edges fade out. Expanding reverses this: the frame grows from the collapsed modu
 which fade in, and the module comes to the front (see the paint order below). The node and its element are
 kept throughout, so the content animates its own header in
 step. Hidden descendants keep their positions in the one positions map, and they move with the module
-however it moves (a drag, a layout, or undo), so they are in place when the module opens. Children that
+however it moves (a drag, a layout, or undo). If hidden edits changed the subtree's bounds,
+reopening centers the remaining children as a group at the collapsed card without changing
+their relative positions. Children that
 were never shown, because they arrived while the module was collapsed or the module was just restored,
 are laid out before the module opens: they render hidden and unplaced, so they are measured, while the
 module stays drawn as it was (`Graph` draws a node as a container only once one of its children has a

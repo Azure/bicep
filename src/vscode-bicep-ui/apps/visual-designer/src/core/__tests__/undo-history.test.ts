@@ -136,8 +136,8 @@ describe("undo history", () => {
   });
 
   it("refuses to complete a step that is not next on its stack", () => {
-    const history = recordStep(recordStep(EMPTY_UNDO_HISTORY, resourceCreation("a")), resourceCreation("b"));
-    const [olderStep] = history.undoStack;
+    const olderStep = resourceCreation("a");
+    const history = recordStep(recordStep(EMPTY_UNDO_HISTORY, olderStep), resourceCreation("b"));
 
     expect(() => completeUndo(history, olderStep)).toThrow(/changed while undoing/);
     expect(() => completeRedo(history, olderStep)).toThrow(/changed while redoing/);
@@ -226,8 +226,8 @@ describe("undo history", () => {
   });
 
   it("drops a single step from whichever stack holds it", () => {
-    const history = undoNext(recordStep(recordStep(EMPTY_UNDO_HISTORY, resourceCreation("a")), resourceCreation("b")));
-    const [redoStep] = history.redoStack;
+    const redoStep = resourceCreation("b");
+    const history = undoNext(recordStep(recordStep(EMPTY_UNDO_HISTORY, resourceCreation("a")), redoStep));
 
     expect(dropStep(history, redoStep)).toEqual({ undoStack: [resourceCreation("a")], redoStack: [] });
   });

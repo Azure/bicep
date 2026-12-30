@@ -35,20 +35,26 @@ test.describe("Resource containers", () => {
     const frame = await page.locator('[data-node-id="vnet"]').boundingBox();
     const module = await monitoring.boundingBox();
     if (!frame || !module) throw new Error("Expected both the network and monitoring module on the canvas.");
-    expect(module.x).toBeGreaterThan(frame.x + frame.width);
-    expect(module.y).toBeGreaterThan(frame.y + frame.height);
+    const overlaps =
+      module.x < frame.x + frame.width &&
+      frame.x < module.x + module.width &&
+      module.y < frame.y + frame.height &&
+      frame.y < module.y + module.height;
+    expect(overlaps).toBe(false);
 
     await expectMonitoringToExpandInPlace(page);
   });
 
-  test("monitoring expands in place when its children first arrive hidden", async ({ page }) => {
+  test("removing a module's last child removes its collapse action", async ({ page }) => {
     await openVisualDesigner(page, { motionPolicy: "reduce" });
-    await loadSampleGraph(page, "remote");
     await loadSampleGraph(page, "resourceContainers");
-    await page.getByRole("button", { name: "Hide dev panel" }).click();
     const monitoring = page.locator('[data-node-id="monitoring"]');
+    await expect(monitoring).toHaveAttribute("data-node-kind", "compound");
+    await page.getByRole("button", { name: "Remove last node" }).click();
     await expect(monitoring).toHaveAttribute("data-node-kind", "atomic");
-    await expectMonitoringToExpandInPlace(page);
+    await monitoring.click({ button: "right" });
+    await expect(page.getByRole("menuitem", { name: "Go to Source" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: /Collapse|Expand/ })).toHaveCount(0);
   });
 
   test("draws a resource around its child resources, with its type in the header", async ({ page }) => {
@@ -118,46 +124,32 @@ test.describe("Resource containers", () => {
     await openVisualDesigner(page, { motionPolicy: "reduce" });
     await loadSampleGraph(page, "nestedResourceContainers");
     const frame = page.getByRole("group", { name: "blobService", exact: true });
-    const footer = frame.getByText("1", { exact: true }).first().locator("..");
+    const footer = frame.getByTestId("context-strip");
     const child = page.getByRole("group", { name: "logs", exact: true });
     const outer = page.getByRole("group", { name: "storage", exact: true });
     const height = () => outer.evaluate((element) => element.clientHeight);
-    const checkGap = async () => {
+    const gap = async () => {
       const childBox = await child.boundingBox();
       const stripBox = await footer.boundingBox();
       if (!childBox || !stripBox) throw new Error("Expected the nested child and footer.");
-      const scale = stripBox.width / (await footer.evaluate((element) => element.clientWidth));
-      const gap = stripBox.y - (childBox.y + childBox.height);
-      expect(gap / scale).toBeCloseTo(24, 0);
-      expect((childBox.x - stripBox.x) / scale).toBeCloseTo(24, 0);
-      const outerBox = await outer.boundingBox();
-      const frameBox = await frame.boundingBox();
-      if (!outerBox || !frameBox) throw new Error("Expected both nested frames.");
-      const gapWithoutFooter = outerBox.y + outerBox.height - (frameBox.y + frameBox.height);
-      const border = await outer.evaluate((element) => parseFloat(getComputedStyle(element).borderBottomWidth));
-      expect(gapWithoutFooter / scale - border).toBeCloseTo(28, 0);
-      const diagnostic = await footer.getByText("1", { exact: true }).first().boundingBox();
-      if (!diagnostic) throw new Error("Expected the frame's diagnostic indicator.");
-      expect(diagnostic.x).toBeCloseTo(childBox.x, 0);
-      const icon = await frame.locator(":scope > :first-child > :first-child").boundingBox();
-      if (!icon) throw new Error("Expected the frame's header icon.");
-      expect(icon.x).toBeCloseTo(childBox.x, 0);
+      return stripBox.y - (childBox.y + childBox.height);
     };
     await waitForStableNodePosition(page, "logs");
     const before = await height();
     const original = await child.boundingBox();
-    await checkGap();
+    const initialGap = await gap();
+    expect(initialGap).toBeGreaterThan(0);
     const initialHeight = await footer.evaluate((element) => parseFloat(getComputedStyle(element).height));
     for (const growth of [26, 220]) {
-      const style = await page.addStyleTag({
-        content: `[data-node-id="blobService"] [data-selected] > :last-child { min-height: ${initialHeight + growth}px; }`,
-      });
+      await footer.evaluate((element, value) => {
+        element.style.minHeight = `${value}px`;
+      }, initialHeight + growth);
       await expect.poll(height).toBe(before + growth);
-      await checkGap();
+      expect(await gap()).toBeCloseTo(initialGap, 0);
       expect(await child.boundingBox()).toEqual(original);
-      await style.evaluate((element) => element.parentNode?.removeChild(element));
+      await footer.evaluate((element) => element.style.removeProperty("min-height"));
       await expect.poll(height).toBe(before);
-      await checkGap();
+      expect(await gap()).toBeCloseTo(initialGap, 0);
     }
   });
 

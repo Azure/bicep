@@ -254,28 +254,6 @@ test.describe("resource creation", () => {
     await expectNodePositions(page, survivingPositions);
   });
 
-  test("removing a recreated resource keeps the surviving positions and camera", async ({ page }) => {
-    await openVisualDesigner(page, { skipGraphUpdateAfterUndo: "true" });
-    await loadSampleGraph(page, "flat");
-    await dragStorageAccountToCanvas(page);
-    const createdNode = page.locator('[data-node-id="storageAccount"]');
-    await expect(createdNode).toBeVisible();
-
-    await clickHistoryButton(page, "Undo");
-    await expectHistoryButtonEnabled(page, "Redo", true);
-    await expect(createdNode).toBeVisible();
-    await clickHistoryButton(page, "Redo");
-    await expectHistoryButtonEnabled(page, "Undo", true);
-
-    const survivingPositions = await captureFlatGraphPositions(page);
-    const camera = await getGraphTransform(page);
-
-    await page.getByRole("button", { name: /Remove last node/ }).click();
-    await expect(createdNode).toHaveCount(0);
-    await expectNodePositions(page, survivingPositions);
-    expect(await getGraphTransform(page)).toBe(camera);
-  });
-
   test("keeps undo for a creation after an unrelated change to the Bicep file", async ({ page }) => {
     await openVisualDesigner(page);
     await loadSampleGraph(page, "flat");

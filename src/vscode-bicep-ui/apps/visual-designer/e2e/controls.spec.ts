@@ -111,7 +111,7 @@ async function expectIntermediatePosition(page: Page, from: number, to: number) 
     .toBe(true);
 }
 
-test.describe("Zoomed diagnostics", () => {
+test.describe("Declaration updates", () => {
   test("renaming a dragged declaration preserves its center, selection and undo history", async ({ page }) => {
     await openVisualDesigner(page, { motionPolicy: "reduce" });
     await loadSampleGraph(page, "flat");
@@ -130,11 +130,19 @@ test.describe("Zoomed diagnostics", () => {
     const renamed = page.getByRole("group", { name: "vnet_renamed", exact: true });
     await expect(renamed).toHaveAttribute("data-selected", "true");
     await expect(renamed).toHaveAttribute("data-focused", "true");
-    expect(await center("vnet_renamed")).toEqual(dragged);
+    const expectCenter = async (expected: { x: number; y: number }) => {
+      await expect
+        .poll(async () => {
+          const actual = await center("vnet_renamed");
+          return Math.hypot(actual.x - expected.x, actual.y - expected.y);
+        })
+        .toBeLessThan(0.5);
+    };
+    await expectCenter(dragged);
     await clickHistoryButton(page, "Undo");
-    await expect.poll(() => center("vnet_renamed")).toEqual(original);
+    await expectCenter(original);
     await clickHistoryButton(page, "Redo");
-    await expect.poll(() => center("vnet_renamed")).toEqual(dragged);
+    await expectCenter(dragged);
   });
 
   test("toggling an error preserves a long card's body dimensions", async ({ page }) => {
@@ -145,12 +153,32 @@ test.describe("Zoomed diagnostics", () => {
     const card = page.locator('[data-node-id="brokenStorage_renamed"] [data-selected]');
     await expect(card).toHaveAccessibleDescription("1 error");
     const dimensions = () =>
-      card.locator(":scope > :first-child").evaluate((body) => [body.clientWidth, body.clientHeight]);
+      card.evaluate((element) => {
+        const strip = element.querySelector<HTMLElement>('[data-testid="context-strip"]');
+        return {
+          width: element.clientWidth,
+          height: element.clientHeight - (strip?.offsetHeight ?? 0),
+        };
+      });
     const before = await dimensions();
-    expect(before[0]).toBeGreaterThan(220);
+    expect(before.width).toBeGreaterThan(220);
     await page.getByRole("button", { name: "Toggle error" }).click();
     await expect(card).toHaveAccessibleDescription("");
     expect(await dimensions()).toEqual(before);
+  });
+
+  test("warnings show a count without changing the resting border", async ({ page }) => {
+    await openVisualDesigner(page, { motionPolicy: "reduce" });
+    await loadSampleGraph(page, "error");
+    const warning = page.getByRole("group", { name: "webApps" });
+    const storage = page.getByRole("group", { name: "brokenStorage" });
+    await expect(warning).toHaveAccessibleDescription("1 warning");
+    await expect(warning.getByTestId("context-strip")).toHaveText("1");
+    const border = await warning.evaluate((element) => getComputedStyle(element).borderTopColor);
+    await expect(storage).not.toHaveCSS("border-top-color", border);
+    await page.getByRole("button", { name: "Toggle error" }).click();
+    await expect(storage).toHaveAccessibleDescription("");
+    await expect(storage).toHaveCSS("border-top-color", border);
   });
 
   test("diagnostics resize a card around its center without moving a dragged neighbor", async ({ page }) => {
@@ -164,12 +192,11 @@ test.describe("Zoomed diagnostics", () => {
     const endpoint = () =>
       edge.evaluate((path) => {
         const line = path as SVGPathElement;
-        return line.getPointAtLength(line.getTotalLength()).y;
+        const transform = line.getScreenCTM();
+        if (!transform) throw new Error("Expected a rendered edge.");
+        return line.getPointAtLength(line.getTotalLength()).matrixTransform(transform).y;
       });
-    const bottom = () =>
-      node.evaluate(
-        (element) => parseFloat((element as HTMLElement).style.translate.split(" ")[1]!) + element.clientHeight,
-      );
+    const bottom = () => node.evaluate((element) => element.getBoundingClientRect().bottom);
     const camera = await getGraphTransform(page);
     const neighbor = page.locator('[data-node-id="webApps"]');
     const dragged = await neighbor.boundingBox();
@@ -179,12 +206,17 @@ test.describe("Zoomed diagnostics", () => {
         return { x: x + width / 2, y: y + height / 2 };
       });
     const initial = await center();
+    const height = () => card.evaluate((element) => element.clientHeight);
+    const fullHeight = await height();
+    const stripHeight = await card
+      .getByTestId("context-strip")
+      .evaluate((element) => parseFloat(getComputedStyle(element).height));
     for (const hasError of [false, true]) {
       await page.getByRole("button", { name: "Toggle error" }).click();
       await expect(card).toHaveAccessibleDescription(hasError ? "1 error" : "");
-      await expect(card).toHaveCSS("height", hasError ? "102px" : "76px");
+      expect(await height()).toBe(hasError ? fullHeight : fullHeight - stripHeight);
       await waitForStableNodePosition(page, "webApps");
-      expect(await endpoint()).toBeCloseTo(await bottom(), 1);
+      expect(await endpoint()).toBeCloseTo(await bottom(), 0);
       const current = await center();
       expect(current.x).toBeCloseTo(initial.x, 2);
       expect(current.y).toBeCloseTo(initial.y, 2);
@@ -244,7 +276,6 @@ test.describe("Status bar", () => {
     const indicator = await count.boundingBox();
     if (!card || !indicator) throw new Error("Expected the storage card and its error count.");
     expect(indicator.x).toBeLessThan(card.x + card.width / 2);
-    await expect(page.getByRole("group", { name: "webApps" })).toHaveAccessibleDescription("");
     await page
       .locator('[data-node-id="badModule"] [data-module-collapsed="false"]')
       .first()

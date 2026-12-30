@@ -11,7 +11,7 @@ import { EMPTY_CLIENT_GRAPH, findRenames, getModulesWithNewChildren, isCollapsib
 import { forgetRemovedNodes, renameVisualSteps } from "../undo-history";
 import { undoHistoryAtom } from "./history";
 import { commitPendingResourcesAtom, pendingPlacementsAtom } from "./pending-changes";
-import { collapsedModuleIdsAtom, focusedNodeIdAtom, selectedNodeIdsAtom } from "./view";
+import { collapsedModuleIdsAtom, focusedNodeIdAtom, pendingModuleExpansionsAtom, selectedNodeIdsAtom } from "./view";
 
 /** The latest graph from the host. */
 export const sourceGraphAtom = atom<ClientGraph>(EMPTY_CLIENT_GRAPH);
@@ -54,6 +54,15 @@ export const reconcileSourceGraphAtom = atom(null, (get, set, next: ClientGraph,
   set(renameOriginsAtom, centers);
 
   if ([...previous.nodes.keys()].some((id) => !next.nodes.has(id))) {
+    const expansions = get(pendingModuleExpansionsAtom);
+    if (expansions.size) {
+      const retained = new Map<symbol, string>();
+      for (const [request, id] of expansions) {
+        const currentId = rename(id);
+        if (next.nodes.get(currentId)?.kind === "module") retained.set(request, currentId);
+      }
+      set(pendingModuleExpansionsAtom, retained);
+    }
     const history = get(undoHistoryAtom);
     const live = new Set([...next.nodes.keys(), ...pending.keys()]);
     set(undoHistoryAtom, forgetRemovedNodes(renames.size ? renameVisualSteps(history, renames) : history, live));

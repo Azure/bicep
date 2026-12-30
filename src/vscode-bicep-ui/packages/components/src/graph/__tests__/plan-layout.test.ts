@@ -1,14 +1,14 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { MeasuredGraph } from "../types";
+import type { GraphData } from "../types";
 
 import { expect, it } from "vitest";
 import { projectGraph } from "../graph-projection";
 import { planLayout, preparePlacement } from "../layout/plan-layout";
 
 const center = { x: 25, y: 50 };
-const node = (id: string) => ({ id, parentId: null, data: id, width: 120, height: 80 });
+const node = (id: string) => ({ id, parentId: null, data: id });
 
 it.each([true, false])("uses the last frame center after losing its only child (previously folded: %s)", (folded) => {
   const previous = projectGraph({
@@ -24,9 +24,9 @@ it.each([true, false])("uses the last frame center after losing its only child (
   expect(planLayout(placement, false).kind).toBe("preserve");
 });
 
-it("keeps placed nodes in place after a removal, resize and edge change until reset", () => {
+it("keeps placed nodes in place after a removal and edge change until reset", () => {
   const previous = { nodes: [node("a"), node("b"), node("removed")], edges: [] };
-  const next = { nodes: [node("a"), { ...node("b"), width: 240 }], edges: [{ id: "e", sourceId: "a", targetId: "b" }] };
+  const next = { nodes: [node("a"), node("b")], edges: [{ id: "e", sourceId: "a", targetId: "b" }] };
   const placement = preparePlacement(
     projectGraph(next),
     projectGraph(previous),
@@ -58,11 +58,11 @@ it("does not move unrelated nodes when a container folds or opens and dependenci
 
 it("prioritizes whole-graph layout over laying out an opening subtree", () => {
   const previous = { nodes: [node("group")], edges: [] };
-  const revealed: MeasuredGraph<string> = {
+  const revealed: GraphData<string> = {
     nodes: [node("group"), { ...node("child"), parentId: "group" }],
     edges: [],
   };
-  const plan = (next: MeasuredGraph<string>, reset = false) => {
+  const plan = (next: GraphData<string>, reset = false) => {
     const placement = preparePlacement(
       projectGraph(next),
       projectGraph(previous),

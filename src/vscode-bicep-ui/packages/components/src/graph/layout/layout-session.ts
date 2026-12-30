@@ -17,8 +17,8 @@ import {
   nodePositionsAtom,
   setGraphAtom,
 } from "../atoms";
-import { isDescendant } from "../graph-projection";
-import { getLeafIds, moveNodes, retainNodePositions } from "../positions";
+import { getDescendantIds, isDescendant } from "../graph-projection";
+import { getLeafIds, moveNodes, retainNodePositions, translateNodes } from "../positions";
 import { executeLayout } from "./execute-layout";
 import { hasSameLayoutInputs, keepFocusedNodeInPlace, measureGraph } from "./geometry";
 import { planLayout, preparePlacement } from "./plan-layout";
@@ -92,6 +92,21 @@ export class LayoutSession<T> {
     const plan = planLayout(placement, !!this.reset);
     if (plan.kind === "preserve") {
       this.cancel();
+      // Hidden edits can change the bounds of a previously laid-out subtree.
+      // Translate it as a unit, preserving the user's arrangement inside it.
+      for (const id of this.settled?.collapsedNodeIds ?? []) {
+        if (projection.collapsedNodeIds.has(id) || !projection.visible.nodes.has(id)) continue;
+        const { centers } = store.get(nodePositionsAtom);
+        const anchor = centers.get(id);
+        const frame = getNodeTargetBox(store, id);
+        if (!anchor || !frame) continue;
+        const center = getBoxCenter(frame);
+        const dx = anchor.x - center.x;
+        const dy = anchor.y - center.y;
+        if (!dx && !dy) continue;
+        const changes = translateNodes(centers, getDescendantIds(projection.source, id), dx, dy);
+        store.set(nodePositionsAtom, { centers: new Map([...centers, ...changes]), transition: "instant" });
+      }
       this.settled = projection;
       store.set(layoutReadyAtom, true);
       return;

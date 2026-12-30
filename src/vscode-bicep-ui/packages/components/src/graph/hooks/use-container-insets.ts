@@ -1,11 +1,10 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { RefObject } from "react";
-import type { NodeState } from "../atoms";
+import type { NodeState, Size } from "../atoms";
 import type { ContainerInsets } from "../types";
 
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { defaultInsets, intrinsicSizeRevisionAtom, sameInsets } from "../atoms";
 import { useGraphStore } from "../context/graph-store";
 import { cancelWrite, scheduleWrite } from "./batched-writes";
@@ -67,47 +66,52 @@ function observeInsets(frame: HTMLElement, region: HTMLElement, measure: () => v
   };
 }
 
-export function useContainerInsets(node: NodeState, frameRef: RefObject<HTMLElement | null>, enabled: boolean) {
+export function useContainerInsets(node: NodeState, enabled: boolean) {
   const store = useGraphStore();
-  const regionRef = useRef<HTMLDivElement>(null);
-  const observation = useRef<{ frame: HTMLElement; region: HTMLElement; disconnect: () => void } | null>(null);
-  useLayoutEffect(() => {
-    const frame = frameRef.current;
-    const region = regionRef.current;
-    const current = observation.current;
-    if (current && (!enabled || current.frame !== frame || current.region !== region)) {
-      current.disconnect();
-      observation.current = null;
-    }
-    if (!enabled || !frame) return;
-    if (!region) {
-      store.set(node.insetsAtom, defaultInsets);
-      return;
-    }
-    const measure = () => {
-      // The real child nodes are siblings of the frame and don't inherit the renderer's CSS zoom.
-      const parent = region.parentElement;
-      if (parent && parent.currentCSSZoom && region.currentCSSZoom !== frame.currentCSSZoom) {
-        const zoom = frame.currentCSSZoom / parent.currentCSSZoom;
-        scheduleWrite(region, () => {
-          region.style.zoom = String(zoom);
-        });
+  const regionRef = useRef<HTMLElement | null>(null);
+  const regionSizeRef = useRef<Size | null>(null);
+  const measureRef = useRef<(() => void) | null>(null);
+  const attachRegion = useCallback(
+    (region: HTMLDivElement | null) => {
+      if (!region || !enabled) return;
+      const frame = region.closest<HTMLElement>("[data-graph-frame]");
+      if (!frame) throw new Error("The child region must be inside its graph frame.");
+      regionRef.current = region;
+      const size = regionSizeRef.current;
+      if (size && frame.dataset.nodeKind === "compound") {
+        region.style.width = `${size.width}px`;
+        region.style.height = `${size.height}px`;
       }
-      const next = measureInsets(frame, region);
-      if (!next || sameInsets(store.get(node.insetsAtom), next)) return;
-      store.set(node.insetsAtom, next);
-      store.set(intrinsicSizeRevisionAtom, (revision) => revision + 1);
-    };
-    // NodeLayer needs current measurements before it commits this graph version.
-    measure();
-    observation.current ??= { frame, region, disconnect: observeInsets(frame, region, measure) };
-  });
-  useLayoutEffect(
-    () => () => {
-      observation.current?.disconnect();
-      observation.current = null;
+      const measure = () => {
+        // The real child nodes are siblings of the frame and don't inherit the renderer's CSS zoom.
+        const parent = region.parentElement;
+        if (parent && parent.currentCSSZoom && region.currentCSSZoom !== frame.currentCSSZoom) {
+          const zoom = frame.currentCSSZoom / parent.currentCSSZoom;
+          scheduleWrite(region, () => {
+            region.style.zoom = String(zoom);
+          });
+        }
+        const next = measureInsets(frame, region);
+        if (!next || sameInsets(store.get(node.insetsAtom), next)) return;
+        store.set(node.insetsAtom, next);
+        store.set(intrinsicSizeRevisionAtom, (revision) => revision + 1);
+      };
+      measureRef.current = measure;
+      const disconnect = observeInsets(frame, region, measure);
+      return () => {
+        disconnect();
+        regionRef.current = null;
+        measureRef.current = null;
+      };
     },
-    [node, store],
+    [enabled, node, store],
   );
-  return regionRef;
+
+  // NodeLayer needs current measurements before it commits this graph version.
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    if (measureRef.current) measureRef.current();
+    else store.set(node.insetsAtom, defaultInsets);
+  });
+  return { attachRegion, regionRef, regionSizeRef };
 }

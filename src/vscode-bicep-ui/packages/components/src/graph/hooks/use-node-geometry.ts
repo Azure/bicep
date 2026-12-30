@@ -57,6 +57,7 @@ function sizesEqual(left: Size | null, right: Size): boolean {
 export function useNodeGeometry(
   ref: RefObject<HTMLElement | null>,
   regionRef: RefObject<HTMLElement | null>,
+  regionSizeRef: RefObject<Size | null>,
   node: NodeState,
   isContainer: boolean,
   isFrozen: boolean,
@@ -65,7 +66,6 @@ export function useNodeGeometry(
   const reduceMotion = useContext(ReducedMotionContext);
   const reduceMotionRef = useRef(reduceMotion);
   const isFrozenRef = useRef(isFrozen);
-  const regionSizeRef = useRef<Size | null>(null);
   /** Whether the drawn box controls sizing rather than a leaf's natural measurement. */
   const isSizedByBoxRef = useRef(isContainer);
   /** Whether the node was a container when it was last laid out, or null before then. */
@@ -110,7 +110,7 @@ export function useNodeGeometry(
       unsubscribe();
       cancelWrite(key);
     };
-  }, [store, ref, regionRef, node, isContainer]);
+  }, [store, ref, regionRef, regionSizeRef, node, isContainer]);
 
   useResizeObserver(ref as RefObject<HTMLElement>, (entry) => {
     const borderBoxSize = entry.borderBoxSize[0];
@@ -333,5 +333,5 @@ export function useNodeGeometry(
       unsubscribe();
       controls?.stop();
     };
-  }, [store, ref, node, isContainer, isFrozen]);
+  }, [store, ref, regionSizeRef, node, isContainer, isFrozen]);
 }

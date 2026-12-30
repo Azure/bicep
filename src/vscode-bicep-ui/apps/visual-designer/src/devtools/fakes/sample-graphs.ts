@@ -140,6 +140,7 @@ const ERROR_GRAPH: SampleGraph = {
       type: "Microsoft.Web/sites",
       isCollection: true,
       hasChildren: false,
+      warningCount: 1,
     },
     {
       id: "badModule",
@@ -625,6 +626,10 @@ function getScope(id: string): string {
   return idx === -1 ? "" : id.slice(0, idx);
 }
 
+export function sampleParentId(node: SampleGraphNode): string | null {
+  return node.parentId !== undefined ? node.parentId : getScope(node.id) || null;
+}
+
 export interface GraphMutation {
   /** Where the dev panel lists the mutation. */
   group: "Nodes" | "Modules" | "Edges";
@@ -649,8 +654,9 @@ export function removeSampleNodes(graph: SampleGraph, ids: ReadonlySet<string>):
     errorCount -= node.errorCount ?? 0;
     return false;
   });
+  const parents = new Set(nodes.map(sampleParentId));
   return {
-    nodes,
+    nodes: nodes.map((node) => (node.hasChildren && !parents.has(node.id) ? { ...node, hasChildren: false } : node)),
     edges: graph.edges.filter((edge) => !ids.has(edge.sourceId) && !ids.has(edge.targetId)),
     errorCount,
   };

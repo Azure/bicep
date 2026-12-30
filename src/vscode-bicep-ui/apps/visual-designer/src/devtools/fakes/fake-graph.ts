@@ -4,6 +4,8 @@
 import type { BicepLayoutGraph, Graph, GraphBounds, GraphNode, LayoutGraphResult, NodePosition } from "@/core";
 import type { SampleGraph, SampleGraphNode } from "./sample-graphs";
 
+import { sampleParentId } from "./sample-graphs";
+
 /**
  * Dev-only stand-ins for the language server's graph and layout requests, so the dev playground can run
  * the graph loop (`documentDidChange` → `graph/get` → `graph/layout`) without an extension or language server.
@@ -14,17 +16,11 @@ function edgeId(sourceId: string, targetId: string): string {
   return `${sourceId}->${targetId}`;
 }
 
-/** Containment is encoded in the `::`-delimited id; the parent is everything before the last segment. */
-function getParentId(id: string): string | null {
-  const index = id.lastIndexOf("::");
-  return index === -1 ? null : id.slice(0, index);
-}
-
 function toGraphNode(node: SampleGraphNode): GraphNode {
   return {
     id: node.id,
     kind: node.type === "<module>" ? "module" : "resource",
-    parentId: node.parentId !== undefined ? node.parentId : getParentId(node.id),
+    parentId: sampleParentId(node),
     type: node.type,
     symbolName: node.id.split("::").pop() ?? node.id,
     isCollection: node.isCollection,

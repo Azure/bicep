@@ -45,6 +45,7 @@ export const BaseNode = forwardRef<HTMLDivElement, BaseNodeProps>(
       animate={{ opacity: isExiting || (isEntering && !isPlaced) ? 0 : 1 }}
       transition={isExiting ? NODE_EXIT_TRANSITION : NODE_ENTER_TRANSITION}
       data-testid="graph-node"
+      data-graph-frame=""
       data-node-id={id}
       data-node-kind={kind}
     >

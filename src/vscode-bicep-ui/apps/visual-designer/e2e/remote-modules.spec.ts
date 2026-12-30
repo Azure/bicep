@@ -160,6 +160,10 @@ test.describe("Remote modules", () => {
     // Expanding it shows the children without a restore.
     await clickNodeToolbarButton(page, "monitoring", "Expand module monitoring");
     await expect(page.locator('[data-node-id="monitoring::workspace"]')).toBeVisible();
+    await waitForStableNodePosition(page, "monitoring");
+    const expanded = await getBox(page, "monitoring");
+    expect(expanded.x + expanded.width / 2).toBeCloseTo(moduleAfter.x + moduleAfter.width / 2, 0);
+    expect(expanded.y + expanded.height / 2).toBeCloseTo(moduleAfter.y + moduleAfter.height / 2, 0);
     expect(await getGraphTransform(page)).toBe(transformBefore);
   });
 

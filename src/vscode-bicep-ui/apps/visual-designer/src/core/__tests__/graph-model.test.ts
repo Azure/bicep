@@ -64,15 +64,20 @@ describe("findRenames", () => {
     );
   });
 
-  it("does not guess among ambiguous siblings, across parents or types, or for pending creations", () => {
-    const one = graph(resource("a"));
-    const many = graph(resource("b"), resource("c"));
-    expect(findRenames(one, many, new Map()).size).toBe(0);
-    expect(findRenames(many, one, new Map()).size).toBe(0);
-    expect(findRenames(one, graph(node({ id: "b", type: "Other" })), new Map()).size).toBe(0);
+  const one = graph(resource("a"));
+  const many = graph(resource("b"), resource("c"));
+  const scoped = (id: string, parent: string) => graph(resource("left"), resource("right"), resource(id, parent));
+  it.each([
+    ["multiple additions", one, many],
+    ["multiple removals", many, one],
+    ["a type change", one, graph(node({ id: "b", type: "Other" }))],
+    ["different parents", scoped("a", "left"), scoped("b", "right")],
+  ] as const)("does not infer a rename for %s", (_reason, before, after) => {
+    expect(findRenames(before, after, new Map()).size).toBe(0);
+  });
+
+  it("excludes pending creations from rename candidates", () => {
     expect(findRenames(one, graph(resource("b")), new Map([["b", {}]])).size).toBe(0);
-    const scoped = (id: string, parent: string) => graph(resource("left"), resource("right"), resource(id, parent));
-    expect(findRenames(scoped("a", "left"), scoped("b", "right"), new Map()).size).toBe(0);
   });
 });
 

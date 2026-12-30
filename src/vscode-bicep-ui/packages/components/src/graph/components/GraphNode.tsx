@@ -41,7 +41,6 @@ export interface GraphNodeProps {
  */
 export const GraphNode = memo(function GraphNode({ node, isEntering = false, isExiting = false }: GraphNodeProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const pendingRef = useRef<HTMLDivElement>(null);
   const store = useGraphStore();
   const hasChildren = useGraphValue(node.childIdsAtom).length > 0;
   // A node is often placed between its render and its effects, as when a layout answers within the frame, which
@@ -52,14 +51,14 @@ export const GraphNode = memo(function GraphNode({ node, isEntering = false, isE
   const isContainer = hasChildren && (isPlaced || isExiting);
   const kind = isContainer ? "compound" : "atomic";
 
-  const regionRef = useContainerInsets(node, isContainer ? ref : pendingRef, hasChildren && !isExiting);
+  const { attachRegion, regionRef, regionSizeRef } = useContainerInsets(node, hasChildren && !isExiting);
 
   useNodeZIndex(ref, node.id);
   useNodeGestures(ref, node.id);
-  useNodeGeometry(ref, regionRef, node, isContainer, isExiting);
+  useNodeGeometry(ref, regionRef, regionSizeRef, node, isContainer, isExiting);
 
   const region = hasChildren ? (
-    <$ChildRegion ref={regionRef} aria-hidden="true" data-testid="graph-child-region" />
+    <$ChildRegion ref={attachRegion} aria-hidden="true" data-testid="graph-child-region" />
   ) : null;
   return (
     <>
@@ -70,7 +69,7 @@ export const GraphNode = memo(function GraphNode({ node, isEntering = false, isE
       </BaseNode>
       {/* Measure the opening frame without replacing the visible card until layout answers. */}
       {hasChildren && !isContainer && (
-        <$PendingFrame ref={pendingRef} inert aria-hidden="true">
+        <$PendingFrame data-graph-frame="" inert aria-hidden="true">
           <NodeContent id={node.id} kind="compound" data={data}>
             {region}
           </NodeContent>
