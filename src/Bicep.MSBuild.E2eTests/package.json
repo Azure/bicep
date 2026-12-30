@@ -6,7 +6,7 @@
     "@ianvs/prettier-plugin-sort-imports": "^4.7.1",
     "@types/cross-spawn": "^6.0.6",
     "@vitest/eslint-plugin": "^1.6.28",
-    "cross-spawn": "^7.0.6",
+    "cross-spawn": "^7.1.2",
     "eslint": "^10.15.0",
     "prettier": "^3.10.1",
     "typescript": "~6.0.3",
