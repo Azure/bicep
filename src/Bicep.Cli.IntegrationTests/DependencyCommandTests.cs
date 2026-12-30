@@ -675,7 +675,7 @@ public class DependencyCommandTests : TestBase
     {
         var mock = new Mock<IArtifactVersionProvider>(MockBehavior.Strict);
         mock.Setup(p => p.ListVersionsAsync(
-                It.IsAny<IBicepCloudConfiguration>(),
+                It.IsAny<CloudConfiguration>(),
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<bool>(),
@@ -683,7 +683,7 @@ public class DependencyCommandTests : TestBase
                 It.IsAny<CancellationToken>(),
                 It.IsAny<bool>(),
                 It.IsAny<bool>()))
-            .ReturnsAsync((IBicepCloudConfiguration _, string registry, string repository, bool _, string? _, CancellationToken _, bool _, bool _) =>
+            .ReturnsAsync((CloudConfiguration _, string registry, string repository, bool _, string? _, CancellationToken _, bool _, bool _) =>
             {
                 var key = $"{registry}/{repository}";
                 return versionsByKey.TryGetValue(key, out var versions)
@@ -699,7 +699,7 @@ public class DependencyCommandTests : TestBase
         mock.Setup(p => p.ListReleasesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new CliReleaseLookupResult([.. versions.Select(v => new CliReleaseInfo(v))]));
         mock.Setup(p => p.ReleaseExistsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string version, CancellationToken _) => versions.Contains(version, StringComparer.Ordinal));
+            .ReturnsAsync((string version, CancellationToken _) => new CliReleaseExistenceResult(versions.Contains(version, StringComparer.Ordinal)));
         return mock;
     }
 }
