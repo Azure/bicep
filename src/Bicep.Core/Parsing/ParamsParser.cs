@@ -31,7 +31,7 @@ namespace Bicep.Core.Parsing
                 if (declarationOrToken is StatementSyntax)
                 {
                     // declarations must be followed by a newline or the file must end
-                    var newLine = this.WithRecoveryNullable(this.NewLineOrEof, RecoveryFlags.ConsumeTerminator, TokenType.NewLine);
+                    var newLine = this.NewLineOrEof();
                     if (newLine != null)
                     {
                         declarationsOrTokens.Add(newLine);
@@ -48,65 +48,69 @@ namespace Bicep.Core.Parsing
             return programSyntax;
         }
 
-        protected override SyntaxBase Declaration(params string[] expectedKeywords) =>
-            this.WithRecovery(
-                () =>
-                {
-                    var leadingNodes = DecorableSyntaxLeadingNodes().ToImmutableArray();
-
-                    var current = reader.Peek();
-
-                    return current.Type switch
-                    {
-                        TokenType.Identifier => ValidateKeyword(current.Text) switch
-                        {
-                            LanguageConstants.UsingKeyword => this.UsingDeclaration(leadingNodes),
-                            LanguageConstants.ExtendsKeyword => this.ExtendsDeclaration(leadingNodes),
-                            LanguageConstants.ParameterKeyword => this.ParameterAssignment(leadingNodes),
-                            LanguageConstants.VariableKeyword => this.VariableDeclaration(leadingNodes),
-                            LanguageConstants.ImportKeyword => this.CompileTimeImportDeclaration(ExpectKeyword(LanguageConstants.ImportKeyword), leadingNodes),
-                            LanguageConstants.ExtensionConfigKeyword => this.ExtensionConfigAssignment(leadingNodes),
-                            LanguageConstants.ExtensionKeyword => this.ExtensionDeclaration(ExpectKeyword(current.Text), leadingNodes),
-                            LanguageConstants.TypeKeyword => this.TypeDeclaration(leadingNodes),
-                            _ => throw new ExpectedTokenException(current, b => b.UnrecognizedParamsFileDeclaration(featureProvider.ModuleExtensionConfigsEnabled)),
-                        },
-                        TokenType.NewLine => this.NewLine(),
-                        _ => throw new ExpectedTokenException(current, b => b.UnrecognizedParamsFileDeclaration(featureProvider.ModuleExtensionConfigsEnabled)),
-                    };
-
-                    string? ValidateKeyword(string keyword) =>
-                        expectedKeywords.Length == 0 || expectedKeywords.Contains(keyword) ? keyword : null;
-                },
-                RecoveryFlags.None,
-                TokenType.NewLine);
-
-        private UsingDeclarationSyntax UsingDeclaration(ImmutableArray<SyntaxBase> leadingNodes)
+        protected override ParseResult ParseDeclaration(string[] expectedKeywords)
         {
-            var keyword = ExpectKeyword(LanguageConstants.UsingKeyword);
+            var leadingNodes = DecorableSyntaxLeadingNodes().ToImmutableArray();
 
-            SyntaxBase expression = reader.Peek().Type switch
+            var current = reader.Peek();
+
+            return current.Type switch
             {
-                TokenType.Identifier => new NoneLiteralSyntax(ExpectKeyword(LanguageConstants.NoneKeyword)),
-                TokenType.StringComplete => ThrowIfSkipped(this.InterpolableString, b => b.ExpectedFilePathString()),
+                TokenType.Identifier => ValidateKeyword(current.Text) switch
+                {
+                    LanguageConstants.UsingKeyword => this.UsingDeclaration(leadingNodes),
+                    LanguageConstants.ExtendsKeyword => this.ExtendsDeclaration(leadingNodes),
+                    LanguageConstants.ParameterKeyword => this.ParameterAssignment(leadingNodes),
+                    LanguageConstants.VariableKeyword => this.VariableDeclaration(leadingNodes),
+                    LanguageConstants.ImportKeyword => this.CompileTimeImportDeclaration(reader.Read(), leadingNodes),
+                    LanguageConstants.ExtensionConfigKeyword => this.ExtensionConfigAssignment(leadingNodes),
+                    LanguageConstants.ExtensionKeyword => this.ExtensionDeclaration(reader.Read(), leadingNodes),
+                    LanguageConstants.TypeKeyword => this.TypeDeclaration(leadingNodes),
+                    _ => Failure(current, b => b.UnrecognizedParamsFileDeclaration(featureProvider.ModuleExtensionConfigsEnabled)),
+                },
+                TokenType.NewLine => reader.Read(),
+                _ => Failure(current, b => b.UnrecognizedParamsFileDeclaration(featureProvider.ModuleExtensionConfigsEnabled)),
+            };
+
+            string? ValidateKeyword(string keyword) =>
+                expectedKeywords.Length == 0 || expectedKeywords.Contains(keyword) ? keyword : null;
+        }
+
+        private ParseResult UsingDeclaration(ImmutableArray<SyntaxBase> leadingNodes)
+        {
+            var keyword = reader.Read();
+
+            ParseResult result = reader.Peek().Type switch
+            {
+                TokenType.Identifier => GetOptionalKeyword(LanguageConstants.NoneKeyword) is { } none
+                    ? new NoneLiteralSyntax(none)
+                    : ExpectedKeyword(LanguageConstants.NoneKeyword),
+                TokenType.StringComplete => RequiredString(b => b.ExpectedFilePathString()),
                 _ => SkipEmpty(b => b.ExpectedSymbolListOrWildcard()),
             };
+
+            if (result.Syntax is not { } expression)
+            {
+                return result;
+            }
 
             var current = this.reader.Peek();
             var withClause = current.Type switch
             {
                 TokenType.EndOfFile or
                 TokenType.NewLine => this.SkipEmpty(),
-                _ => this.WithRecovery(this.UsingWithClause, GetSuppressionFlag(expression), TokenType.NewLine),
+                _ => WithRecovery(reader.Position, this.UsingWithClause(), GetSuppressionFlag(expression), TokenType.NewLine),
             };
 
-            return new(leadingNodes, keyword, expression, withClause);
+            return new UsingDeclarationSyntax(leadingNodes, keyword, expression, withClause);
         }
 
         private ExtendsDeclarationSyntax ExtendsDeclaration(ImmutableArray<SyntaxBase> leadingNodes)
         {
-            var keyword = ExpectKeyword(LanguageConstants.ExtendsKeyword);
-            var path = this.WithRecovery(
-                () => ThrowIfSkipped(this.InterpolableString, b => b.ExtendsPathHasNotBeenSpecified()),
+            var keyword = reader.Read();
+            var path = WithRecovery(
+                reader.Position,
+                RequiredString(b => b.ExtendsPathHasNotBeenSpecified()),
                 GetSuppressionFlag(keyword),
                 TokenType.NewLine);
 
@@ -115,37 +119,45 @@ namespace Bicep.Core.Parsing
 
         private SyntaxBase ParameterAssignment(ImmutableArray<SyntaxBase> leadingNodes)
         {
-            var keyword = ExpectKeyword(LanguageConstants.ParameterKeyword);
+            var keyword = reader.Read();
             var name = this.IdentifierWithRecovery(b => b.ExpectedParameterIdentifier(), RecoveryFlags.None, TokenType.Identifier, TokenType.NewLine);
-            var assignment = this.WithRecovery(this.Assignment, GetSuppressionFlag(name), TokenType.NewLine);
-            var value = this.WithRecovery(() => this.Expression(ExpressionFlags.AllowComplexLiterals), GetSuppressionFlag(assignment), TokenType.NewLine);
+            var assignment = WithRecovery(reader.Position, this.Assignment(), GetSuppressionFlag(name), TokenType.NewLine);
+            var value = WithRecovery(reader.Position, this.ParseExpression(ExpressionFlags.AllowComplexLiterals), GetSuppressionFlag(assignment), TokenType.NewLine);
 
             return new ParameterAssignmentSyntax(leadingNodes, keyword, name, assignment, value);
         }
 
         private ExtensionConfigAssignmentSyntax ExtensionConfigAssignment(IEnumerable<SyntaxBase> leadingNodes)
         {
-            var extKeyword = ExpectKeyword(LanguageConstants.ExtensionConfigKeyword);
+            var extKeyword = reader.Read();
             var aliasSyntax = this.IdentifierWithRecovery(b => b.ExpectedExtensionAliasName(), RecoveryFlags.None, TokenType.Identifier, TokenType.NewLine);
-            var withClause = this.WithRecovery(this.ExtensionWithClause, GetSuppressionFlag(aliasSyntax), TokenType.NewLine);
+            var withClause = WithRecovery(reader.Position, this.ExtensionWithClause(), GetSuppressionFlag(aliasSyntax), TokenType.NewLine);
 
             return new(leadingNodes, extKeyword, aliasSyntax, withClause);
         }
 
-        private ExtensionWithClauseSyntax ExtensionWithClause()
+        private ParseResult ExtensionWithClause()
         {
-            var keyword = this.ExpectKeyword(LanguageConstants.WithKeyword);
-            var config = this.WithRecovery(() => this.Object(ExpressionFlags.AllowComplexLiterals), RecoveryFlags.None, TokenType.NewLine);
+            if (GetOptionalKeyword(LanguageConstants.WithKeyword) is not { } keyword)
+            {
+                return ExpectedKeyword(LanguageConstants.WithKeyword);
+            }
 
-            return new(keyword, config);
+            var config = WithRecovery(reader.Position, this.Object(ExpressionFlags.AllowComplexLiterals), RecoveryFlags.None, TokenType.NewLine);
+
+            return new ExtensionWithClauseSyntax(keyword, config);
         }
 
-        private UsingWithClauseSyntax UsingWithClause()
+        private ParseResult UsingWithClause()
         {
-            var keyword = this.ExpectKeyword(LanguageConstants.WithKeyword, b => b.ExpectedWithKeywordOrNewLine());
-            var config = this.WithRecovery(() => this.Object(ExpressionFlags.AllowComplexLiterals), RecoveryFlags.None, TokenType.NewLine);
+            if (GetOptionalKeyword(LanguageConstants.WithKeyword) is not { } keyword)
+            {
+                return Failure(reader.Peek(), b => b.ExpectedWithKeywordOrNewLine());
+            }
 
-            return new(keyword, config);
+            var config = WithRecovery(reader.Position, this.Object(ExpressionFlags.AllowComplexLiterals), RecoveryFlags.None, TokenType.NewLine);
+
+            return new UsingWithClauseSyntax(keyword, config);
         }
     }
 }
