@@ -830,6 +830,41 @@ public class DependencyDiscoveryServiceTests
     }
 
     [TestMethod]
+    public void ScanWorkspace_RetainsOriginalConfigTextForInheritedPinsAndExtensions()
+    {
+        const string pinConfig = """
+            {
+              // Keep the exact spelling and comments for the update check.
+              "bicep": { "version": "0.33.1" }
+            }
+            """;
+        const string extensionConfig = """
+            {
+              "extends": "./base.json",
+              "extensions": {
+                "one": "br:corp.azurecr.io/one:1.0.0",
+                "two": "br:corp.azurecr.io/two:2.0.0"
+              }
+            }
+            """;
+        var scanner = CreateBuilder(new Dictionary<string, string>
+        {
+            ["/repo/base.json"] = pinConfig,
+            ["/repo/bicepconfig.json"] = extensionConfig,
+            ["/repo/main.bicep"] = "extension one\nextension two",
+            ["/repo/other.bicep"] = "extension one",
+        }).Build().Construct<WorkspaceDependencyScanner>();
+
+        var scan = scanner.ScanWorkspace(
+            [IOUri.FromFilePath("/repo/main.bicep"), IOUri.FromFilePath("/repo/other.bicep")], RepoRoot, []);
+
+        scan.ConfigAndLoadErrors.Should().BeEmpty();
+        scan.ConfigContents.Should().HaveCount(2);
+        scan.ConfigContents[scan.CliPinSites.Single().ConfigFileUri].Should().Be(pinConfig);
+        scan.ArtifactSites.Should().HaveCount(2).And.OnlyContain(site => scan.ConfigContents[site.FileUri] == extensionConfig);
+    }
+
+    [TestMethod]
     [DataRow(false, false)]
     [DataRow(true, false)]
     [DataRow(false, true)]

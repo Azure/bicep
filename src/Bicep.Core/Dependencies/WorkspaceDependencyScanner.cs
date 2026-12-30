@@ -37,7 +37,7 @@ public class WorkspaceDependencyScanner(
         ImmutableArray<string> excludePatterns)
     {
         var isExcluded = WorkspacePathMatcher.CreateExclusionPredicate(excludePatterns);
-        var configContents = new Dictionary<IOUri, string?>();
+        var configContents = ImmutableDictionary.CreateBuilder<IOUri, string?>();
         var diagnostics = new ScanDiagnostics(workingDirectoryUri, FindBicepVersion);
         var (reachableFiles, artifacts, implicitExtensions) = BuildWorkspaceGraph(entryPointUris, diagnostics);
         var cliPins = new Dictionary<IOUri, DiscoveredCliPinSite>();
@@ -173,7 +173,7 @@ public class WorkspaceDependencyScanner(
             }
         }
 
-        return new(sites.ToImmutable(), [.. cliPins.Values], diagnostics.Errors);
+        return new(sites.ToImmutable(), [.. cliPins.Values], diagnostics.Errors, configContents.ToImmutable());
 
         // Local helpers for ScanWorkspace.
         string? ReadConfig(IOUri uri) =>

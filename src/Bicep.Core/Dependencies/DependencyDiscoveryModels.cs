@@ -98,4 +98,5 @@ public sealed record DiscoveredCliPinSite(
 public sealed record WorkspaceDependencyScan(
     ImmutableArray<DiscoveredArtifactSite> ArtifactSites,
     ImmutableArray<DiscoveredCliPinSite> CliPinSites,
-    ImmutableArray<DependencyError> ConfigAndLoadErrors);
+    ImmutableArray<DependencyError> ConfigAndLoadErrors,
+    ImmutableDictionary<IOUri, string?> ConfigContents);
