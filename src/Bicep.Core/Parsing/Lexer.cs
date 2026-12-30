@@ -1,5 +1,6 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
@@ -14,6 +15,9 @@ namespace Bicep.Core.Parsing
 {
     public class Lexer
     {
+        private static readonly FrozenDictionary<string, TokenType>.AlternateLookup<ReadOnlySpan<char>> KeywordLookup =
+            LanguageConstants.NonContextualKeywords.ToFrozenDictionary(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
+
         // maps the escape character (that follows the backslash) to its value
         private static readonly ImmutableSortedDictionary<char, char> SingleCharacterEscapes = new Dictionary<char, char>
         {
@@ -907,9 +911,9 @@ namespace Bicep.Core.Parsing
 
         private TokenType GetIdentifierTokenType()
         {
-            var identifier = textWindow.GetText().ToString();
+            var identifier = textWindow.GetText();
 
-            if (LanguageConstants.NonContextualKeywords.TryGetValue(identifier, out var tokenType))
+            if (KeywordLookup.TryGetValue(identifier, out var tokenType))
             {
                 return tokenType;
             }
