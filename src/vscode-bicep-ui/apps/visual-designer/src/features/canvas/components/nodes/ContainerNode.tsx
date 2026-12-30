@@ -74,7 +74,7 @@ function getHoverShadow({ $expanded, $isSelected, $hasError, theme }: FrameProps
 }
 
 const $Frame = styled.div<FrameProps>`
-  --strip-inset: ${({ $expanded }) => ($expanded ? "20px" : "12px")};
+  --strip-inset: ${({ $expanded }) => ($expanded ? "24px" : "12px")};
   position: relative;
   flex: 1 1 auto;
   display: flex;
@@ -127,11 +127,11 @@ const $Frame = styled.div<FrameProps>`
 `;
 
 const $Content = styled.div`
-  /* With the child's 4px margin, its left edge lines up with the header icon's center. */
-  padding: 4px 28px 20px;
+  /* The child's 4px margin aligns its left edge with the header icon and footer. */
+  padding: 4px 20px 20px;
 
   &:last-child {
-    padding-bottom: 36px;
+    padding-bottom: 24px;
   }
 `;
 
@@ -142,7 +142,7 @@ const $Row = styled.div<{ $expanded: boolean }>`
     ${({ $expanded, theme }) => ($expanded ? `${HEADER_HEIGHT}px` : `calc(${COLLAPSED_HEIGHT}px - 2 * ${theme.node.borderWidth})`)};
   align-items: center;
   box-sizing: border-box;
-  padding: 0 12px 0 20px;
+  padding: 0 12px 0 ${({ $expanded }) => ($expanded ? "24px" : "20px")};
 `;
 
 const $Icon = styled.div`

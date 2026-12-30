@@ -84,7 +84,7 @@ test.describe("Remote modules", () => {
     const unrelated = ["storage::account", "network"];
     const before = await Promise.all(unrelated.map((nodeId) => waitForStableNodePosition(page, nodeId)));
     const moduleBefore = await getBox(page, "monitoring");
-    await expect(page.locator('[data-node-id="monitoring"]')).not.toContainText("child");
+    await expect(page.locator('[data-node-id="monitoring"]').getByTestId("layers-codicon")).toHaveCount(0);
     const transformBefore = await getGraphTransform(page);
     const toggle = (await hoverNode(page, "monitoring")).getByRole("button", { name: "Expand module monitoring" });
 
@@ -145,7 +145,7 @@ test.describe("Remote modules", () => {
 
     // Once the children arrive the module is collapsed rather than waiting to be restored.
     await expect(page.locator('[data-node-id="monitoring"] [data-module-collapsed="true"]')).toBeVisible();
-    await expect(page.locator('[data-node-id="monitoring"]')).toContainText("3 children");
+    await expect(page.locator('[data-node-id="monitoring"]').getByTitle("3 children")).toHaveText("3");
     await expect(page.locator('[data-node-id^="monitoring::"]')).toHaveCount(0);
     await expect(page.locator('[data-node-id="monitoring"]')).toHaveAttribute("data-node-kind", "atomic");
 

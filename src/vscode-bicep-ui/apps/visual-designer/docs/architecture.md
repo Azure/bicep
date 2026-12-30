@@ -177,7 +177,8 @@ operation IDs and replay checks.
 Each declaration reports its own
 error and warning counts, excluding nested declarations. The Problems link uses the independent
 document total. Collapsed resources and modules show the number of immediate graph children
-on the right when known and nonzero. Severity icons and counts stay on the left, with the
+beside a layers icon on the right when known and nonzero. The tooltip spells out the count.
+Severity icons and counts stay on the left, with the
 full wording in the card's accessible description.
 Expanded frames place the strip below the child region, preserving the gap below the children.
 

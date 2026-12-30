@@ -251,11 +251,13 @@ test.describe("Status bar", () => {
       .click({ button: "right", position: { x: 45, y: 20 } });
     await page.getByRole("menuitem", { name: "Collapse" }).click();
     await expect(module).toHaveAttribute("data-module-collapsed", "true");
-    await expect(module).toContainText("1 child");
+    const children = module.getByTitle("1 child");
+    await expect(children.getByTestId("layers-codicon")).toBeVisible();
+    await expect(children).toHaveText("1");
     await expect(module).toHaveAccessibleDescription("1 error, 2 warnings, 1 child");
     await waitForStableNodePosition(page, "badModule");
     const collapsed = await module.boundingBox();
-    const childCount = await module.getByText("1 child", { exact: true }).boundingBox();
+    const childCount = await children.boundingBox();
     if (!collapsed || !childCount) throw new Error("Expected the collapsed module and its child count.");
     expect(childCount.x).toBeGreaterThan(collapsed.x + collapsed.width / 2);
     await expect(statusBar).toHaveAttribute("data-error-count", "3");

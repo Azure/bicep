@@ -24,14 +24,18 @@ const $Strip = styled.div`
   color: ${({ theme }) => theme.text.primary};
 `;
 
-const $Children = styled.span`
-  margin-left: auto;
-`;
-
-const $Diagnostic = styled.span<{ $error?: boolean }>`
+const $Indicator = styled.span`
   display: inline-flex;
   align-items: center;
   gap: 4px;
+`;
+
+const $Children = styled($Indicator)`
+  margin-left: auto;
+  color: ${({ theme }) => theme.text.secondary};
+`;
+
+const $Diagnostic = styled($Indicator)<{ $error?: boolean }>`
   & > :first-child {
     color: ${({ theme, $error }) => ($error ? theme.error : theme.warning)};
   }
@@ -67,7 +71,12 @@ export function ContextStrip({ childCount, errorCount, warningCount }: Context) 
           {warningCount}
         </$Diagnostic>
       )}
-      {childCount > 0 && <$Children>{formatCount(childCount, "child", "children")}</$Children>}
+      {childCount > 0 && (
+        <$Children title={formatCount(childCount, "child", "children")}>
+          <Codicon name="layers" size={14} />
+          {childCount}
+        </$Children>
+      )}
     </$Strip>
   );
 }

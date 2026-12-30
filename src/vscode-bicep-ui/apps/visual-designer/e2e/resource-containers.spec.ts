@@ -79,13 +79,13 @@ test.describe("Resource containers", () => {
     await expect(page.locator('[data-node-id="subnetApp"]')).toHaveCount(0);
     await expect(page.locator('[data-edge-id="nic->vnet"] path')).toHaveAttribute("d", /^M /);
     const card = page.getByRole("group", { name: "vnet", exact: true });
-    await expect(card).toContainText("2 children");
+    await expect(card.getByTitle("2 children")).toHaveText("2");
 
     await clickNodeToolbarButton(page, "vnet", "Expand resource vnet");
 
     await expect(page.locator('[data-node-id="vnet"]')).toHaveAttribute("data-node-kind", "compound");
     await expect(page.locator('[data-node-id="subnetApp"]')).toBeVisible();
-    await expect(card).not.toContainText("children");
+    await expect(card.getByTestId("layers-codicon")).toHaveCount(0);
   });
 
   test("combines child counts with the frame's own diagnostics only", async ({ page }) => {
@@ -129,15 +129,19 @@ test.describe("Resource containers", () => {
       const scale = stripBox.width / (await footer.evaluate((element) => element.clientWidth));
       const gap = stripBox.y - (childBox.y + childBox.height);
       expect(gap / scale).toBeCloseTo(24, 0);
-      expect((childBox.x - stripBox.x) / scale).toBeCloseTo(32, 0);
+      expect((childBox.x - stripBox.x) / scale).toBeCloseTo(24, 0);
       const outerBox = await outer.boundingBox();
       const frameBox = await frame.boundingBox();
       if (!outerBox || !frameBox) throw new Error("Expected both nested frames.");
       const gapWithoutFooter = outerBox.y + outerBox.height - (frameBox.y + frameBox.height);
-      expect(gapWithoutFooter).toBeGreaterThan(gap);
+      const border = await outer.evaluate((element) => parseFloat(getComputedStyle(element).borderBottomWidth));
+      expect(gapWithoutFooter / scale - border).toBeCloseTo(28, 0);
       const diagnostic = await footer.getByText("1", { exact: true }).first().boundingBox();
       if (!diagnostic) throw new Error("Expected the frame's diagnostic indicator.");
-      expect((diagnostic.x - stripBox.x) / scale).toBeCloseTo(20, 0);
+      expect(diagnostic.x).toBeCloseTo(childBox.x, 0);
+      const icon = await frame.locator(":scope > :first-child > :first-child").boundingBox();
+      if (!icon) throw new Error("Expected the frame's header icon.");
+      expect(icon.x).toBeCloseTo(childBox.x, 0);
     };
     await waitForStableNodePosition(page, "logs");
     const before = await height();
