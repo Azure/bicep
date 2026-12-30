@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Bicep.Core.SemanticVersioning;
@@ -105,12 +106,16 @@ public class CdnCliReleaseProvider(HttpClient httpClient, IEnvironment environme
         }
     }
 
-    public async Task<bool> ReleaseExistsAsync(string version, CancellationToken cancellationToken)
+    public async Task<CliReleaseExistenceResult> ReleaseExistsAsync(string version, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (environment.CurrentPlatform is not { } platform ||
             !PlatformArtifacts.TryGetValue((platform, environment.CurrentArchitecture), out var artifactName))
         {
-            return false;
+            return new(false, new DependencyError(
+                DependencyErrorCodes.CompilerReleaseLookupFailed,
+                $"Cannot check Bicep CLI releases on unsupported platform '{environment.CurrentPlatform}' ({environment.CurrentArchitecture})."));
         }
 
         try
@@ -118,15 +123,20 @@ public class CdnCliReleaseProvider(HttpClient httpClient, IEnvironment environme
             var tag = version.StartsWith('v') ? version : $"v{version}";
             using var request = new HttpRequestMessage(HttpMethod.Head, $"{DownloadBaseUrl}/{tag}/{artifactName}");
             using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            return response.IsSuccessStatusCode;
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return new(false);
+            }
+
+            response.EnsureSuccessStatusCode();
+            return new(true);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
         {
-            throw;
-        }
-        catch
-        {
-            return false;
+            cancellationToken.ThrowIfCancellationRequested();
+            return new(false, new DependencyError(
+                DependencyErrorCodes.CompilerReleaseLookupFailed,
+                $"Failed to check Bicep CLI release '{version}' at '{DownloadBaseUrl}': {ex.Message}"));
         }
     }
 }

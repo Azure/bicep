@@ -74,3 +74,5 @@ public sealed record CliReleaseInfo(string Version, DateTimeOffset? PublishedAt 
 public sealed record CliReleaseLookupResult(
     ImmutableArray<CliReleaseInfo> Releases,
     DependencyError? Error = null);
+
+public sealed record CliReleaseExistenceResult(bool Exists, DependencyError? Error = null);

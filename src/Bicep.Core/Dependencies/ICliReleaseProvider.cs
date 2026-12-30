@@ -7,5 +7,5 @@ public interface ICliReleaseProvider
 {
     Task<CliReleaseLookupResult> ListReleasesAsync(CancellationToken cancellationToken);
 
-    Task<bool> ReleaseExistsAsync(string version, CancellationToken cancellationToken);
+    Task<CliReleaseExistenceResult> ReleaseExistsAsync(string version, CancellationToken cancellationToken);
 }

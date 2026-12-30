@@ -59,14 +59,69 @@ public class CdnCliReleaseProviderTests
         using var okClient = new HttpClient(new StubHttpMessageHandler(HttpStatusCode.OK, string.Empty, req => captured = req));
         var okProvider = new CdnCliReleaseProvider(okClient, TestEnvironment.Default.WithPlatform(OSPlatform.Linux, Architecture.X64));
 
-        (await okProvider.ReleaseExistsAsync("0.28.1", CancellationToken.None)).Should().BeTrue();
+        (await okProvider.ReleaseExistsAsync("0.28.1", CancellationToken.None)).Should().Be(new CliReleaseExistenceResult(true));
         captured.Should().NotBeNull();
         captured!.Method.Should().Be(HttpMethod.Head);
         captured.RequestUri!.ToString().Should().Be("https://downloads.bicep.azure.com/v0.28.1/bicep-linux-x64");
 
         using var notFoundClient = new HttpClient(new StubHttpMessageHandler(HttpStatusCode.NotFound, string.Empty));
-        var notFoundProvider = new CdnCliReleaseProvider(notFoundClient, TestEnvironment.Default);
-        (await notFoundProvider.ReleaseExistsAsync("0.28.1", CancellationToken.None)).Should().BeFalse();
+        var notFoundProvider = new CdnCliReleaseProvider(notFoundClient, TestEnvironment.Default.WithPlatform(OSPlatform.Linux, Architecture.X64));
+        (await notFoundProvider.ReleaseExistsAsync("0.28.1", CancellationToken.None)).Should().Be(new CliReleaseExistenceResult(false));
+    }
+
+    [TestMethod]
+    [DataRow(HttpStatusCode.ServiceUnavailable)]
+    [DataRow(HttpStatusCode.TooManyRequests)]
+    public async Task ReleaseExistsAsync_HttpFailure_ReturnsLookupError(HttpStatusCode status)
+    {
+        using var client = new HttpClient(new StubHttpMessageHandler(status, string.Empty));
+        var provider = new CdnCliReleaseProvider(client, TestEnvironment.Default.WithPlatform(OSPlatform.Linux, Architecture.X64));
+
+        var result = await provider.ReleaseExistsAsync("0.28.1", CancellationToken.None);
+
+        (result.Error?.Code).Should().Be(DependencyErrorCodes.CompilerReleaseLookupFailed);
+        result.Error!.Message.Should().Contain(((int)status).ToString());
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ReleaseExistsAsync_TransportFailureOrTimeout_ReturnsLookupError(bool timeout)
+    {
+        Exception failure = timeout ? new TaskCanceledException("Timed out") : new HttpRequestException("Connection failed");
+        using var client = new HttpClient(new StubHttpMessageHandler(HttpStatusCode.OK, string.Empty, _ => throw failure));
+        var provider = new CdnCliReleaseProvider(client, TestEnvironment.Default.WithPlatform(OSPlatform.Linux, Architecture.X64));
+
+        var result = await provider.ReleaseExistsAsync("0.28.1", CancellationToken.None);
+
+        (result.Error?.Code).Should().Be(DependencyErrorCodes.CompilerReleaseLookupFailed);
+        result.Error!.Message.Should().Contain(failure.Message);
+    }
+
+    [TestMethod]
+    public async Task ReleaseExistsAsync_CallerCancellation_Propagates()
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var client = new HttpClient(new StubHttpMessageHandler(HttpStatusCode.OK, string.Empty, _ =>
+        {
+            cancellation.Cancel();
+            cancellation.Token.ThrowIfCancellationRequested();
+        }));
+        var provider = new CdnCliReleaseProvider(client, TestEnvironment.Default.WithPlatform(OSPlatform.Linux, Architecture.X64));
+
+        await FluentActions.Awaiting(() => provider.ReleaseExistsAsync("0.28.1", cancellation.Token))
+            .Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [TestMethod]
+    public async Task ReleaseExistsAsync_UnsupportedPlatform_ReturnsLookupError()
+    {
+        using var client = new HttpClient(new StubHttpMessageHandler(HttpStatusCode.OK, string.Empty));
+        var provider = new CdnCliReleaseProvider(client, TestEnvironment.Default.WithPlatform(OSPlatform.Linux, Architecture.X86));
+
+        var result = await provider.ReleaseExistsAsync("0.28.1", CancellationToken.None);
+
+        (result.Error?.Code).Should().Be(DependencyErrorCodes.CompilerReleaseLookupFailed);
     }
 
     private sealed class StubHttpMessageHandler(HttpStatusCode statusCode, string body, Action<HttpRequestMessage>? onRequest = null) : HttpMessageHandler
