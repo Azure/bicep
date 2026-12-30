@@ -151,6 +151,7 @@ If you'd like to contribute to the collection of snippets:
 Wherever possible, Bicep uses versioned files for repository management and automation. Bicep primarily relies on:
 * [GitHub actions](https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions) maintained in `.github/workflows`, and
 * [Microsoft GitHub Policy Service policies](https://microsoft.github.io/GitOps/policies/resource-management.html) maintained in `.github/policies`.
+* See [Issue labels and triage](docs/labels.md) for the current label reference and issue-management automation.
 
 ## Feature Suggestions
 
