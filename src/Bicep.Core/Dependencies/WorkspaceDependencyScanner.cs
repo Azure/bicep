@@ -41,7 +41,7 @@ public class WorkspaceDependencyScanner(
         var diagnostics = new ScanDiagnostics(workingDirectoryUri, FindBicepVersion);
         var (reachableFiles, artifacts, implicitExtensions) = BuildWorkspaceGraph(entryPointUris, diagnostics);
         var cliPins = new Dictionary<IOUri, DiscoveredCliPinSite>();
-        var configSites = new Dictionary<(IOUri ConfigUri, string Alias), DiscoveredArtifactSite>();
+        var configExtensions = new Dictionary<(IOUri ConfigUri, string Alias), (string Value, ArtifactDependency? Dependency)>();
         var extensionsByFile = new Dictionary<IOUri, ExtensionsConfiguration>();
 
         // Pass 1: collect bicepconfig.json diagnostics, bicep.version pins, and implicit extensions declared in config.
@@ -76,7 +76,7 @@ public class WorkspaceDependencyScanner(
                     diagnostics.RecordFileError(errorUri, failed.Error(DiagnosticBuilder.ForPosition(TextSpan.Nil)).Message);
                 }
 
-                if (dependency is ArtifactDependency.Failed or { Reference: RemoteArtifactReference })
+                if (dependency is not null)
                 {
                     AddConfigExtension(config.Extensions, name, dependency);
                 }
@@ -103,11 +103,6 @@ public class WorkspaceDependencyScanner(
                 continue;
             }
 
-            if (dependency.Reference is not RemoteArtifactReference remoteRef)
-            {
-                continue;
-            }
-
             // `extension <alias>` declares its OCI reference in bicepconfig.json, not in the .bicep file.
             if (syntax is ExtensionDeclarationSyntax { SpecificationString: IdentifierSyntax identifier })
             {
@@ -115,7 +110,8 @@ public class WorkspaceDependencyScanner(
                 continue;
             }
 
-            if (syntax.Path is not StringSyntax pathSyntax ||
+            if (dependency.Reference is not RemoteArtifactReference remoteRef ||
+                syntax.Path is not StringSyntax pathSyntax ||
                 pathSyntax.TryGetLiteralValue() is not { } rawReference)
             {
                 continue;
@@ -137,7 +133,46 @@ public class WorkspaceDependencyScanner(
                 sourceFile));
         }
 
-        sites.AddRange(configSites.Values);
+        foreach (var ((uri, alias), (entryValue, dependency)) in configExtensions)
+        {
+            if (dependency is { Reference: LocalArtifactReference } and not ArtifactDependency.Failed)
+            {
+                continue;
+            }
+
+            var path = diagnostics.GetRelativePath(uri);
+            var value = ReadConfig(uri) is { } text ? BicepConfigJsonEditor.TryFindExtensionEntry(text, alias) : null;
+            var rawReference = value?.Value ?? entryValue;
+            var location = new DependencyLocation(path, value?.Line ?? 1, value?.Column ?? 1);
+            if (dependency is null)
+            {
+                diagnostics.RecordAmbiguousExtension(alias, rawReference, location);
+            }
+            else if (dependency is ArtifactDependency.Failed failed)
+            {
+                if (failed.Reference is not RemoteArtifactReference && !IsRemoteArtifactReferenceText(rawReference))
+                {
+                    continue;
+                }
+
+                var (name, version) = GetReferenceIdentity(failed.Reference) ?? ExtractFailedReferenceIdentity(rawReference);
+                sites.Add(new(
+                    uri,
+                    isExcluded(path),
+                    ArtifactDependencyType.Extension,
+                    name,
+                    new DependencyOccurrence(location, rawReference, version, DependencyOccurrenceStatus.Error),
+                    JsonStringLocation: value,
+                    OciReference: failed.Reference as OciArtifactReference));
+            }
+            else if (dependency.Reference is RemoteArtifactReference reference)
+            {
+                sites.Add(CreateArtifactSite(
+                    uri, location, isExcluded(path), rawReference, reference,
+                    bicepStringLiteral: null, jsonStringLocation: value, forceUnsupportedReason: null));
+            }
+        }
+
         return new(sites.ToImmutable(), [.. cliPins.Values], diagnostics.Errors);
 
         // Local helpers for ScanWorkspace.
@@ -149,43 +184,30 @@ public class WorkspaceDependencyScanner(
 
         void AddConfigExtension(ExtensionsConfiguration extensions, string alias, ArtifactDependency dependency)
         {
-            if (extensions.TryGetExtensionSource(alias).TryUnwrap() is not { BuiltIn: false, DeclaringConfigUri: { } uri } entry ||
-                configSites.ContainsKey((uri, alias)))
+            if (extensions.TryGetExtensionSource(alias).TryUnwrap() is not { BuiltIn: false, DeclaringConfigUri: { } uri } entry)
             {
                 return;
             }
 
-            var path = diagnostics.GetRelativePath(uri);
-            var value = ReadConfig(uri) is { } text ? BicepConfigJsonEditor.TryFindExtensionEntry(text, alias) : null;
-            var rawReference = value?.Value ?? entry.Value;
-            var location = new DependencyLocation(path, value?.Line ?? 1, value?.Column ?? 1);
-            if (dependency is not ArtifactDependency.Failed failed)
+            // An inherited declaration has one editable literal, but each project resolves its own aliases.
+            // Once two resolutions disagree, no later use can make the declaration safe to edit.
+            var key = (uri, alias);
+            if (!configExtensions.TryGetValue(key, out var existing))
             {
-                if (dependency.Reference is RemoteArtifactReference reference)
-                {
-                    configSites.Add((uri, alias), CreateArtifactSite(
-                        uri, location, isExcluded(path), rawReference, reference,
-                        bicepStringLiteral: null, jsonStringLocation: value, forceUnsupportedReason: null));
-                }
-
-                return;
+                configExtensions.Add(key, (entry.Value, dependency));
             }
-
-            if (failed.Reference is not RemoteArtifactReference && !IsRemoteArtifactReferenceText(rawReference))
+            else if (existing.Dependency is { } previous && !SameTarget(previous.Reference, dependency.Reference))
             {
-                return;
+                configExtensions[key] = (entry.Value, null);
             }
-
-            var (name, version) = GetReferenceIdentity(failed.Reference) ?? ExtractFailedReferenceIdentity(rawReference);
-            configSites.Add((uri, alias), new(
-                uri,
-                isExcluded(path),
-                ArtifactDependencyType.Extension,
-                name,
-                new DependencyOccurrence(location, rawReference, version, DependencyOccurrenceStatus.Error),
-                JsonStringLocation: value,
-                OciReference: failed.Reference as OciArtifactReference));
         }
+
+        static bool SameTarget(ArtifactReference? first, ArtifactReference? second) => (first, second) switch
+        {
+            (OciArtifactReference a, OciArtifactReference b) => a.AddressComponents.Equals(b.AddressComponents),
+            (LocalArtifactReference, LocalArtifactReference) => true,
+            _ => Equals(first, second),
+        };
     }
 
     // SourceFileGroupingBuilder.Build follows one entry point at a time. Merge the graphs for the workspace scan
@@ -280,6 +302,10 @@ public class WorkspaceDependencyScanner(
 
         public void RecordFileError(IOUri uri, string message) =>
             AddError(DependencyErrorCodes.InvalidInput, message, new(GetRelativePath(uri), 1, 1));
+
+        public void RecordAmbiguousExtension(string alias, string reference, DependencyLocation location) =>
+            AddError(DependencyErrorCodes.AmbiguousDependency,
+                $"Extension '{alias}' resolves '{reference}' to different targets in projects that share this declaration.", location);
 
         private static readonly ConfigurationPropertyPath BicepVersionPropertyPath =
             ConfigurationPropertyPath.Create(BicepConfiguration.CompilerKey, "version");

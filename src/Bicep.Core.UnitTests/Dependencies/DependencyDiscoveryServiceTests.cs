@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
+using Bicep.Core.Artifacts.Codecs;
 using Bicep.Core.Configuration;
 using Bicep.Core.Dependencies;
 using Bicep.Core.UnitTests.Mock;
@@ -829,6 +830,99 @@ public class DependencyDiscoveryServiceTests
     }
 
     [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    public void ScanWorkspace_ConflictingInheritedExtensionAliases_BlockBothTargets(bool reverse, bool implicitUse)
+    {
+        var scanner = CreateSharedExtensionScanner("other.azurecr.io", implicitUse);
+        var first = IOUri.FromFilePath("/repo/app1/main.bicep");
+        var second = IOUri.FromFilePath("/repo/app2/main.bicep");
+
+        var repeated = IOUri.FromFilePath("/repo/app1/other.bicep");
+        var scan = scanner.ScanWorkspace(reverse ? [second, first, repeated] : [first, second, repeated], RepoRoot, []);
+
+        var error = scan.ConfigAndLoadErrors.Should().ContainSingle().Subject;
+        error.Code.Should().Be(DependencyErrorCodes.AmbiguousDependency);
+        error.Location.Should().Be(new DependencyLocation("shared.json", 3, 28));
+        error.Message.Should().Contain("company::graph:1.0.0");
+        scan.ArtifactSites.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public async Task ScanWorkspace_LocalRedirectAndRemoteUse_BlockEditingTheSharedExtension()
+    {
+        var redirected = IOUri.FromFilePath("/repo/app/main.bicep");
+        var remote = IOUri.FromFilePath("/repo/main.bicep");
+        var scanner = new ServiceBuilder().WithMockFileSystem(new Dictionary<string, BinaryData>
+        {
+            ["/repo/app/graph.tgz"] = await LocalExtensionArtifactCodec.Encode(new(ExtensionResourceTypeHelper.GetTestTypesTgz(), [])),
+            ["/repo/bicepconfig.json"] = new("""
+                {
+                  "experimentalFeaturesEnabled": { "artifactAliasesAndRedirects": true },
+                  "extensions": { "graph": "oci:corp.azurecr.io/graph:1.0.0" }
+                }
+                """),
+            ["/repo/app/bicepconfig.json"] = new("""
+                {
+                  "extends": "../bicepconfig.json",
+                  "artifacts": { "redirects": { "oci:corp.azurecr.io/graph:1.0.0": "./graph.tgz" } }
+                }
+                """),
+            ["/repo/app/main.bicep"] = new("extension graph"),
+            ["/repo/main.bicep"] = new("extension graph"),
+        }).Build().Construct<WorkspaceDependencyScanner>();
+
+        var localOnly = scanner.ScanWorkspace([redirected], RepoRoot, []);
+        localOnly.ConfigAndLoadErrors.Should().BeEmpty();
+        localOnly.ArtifactSites.Should().BeEmpty();
+
+        var shared = scanner.ScanWorkspace([redirected, remote], RepoRoot, []);
+        shared.ConfigAndLoadErrors.Should().ContainSingle().Which.Code.Should().Be(DependencyErrorCodes.AmbiguousDependency);
+        shared.ArtifactSites.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void ScanWorkspace_EquivalentInheritedExtensionAliases_KeepOneEditableSite()
+    {
+        var scanner = CreateSharedExtensionScanner("CORP.azurecr.io");
+
+        var scan = scanner.ScanWorkspace(
+            [IOUri.FromFilePath("/repo/app1/main.bicep"), IOUri.FromFilePath("/repo/app2/main.bicep")], RepoRoot, []);
+
+        scan.ConfigAndLoadErrors.Should().BeEmpty();
+        scan.ArtifactSites.Should().ContainSingle().Which.CanReplaceTag.Should().BeTrue();
+    }
+
+    private static WorkspaceDependencyScanner CreateSharedExtensionScanner(string secondRegistry, bool implicitUse = false)
+    {
+        var files = new Dictionary<string, string>
+        {
+            ["/repo/shared.json"] = """
+                {
+                  "experimentalFeaturesEnabled": { "artifactAliasesAndRedirects": true },
+                  "extensions": { "graph": "company::graph:1.0.0" }
+                }
+                """,
+            ["/repo/base.json"] = """{ "extends": "./shared.json" }""",
+            ["/repo/app1/bicepconfig.json"] = ProjectConfig("corp.azurecr.io"),
+            ["/repo/app2/bicepconfig.json"] = ProjectConfig(secondRegistry, implicitUse),
+            ["/repo/app1/main.bicep"] = "extension graph",
+            ["/repo/app1/other.bicep"] = "extension graph",
+            ["/repo/app2/main.bicep"] = implicitUse ? "" : "extension graph",
+        };
+        return CreateBuilder(files).Build().Construct<WorkspaceDependencyScanner>();
+
+        static string ProjectConfig(string registry, bool implicitUse = false) => $$"""
+            {
+              "extends": "../base.json",
+              "implicitExtensions": {{(implicitUse ? """["graph"]""" : "[]")}},
+              "artifacts": { "aliases": { "company": { "type": "oci", "registry": "{{registry}}" } } }
+            }
+            """;
+    }
+
+    [TestMethod]
     public async Task DiscoverAsync_BrokenConfigBackedExtensions_AppearInDependenciesWithErrorStatus()
     {
         var files = new Dictionary<string, string>
@@ -1070,10 +1164,7 @@ public class DependencyDiscoveryServiceTests
             CancellationToken.None);
     }
 
-    private static DependencyDiscoveryService CreateService(
-        IDictionary<string, string> files,
-        IArtifactVersionProvider artifactVersionProvider,
-        ICliReleaseProvider cliReleaseProvider)
+    private static ServiceBuilder CreateBuilder(IDictionary<string, string> files)
     {
         var fileExplorer = new InMemoryFileExplorer();
         foreach (var (path, content) in files)
@@ -1081,8 +1172,15 @@ public class DependencyDiscoveryServiceTests
             fileExplorer.GetFile(IOUri.FromFilePath(path)).EnsureExists().WriteAllText(content);
         }
 
-        var builder = new ServiceBuilder()
-            .WithFileExplorer(fileExplorer)
+        return new ServiceBuilder().WithFileExplorer(fileExplorer);
+    }
+
+    private static DependencyDiscoveryService CreateService(
+        IDictionary<string, string> files,
+        IArtifactVersionProvider artifactVersionProvider,
+        ICliReleaseProvider cliReleaseProvider)
+    {
+        var builder = CreateBuilder(files)
             .WithRegistration(s =>
             {
                 s.AddSingleton(artifactVersionProvider);
