@@ -33,7 +33,6 @@ public static class WorkspacePathMatcher
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
         var matcher = new Matcher(comparison);
-        var hasPattern = false;
 
         foreach (var pattern in excludePatterns)
         {
@@ -43,12 +42,6 @@ public static class WorkspacePathMatcher
             }
 
             matcher.AddInclude(GetMatcherPath(pattern.Replace('\\', '/')));
-            hasPattern = true;
-        }
-
-        if (!hasPattern)
-        {
-            return _ => false;
         }
 
         return normalizedPath => matcher.Match(GetMatcherPath(normalizedPath)).HasMatches;
