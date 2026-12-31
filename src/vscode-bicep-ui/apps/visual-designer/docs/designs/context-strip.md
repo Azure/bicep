@@ -1,86 +1,73 @@
 # One optional strip below the card
 
-[Visualization plan](../visualization-plan.md#implementation-sequence) · [Source experience](./source-experience.md) · [Node inspection](./inspection.md)
+[Visualization plan](../visualization-plan.md#progress) · [Source experience](./source-experience.md) · [Node inspection](./inspection.md)
 
-The body identifies the resource. The strip tells the author what matters
-in the current task. Keep the icon, symbolic name and type in their usual
-positions. If there's nothing to report, draw just the card.
+The card identifies the declaration. The strip shows information relevant to
+the current task. When there's nothing to report, show only the card.
 
 ## Source
 
-![Source graph: ordersApi has two errors and one warning, vnet also has three children, and assets has one warning. Healthy leaves have no strip.](./mockups/context-strip/source.png)
+These playground screenshots show [#20778](https://github.com/Azure/bicep/pull/20778),
+currently in review. Compare the same module before and after expansion:
 
-Read the middle row from left to right:
+| Collapsed                                                                                                                        | Expanded                                                                                                                                                 |
+| -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <img width="268" src="./screenshots/module-collapsed.png" alt="badModule shows one error, two warnings and one hidden child." /> | <img width="318" src="./screenshots/module-expanded.png" alt="badModule retains its own diagnostics. The db resource shows its own error separately." /> |
 
-- **monitoring** is a module. Its folder already signals containment. Don't
-  add a child count. Keep the cloud folder for remote modules. Show the
-  module path in inspection, not in place of the type.
-- **vnet** hides three immediate children: two subnets and a peering. Say
-  **3 children**, not **3 subnets**. Count direct graph children before
-  collapsing, not descendants, loop iterations or resources found in Azure.
-  Omit the count when expanded, empty or unknown.
-- **assets** has a warning. With no child count, use the available width
-  for the severity icon and words, such as **1 warning**. With children,
-  put the child count on the left and severity icons with counts on the
-  right. Omit zero counts. Provide accessible names, not just color.
+- **Left: declaration diagnostics.** Show severity icons with nonzero counts,
+  errors before warnings. Errors also change the border color. Warnings alone
+  leave the normal border intact. Keep ordinary edges neutral.
+- **Right: hidden children.** For a collapsed resource or module, show the
+  layers icon and the number of immediate graph children. Omit the indicator
+  when expanded, empty or unknown. Don't count descendants, loop iterations
+  or resources found in Azure. The tooltip spells out "1 child" or "2 children".
+- **Accessible description:** State the counts in words, including severity.
+  Neither color nor the icon alone should carry the meaning.
 
-The strip is informational. Expand and collapse through the screen-sized
-node toolbar or node context menu, not a tiny target on a zoomed-out card.
-Keep the document-wide [Problems link](./source-experience.md#diagnostics).
-Don't sum badges to calculate its count or copy child errors onto a parent.
+The strip is informational. Use the toolbar or context menu to expand and
+collapse. Keep the cloud folder for remote modules and the stacked outline
+for collections. A collection and a container are different concepts.
 
-![After diagnostics clear, only the collapsed virtual network retains a strip, reading 3 children.](./mockups/context-strip/clean.png)
+### Diagnostic ownership
 
-Expanding the VNet removes the child count. Its own diagnostics still
-belong at the bottom of the enclosing frame, not on any of the children.
+Attribute each diagnostic to its innermost declaring resource or module.
+A module call can have a compiler error of its own; don't copy diagnostics
+from the called file onto it. Keep restore failures and retry actions separate.
+The [Problems link](./source-experience.md#diagnostics) uses the document
+total, which also includes errors outside graph declarations.
 
-![Expanded VNet containing appSubnet, privateEndpoints and hubPeering, with the VNet's own diagnostics below them.](./mockups/context-strip/expanded.png)
+<img width="830" src="./screenshots/nested-resources.png" alt="Only blobService shows an error and a warning. Its parent storage and child containers logs and uploads have no strip." />
 
-### Keep the body simple
+### Layout and interaction
 
-Keep stacked cards for collections and use [dashed borders for existing
-references](./scopes-and-containment.md) in step 6. Don't mark conditional
-declarations on the graph. A second dashed outline competes with references
-and collections, and a question mark can imply an unresolved value.
-No corner pill, hierarchy icon or extra header row. User-selectable node
-variants are a separate design question.
+The strip takes its own space below the body or child region. Don't reserve
+an empty footer. A leaf grows around its center; the enclosing frames and
+edge endpoints follow the rendered geometry. A change in diagnostics must
+not move neighboring cards, change selection, reset the camera or add an
+undo step. Reset Layout can resolve overlaps.
 
-### Geometry and implementation checks
-
-The mockups keep the standard **76 px** body and extend a **26 px** strip
-downward. These are prototype dimensions, not a requirement to hard-code
-card sizes. Allow room for a strip during layout without drawing an empty
-footer. Edges meet the visible outline, not the reserved space. The mockups
-illustrate card content, not a change to edge routing.
-
-1. Start with the collapsed resource count, using the existing graph. Let
-   Source supply optional content to the card and container frame. Keep
-   measurement and edge geometry independent of Bicep diagnostic semantics.
-2. The current graph reports `hasError`, not counts. Extend the graph contract
-   for per-declaration errors and warnings. Verify counts against compiler
-   diagnostics, including nested declarations and errors outside a node.
-3. Introduce and fix diagnostics while typing. Check that only the strip and
-   affected edge endpoints move. Preserve body dimensions, neighboring
-   positions, selection, zoom, pan and history. With reduced motion, apply
-   the final state immediately. Test nested frames, long names, high contrast,
-   small zoom levels and export. Folding a container is a separate layout change.
+Keep the sizing contract in the [implementation architecture](https://github.com/Azure/bicep/blob/9e12a133fb61136713f83434367274a482362f0d/src/vscode-bicep-ui/apps/visual-designer/docs/architecture.md#positions-and-drawing).
+The strip doesn't require a special Graph API. Don't introduce conditional
+markers or corner badges. Reserve [dashed outlines](./scopes-and-containment.md)
+for references in step 6.
 
 ## Other experiences
 
-Replace the contents of the strip rather than stacking rows. The examples
-below are for later steps, not additional requirements for the Source PR.
+These are conceptual mockups, not additional requirements for Source.
+Replace the contents of the strip instead of stacking rows.
 
-| Experience                                           | What the strip communicates                                                                                                                            |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [Snapshot](./mockups/context-strip/snapshot.png)     | Combine a collapsed resource's child count with unresolved values. Distinguish incomplete evaluation from compiler warnings.                           |
-| [Snapshot diff](./mockups/context-strip/diff.png)    | Added, Changed or Removed, with a property count where useful. Removed means missing from the new prediction, not deleted in Azure.                    |
-| [What-If](./mockups/context-strip/whatif.png)        | The reported change and a short summary. Hide unchanged strips by default. A collapsed module can summarize child changes without counting them twice. |
-| [Deployment](./mockups/context-strip/deployment.png) | Reported operation state, with timing or a failure summary when available. Keep successful states visible. No report means no strip, not Pending.      |
+| Experience                                           | What the strip communicates                                                                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| [Snapshot](./mockups/context-strip/snapshot.png)     | Show unresolved values alongside a child count. Distinguish incomplete evaluation from compiler warnings.                 |
+| [Snapshot diff](./mockups/context-strip/diff.png)    | Show added, changed or removed instances. Removed means absent from the new prediction, not deleted in Azure.             |
+| [What-If](./mockups/context-strip/whatif.png)        | Show the reported change. Hide unchanged strips by default. Don't double-count summarized changes.                        |
+| [Deployment](./mockups/context-strip/deployment.png) | Show reported operation status, timing or failure details. Keep successes visible. No report means no strip, not Pending. |
 
-Keep unmatched results in the change or operation list. In particular, a
-deletion may have no node in the proposed graph. The strip complements the
-property diff or operation details; it does not replace them.
+Keep unmatched results in the change or operation list. A deletion may have
+no node in the proposed graph. The strip complements the property diff or
+operation details; it doesn't replace them.
 
-![What-If: shop-web-01 has three modified properties, shop-api would be created, and unchanged resources have no strip.](./mockups/context-strip/whatif.png)
+![What-If concept: shop-web-01 has three modified properties and shop-api would be created.](./mockups/context-strip/whatif.png)
 
 Mockups use illustrative data and Microsoft Azure architecture icons.
+See [icon credits](./source-experience.md#icon-credits).

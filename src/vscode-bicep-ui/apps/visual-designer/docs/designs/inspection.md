@@ -1,6 +1,9 @@
 # Inspect a declaration in place
 
-[Source experience](./source-experience.md) · [Visualization plan](../visualization-plan.md#implementation-sequence)
+[Source experience](./source-experience.md) · [Visualization plan](../visualization-plan.md#source-roadmap)
+
+Proposal for steps 4–5. The mockups illustrate inspection, not the current
+[canvas controls](./source-experience.md#canvas-controls) or [context strip](./context-strip.md).
 
 **The card becomes the inspector.** Keep the icon, symbolic name and type as
 its header. Show details inside the same boundary, without a second card,
@@ -113,4 +116,4 @@ split editor and export while inspection is open.
 
 The mockups illustrate the interaction, not a layout algorithm. Validate
 spacing on wide and deeply nested containers before choosing the final sizing
-rules. See [icon credits](./source-experience.md#checks-before-moving-on).
+rules. See [icon credits](./source-experience.md#icon-credits).
