@@ -1280,6 +1280,54 @@ public class BicepDecompilerTests : TestBase
     }
 
     [TestMethod]
+    public async Task Decompiler_preserves_condition_on_nested_and_linked_deployment_loops()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "deployLinked": { "type": "bool" },
+            "accounts": { "type": "array" }
+          },
+          "resources": [
+            {
+              "condition": "[parameters('accounts')[copyIndex()].enabled]",
+              "type": "Microsoft.Resources/deployments",
+              "apiVersion": "2022-09-01",
+              "name": "[format('nested-{0}', copyIndex())]",
+              "copy": { "name": "nestedLoop", "count": "[length(parameters('accounts'))]" },
+              "properties": {
+                "expressionEvaluationOptions": { "scope": "inner" },
+                "mode": "Incremental",
+                "template": {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "contentVersion": "1.0.0.0",
+                  "resources": []
+                }
+              }
+            },
+            {
+              "condition": "[parameters('deployLinked')]",
+              "type": "Microsoft.Resources/deployments",
+              "apiVersion": "2022-09-01",
+              "name": "[format('linked-{0}', copyIndex())]",
+              "copy": { "name": "linkedLoop", "count": 2 },
+              "properties": {
+                "mode": "Incremental",
+                "templateLink": { "relativePath": "linked.json" }
+              }
+            }
+          ]
+        }
+        """);
+
+        var mainBicep = result.FilesToSave[result.EntrypointUri];
+        mainBicep.Should().Contain("for (item, i) in accounts: if (item.enabled) {");
+        mainBicep.Should().Contain("for i in range(0, 2): if (deployLinked) {");
+    }
+
+    [TestMethod]
     [DataRow("""{"type":"array","prefixItems":[{"type":"string"}],"items":{"type":"int"}}""")]
     [DataRow("""{"type":"array","prefixItems":[{"type":"string"}],"items":true}""")]
     [DataRow("""{"type":"array","prefixItems":[{"type":"string"}]}""")]
