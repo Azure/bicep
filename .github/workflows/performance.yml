@@ -55,6 +55,8 @@ jobs:
 
       - name: Benchmark both revisions on the same runner
         run: |
+          # Use the same CPU instrumentation even for releases that predate it.
+          cp candidate/src/Bicep.Tools.Benchmark/CpuTimeDiagnoser.cs base/src/Bicep.Tools.Benchmark/
           for revision in base candidate; do
             cd "$GITHUB_WORKSPACE/$revision"
             # Don't forward the repository's test runner flags to BenchmarkDotNet.

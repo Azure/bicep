@@ -21,15 +21,33 @@ function readBenchmark(directory, scenario) {
   }
 }
 
-function comparison(base, candidate, scale) {
-  if (!Number.isFinite(base) || !Number.isFinite(candidate) || base <= 0 || candidate <= 0) {
+function comparison(base, candidate, scale, threshold) {
+  if (!Number.isFinite(base) || !Number.isFinite(candidate) || base < 0 || candidate < 0) {
     return 'Unavailable';
   }
 
+  const values = `${(base / scale).toFixed(2)} → ${(candidate / scale).toFixed(2)}`;
+  if (base === 0) return values;
   const delta = 100 * (candidate - base) / base;
   const change = `${delta > 0 ? '+' : ''}${delta.toFixed(1)}%`;
-  const values = `${(base / scale).toFixed(2)} → ${(candidate / scale).toFixed(2)}`;
-  return `${values} (${delta >= 10 ? `**${change}**` : change})`;
+  return `${values} (${delta >= threshold ? `**${change}**` : change})`;
+}
+
+function cpuTime(benchmark) {
+  return benchmark.Metrics?.find(metric => metric.Descriptor.Id === 'CpuTime')?.Value;
+}
+
+function variability({ Statistics: stats }) {
+  if (!(stats?.Mean > 0) || !Number.isFinite(stats.StandardDeviation)) return 'Unavailable';
+  return `${(100 * stats.StandardDeviation / stats.Mean).toFixed(1)}%`;
+}
+
+function collections({ Memory: memory }) {
+  if (!(memory?.TotalOperations > 0)) return 'Unavailable';
+  return [0, 1, 2].map(gen => {
+    const count = memory[`Gen${gen}Collections`];
+    return Number.isFinite(count) ? Number((count / memory.TotalOperations).toFixed(2)) : 'n/a';
+  }).join(' / ');
 }
 
 export function performanceReport(directory, releaseTag) {
@@ -37,22 +55,32 @@ export function performanceReport(directory, releaseTag) {
   const lines = [
     '### Performance',
     '',
-    `${revisions}. **Increases of 10% or more** are highlighted for investigation, not gated. Short runs on shared runners can be noisy.`,
+    `${revisions}. Bold increases are advisory: 3% or more for allocations, 15% or more for elapsed or CPU time.`,
     '',
-    '| Scenario | Median time (ms) | Allocated (MiB/op) |',
+    '| Scenario | Median elapsed (ms/op) | Mean CPU (ms/op) | Allocated (MiB/op) |',
+    '| --- | ---: | ---: | ---: |',
+  ];
+  const details = [
+    '',
+    '<details><summary>Timing variability and garbage collections</summary>',
+    '',
+    '| Scenario | Elapsed time RSD | GC collections/op (Gen 0 / 1 / 2) |',
     '| --- | ---: | ---: |',
   ];
   for (const [scenario, label] of Object.entries(scenarios)) {
     const base = readBenchmark(`${directory}/base`, scenario);
     const candidate = readBenchmark(`${directory}/candidate`, scenario);
     if (!base?.FullName || base.FullName !== candidate?.FullName) {
-      lines.push(`| ${label} | Unavailable | Unavailable |`);
+      lines.push(`| ${label} | Unavailable | Unavailable | Unavailable |`);
+      details.push(`| ${label} | Unavailable | Unavailable |`);
       continue;
     }
 
-    const time = comparison(base.Statistics?.Median, candidate.Statistics?.Median, 1e6);
-    const memory = comparison(base.Memory?.BytesAllocatedPerOperation, candidate.Memory?.BytesAllocatedPerOperation, 1024 ** 2);
-    lines.push(`| ${label} | ${time} | ${memory} |`);
+    const time = comparison(base.Statistics?.Median, candidate.Statistics?.Median, 1e6, 15);
+    const cpu = comparison(cpuTime(base), cpuTime(candidate), 1, 15);
+    const memory = comparison(base.Memory?.BytesAllocatedPerOperation, candidate.Memory?.BytesAllocatedPerOperation, 1024 ** 2, 3);
+    lines.push(`| ${label} | ${time} | ${cpu} | ${memory} |`);
+    details.push(`| ${label} | ${variability(base)} → ${variability(candidate)} | ${collections(base)} → ${collections(candidate)} |`);
   }
-  return lines.join('\n');
+  return [...lines, ...details, '', 'RSD is the standard deviation divided by the mean. High values indicate noisy timings.', '', '</details>'].join('\n');
 }
