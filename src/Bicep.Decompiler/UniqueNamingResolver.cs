@@ -222,6 +222,11 @@ namespace Bicep.Decompiler
         public string? TryLookupSymbolicName(string symbolicName)
             => assignedSymbolicNames.TryGetValue(symbolicName, out var name) ? name : null;
 
+        public bool IsResourceIdentifier(string identifier)
+            => assignedNames.TryGetValue(identifier, out var nameByType) &&
+                nameByType.TryGetValue(NameType.Resource, out var name) &&
+                LanguageConstants.IdentifierComparer.Equals(name, identifier);
+
         public string? TryRequestResourceName(string symbolicName, string typeString, LanguageExpression? nameExpression)
         {
             if (assignedSymbolicNames.ContainsKey(symbolicName))

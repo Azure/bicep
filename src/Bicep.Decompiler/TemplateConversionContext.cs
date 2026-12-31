@@ -208,7 +208,7 @@ internal sealed class TemplateConversionContext
         }
     }
 
-    public string GetPropertyCopyLoopIndexName(JToken input)
+    public string GetCopyLoopIndexName(string baseName, JToken input)
     {
         // a lambda parameter with the same name would hide the loop index inside the lambda body
         var lambdaParameters = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -220,10 +220,10 @@ internal sealed class TemplateConversionContext
             }
         });
 
-        var name = PropertyCopyLoopIndexVar;
-        for (var i = 2; IsSymbolShadowed(name) || lambdaParameters.Contains(name); i++)
+        var name = baseName;
+        for (var i = 2; IsSymbolShadowed(name) || NameResolver.IsResourceIdentifier(name) || lambdaParameters.Contains(name); i++)
         {
-            name = $"{PropertyCopyLoopIndexVar}{i}";
+            name = $"{baseName}{i}";
         }
 
         return name;

@@ -37,6 +37,9 @@ namespace Bicep.Decompiler
         public string? TryLookupSymbolicName(string symbolicName)
             => parent.TryLookupSymbolicName(symbolicName);
 
+        public bool IsResourceIdentifier(string identifier)
+            => parent.IsResourceIdentifier(identifier);
+
         public string? TryRequestName(NameType nameType, string desiredName)
             => throw new NotImplementedException();
 

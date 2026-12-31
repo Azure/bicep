@@ -230,9 +230,8 @@ internal sealed class ResourceConverter
             // Metadata/description should be first
             var decoratorsAndNewLines = typeSchemaConverter.ProcessMetadataDescription(resource).ToList();
 
-            var (nestedBody, resourceCopyDecorators) = ProcessResourceCopy(resource, x => ProcessModuleBody(copyResourceLookup, x));
+            var (nestedValue, resourceCopyDecorators) = ProcessResourceCopy(resource, x => ProcessCondition(x, ProcessModuleBody(copyResourceLookup, x)));
             decoratorsAndNewLines.AddRange(resourceCopyDecorators);
-            var nestedValue = ProcessCondition(resource, nestedBody);
 
             var filePath = $"./nested_{identifier}.bicep";
             var nestedModuleUri = context.BicepFileUri.Resolve(filePath);
@@ -266,9 +265,8 @@ internal sealed class ResourceConverter
             // Metadata/description should be first
             var decoratorsAndNewLines = typeSchemaConverter.ProcessMetadataDescription(resource).ToList();
 
-            var (body, resourceCopyDecorators) = ProcessResourceCopy(resource, x => ProcessModuleBody(copyResourceLookup, x));
+            var (value, resourceCopyDecorators) = ProcessResourceCopy(resource, x => ProcessCondition(x, ProcessModuleBody(copyResourceLookup, x)));
             decoratorsAndNewLines.AddRange(resourceCopyDecorators);
-            var value = ProcessCondition(resource, body);
 
             // fetch the module templatespec if the id property set else fetch the module path
             SyntaxBase modulePath;
@@ -567,7 +565,9 @@ internal sealed class ResourceConverter
         var name = TemplateHelpers.AssertRequiredProperty(copyProperty, "name", "The copy object is missing a \"name\" property").ToString();
         var count = TemplateHelpers.AssertRequiredProperty(copyProperty, "count", "The copy object is missing a \"count\" property");
 
-        var bodySyntax = expressionConverter.ProcessNamedCopySyntax(resource, TemplateConversionContext.ResourceCopyLoopIndexVar, resourceBodyFunc, count, name);
+        var indexIdentifier = context.GetCopyLoopIndexName(TemplateConversionContext.ResourceCopyLoopIndexVar, resource);
+
+        var bodySyntax = expressionConverter.ProcessNamedCopySyntax(resource, indexIdentifier, resourceBodyFunc, count, name);
 
         var decoratorAndNewLines = new List<SyntaxBase>();
 
@@ -630,12 +630,6 @@ internal sealed class ResourceConverter
 
     private SyntaxBase ProcessCondition(JObject resource, SyntaxBase body)
     {
-        if (body is ForSyntax)
-        {
-            // condition within the loop has already been processed
-            return body;
-        }
-
         if (TemplateHelpers.GetProperty(resource, "condition") is not { } conditionProperty)
         {
             return body;
