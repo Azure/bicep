@@ -10,6 +10,48 @@ namespace Bicep.Decompiler.IntegrationTests;
 public class RoundtripRegressionTests
 {
     [TestMethod]
+    public async Task Classic_secret_references_preserve_case_sensitive_vault_ids()
+    {
+        await VerifyRoundtrip("""
+            param prefix string
+            resource first 'Microsoft.KeyVault/vaults@2022-07-01' existing = {
+              name: 'kv-${uniqueString(prefix, 'Foo')}'
+            }
+            resource second 'Microsoft.KeyVault/vaults@2022-07-01' existing = {
+              name: 'kv-${uniqueString(prefix, 'foo')}'
+            }
+            module child 'child.bicep' = {
+              name: 'child'
+              params: {
+                a: first.getSecret('secret')
+                b: second.getSecret('secret')
+              }
+            }
+            """, false, "Classic templates erase both existing vault declarations.",
+            additionalFiles: [("child.bicep", "@secure()\nparam a string\n@secure()\nparam b string")]);
+    }
+
+    [TestMethod]
+    public async Task Synthesized_vault_avoids_both_parameter_names()
+    {
+        await VerifyRoundtrip("""
+            param vaultName string
+            param vault0 string
+            param vault0_resource string
+            resource existingVault 'Microsoft.KeyVault/vaults@2022-07-01' existing = {
+              name: vaultName
+            }
+            module child 'child.bicep' = {
+              name: vault0
+              params: {
+                secret: existingVault.getSecret(vault0_resource)
+              }
+            }
+            """, false, "The vault identifier and module path are inferred.",
+            additionalFiles: [("child.bicep", "@secure()\nparam secret string")]);
+    }
+
+    [TestMethod]
     public async Task Classic_declarations_distinguish_case_sensitive_name_operands()
     {
         await VerifyRoundtrip("""
