@@ -104,7 +104,7 @@ namespace Bicep.Decompiler.ArmHelpers
                 return value;
             }
 
-            if (input is JValue jValue && jValue.ToObject<string>() is { } value)
+            if (input is JValue { Type: JTokenType.String } jValue && jValue.ToObject<string>() is { } value)
             {
                 var expression = RewriteLanguageExpression(value);
 
