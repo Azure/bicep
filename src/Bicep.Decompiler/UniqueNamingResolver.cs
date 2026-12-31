@@ -150,9 +150,10 @@ namespace Bicep.Decompiler
                 var matchingResources = assignedResourceNames
                     .Where(kvp => IsNameOrLastSegment(kvp.Key[(kvp.Key.IndexOf('_') + 1)..]))
                     .Select(x => x.Value)
-                    .SingleOrDefault();
+                    .Take(2)
+                    .ToArray();
 
-                return matchingResources;
+                return matchingResources.Length == 1 ? matchingResources[0] : null;
 
                 bool IsNameOrLastSegment(string assignedName) =>
                     assignedName.Equals($"[{nameString}]", StringComparison.OrdinalIgnoreCase) ||

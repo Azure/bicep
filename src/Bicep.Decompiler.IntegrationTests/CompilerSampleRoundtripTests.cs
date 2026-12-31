@@ -38,6 +38,8 @@ public class CompilerSampleRoundtripTests
             nameof(DataSets.Extensions_CRLF) => "Unrecognized deployment property 'extensionConfigs'",
             nameof(DataSets.Modules_CRLF) => "unsupported Key Vault secret reference",
             nameof(DataSets.Variables_LF) => "Expected 0 properties for function true",
+            nameof(DataSets.Loops_LF) or nameof(DataSets.LoopsIndexed_LF) when !forcedSymbolic => "Ambiguous resource reference",
+            nameof(DataSets.Resources_CRLF) when !forcedSymbolic => "Unable to resolve resource scope",
             _ => null,
         };
         if (rejection is not null)
@@ -57,23 +59,11 @@ public class CompilerSampleRoundtripTests
             result.Should().GenerateATemplate();
             return;
         }
-        string[] expectedErrors = name switch
-        {
-            nameof(DataSets.Dependencies_LF) or nameof(DataSets.ResourcesManagementGroup_CRLF) or
-                nameof(DataSets.ResourcesSubscription_CRLF) or nameof(DataSets.ResourcesTenant_CRLF) when !forcedSymbolic => ["BCP034"],
-            nameof(DataSets.Loops_LF) or nameof(DataSets.LoopsIndexed_LF) => forcedSymbolic ? ["BCP036"] : ["BCP028", "BCP036", "BCP034", "BCP181"],
-            nameof(DataSets.ModulesSubscription_LF) when !forcedSymbolic => ["BCP034"],
-            nameof(DataSets.ModulesWithScopes_LF) when !forcedSymbolic => ["BCP028"],
-            nameof(DataSets.Parameters_LF) or nameof(DataSets.Parameters_CRLF) => ["BCP236", "BCP057", "BCP022"],
-            nameof(DataSets.Registry_LF) => forcedSymbolic ? ["BCP190"] : ["BCP034", "BCP190"],
-            nameof(DataSets.Resources_CRLF) => forcedSymbolic ? ["BCP053", "BCP036"] : ["BCP053", "BCP034", "BCP028", "BCP036"],
-            _ => [],
-        };
-        if (expectedErrors.Length > 0)
+        if (name == nameof(DataSets.Registry_LF))
         {
             result.Template.Should().BeNull();
             result.Diagnostics.Where(d => d.Level == DiagnosticLevel.Error).Select(d => d.Code).Distinct()
-                .Should().BeEquivalentTo(expectedErrors);
+                .Should().BeEquivalentTo(["BCP190"]);
             return;
         }
 

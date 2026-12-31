@@ -609,29 +609,15 @@ internal sealed class ExpressionConverter
                         baseSyntax = CreateSymbolicReferenceSyntax(expression, symbolicRef, safePropertiesAccess: false);
                     }
                 }
-                else if (expression.Parameters.Length == 1 && expression.Parameters[0] is FunctionExpression resourceIdExpression && resourceIdExpression.NameEquals("resourceid"))
+                else if (expression.Parameters.Length == 1 &&
+                    context.TryLookupResource(expression.Parameters[0]) is { } resourceName &&
+                    !context.ModuleIdentifiers.Contains(resourceName))
                 {
-                    // reference(resourceId(<...>))
-                    if (context.TryLookupResource(expression.Parameters[0]) is { } resourceName)
-                    {
-                        baseSyntax = new PropertyAccessSyntax(
-                            new VariableAccessSyntax(SyntaxFactory.CreateIdentifier(resourceName)),
-                            SyntaxFactory.DotToken,
-                            null,
-                            SyntaxFactory.CreateIdentifier("properties"));
-                    }
-                }
-                else if (expression.Parameters.Length == 1)
-                {
-                    // reference(<name>)
-                    if (context.TryLookupResource(expression.Parameters[0]) is { } resourceName)
-                    {
-                        baseSyntax = new PropertyAccessSyntax(
-                            new VariableAccessSyntax(SyntaxFactory.CreateIdentifier(resourceName)),
-                            SyntaxFactory.DotToken,
-                            null,
-                            SyntaxFactory.CreateIdentifier("properties"));
-                    }
+                    baseSyntax = new PropertyAccessSyntax(
+                        SyntaxFactory.CreateVariableAccess(resourceName),
+                        SyntaxFactory.DotToken,
+                        null,
+                        SyntaxFactory.CreateIdentifier("properties"));
                 }
                 break;
             case "references":
@@ -675,10 +661,11 @@ internal sealed class ExpressionConverter
                 }
                 break;
             case "resourceid":
-                if (context.TryLookupResource(expression) is { } idResourceName)
+                // Modules do not expose .id. Preserve the original deployment resourceId() call.
+                if (context.TryLookupResource(expression) is { } idResourceName && !context.ModuleIdentifiers.Contains(idResourceName))
                 {
                     baseSyntax = new PropertyAccessSyntax(
-                        new VariableAccessSyntax(SyntaxFactory.CreateIdentifier(idResourceName)),
+                        SyntaxFactory.CreateVariableAccess(idResourceName),
                         SyntaxFactory.DotToken,
                         null,
                         SyntaxFactory.CreateIdentifier("id"));

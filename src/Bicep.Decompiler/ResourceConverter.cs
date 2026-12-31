@@ -41,15 +41,12 @@ internal sealed class ResourceConverter
         this.parseNestedTemplate = parseNestedTemplate;
     }
 
-    public SyntaxBase ParseResource(IEvaluationContext evalContext, IReadOnlyDictionary<string, string> copyResourceLookup, ResourceEntry entry)
+    public SyntaxBase ParseResource(IEvaluationContext evalContext, ResourceEntry entry, string identifier)
     {
-        var (symbolicName, resource) = entry;
-        var isExtensible = context.IsExtensibleResource(resource);
-
-        // mandatory properties
-        var (typeString, nameString, apiVersionString) = symbolicName is not null
-            ? TemplateHelpers.ParseSymbolicResource(resource, isExtensible)
-            : TemplateHelpers.ParseResource(resource);
+        var resource = entry.Resource;
+        var isExtensible = entry.IsExtensible;
+        var typeString = entry.Type;
+        var apiVersionString = entry.ApiVersion;
         if (apiVersionString is not null && ExpressionsEngine.IsLanguageExpression(apiVersionString))
         {
             // Using variables to define API versions is a common authoring pattern used in JSON.
@@ -63,7 +60,7 @@ internal sealed class ResourceConverter
 
         if (StringComparer.OrdinalIgnoreCase.Equals(typeString, TemplateWriter.NestedDeploymentResourceType))
         {
-            return ParseModule(copyResourceLookup, resource, symbolicName, typeString, nameString);
+            return ParseModule(entry, identifier);
         }
 
         Token? existingKeyword = null;
@@ -112,15 +109,14 @@ internal sealed class ResourceConverter
         var (value, resourceCopyDecorators) = ProcessResourceCopy(resource, res =>
         {
             var body = isExtensible
-                ? ProcessExtensibleResourceBody(copyResourceLookup, res)
-                : ProcessResourceBody(copyResourceLookup, res);
+                ? ProcessExtensibleResourceBody(res)
+                : ProcessResourceBody(res);
 
             return ProcessCondition(res, body);
         });
 
         decoratorsAndNewLines.AddRange(resourceCopyDecorators);
 
-        var identifier = context.LookupResourceIdentifier(symbolicName, typeString, nameString);
         var fullTypeString = apiVersionString is not null ? $"{typeString}@{apiVersionString}" : typeString;
 
         return new ResourceDeclarationSyntax(
@@ -180,16 +176,16 @@ internal sealed class ResourceConverter
         return nestedProperties;
     }
 
-    private SyntaxBase ParseModule(IReadOnlyDictionary<string, string> copyResourceLookup, JObject resource, string? symbolicName, string typeString, string? nameString)
+    private SyntaxBase ParseModule(ResourceEntry entry, string identifier)
     {
+        var resource = entry.Resource;
         var nestedProperties = ValidateDeployment(resource);
-        var identifier = context.LookupResourceIdentifier(symbolicName, typeString, nameString);
         var nestedTemplate = TemplateHelpers.GetNestedProperty(nestedProperties, "template");
         if (nestedTemplate is not null)
         {
             if (nestedTemplate is not JObject nestedTemplateObject)
             {
-                throw new ConversionFailedException($"Expected template object for {typeString} {nameString}", nestedTemplate);
+                throw new ConversionFailedException($"Expected template object for {entry.Type} {entry.Name}", nestedTemplate);
             }
 
             var expressionEvaluationScope = TemplateHelpers.GetNestedProperty(resource, "properties", "expressionEvaluationOptions", "scope")?.ToString();
@@ -247,7 +243,7 @@ internal sealed class ResourceConverter
             // Metadata/description should be first
             var decoratorsAndNewLines = typeSchemaConverter.ProcessMetadataDescription(resource).ToList();
 
-            var (nestedValue, resourceCopyDecorators) = ProcessResourceCopy(resource, x => ProcessCondition(x, ProcessModuleBody(copyResourceLookup, x)));
+            var (nestedValue, resourceCopyDecorators) = ProcessResourceCopy(resource, x => ProcessCondition(x, ProcessModuleBody(x)));
             decoratorsAndNewLines.AddRange(resourceCopyDecorators);
 
             var filePath = $"./nested_{identifier}.bicep";
@@ -282,7 +278,7 @@ internal sealed class ResourceConverter
             // Metadata/description should be first
             var decoratorsAndNewLines = typeSchemaConverter.ProcessMetadataDescription(resource).ToList();
 
-            var (value, resourceCopyDecorators) = ProcessResourceCopy(resource, x => ProcessCondition(x, ProcessModuleBody(copyResourceLookup, x)));
+            var (value, resourceCopyDecorators) = ProcessResourceCopy(resource, x => ProcessCondition(x, ProcessModuleBody(x)));
             decoratorsAndNewLines.AddRange(resourceCopyDecorators);
 
             // fetch the module templatespec if the id property set else fetch the module path
@@ -409,7 +405,7 @@ internal sealed class ResourceConverter
         return SyntaxFactory.CreateObject(paramProperties);
     }
 
-    private ObjectSyntax ProcessModuleBody(IReadOnlyDictionary<string, string> copyResourceLookup, JObject resource)
+    private ObjectSyntax ProcessModuleBody(JObject resource)
     {
         var properties = new List<ObjectPropertySyntax>();
         if (TemplateHelpers.GetProperty(resource, "name") is { } nameProperty)
@@ -433,7 +429,7 @@ internal sealed class ResourceConverter
             properties.Add(SyntaxFactory.CreateObjectProperty("params", SyntaxFactory.CreateObject([])));
         }
 
-        var dependsOn = ProcessDependsOn(copyResourceLookup, resource);
+        var dependsOn = ProcessDependsOn(resource);
         if (dependsOn != null)
         {
             properties.Add(SyntaxFactory.CreateObjectProperty("dependsOn", dependsOn));
@@ -442,7 +438,7 @@ internal sealed class ResourceConverter
         return SyntaxFactory.CreateObject(properties);
     }
 
-    private ObjectSyntax ProcessExtensibleResourceBody(IReadOnlyDictionary<string, string> copyResourceLookup, JObject resource)
+    private ObjectSyntax ProcessExtensibleResourceBody(JObject resource)
     {
         var allowedExtensibleResourceProps = new HashSet<string>(new[]
         {
@@ -477,7 +473,7 @@ internal sealed class ResourceConverter
             topLevelProperties.AddRange(parsedProps.Properties);
         }
 
-        var dependsOn = ProcessDependsOn(copyResourceLookup, resource);
+        var dependsOn = ProcessDependsOn(resource);
         if (dependsOn != null)
         {
             topLevelProperties.Add(SyntaxFactory.CreateObjectProperty("dependsOn", dependsOn));
@@ -486,7 +482,7 @@ internal sealed class ResourceConverter
         return SyntaxFactory.CreateObject(topLevelProperties);
     }
 
-    private ObjectSyntax ProcessResourceBody(IReadOnlyDictionary<string, string> copyResourceLookup, JObject resource)
+    private ObjectSyntax ProcessResourceBody(JObject resource)
     {
         var expectedResourceProps = new HashSet<string>(new[]
         {
@@ -559,7 +555,7 @@ internal sealed class ResourceConverter
             topLevelProperties.Add(SyntaxFactory.CreateObjectProperty(prop.Name, valueSyntax));
         }
 
-        var dependsOn = ProcessDependsOn(copyResourceLookup, resource);
+        var dependsOn = ProcessDependsOn(resource, scope);
         if (dependsOn != null)
         {
             topLevelProperties.Add(SyntaxFactory.CreateObjectProperty("dependsOn", dependsOn));
@@ -738,7 +734,7 @@ internal sealed class ResourceConverter
             body);
     }
 
-    private SyntaxBase? ProcessDependsOn(IReadOnlyDictionary<string, string> copyResourceLookup, JObject resource)
+    private SyntaxBase? ProcessDependsOn(JObject resource, SyntaxBase? scope = null)
     {
         if (TemplateHelpers.GetProperty(resource, "dependsOn") is not { } dependsOnProp)
         {
@@ -766,20 +762,34 @@ internal sealed class ResourceConverter
             {
                 syntaxEntry = expressionConverter.CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression);
             }
-            else if ((copyResourceLookup.TryGetValue(entryString) ?? context.TryLookupResource(NormalizeDependency(entryExpression))) is { } resourceRef)
+            else if (context.References.LookupCopyLoop(entryString) is { } resourceRef)
             {
                 syntaxEntry = new VariableAccessSyntax(SyntaxFactory.CreateIdentifier(resourceRef));
             }
             else
             {
-                // we can't output anything intelligent - convert the expression and move on.
-                syntaxEntry = expressionConverter.ParseJToken(entry);
+                syntaxEntry = ResolveResourceReference(entryExpression, entry, "dependency");
             }
 
+            // The scope already emits a dependency on this exact item, not on the whole collection.
+            if (scope is ArrayAccessSyntax && syntaxEntry is ArrayAccessSyntax && scope.ToString() == syntaxEntry.ToString())
+            {
+                continue;
+            }
             syntaxItems.Add(syntaxEntry);
         }
 
-        return SyntaxFactory.CreateArray(syntaxItems);
+        return syntaxItems.Count == 0 && dependsOn.Count > 0 ? null : SyntaxFactory.CreateArray(syntaxItems);
+    }
+
+    private SyntaxBase ResolveResourceReference(LanguageExpression expression, JToken source, string kind, IEnumerable<string>? dependencies = null)
+    {
+        var normalized = NormalizeDependency(expression);
+        if (context.References.Resolve(normalized, context.NameResolver, source, dependencies) is { } reference)
+        {
+            return expressionConverter.CreateResourceReferenceSyntax(reference.name, reference.index);
+        }
+        throw new ConversionFailedException($"Unable to resolve {kind} '{source}'. Specify a resource declared in this template with a matching name and scope.", source);
     }
 
     private LanguageExpression NormalizeDependency(LanguageExpression expression)
@@ -853,17 +863,9 @@ internal sealed class ResourceConverter
             return expressionConverter.CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression);
         }
 
-        if (context.TryLookupResource(scopeExpression) is string resourceName)
-        {
-            return SyntaxFactory.CreateIdentifier(resourceName);
-        }
-
-        if (expressionConverter.TryParseStringExpression(scopeExpression) is SyntaxBase parsedSyntax)
-        {
-            return parsedSyntax;
-        }
-
-        throw new ConversionFailedException($"Parsing failed for property value {scopeProperty}", scopeProperty);
+        var dependencies = TemplateHelpers.GetProperty(resource, "dependsOn")?.Value as JArray;
+        return ResolveResourceReference(scopeExpression, scopeProperty.Value, "resource scope",
+            dependencies?.Select(entry => context.TryLookupSymbolicResource(ExpressionHelpers.ParseExpression(entry.ToString()))?.bicepName).OfType<string>());
     }
 
     private static LanguageExpression? TryUnwrapParameterValueExpression(LanguageExpression expression)

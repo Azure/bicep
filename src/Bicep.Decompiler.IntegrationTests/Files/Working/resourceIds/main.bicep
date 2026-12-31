@@ -44,9 +44,5 @@ resource fooName_blah2 'Foo.Rp/bar@2019-06-01' = {
     foobarResIdLocation: reference(fooName_bar.id, '2019-06-01', 'Full').location
 //@[25:72) [use-resource-symbol-reference (Warning)] Use a resource reference instead of invoking function "reference". This simplifies the syntax and allows Bicep to better understand your deployment dependency graph. (bicep core linter https://aka.ms/bicep/linter-diagnostics#use-resource-symbol-reference) |reference(fooName_bar.id, '2019-06-01', 'Full')|
   }
-  dependsOn: [
-    'Foo.Rp/bar${fooName}bar'
-//@[04:29) [BCP034 (Error)] The enclosing array expected an item of type "module[] | (resource | module) | resource[]", but the provided item was of type "'Foo.Rp/barFoo!bar'". (bicep https://aka.ms/bicep/core-diagnostics#BCP034) |'Foo.Rp/bar${fooName}bar'|
-  ]
 }
 

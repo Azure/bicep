@@ -21,16 +21,6 @@ public class RoundtripRegressionTests
         error.Message.Should().Contain(message);
     }
 
-    private static async Task VerifyErrors(string[] codes, string source, bool symbolic = true, params (string path, string contents)[] additionalFiles)
-    {
-        var config = Config(symbolic);
-        var template = CompileOriginal(source, config, additionalFiles);
-        var files = await Decompile(template);
-        var result = Recompile(files, config);
-        result.Template.Should().BeNull();
-        result.Diagnostics.Where(d => d.Level == DiagnosticLevel.Error).Select(d => d.Code).Distinct().Should().BeEquivalentTo(codes);
-    }
-
     [TestMethod]
     public async Task Erased_any_casts_on_literal_access_should_roundtrip()
     {
@@ -88,7 +78,7 @@ public class RoundtripRegressionTests
     [TestMethod]
     public async Task Indexed_scopes_do_not_duplicate_implicit_dependencies()
     {
-        await VerifyErrors(["BCP036"], """
+        await VerifyRoundtrip("""
             param names array
             param index int
             resource stores 'Microsoft.Storage/storageAccounts@2022-09-01' = [for item in names: {
@@ -112,7 +102,7 @@ public class RoundtripRegressionTests
     [TestMethod]
     public async Task Cascading_extension_scopes_use_the_parent_resource()
     {
-        await VerifyErrors(["BCP036"], """
+        await VerifyRoundtrip("""
             resource store 'Microsoft.Storage/storageAccounts@2022-09-01' = {
               name: 'store'
               location: 'westus'
@@ -141,7 +131,7 @@ public class RoundtripRegressionTests
     [TestMethod]
     public async Task Classic_same_name_modules_resolve_dependencies_by_resource_group()
     {
-        await VerifyErrors(["BCP028", "BCP034", "BCP053"], """
+        await VerifyRoundtrip("""
             module first 'child.bicep' = {
               name: 'shared'
               scope: resourceGroup('one')
@@ -154,13 +144,13 @@ public class RoundtripRegressionTests
               ]
             }
             output deploymentId string = resourceId('Microsoft.Resources/deployments', 'shared')
-            """, false, additionalFiles: [("child.bicep", "")]);
+            """, false, "Classic deployments omit source identifiers and paths.", additionalFiles: [("child.bicep", "")]);
     }
 
     [TestMethod]
     public async Task Classic_indexed_dependencies_preserve_the_index_expression()
     {
-        await VerifyErrors(["BCP034"], """
+        await VerifyRoundtrip("""
             param names array
             param index int
             resource names_resource 'Microsoft.Network/virtualNetworks@2020-06-01' = [for item in names: {
@@ -174,13 +164,13 @@ public class RoundtripRegressionTests
                 names_resource[index + 1]
               ]
             }
-            """, false);
+            """, false, "Classic declarations are named from their name expressions.");
     }
 
     [TestMethod]
     public async Task Metadata_preserves_separators_after_description_extraction()
     {
-        await VerifyErrors(["BCP236"], """
+        await VerifyRoundtrip("""
             @description('about')
             @metadata({
               first: 1

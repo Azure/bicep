@@ -36,7 +36,12 @@ public class BicepDecompilerTests : TestBase
             }
             """));
 
-        files["main.bicep"].Should().Contain("= remote.id").And.Contain("= remote.properties");
+        files["main.bicep"].Should().Contain("= local.id").And.Contain("= local.properties");
+        var result = RoundtripTests.Recompile(files, """{"experimentalFeaturesEnabled":{"symbolicNameCodegen":true}}""");
+        result.Should().GenerateATemplate();
+        var outputs = result.Template!["outputs"]!;
+        outputs["vaultId"]!["value"]!.Value<string>().Should().Be("[resourceId('Microsoft.KeyVault/vaults', 'shared')]");
+        outputs["vaultProperties"]!["value"]!.Value<string>().Should().NotContain("extensionResourceId");
     }
 
     [TestMethod]
@@ -250,6 +255,35 @@ public class BicepDecompilerTests : TestBase
         var decompiler = BicepDecompiler.Create(s => s.AddSingleton<IFileExplorer>(fileExplorer));
 
         return decompiler.Decompile(bicepUri, templateJson);
+    }
+
+    [TestMethod]
+    public async Task Indexed_scope_preserves_explicit_dependency_on_another_item()
+    {
+        var result = await DecompileAsync("""
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              "languageVersion": "2.0",
+              "resources": {
+                "stores": {
+                  "type": "Microsoft.Storage/storageAccounts",
+                  "apiVersion": "2022-09-01",
+                  "name": "[format('store{0}', copyIndex())]",
+                  "copy": { "name": "stores", "count": 4 }
+                },
+                "lock": {
+                  "type": "Microsoft.Authorization/locks",
+                  "apiVersion": "2016-09-01",
+                  "name": "lock",
+                  "scope": "[resourceId('Microsoft.Storage/storageAccounts', format('store{0}', 1))]",
+                  "dependsOn": ["stores[1]", "stores[3]"]
+                }
+              }
+            }
+            """);
+        var output = result.FilesToSave[result.EntrypointUri];
+        output.Should().Contain("scope: stores[1]").And.Contain("stores[3]");
+        output.Should().Contain("stores[1]", Exactly.Once());
     }
 
     [TestMethod]
@@ -1657,6 +1691,10 @@ public class BicepDecompilerTests : TestBase
     [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","condition":false,"resources":[{"type":"baz","apiVersion":"1","name":"b"}]}] """, "Cannot flatten an unconditional child resource")]
     [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","properties":{"templateLink":{"relativePath":"child.json","contentVersion":"2.0.0.0"}}}] """, "Unrecognized template link property 'contentVersion'")]
     [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","properties":{"templateLink":{"uri":"[variables('module1Url')]","contentVersion":"1.0.0.0"}}}] """, "Unrecognized template link property 'contentVersion'")]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"test","dependsOn":["[resourceId('Microsoft.Automation/automationAccounts/', 'missing')]"]}] """, "Unable to resolve dependency")]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"test","dependsOn":["[concat('Foo.Rp/bar', variables('fooName'), 'bar')]"]}] """, "Unable to resolve dependency")]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"test","scope":"[resourceId('Foo/parent', 'missing')]"}] """, "Unable to resolve resource scope")]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a"},{"type":"Foo/bar","apiVersion":"1","name":"a"},{"type":"Foo/bar","apiVersion":"1","name":"b","dependsOn":["[resourceId('Foo/bar', 'a')]"]}] """, "Ambiguous resource reference")]
     [DataRow(""" "apiProfile":"2019-03-01-hybrid" """, "Bicep does not support template API profiles")]
     [DataRow(""" "apiProfile":false """, "Expected a string")]
     [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","copy":{"name":"parents","count":2},"resources":[{"type":"baz","apiVersion":"1","name":"b","copy":{"name":"children","count":3}}]}] """, "Cannot flatten nested resource copy loops")]
@@ -1721,6 +1759,7 @@ public class BicepDecompilerTests : TestBase
     [DataRow(""" "expressionEvaluationOptions":{"scope":"unknown"} """, "Expected 'inner' or 'outer'")]
     [DataRow(""" "templateLink":{"uri":"child.json"} """, "single template source")]
     [DataRow(""" "parameters":{"p":{"value":"a","reference":{}}} """, "Conflicting values")]
+    [DataRow(""" "parameters":{"p":{"reference":{"keyVault":{"id":"[extensionResourceId('/unknown', 'Microsoft.KeyVault/vaults', 'vault')]"},"secretName":"secret"}}} """, "unsupported Key Vault secret reference")]
     public async Task Unsupported_deployment_properties_are_not_discarded(string section, string message)
     {
         var act = () => DecompileAsync($$"""
@@ -1742,88 +1781,4 @@ public class BicepDecompilerTests : TestBase
             """);
         await act.Should().ThrowAsync<ConversionFailedException>().WithMessage($"*{message}*");
     }
-
-    [TestMethod]
-    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"test","dependsOn":["[resourceId('Microsoft.Automation/automationAccounts/', 'missing')]"]}] """, "resourceId('Microsoft.Automation/automationAccounts/', 'missing')", null)]
-    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"test","dependsOn":["[concat('Foo.Rp/bar', variables('fooName'), 'bar')]"]}] """, null, "Unable to find variable fooName")]
-    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"test","scope":"[resourceId('Foo/parent', 'missing')]"}] """, "scope: resourceId('Foo/parent', 'missing')", null)]
-    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a"},{"type":"Foo/bar","apiVersion":"1","name":"a"},{"type":"Foo/bar","apiVersion":"1","name":"b","dependsOn":["[resourceId('Foo/bar', 'a')]"]}] """, "resource Foo_bar_a 'Foo/bar@1'", null)]
-    public async Task Unsupported_template_and_resource_shapes_are_currently_mishandled(string section, string? output, string? error)
-    {
-        var act = () => DecompileAsync($$"""
-            {
-              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
-              {{section}}
-            }
-            """);
-        await VerifyCurrentBehavior(act, output, error);
-    }
-
-    [TestMethod]
-    [DataRow(""" "parameters":{"p":{"reference":{"keyVault":{"id":"[extensionResourceId('/unknown', 'Microsoft.KeyVault/vaults', 'vault')]"},"secretName":"secret"}}} """, null, "unsupported Key Vault secret reference")]
-    public async Task Unsupported_deployment_properties_are_currently_mishandled(string section, string? output, string? error)
-    {
-        var act = () => DecompileAsync($$"""
-            {
-              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
-              "resources": [{
-                "type": "Microsoft.Resources/deployments",
-                "apiVersion": "2022-09-01",
-                "name": "child",
-                "properties": {
-                  "template": {
-                    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
-                    "parameters": { "p": { "type": "string" } }
-                  },
-                  {{section}}
-                }
-              }]
-            }
-            """);
-        await VerifyCurrentBehavior(act, output, error);
-    }
-
-    private static async Task VerifyCurrentBehavior(Func<Task<DecompileResult>> act, string? output, string? error)
-    {
-        if (error is not null)
-        {
-            var exception = await Assert.ThrowsExactlyAsync<ConversionFailedException>(act);
-            exception.Message.Should().Contain(error);
-            return;
-        }
-
-        var result = await act();
-        var source = result.FilesToSave[result.EntrypointUri];
-        source.Should().Contain(output!);
-    }
-
-    [TestMethod]
-    public async Task Indexed_scope_currently_emits_a_resource_ID_instead_of_the_indexed_symbol()
-    {
-        var result = await DecompileAsync("""
-            {
-              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
-              "languageVersion": "2.0",
-              "resources": {
-                "stores": {
-                  "type": "Microsoft.Storage/storageAccounts",
-                  "apiVersion": "2022-09-01",
-                  "name": "[format('store{0}', copyIndex())]",
-                  "copy": { "name": "stores", "count": 4 }
-                },
-                "lock": {
-                  "type": "Microsoft.Authorization/locks",
-                  "apiVersion": "2016-09-01",
-                  "name": "lock",
-                  "scope": "[resourceId('Microsoft.Storage/storageAccounts', format('store{0}', 1))]",
-                  "dependsOn": ["stores[1]", "stores[3]"]
-                }
-              }
-            }
-            """);
-        var output = result.FilesToSave[result.EntrypointUri];
-        output.Should().Contain("scope: resourceId('Microsoft.Storage/storageAccounts', 'store1')").And.Contain("stores[3]");
-        output.Should().Contain("stores[1]", Exactly.Once());
-    }
-
 }

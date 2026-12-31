@@ -376,15 +376,17 @@ internal sealed class TypeSchemaConverter
             parent,
             input =>
             {
-                if (input.value is ObjectSyntax metadataObject &&
-                    metadataObject.Properties.Any(x => !LanguageConstants.IdentifierComparer.Equals(x.TryGetKeyText(), "description") && !IsInternalBicepMetadataProperty(x.TryGetKeyText())))
+                if (input.value is ObjectSyntax metadataObject)
                 {
-                    var filtered = new ObjectSyntax(
-                        metadataObject.OpenBrace,
-                        metadataObject.Properties.Where(x => !LanguageConstants.IdentifierComparer.Equals(x.TryGetKeyText(), "description") && !IsInternalBicepMetadataProperty(x.TryGetKeyText())),
-                        metadataObject.CloseBrace);
-
-                    return ("metadata", filtered);
+                    var properties = metadataObject.Properties.Where(x =>
+                        !LanguageConstants.IdentifierComparer.Equals(x.TryGetKeyText(), "description") && !IsInternalBicepMetadataProperty(x.TryGetKeyText())).ToArray();
+                    if (properties.Length == 0 && metadataObject.Properties.Any())
+                    {
+                        return null;
+                    }
+                    return ("metadata", properties.Length > 1
+                        ? SyntaxFactory.CreateObject(properties)
+                        : new ObjectSyntax(metadataObject.OpenBrace, properties, metadataObject.CloseBrace));
                 }
 
                 return null;

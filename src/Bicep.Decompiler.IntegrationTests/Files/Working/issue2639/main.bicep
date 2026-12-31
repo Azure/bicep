@@ -11,9 +11,15 @@ var automationModules = {
   ]
 }
 
+resource automationAccount 'Microsoft.Automation/automationAccounts@2015-10-31' = {
+  name: automationAccountName
+  location: location
+}
+
 resource automationAccountName_automationModules_modules 'Microsoft.Automation/automationAccounts/modules@2015-10-31' = [
   for i in range(0, length(automationModules.modules)): if (deployAutomationModules == 'true') {
     name: '${automationAccountName}/${automationModules.modules[i].Name}'
+//@[10:73) [use-parent-property (Warning)] Resource "automationAccountName_automationModules_modules" has its name formatted as a child of resource "automationAccount". The syntax can be simplified by using the parent property. (bicep core linter https://aka.ms/bicep/linter-diagnostics#use-parent-property) |'${automationAccountName}/${automationModules.modules[i].Name}'|
     location: location
     properties: {
       contentLink: {
@@ -21,8 +27,7 @@ resource automationAccountName_automationModules_modules 'Microsoft.Automation/a
       }
     }
     dependsOn: [
-      resourceId('Microsoft.Automation/automationAccounts/', automationAccountName)
-//@[6:83) [BCP034 (Error)] The enclosing array expected an item of type "module[] | (resource | module) | resource[]", but the provided item was of type "string". (bicep https://aka.ms/bicep/core-diagnostics#BCP034) |resourceId('Microsoft.Automation/automationAccounts/', automationAccountName)|
+      automationAccount
     ]
   }
 ]

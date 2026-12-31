@@ -214,11 +214,10 @@ namespace Bicep.Decompiler
             var remainingFunctions = functionsList.Where(f => !extracted.ExtractedFunctions.Contains(TemplateConversionContext.GetBicepFunctionName(f.@namespace, f.name))).ToArray();
             var remainingVariables = variablesList.Where(v => !extracted.ExtractedVariables.Contains(v.name)).ToArray();
 
-            RegisterNames(parameters, extensionEntries, remainingDefinitions, flattenedResources, remainingVariables, outputs, remainingFunctions);
+            var declarations = RegisterNames(parameters, extensionEntries, remainingDefinitions, flattenedResources, remainingVariables, outputs, remainingFunctions);
 
             var compileTimeImports = RegisterAndBuildCompileTimeImports(extracted.Groups);
 
-            var copyResourceLookup = BuildCopyResourceLookup(flattenedResources);
             var variablesByName = variablesList.ToOrdinalInsensitiveDictionary(x => x.name, x => x);
             var evalContext = new TemplateExpressionEvaluationHelper
             {
@@ -233,7 +232,7 @@ namespace Bicep.Decompiler
             AddSyntaxBlock(statements, remainingFunctions.Select(x => ParseFunctionDeclaration(x.@namespace, x.name, x.declaration)), true);
             AddSyntaxBlock(statements, parameters.Select(ParseParam), false);
             AddSyntaxBlock(statements, remainingVariables.Select(x => context.WithoutPropertyLoops(() => ParseVariable(x.name, x.value, x.isCopyVariable))), false);
-            var resources = flattenedResources.Select(resource => resourceConverter.ParseResource(evalContext, copyResourceLookup, resource)).ToArray();
+            var resources = declarations.Select(d => resourceConverter.ParseResource(evalContext, d.Entry, d.Identifier)).ToArray();
             AddSyntaxBlock(statements, resourceConverter.ReferencedVaults.Concat(resources), true);
             AddSyntaxBlock(statements, outputs.Select(x => context.WithoutPropertyLoops(() => ParseOutput(x))), false);
 
@@ -242,7 +241,7 @@ namespace Bicep.Decompiler
                 SyntaxFactory.EndOfFileToken);
         }
 
-        private static ResourceEntry[] ParseResourcesList(JToken? resourcesToken)
+        private ResourceEntry[] ParseResourcesList(JToken? resourcesToken)
             => resourcesToken switch
             {
                 JObject resourcesObject => resourcesObject.Properties()
@@ -250,7 +249,7 @@ namespace Bicep.Decompiler
                     {
                         var resourceObj = prop.Value as JObject
                             ?? throw new ConversionFailedException($"Unable to read resource '{prop.Name}'", prop.Value);
-                        return new ResourceEntry(prop.Name, resourceObj);
+                        return new ResourceEntry(prop.Name, resourceObj, context.IsExtensibleResource(resourceObj));
                     })
                     .ToArray(),
                 JArray resourcesArray => ParseClassicResources(resourcesArray),
@@ -258,61 +257,38 @@ namespace Bicep.Decompiler
                 _ => throw new ConversionFailedException("Expected \"resources\" to be an array or object", resourcesToken),
             };
 
-        private static ResourceEntry[] ParseClassicResources(JArray resources)
+        private ResourceEntry[] ParseClassicResources(JArray resources)
         {
-            var entries = resources.SelectMany(resource => TemplateHelpers.FlattenResources(resource)).ToArray();
+            var entries = resources.SelectMany(resource => TemplateHelpers.FlattenResources(resource))
+                .Select(x => new ResourceEntry(null, x.Resource, context.IsExtensibleResource(x.Resource), x.InheritedCopy))
+                .ToArray();
 
-            // Different scopes or guards can give collections the same type and name expression.
-            // In that case the copy name, not the expression, identifies the collection.
-            var collections = entries.Select((entry, index) => (entry.Resource, index))
-                .Where(x => TemplateHelpers.GetNestedProperty(x.Resource, "copy", "name") is not null);
-            foreach (var group in collections.GroupBy(x =>
+            // A type/name pair is not a declaration identity across different scopes or guards.
+            foreach (var group in entries.Index().GroupBy(x => x.Item.NameExpression is { } name
+                ? UniqueNamingResolver.GetResourceNameKey(x.Item.Type, ExpressionHelpers.NormalizeNameExpression(name))
+                : throw new ConversionFailedException("Expected a classic resource name.", x.Item.Resource),
+                StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
             {
-                var (type, name, _) = TemplateHelpers.ParseResource(x.Resource);
-                return UniqueNamingResolver.GetResourceNameKey(type, ExpressionHelpers.NormalizeNameExpression(ExpressionHelpers.ParseExpression(name)));
-            }, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
-            {
-                foreach (var (resource, index) in group)
+                var singletons = new HashSet<(string? Scope, string? Group, string? Subscription, string? Condition)>();
+                foreach (var (index, entry) in group)
                 {
-                    entries[index] = entries[index] with { SymbolicName = entries[index].CopyName };
+                    var key = entry.CopyName;
+                    if (key is null)
+                    {
+                        string? Get(string property) => TemplateHelpers.GetProperty(entry.Resource, property)?.Value.ToString();
+                        if (!singletons.Add((Get("scope"), Get("resourceGroup"), Get("subscriptionId"), Get("condition"))))
+                        {
+                            throw new ConversionFailedException($"Ambiguous resource reference: multiple declarations of '{entry.Type}' named '{entry.Name}' have the same scope and condition.", entry.Resource);
+                        }
+                        key = $"{entry.Type.Split('/')[^1]}_{index}";
+                    }
+                    entries[index] = entry with { SymbolicName = key };
                 }
             }
             return entries;
         }
 
-        private Dictionary<string, string> BuildCopyResourceLookup(ResourceEntry[] flattenedResources)
-        {
-            var copyResourceLookup = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var entry in flattenedResources)
-            {
-                // Flattened children run in the parent's loop but do not declare another dependency target.
-                if (entry.CopyName is not { } loopName)
-                {
-                    continue;
-                }
-
-                var (symbolicName, resource) = entry;
-                string? resourceRef;
-                if (symbolicName is not null)
-                {
-                    resourceRef = context.NameResolver.TryLookupSymbolicName(symbolicName);
-                }
-                else
-                {
-                    var (typeString, nameString, _) = TemplateHelpers.ParseResource(resource);
-                    resourceRef = context.NameResolver.TryLookupResourceName(typeString, ExpressionHelpers.ParseExpression(nameString));
-                }
-
-                if (resourceRef is not null)
-                {
-                    copyResourceLookup[loopName] = resourceRef;
-                }
-            }
-
-            return copyResourceLookup;
-        }
-
-        private void RegisterNames(
+        private IReadOnlyList<(ResourceEntry Entry, string Identifier)> RegisterNames(
             IEnumerable<JProperty> parameters,
             IEnumerable<(JProperty Property, bool IsExtensionsBlock)> extensionEntries,
             IEnumerable<JProperty> definitions,
@@ -356,34 +332,20 @@ namespace Bicep.Decompiler
                 }
             }
 
-            foreach (var (symbolicName, resource) in resources)
+            var declarations = new List<(ResourceEntry, string)>();
+            foreach (var entry in resources)
             {
-                var isExtensible = context.IsExtensibleResource(resource);
-                string typeString;
-                string? identifier;
-                if (symbolicName is not null)
+                var resource = entry.Resource;
+                var typeString = entry.Type;
+                var identifier = entry.SymbolicName is { } key
+                    ? context.NameResolver.TryRequestResourceName(key, typeString, context.UsesSymbolicNames ? entry.NameExpression : null)
+                    : entry.NameExpression is { } name ? context.NameResolver.TryRequestResourceName(typeString, name) : null;
+                if (identifier is null)
                 {
-                    var (parsedType, nameString, _) = TemplateHelpers.ParseSymbolicResource(resource, isExtensible);
-                    typeString = parsedType;
-                    var nameExpression = nameString is not null && context.UsesSymbolicNames
-                        ? ExpressionHelpers.ParseExpression(nameString)
-                        : null;
-                    identifier = context.NameResolver.TryRequestResourceName(symbolicName, typeString, nameExpression);
-                    if (identifier == null)
-                    {
-                        throw new ConversionFailedException($"Unable to pick unique name for resource {symbolicName}", resource);
-                    }
+                    throw new ConversionFailedException($"Unable to pick unique name for resource {entry.SymbolicName ?? $"{typeString} {entry.Name}"}", resource);
                 }
-                else
-                {
-                    var (parsedType, nameString, _) = TemplateHelpers.ParseResource(resource);
-                    typeString = parsedType;
-                    identifier = context.NameResolver.TryRequestResourceName(typeString, ExpressionHelpers.ParseExpression(nameString));
-                    if (identifier == null)
-                    {
-                        throw new ConversionFailedException($"Unable to pick unique name for resource {typeString} {nameString}", resource);
-                    }
-                }
+                declarations.Add((entry, identifier));
+                context.References.Register(identifier, entry);
 
                 if (TemplateHelpers.GetProperty(resource, "condition")?.Value is { } condVal)
                 {
@@ -400,7 +362,7 @@ namespace Bicep.Decompiler
                 {
                     context.LocalVaultIdentifiers.Add(identifier);
                 }
-                else if (isExtensible)
+                else if (entry.IsExtensible)
                 {
                     context.ExtensibleResourceIdentifiers.Add(identifier);
                 }
@@ -422,6 +384,7 @@ namespace Bicep.Decompiler
                     throw new ConversionFailedException($"Unable to pick unique name for variable {name}", value);
                 }
             }
+            return declarations;
         }
 
         private string RequestUniqueWildcardAlias(string relativePath)
