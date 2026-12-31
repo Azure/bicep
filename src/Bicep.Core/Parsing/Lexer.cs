@@ -1,5 +1,6 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
@@ -14,6 +15,9 @@ namespace Bicep.Core.Parsing
 {
     public class Lexer
     {
+        private static readonly FrozenDictionary<string, TokenType>.AlternateLookup<ReadOnlySpan<char>> KeywordLookup =
+            LanguageConstants.NonContextualKeywords.ToFrozenDictionary(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
+
         // maps the escape character (that follows the backslash) to its value
         private static readonly ImmutableSortedDictionary<char, char> SingleCharacterEscapes = new Dictionary<char, char>
         {
@@ -155,8 +159,8 @@ namespace Bicep.Core.Parsing
             }
 
             if (stringToken.Text.Length < start.Length + end.Length ||
-                stringToken.Text.Substring(0, start.Length) != start ||
-                stringToken.Text.Substring(stringToken.Text.Length - end.Length) != end)
+                !stringToken.Text.StartsWith(start, StringComparison.Ordinal) ||
+                !stringToken.Text.EndsWith(end, StringComparison.Ordinal))
             {
                 // any lexer-generated token should not hit this problem as the start & end are already verified
                 return null;
@@ -197,8 +201,8 @@ namespace Bicep.Core.Parsing
                 return null;
             }
 
-            var (isMultiLine, _) = GetStringTokenInfo(stringToken);
-            return isMultiLine ? TryGetMultilineStringValue(stringToken, 0) : TryGetSingleLineStringValue(stringToken);
+            var (isMultiLine, interpolationEscapeCount) = GetStringTokenInfo(stringToken);
+            return isMultiLine ? TryGetMultilineStringValue(stringToken, interpolationEscapeCount) : TryGetSingleLineStringValue(stringToken);
         }
 
         /// <summary>
@@ -214,6 +218,12 @@ namespace Bicep.Core.Parsing
             var (start, end) = result;
 
             var contents = stringToken.Text.AsSpan(start.Length, stringToken.Text.Length - start.Length - end.Length);
+
+            // Avoid allocating a StringBuilder when the string contains no escapes.
+            if (!contents.ContainsAny('\\', '\''))
+            {
+                return contents.ToString();
+            }
 
             // the value of the string will be shorter because escapes are longer than the characters they represent
             var buffer = new StringBuilder(contents.Length);
@@ -359,79 +369,63 @@ namespace Bicep.Core.Parsing
             return (char)((codePoint - 0x00010000) / 0x0400 + 0xD800);
         }
 
-        private IEnumerable<SyntaxTrivia> ScanTrailingTrivia(bool includeComments)
-        {
-            while (true)
-            {
-                var next = textWindow.Peek();
-
-                if (IsWhiteSpace(next))
-                {
-                    yield return ScanWhitespace();
-                }
-                else if (includeComments && next == '/')
-                {
-                    var nextNext = textWindow.Peek(1);
-
-                    if (nextNext == '/')
-                    {
-                        yield return ScanSingleLineComment();
-                    }
-                    else if (nextNext == '*')
-                    {
-                        yield return ScanMultiLineComment();
-                    }
-                    else
-                    {
-                        yield break;
-                    }
-                }
-                else
-                {
-                    yield break;
-                }
-            }
-        }
-
         private record DiagnosticPragmaDescriptor(DiagnosticsPragmaType Type, string Keyword);
 
         private static readonly ImmutableArray<DiagnosticPragmaDescriptor> DiagnosticPragmaDescriptors =
             [.. Enum.GetValues<DiagnosticsPragmaType>().Select(t => new DiagnosticPragmaDescriptor(t, t.GetKeyword()))];
 
-        private IEnumerable<SyntaxTrivia> ScanLeadingTrivia()
+        private ImmutableArray<SyntaxTrivia> ScanTrivia(bool includeComments, bool includePragmas)
         {
-            SyntaxTrivia? current = null;
-
-            while (true)
+            var first = ScanTriviaItem(includeComments, includePragmas);
+            if (first is null)
             {
-                if (IsWhiteSpace(textWindow.Peek()))
-                {
-                    current = ScanWhitespace();
-                }
-                else if (textWindow.Peek() == '/' && textWindow.Peek(1) == '/')
-                {
-                    current = ScanSingleLineComment();
-                }
-                else if (textWindow.Peek() == '/' && textWindow.Peek(1) == '*')
-                {
-                    current = ScanMultiLineComment();
-                }
-                else if (
-                    (current is null || !current.IsComment()) &&
-                    textWindow.Peek() == '#' &&
-                    DiagnosticPragmaDescriptors.Where(descriptor => CheckAdjacentText(descriptor.Keyword))
-                        .FirstOrDefault() is { } descriptor &&
-                    string.IsNullOrWhiteSpace(textWindow.GetTextBetweenLineStartAndCurrentPosition()))
-                {
-                    current = ScanDiagnosticsPragma(descriptor);
-                }
-                else
-                {
-                    yield break;
-                }
-
-                yield return current;
+                return [];
             }
+
+            var current = ScanTriviaItem(includeComments, includePragmas && !first.IsComment());
+            if (current is null)
+            {
+                return [first];
+            }
+
+            var builder = ImmutableArray.CreateBuilder<SyntaxTrivia>();
+            builder.Add(first);
+            do
+            {
+                builder.Add(current);
+                current = ScanTriviaItem(includeComments, includePragmas && !current.IsComment());
+            }
+            while (current is not null);
+
+            return builder.DrainToImmutable();
+        }
+
+        private SyntaxTrivia? ScanTriviaItem(bool includeComments, bool includePragmas)
+        {
+            var next = textWindow.Peek();
+            if (IsWhiteSpace(next))
+            {
+                return ScanWhitespace();
+            }
+
+            if (includeComments && next == '/')
+            {
+                return textWindow.Peek(1) switch
+                {
+                    '/' => ScanSingleLineComment(),
+                    '*' => ScanMultiLineComment(),
+                    _ => null,
+                };
+            }
+
+            if (includePragmas && next == '#' &&
+                DiagnosticPragmaDescriptors.FirstOrDefault(descriptor => CheckAdjacentText(descriptor.Keyword)) is { } descriptor &&
+                string.IsNullOrWhiteSpace(textWindow.GetTextBetweenLineStartAndCurrentPosition()))
+            {
+                return ScanDiagnosticsPragma(descriptor);
+            }
+
+            return null;
         }
 
         private DiagnosticsPragmaSyntaxTrivia ScanDiagnosticsPragma(DiagnosticPragmaDescriptor pragmaDescriptor)
@@ -567,8 +561,7 @@ namespace Bicep.Core.Parsing
         {
             textWindow.Reset();
 
-            // important to force enum evaluation here via .ToImmutableArray()!
-            var leadingTrivia = ScanLeadingTrivia().ToImmutableArray();
+            var leadingTrivia = ScanTrivia(includeComments: true, includePragmas: true);
 
             textWindow.Reset();
             var tokenType = ScanToken();
@@ -591,9 +584,8 @@ namespace Bicep.Core.Parsing
 
             textWindow.Reset();
 
-            // important to force enum evaluation here via .ToImmutableArray()!
             var includeComments = SyntaxFacts.GetCommentStickiness(tokenType) >= CommentStickiness.Trailing;
-            var trailingTrivia = ScanTrailingTrivia(includeComments).ToImmutableArray();
+            var trailingTrivia = ScanTrivia(includeComments, includePragmas: false);
 
             var token = SyntaxFacts.HasFreeFromText(tokenType)
                 ? new FreeformToken(tokenType, tokenSpan, tokenText.ToString(), leadingTrivia, trailingTrivia)
@@ -925,9 +917,9 @@ namespace Bicep.Core.Parsing
 
         private TokenType GetIdentifierTokenType()
         {
-            var identifier = textWindow.GetText().ToString();
+            var identifier = textWindow.GetText();
 
-            if (LanguageConstants.NonContextualKeywords.TryGetValue(identifier, out var tokenType))
+            if (KeywordLookup.TryGetValue(identifier, out var tokenType))
             {
                 return tokenType;
             }
