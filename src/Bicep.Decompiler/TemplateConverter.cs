@@ -684,7 +684,9 @@ namespace Bicep.Decompiler
                 var count = TemplateHelpers.AssertRequiredProperty(copyProperty, "count", "The copy object is missing a \"count\" property");
                 var input = TemplateHelpers.AssertRequiredProperty(copyProperty, "input", "The copy object is missing a \"input\" property");
 
-                variableValue = expressionConverter.ProcessNamedCopySyntax(input, TemplateConversionContext.ResourceCopyLoopIndexVar, input => expressionConverter.ParseJToken(input), count, name);
+                var indexIdentifier = context.GetCopyLoopIndexName(TemplateConversionContext.ResourceCopyLoopIndexVar, input);
+
+                variableValue = expressionConverter.ProcessNamedCopySyntax(input, indexIdentifier, input => expressionConverter.ParseJToken(input), count, name);
             }
             else
             {
@@ -745,7 +747,9 @@ namespace Bicep.Decompiler
                 var count = TemplateHelpers.AssertRequiredProperty(copyProperty, "count", "The copy object is missing a \"count\" property").ToString();
                 var input = TemplateHelpers.AssertRequiredProperty(copyProperty, "input", "The copy object is missing an \"input\" property");
 
-                valueSyntax = expressionConverter.ProcessUnnamedCopySyntax(input, TemplateConversionContext.ResourceCopyLoopIndexVar, value => expressionConverter.ParseJToken(value), count);
+                var indexIdentifier = context.GetCopyLoopIndexName(TemplateConversionContext.ResourceCopyLoopIndexVar, input);
+
+                valueSyntax = expressionConverter.ProcessUnnamedCopySyntax(input, indexIdentifier, value => expressionConverter.ParseJToken(value), count);
             }
 
             return new OutputDeclarationSyntax(

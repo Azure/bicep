@@ -184,7 +184,7 @@ internal sealed class ExpressionConverter
     private SyntaxBase ProcessPropertyCopySyntax(JToken input, JToken count, string name)
     {
         var useForExpression = context.AllowPropertyLoops;
-        var indexIdentifier = context.GetPropertyCopyLoopIndexName(input);
+        var indexIdentifier = context.GetCopyLoopIndexName(TemplateConversionContext.PropertyCopyLoopIndexVar, input);
         var forSyntax = ProcessNamedCopySyntax(
             input,
             indexIdentifier,

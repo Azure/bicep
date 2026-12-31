@@ -565,7 +565,9 @@ internal sealed class ResourceConverter
         var name = TemplateHelpers.AssertRequiredProperty(copyProperty, "name", "The copy object is missing a \"name\" property").ToString();
         var count = TemplateHelpers.AssertRequiredProperty(copyProperty, "count", "The copy object is missing a \"count\" property");
 
-        var bodySyntax = expressionConverter.ProcessNamedCopySyntax(resource, TemplateConversionContext.ResourceCopyLoopIndexVar, resourceBodyFunc, count, name);
+        var indexIdentifier = context.GetCopyLoopIndexName(TemplateConversionContext.ResourceCopyLoopIndexVar, resource);
+
+        var bodySyntax = expressionConverter.ProcessNamedCopySyntax(resource, indexIdentifier, resourceBodyFunc, count, name);
 
         var decoratorAndNewLines = new List<SyntaxBase>();
 

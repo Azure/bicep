@@ -16,6 +16,8 @@ namespace Bicep.Decompiler
 
         string? TryLookupSymbolicName(string symbolicName);
 
+        bool IsResourceIdentifier(string identifier);
+
         string? TryRequestResourceName(string symbolicName, string typeString, LanguageExpression? nameExpression);
     }
 }

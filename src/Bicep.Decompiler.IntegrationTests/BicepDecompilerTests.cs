@@ -1328,6 +1328,132 @@ public class BicepDecompilerTests : TestBase
     }
 
     [TestMethod]
+    [DataRow("$.resources[0].condition", "[less(range(0, 2)[copyIndex()], parameters('i'))]", """
+        "resources": [
+          {
+            "type": "Microsoft.Resources/deployments",
+            "apiVersion": "2022-09-01",
+            "name": "[format('nested-{0}', copyIndex())]",
+            "copy": { "name": "nestedLoop", "count": 2 },
+            "condition": "[less(copyIndex(), parameters('i'))]",
+            "properties": {
+              "expressionEvaluationOptions": { "scope": "inner" },
+              "mode": "Incremental",
+              "template": {
+                "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                "contentVersion": "1.0.0.0",
+                "resources": []
+              }
+            }
+          }
+        ]
+        """)]
+    [DataRow("$.resources[0].condition", "[less(range(0, 2)[copyIndex()], parameters('i'))]", """
+        "resources": [
+          {
+            "type": "Microsoft.Resources/deployments",
+            "apiVersion": "2022-09-01",
+            "name": "[format('linked-{0}', copyIndex())]",
+            "copy": { "name": "linkedLoop", "count": 2 },
+            "condition": "[less(copyIndex(), parameters('i'))]",
+            "properties": {
+              "mode": "Incremental",
+              "templateLink": { "relativePath": "linked.json" }
+            }
+          }
+        ]
+        """)]
+    [DataRow("$.resources[0].condition", "[less(range(0, 2)[copyIndex()], parameters('i'))]", """
+        "resources": [
+          {
+            "type": "Microsoft.Storage/storageAccounts",
+            "apiVersion": "2022-09-01",
+            "name": "[format('account{0}', copyIndex())]",
+            "copy": { "name": "accountLoop", "count": 2 },
+            "condition": "[less(copyIndex(), parameters('i'))]",
+            "location": "westus",
+            "kind": "StorageV2",
+            "sku": { "name": "Standard_LRS" }
+          }
+        ]
+        """)]
+    [DataRow("$.variables.copy[0].input", "[less(range(0, 2)[copyIndex('flags')], parameters('i'))]", """
+        "resources": [],
+        "variables": {
+          "copy": [{ "name": "flags", "count": 2, "input": "[less(copyIndex('flags'), parameters('i'))]" }]
+        }
+        """)]
+    [DataRow("$.outputs.flags.copy.input", "[less(range(0, length('ab'))[copyIndex()], parameters('i'))]", """
+        "resources": [],
+        "outputs": {
+          "flags": { "type": "array", "copy": { "count": "[length('ab')]", "input": "[less(copyIndex(), parameters('i'))]" } }
+        }
+        """)]
+    public async Task Decompiler_avoids_name_clashes_between_loop_index_and_parameter(string path, string expected, string templateSections)
+    {
+        var result = await DecompileAsync($$"""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "i": { "type": "int", "defaultValue": 1 }
+          },
+          {{templateSections}}
+        }
+        """);
+
+        var compiled = CompilationHelper.Compile(
+        [
+            .. result.FilesToSave.Select(x => (x.Key.Path.TrimStart('/'), x.Value)),
+            ("linked.json", """
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              "contentVersion": "1.0.0.0",
+              "resources": []
+            }
+            """),
+        ]);
+        compiled.Should().NotHaveAnyCompilationBlockingDiagnostics();
+        compiled.Template!.SelectToken(path)!.ToString().Should().Be(expected);
+    }
+
+    [TestMethod]
+    [DataRow("i", "for i2 in range(0, length('ab'))")]
+    [DataRow("other", "for i in range(0, length('ab'))")]
+    public async Task Decompiler_avoids_name_clashes_between_loop_index_and_resource(string resourceName, string expected)
+    {
+        var result = await DecompileAsync($$"""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "resources": [
+            {
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2022-09-01",
+              "name": "{{resourceName}}",
+              "location": "westus",
+              "kind": "StorageV2",
+              "sku": { "name": "Standard_LRS" }
+            }
+          ],
+          "outputs": {
+            "i": {
+              "type": "array",
+              "copy": {
+                "count": "[length('ab')]",
+                "input": "[format('{0}-{1}', copyIndex(), reference(resourceId('Microsoft.Storage/storageAccounts', '{{resourceName}}'), '2022-09-01').primaryLocation)]"
+              }
+            }
+          }
+        }
+        """);
+
+        var bicepOutput = result.FilesToSave[result.EntrypointUri];
+        bicepOutput.Should().Contain(expected);
+        CompilationHelper.Compile(bicepOutput).Should().NotHaveAnyCompilationBlockingDiagnostics();
+    }
+
+    [TestMethod]
     [DataRow("""{"type":"array","prefixItems":[{"type":"string"}],"items":{"type":"int"}}""")]
     [DataRow("""{"type":"array","prefixItems":[{"type":"string"}],"items":true}""")]
     [DataRow("""{"type":"array","prefixItems":[{"type":"string"}]}""")]
