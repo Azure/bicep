@@ -8,7 +8,7 @@ Consider calling `get_bicep_best_practices` when authoring Bicep code where ther
 
 - Prefer these MCP tools over running `bicep` or `az bicep` in a terminal, falling back to the CLI only when a repo pins a specific version or requires commands not exposed here.
 - After editing Bicep files, validate with `build_bicep` or `build_bicepparam` (using `excludeOutput: true` when only checking diagnostics), and format with `format_bicep_file` when appropriate.
-- When the result of a non-trivial expression matters (e.g. generated names and their length limits, CIDR calculations, array or object transformations), verify it with `evaluate_bicep` instead of predicting it.
+- When the result of a non-trivial expression matters (e.g. generated names and their length limits, CIDR calculations, array or object transformations), verify it with `evaluate_bicep_console` instead of predicting it.
 
 ## Reporting issues or missing functionality
 

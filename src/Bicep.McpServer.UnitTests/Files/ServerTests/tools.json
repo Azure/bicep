@@ -268,13 +268,13 @@
     }
   },
   {
-    "name": "evaluate_bicep",
-    "description": "Evaluates a Bicep expression and returns its value as JSON along with any diagnostics, using the same engine as the 'bicep console' command.\n\nUse this tool to:\n- Verify what an expression or function call actually produces, rather than predicting it (e.g. uniqueString(), cidrSubnet(), format())\n- Test array and object transformations (e.g. map(), filter(), reduce(), for-expressions) against sample inputs\n- Check naming conventions and string interpolation, including the length of the result\n- Test user-defined functions, or compare an expression before and after refactoring\n\nThe code consists of 'var', 'type' and 'func' declarations, each starting on a new line and declared before it is used, followed by the expression to evaluate. If there is no expression, the declarations are only checked for errors and no value is returned. Evaluation stops at the first statement with errors. No state is retained between calls.\nParameters, resources, modules and imports can't be declared; use variables with sample values instead. Functions that need a deployment (e.g. resourceGroup(), reference()) aren't available, and load*() functions can't read files.\nTo check a whole Bicep file, use the build_bicep tool instead.",
+    "name": "evaluate_bicep_console",
+    "description": "Evaluates a Bicep expression and returns its value as JSON along with any diagnostics, using the same engine as the 'bicep console' command (https://learn.microsoft.com/azure/azure-resource-manager/bicep/bicep-console).\n\nUse this tool to:\n- Verify what an expression or function call actually produces, rather than predicting it (e.g. uniqueString(), cidrSubnet(), format())\n- Test array and object transformations (e.g. map(), filter(), reduce(), for-expressions) against sample inputs\n- Check naming conventions and string interpolation, including the length of the result\n- Test user-defined functions, or compare an expression before and after refactoring\n\nUnlike in a Bicep file, the last statement should be a standalone expression, which isn't assigned to a variable or output. Its value is returned. For example, this code returns \"contoso-dev\":\n\nvar prefix = 'contoso'\nfunc getName(env string) string => '${prefix}-${env}'\ngetName('dev')\n\nOnly 'var', 'type' and 'func' declarations can precede the expression, each starting on a new line and declared before it is used. If there is no expression, the declarations are only checked for errors and no value is returned. Evaluation stops at the first statement with errors. No state is retained between calls.\nParameters, resources, modules and imports can't be declared; use variables with sample values instead. Functions that need a deployment (e.g. resourceGroup(), reference()) aren't available. Relative paths in load*() functions are resolved from the server's current directory.\nTo check a whole Bicep file, use the build_bicep tool instead.",
     "jsonSchema": {
       "type": "object",
       "properties": {
         "code": {
-          "description": "The Bicep code to evaluate: any declarations, optionally followed by a single expression on its own line, e.g. \"var prefix = 'contoso'\\ntoUpper('${prefix}-app')\"",
+          "description": "The Bicep code to evaluate: any declarations, followed by a standalone expression on its own line, e.g. \"var prefix = 'contoso'\\ntoUpper('${prefix}-app')\"",
           "type": "string"
         }
       },
@@ -290,11 +290,16 @@
           "type": "boolean"
         },
         "diagnostics": {
-          "description": "The list of diagnostics for the submitted code",
+          "description": "The list of diagnostics. Positions are relative to the start of the submitted code, and the file URI is a placeholder for it",
           "type": "array",
           "items": {
             "type": "object",
             "properties": {
+              "fileUri": {
+                "description": "The .bicep or .bicepparam file URI",
+                "type": "string",
+                "format": "uri"
+              },
               "code": {
                 "description": "The diagnostic code",
                 "type": "string"
@@ -307,16 +312,31 @@
                 "description": "The diagnostic message",
                 "type": "string"
               },
-              "line": {
-                "description": "The one-based line number in the submitted code where the diagnostic starts",
+              "documentationUri": {
+                "description": "The documentation URI, if present",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri"
+              },
+              "position": {
+                "description": "The character position of the diagnostic in the file, as a zero-based index",
+                "type": "integer"
+              },
+              "length": {
+                "description": "The character length of the diagnostic",
                 "type": "integer"
               }
             },
             "required": [
+              "fileUri",
               "code",
               "level",
               "message",
-              "line"
+              "documentationUri",
+              "position",
+              "length"
             ]
           }
         },

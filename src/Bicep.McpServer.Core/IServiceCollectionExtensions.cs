@@ -37,7 +37,7 @@ public static class IServiceCollectionExtensions
             .AddSingleton<BicepCompilerTools>()
             .AddSingleton<BicepDecompilerTools>()
             .AddSingleton<BicepDeploymentTools>()
-            .AddSingleton<BicepReplTools>();
+            .AddSingleton<BicepConsoleTools>();
 
         return services.AddMcpServer(options =>
         {
@@ -47,7 +47,7 @@ public static class IServiceCollectionExtensions
         .WithTools<BicepCompilerTools>()
         .WithTools<BicepDecompilerTools>()
         .WithTools<BicepDeploymentTools>()
-        .WithTools<BicepReplTools>()
+        .WithTools<BicepConsoleTools>()
         .WithRequestFilters(filters =>
         {
             filters.AddCallToolFilter(next => async (context, cancellationToken) =>

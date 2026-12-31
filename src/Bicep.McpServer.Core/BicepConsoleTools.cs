@@ -14,8 +14,6 @@ using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
 using Bicep.Core.Text;
 using Bicep.IO.Abstraction;
-using Bicep.IO.InMemory;
-using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Server;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -23,42 +21,25 @@ using Newtonsoft.Json.Linq;
 namespace Bicep.McpServer.Core;
 
 [McpServerToolType]
-public sealed class BicepReplTools : IDisposable
+public sealed class BicepConsoleTools(
+    BicepCompiler compiler,
+    IFileExplorer fileExplorer,
+    IEnvironment environment)
 {
-    private static readonly IOUri ReplFileUri = IOUri.FromFilePath("/console/session.biceprepl");
-
-    // Expressions are evaluated by a separate compiler with an empty in-memory file system, so that load*() functions and
-    // bicepconfig.json discovery can't reach files on the machine hosting the server.
-    private readonly ServiceProvider isolatedServices = new ServiceCollection()
-        .AddSingleton<IFileExplorer, InMemoryFileExplorer>()
-        .AddSingleton<IAuxiliaryFileCache, NonCachingAuxiliaryFileCache>()
-        .AddBicepCore()
-        .BuildServiceProvider();
-
-    public record EvaluationDiagnostic(
-        [Description("The diagnostic code")]
-        string Code,
-        [Description("The diagnostic level")]
-        string Level,
-        [Description("The diagnostic message")]
-        string Message,
-        [Description("The one-based line number in the submitted code where the diagnostic starts")]
-        int Line);
-
-    public record EvaluateBicepResult(
+    public record EvaluateBicepConsoleResult(
         [Description("Whether the code was evaluated without errors")]
         bool Success,
-        [Description("The list of diagnostics for the submitted code")]
-        ImmutableArray<EvaluationDiagnostic> Diagnostics)
+        [Description("The list of diagnostics. Positions are relative to the start of the submitted code, and the file URI is a placeholder for it")]
+        ImmutableArray<DiagnosticDefinition> Diagnostics)
     {
         // Not a constructor parameter, because those are either required in the output schema or lose their description.
         [Description("The value of the final expression as JSON. Omitted if evaluation failed, or if the code only contains declarations")]
         public JsonElement? Value { get; init; }
     }
 
-    [McpServerTool(Title = "Evaluate Bicep Expression", Destructive = false, Idempotent = true, OpenWorld = false, ReadOnly = true, UseStructuredContent = true)]
+    [McpServerTool(Title = "Evaluate Bicep Console", Destructive = false, Idempotent = true, OpenWorld = true, ReadOnly = true, UseStructuredContent = true)]
     [Description("""
-    Evaluates a Bicep expression and returns its value as JSON along with any diagnostics, using the same engine as the 'bicep console' command.
+    Evaluates a Bicep expression and returns its value as JSON along with any diagnostics, using the same engine as the 'bicep console' command (https://learn.microsoft.com/azure/azure-resource-manager/bicep/bicep-console).
 
     Use this tool to:
     - Verify what an expression or function call actually produces, rather than predicting it (e.g. uniqueString(), cidrSubnet(), format())
@@ -66,17 +47,27 @@ public sealed class BicepReplTools : IDisposable
     - Check naming conventions and string interpolation, including the length of the result
     - Test user-defined functions, or compare an expression before and after refactoring
 
-    The code consists of 'var', 'type' and 'func' declarations, each starting on a new line and declared before it is used, followed by the expression to evaluate. If there is no expression, the declarations are only checked for errors and no value is returned. Evaluation stops at the first statement with errors. No state is retained between calls.
-    Parameters, resources, modules and imports can't be declared; use variables with sample values instead. Functions that need a deployment (e.g. resourceGroup(), reference()) aren't available, and load*() functions can't read files.
+    Unlike in a Bicep file, the last statement should be a standalone expression, which isn't assigned to a variable or output. Its value is returned. For example, this code returns "contoso-dev":
+
+    var prefix = 'contoso'
+    func getName(env string) string => '${prefix}-${env}'
+    getName('dev')
+
+    Only 'var', 'type' and 'func' declarations can precede the expression, each starting on a new line and declared before it is used. If there is no expression, the declarations are only checked for errors and no value is returned. Evaluation stops at the first statement with errors. No state is retained between calls.
+    Parameters, resources, modules and imports can't be declared; use variables with sample values instead. Functions that need a deployment (e.g. resourceGroup(), reference()) aren't available. Relative paths in load*() functions are resolved from the server's current directory.
     To check a whole Bicep file, use the build_bicep tool instead.
     """)]
-    public EvaluateBicepResult EvaluateBicep(
-        [Description("The Bicep code to evaluate: any declarations, optionally followed by a single expression on its own line, e.g. \"var prefix = 'contoso'\\ntoUpper('${prefix}-app')\"")] string code)
+    public EvaluateBicepConsoleResult EvaluateBicepConsole(
+        [Description("The Bicep code to evaluate: any declarations, followed by a standalone expression on its own line, e.g. \"var prefix = 'contoso'\\ntoUpper('${prefix}-app')\"")] string code)
     {
         var parser = new ReplParser(code);
         var program = parser.Program();
         var lineStarts = TextCoordinateConverter.GetLineStarts(code);
-        var diagnostics = ImmutableArray.CreateBuilder<EvaluationDiagnostic>();
+        var diagnostics = ImmutableArray.CreateBuilder<DiagnosticDefinition>();
+
+        // The code isn't saved to disk, but it's placed in the current directory, like a 'bicep console' session, so that
+        // configuration is discovered and load functions resolve paths from there.
+        var fileUri = IOUri.FromFilePath(Path.Combine(environment.CurrentDirectory, "session.biceprepl"));
 
         diagnostics.AddRange(parser.LexingErrorLookup.Concat(parser.ParsingErrorLookup).Select(x => CreateDiagnostic(x, x.Span.Position)));
         if (diagnostics.Count > 0)
@@ -88,7 +79,7 @@ public sealed class BicepReplTools : IDisposable
         var statements = program.Children.Where(x => x is not Token { Type: TokenType.NewLine }).ToImmutableArray();
         ValidateStatements(statements);
 
-        var evaluator = new ReplEvaluator(Compile);
+        var evaluator = new ReplEvaluator(content => Compile(fileUri, content));
         JToken? value = null;
 
         foreach (var statement in statements)
@@ -128,21 +119,18 @@ public sealed class BicepReplTools : IDisposable
             }
         }
 
-        EvaluationDiagnostic CreateDiagnostic(IDiagnostic diagnostic, int position)
-            => new(diagnostic.Code, diagnostic.Level.ToString(), diagnostic.Message, GetLine(position));
+        DiagnosticDefinition CreateDiagnostic(IDiagnostic diagnostic, int position)
+            => new(fileUri.ToUri(), diagnostic.Code, diagnostic.Level.ToString(), diagnostic.Message, diagnostic.Uri, position, diagnostic.Span.Length);
 
         int GetLine(int position) => TextCoordinateConverter.GetPosition(lineStarts, position).line + 1;
     }
 
-    public void Dispose() => isolatedServices.Dispose();
-
-    private Compilation Compile(string content)
+    private Compilation Compile(IOUri fileUri, string content)
     {
-        var compiler = isolatedServices.GetRequiredService<BicepCompiler>();
-        var fileHandle = isolatedServices.GetRequiredService<IFileExplorer>().GetFile(ReplFileUri);
+        var sourceFile = compiler.SourceFileFactory.CreateBicepReplFile(fileExplorer.GetFile(fileUri), content);
         var workspace = new ActiveSourceFileSet();
-        workspace.UpsertSourceFile(compiler.SourceFileFactory.CreateBicepReplFile(fileHandle, content));
+        workspace.UpsertSourceFile(sourceFile);
 
-        return compiler.CreateCompilationWithoutRestore(ReplFileUri, workspace);
+        return compiler.CreateCompilationWithoutRestore(fileUri, workspace);
     }
 }
