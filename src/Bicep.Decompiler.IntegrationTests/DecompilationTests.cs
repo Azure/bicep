@@ -89,7 +89,49 @@ namespace Bicep.Decompiler.IntegrationTests
             var decompiledEntryUri = IOUri.FromFilePath(Path.Combine(outputFolder.OutputFolderPath, "main.bicep"));
             var (bicepUri, filesToSave) = await new TestDecompiler().Decompile(decompiledEntryUri, compileResult.Template.ToString());
 
+            ApplyExpectedTransformations(embeddedBicep.StreamPath, compileResult.Template);
+            RoundtripTests.VerifyRecompilation(
+                compileResult.Template,
+                filesToSave.ToDictionary(x => Path.GetRelativePath(outputFolder.OutputFolderPath, x.Key.GetFilePath()), x => x.Value),
+                bicepConfigContents);
+
             VerifyDecompiledBaselines(outputFolder, bicepUri, filesToSave);
+        }
+
+        private static void ApplyExpectedTransformations(string path, JToken template)
+        {
+            switch (path)
+            {
+                case "Files/Roundtrip_SymbolicNames/json-imports/input/main.bicep":
+                    // Extracted imports are always Bicep files.
+                    foreach (var source in template.SelectTokens("$..sourceTemplate").ToArray())
+                    {
+                        source.Value<string>().Should().Be("shared.json");
+                        source.Replace("shared.bicep");
+                    }
+                    break;
+                case "Files/Roundtrip_SymbolicNames/loops-and-conditions/input/main.bicep":
+                    // The indexed parent becomes a full name with a literal suffix.
+                    var name = template["resources"]!["blobServices"]!["name"]!;
+                    name.Value<string>().Should().Be("[format('{0}/{1}', parameters('storageNames')[copyIndex()], 'default')]");
+                    name.Replace("[format('{0}/default', parameters('storageNames')[copyIndex()])]");
+                    break;
+                case "Files/Roundtrip_SymbolicNames/nested-resources/input/main.bicep":
+                    // Flattening nested resources changes both their symbolic names and references.
+                    var resources = (JObject)template["resources"]!;
+                    foreach (var symbol in new[] { "sa::blobService", "sa::blobService::container" })
+                    {
+                        var property = resources.Property(symbol)!;
+                        property.Replace(new JProperty(symbol.Replace("::", "_", StringComparison.Ordinal), property.Value));
+                    }
+                    var dependency = resources["sa_blobService_container"]!["dependsOn"]![0]!;
+                    dependency.Value<string>().Should().Be("sa::blobService");
+                    dependency.Replace("sa_blobService");
+                    var reference = template["outputs"]!["blobDeleteRetention"]!["value"]!;
+                    reference.Value<string>().Should().Be("[reference('sa::blobService').deleteRetentionPolicy.enabled]");
+                    reference.Replace("[reference('sa_blobService').deleteRetentionPolicy.enabled]");
+                    break;
+            }
         }
 
         [TestMethod]

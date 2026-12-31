@@ -19,6 +19,74 @@ namespace Bicep.Decompiler.IntegrationTests;
 public class BicepDecompilerTests : TestBase
 {
     [TestMethod]
+    public async Task Local_resource_expressions_should_not_bind_to_a_remote_declaration()
+    {
+        var files = await RoundtripTests.Decompile(JObject.Parse("""
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              "languageVersion": "2.0",
+              "resources": {
+                "remote": { "type": "Microsoft.KeyVault/vaults", "apiVersion": "2022-07-01", "name": "shared", "resourceGroup": "other", "existing": true },
+                "local": { "type": "Microsoft.KeyVault/vaults", "apiVersion": "2022-07-01", "name": "shared", "existing": true }
+              },
+              "outputs": {
+                "vaultId": { "type": "string", "value": "[resourceId('Microsoft.KeyVault/vaults', 'shared')]" },
+                "vaultProperties": { "type": "object", "value": "[reference(resourceId('Microsoft.KeyVault/vaults', 'shared'))]" }
+              }
+            }
+            """));
+
+        files["main.bicep"].Should().Contain("= remote.id").And.Contain("= remote.properties");
+    }
+
+    [TestMethod]
+    public async Task Inherited_copy_should_not_steal_the_parent_loop_dependency()
+    {
+        var files = await RoundtripTests.Decompile(JObject.Parse("""
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              "resources": [
+                {
+                  "type": "Microsoft.Storage/storageAccounts", "apiVersion": "2023-01-01",
+                  "name": "[format('account{0}', copyIndex())]", "location": "eastus",
+                  "copy": { "name": "accounts", "count": 2 },
+                  "kind": "StorageV2", "sku": { "name": "Standard_LRS" },
+                  "resources": [{ "type": "blobServices", "apiVersion": "2023-01-01", "name": "default", "properties": {} }]
+                },
+                {
+                  "type": "Microsoft.Storage/storageAccounts", "apiVersion": "2023-01-01",
+                  "name": "dependent", "location": "eastus", "dependsOn": ["accounts"],
+                  "kind": "StorageV2", "sku": { "name": "Standard_LRS" }
+                }
+              ]
+            }
+            """));
+
+        var result = RoundtripTests.Recompile(files, "{}");
+        result.Should().GenerateATemplate();
+        var resources = result.Template!["resources"]!;
+        resources[2]!["dependsOn"]![0]!.Should().BeEquivalentTo(resources[1]!["copy"]!["name"]);
+    }
+
+    [TestMethod]
+    public async Task Batch_size_decorator_should_be_qualified_when_shadowed()
+    {
+        var result = await DecompileAsync("""
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              "parameters": { "batchSize": { "type": "int" } },
+              "resources": [{
+                "type": "Microsoft.Storage/storageAccounts", "apiVersion": "2023-01-01",
+                "name": "[format('account{0}', copyIndex())]", "location": "eastus",
+                "copy": { "name": "accounts", "count": 2, "mode": "serial" },
+                "kind": "StorageV2", "sku": { "name": "Standard_LRS" }
+              }]
+            }
+            """);
+        result.FilesToSave[result.EntrypointUri].Should().Contain("@batchSize(1)");
+    }
+
+    [TestMethod]
     public async Task BicepDecompiler_can_be_constructed()
     {
         var fileExplorer = new InMemoryFileExplorer();
@@ -181,6 +249,35 @@ public class BicepDecompilerTests : TestBase
         var decompiler = BicepDecompiler.Create(s => s.AddSingleton<IFileExplorer>(fileExplorer));
 
         return decompiler.Decompile(bicepUri, templateJson);
+    }
+
+    [TestMethod]
+    public async Task Azure_extension_configuration_with_explicit_resource_alias()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.1-experimental",
+          "extensions": {
+            "cloud": {
+              "name": "AzureResourceManager",
+              "config": { "providers": { "defaultValue": ["Microsoft.Storage"] } }
+            }
+          },
+          "resources": {
+            "storage": {
+              "extension": "cloud",
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2023-01-01",
+              "name": "storage"
+            }
+          }
+        }
+        """);
+
+        result.FilesToSave[result.EntrypointUri].Should().Contain("extension az with")
+            .And.Contain("'Microsoft.Storage'").And.Contain("as cloud")
+            .And.Contain("resource storage 'Microsoft.Storage/storageAccounts@2023-01-01'");
     }
 
     [TestMethod]
@@ -1545,4 +1642,117 @@ public class BicepDecompilerTests : TestBase
         await act.Should().ThrowAsync<ConversionFailedException>()
             .WithMessage($"*Unexpected type for template property '{propertyName}'*");
     }
+
+    [TestMethod]
+    [DataRow(""" "asserts": {"needsFlag":false} """, "", null)]
+    [DataRow(""" "tests": {"example":{}} """, "", null)]
+    [DataRow(""" "futureSection": {"enabled":true} """, "", null)]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"test","dependsOn":["[resourceId('Microsoft.Automation/automationAccounts/', 'missing')]"]}] """, "resourceId('Microsoft.Automation/automationAccounts/', 'missing')", null)]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"test","dependsOn":["[concat('Foo.Rp/bar', variables('fooName'), 'bar')]"]}] """, null, "Unable to find variable fooName")]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"test","scope":"[resourceId('Foo/parent', 'missing')]"}] """, "scope: resourceId('Foo/parent', 'missing')", null)]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a"},{"type":"Foo/bar","apiVersion":"1","name":"a"},{"type":"Foo/bar","apiVersion":"1","name":"b","dependsOn":["[resourceId('Foo/bar', 'a')]"]}] """, "resource Foo_bar_a 'Foo/bar@1'", null)]
+    [DataRow(""" "apiProfile":"2019-03-01-hybrid" """, "", null)]
+    [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","location":"westus","properties":{"template":{}}}] """, null, "Unable to find a template property named $schema")]
+    [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","properties":{"template":{"$schema":"https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#","unknown":true}}}] """, "module child './nested_child.bicep'", null)]
+    [DataRow(""" "variables": {"copy":{}} """, "", null)]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","resources":{}}] """, "resource a 'Foo/bar@1'", null)]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","copy":false}] """, "resource a 'Foo/bar@1'", null)]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","copy":{"name":"bars","count":1,"future":true}}] """, "for i in range(0, 1)", null)]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","condition":true,"resources":[{"type":"baz","apiVersion":"1","name":"b","condition":false}]}] """, "resource a_b 'Foo/bar/baz@1' = if (true)", null)]
+    public async Task Unsupported_template_and_resource_shapes_are_currently_mishandled(string section, string? output, string? error)
+    {
+        var act = () => DecompileAsync($$"""
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              {{section}}
+            }
+            """);
+        await VerifyCurrentBehavior(act, output, error);
+    }
+
+    [TestMethod]
+    [DataRow(""" "extensionConfigs": {"k8s":{"namespace":{"value":"default"}}} """, "params: {}", null)]
+    [DataRow(""" "extensionConfigs": {"k8s":"[extensions('k8s').config]"} """, "params: {}", null)]
+    [DataRow(""" "mode":"Complete" """, "params: {}", null)]
+    [DataRow(""" "onErrorDeployment":{"type":"LastSuccessful"} """, "params: {}", null)]
+    [DataRow(""" "expressionEvaluationOptions":{"scope":"unknown"} """, null, "Outer-scoped nested templates cannot contain parameters")]
+    [DataRow(""" "templateLink":{"uri":"child.json"} """, "params: {}", null)]
+    [DataRow(""" "parameters":{"p":{"value":"a","reference":{}}} """, null, "KeyVault secret references are not currently supported")]
+    [DataRow(""" "parameters":{"p":{"reference":{"keyVault":{"id":"[extensionResourceId('/unknown', 'Microsoft.KeyVault/vaults', 'vault')]"},"secretName":"secret"}}} """, null, "KeyVault secret references are not currently supported")]
+    public async Task Unsupported_deployment_properties_are_currently_mishandled(string section, string? output, string? error)
+    {
+        var act = () => DecompileAsync($$"""
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              "resources": [{
+                "type": "Microsoft.Resources/deployments",
+                "apiVersion": "2022-09-01",
+                "name": "child",
+                "properties": {
+                  "template": {
+                    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                    "parameters": { "p": { "type": "string" } }
+                  },
+                  {{section}}
+                }
+              }]
+            }
+            """);
+        await VerifyCurrentBehavior(act, output, error);
+    }
+
+    private static async Task VerifyCurrentBehavior(Func<Task<DecompileResult>> act, string? output, string? error)
+    {
+        if (error is not null)
+        {
+            var exception = await Assert.ThrowsExactlyAsync<ConversionFailedException>(act);
+            exception.Message.Should().Contain(error);
+            return;
+        }
+
+        var result = await act();
+        var source = result.FilesToSave[result.EntrypointUri];
+        if (output == "")
+        {
+            source.Should().BeNullOrWhiteSpace();
+        }
+        else if (output == "params: {}")
+        {
+            RoundtripTests.Tokens(source).Should().Equal(RoundtripTests.Tokens("module child './nested_child.bicep' = { name: 'child'\n params: {} }"));
+        }
+        else
+        {
+            source.Should().Contain(output!);
+        }
+    }
+
+    [TestMethod]
+    public async Task Indexed_scope_currently_emits_a_resource_ID_instead_of_the_indexed_symbol()
+    {
+        var result = await DecompileAsync("""
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              "languageVersion": "2.0",
+              "resources": {
+                "stores": {
+                  "type": "Microsoft.Storage/storageAccounts",
+                  "apiVersion": "2022-09-01",
+                  "name": "[format('store{0}', copyIndex())]",
+                  "copy": { "name": "stores", "count": 4 }
+                },
+                "lock": {
+                  "type": "Microsoft.Authorization/locks",
+                  "apiVersion": "2016-09-01",
+                  "name": "lock",
+                  "scope": "[resourceId('Microsoft.Storage/storageAccounts', format('store{0}', 1))]",
+                  "dependsOn": ["stores[1]", "stores[3]"]
+                }
+              }
+            }
+            """);
+        var output = result.FilesToSave[result.EntrypointUri];
+        output.Should().Contain("scope: resourceId('Microsoft.Storage/storageAccounts', 'store1')").And.Contain("stores[3]");
+        output.Should().Contain("stores[1]", Exactly.Once());
+    }
+
 }
