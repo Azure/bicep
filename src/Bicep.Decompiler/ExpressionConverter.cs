@@ -63,6 +63,12 @@ internal sealed class ExpressionConverter
 
     public SyntaxBase? TryParseStringExpression(LanguageExpression expression)
     {
+        // Bicep cannot contain an array or object literal inside an interpolation, even in a nested call.
+        if (ContainsCollectionLiteral(expression))
+        {
+            return null;
+        }
+
         var flattenedExpression = ExpressionHelpers.FlattenStringOperations(expression);
         if (flattenedExpression is JTokenExpression flattenedJTokenExpression)
         {
@@ -124,6 +130,11 @@ internal sealed class ExpressionConverter
 
         return SyntaxFactory.CreateString(values, expressions);
     }
+
+    private static bool ContainsCollectionLiteral(LanguageExpression expression)
+        => expression is FunctionExpression function &&
+            (function.IsNamed("createArray") || function.IsNamed("createObject") ||
+                function.Parameters.Any(ContainsCollectionLiteral) || function.Properties.Any(ContainsCollectionLiteral));
 
     public SyntaxBase ParseLanguageExpression(LanguageExpression expression)
         => expression switch
@@ -713,6 +724,13 @@ internal sealed class ExpressionConverter
                 if (CanInterpolate(expression))
                 {
                     baseSyntax = TryParseStringExpression(expression);
+                    if (baseSyntax is null)
+                    {
+                        // ARM permits mixed arguments, but Bicep's string concat overload needs any() for arrays.
+                        var args = expression.Parameters.Select(ParseLanguageExpression)
+                            .Select(arg => arg is ArraySyntax or ObjectSyntax ? CreateSysFunctionCall("any", arg) : arg);
+                        baseSyntax = CreateSysFunctionCall("concat", [.. args]);
+                    }
                 }
                 break;
             default:

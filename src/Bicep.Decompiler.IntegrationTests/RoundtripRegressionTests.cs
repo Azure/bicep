@@ -69,7 +69,7 @@ public class RoundtripRegressionTests
     [TestMethod]
     public async Task Looped_secret_uses_the_selected_vault_and_version()
     {
-        await VerifyRejection("KeyVault secret references are not currently supported", """
+        await VerifyRejection("unsupported Key Vault secret reference", """
             param vaults array
             resource remote 'Microsoft.KeyVault/vaults@2022-07-01' existing = [for item in vaults: {
               name: item.name
@@ -191,6 +191,178 @@ public class RoundtripRegressionTests
             param value string
             @metadata({})
             param empty string
+            """, false);
+    }
+
+    [TestMethod]
+    [DataRow("item")]
+    [DataRow("concat(item, i)")]
+    public async Task Module_collections_should_retain_distinct_copy_names(string name)
+    {
+        await VerifyRoundtrip($$"""
+            param names array
+
+            module first 'child.bicep' = [for (item, i) in names: {
+              name: {{name}}
+              scope: resourceGroup('one')
+            }]
+            module second 'child.bicep' = [for (item, i) in names: {
+              name: {{name}}
+              scope: resourceGroup('two')
+            }]
+            module third 'child.bicep' = [for (item, i) in names: {
+              name: {{name}}
+              scope: resourceGroup('three')
+            }]
+            """, false, "Each deployment gets a separate generated module file.", additionalFiles: [("child.bicep", "")]);
+    }
+
+    [TestMethod]
+    public async Task Resource_collections_should_retain_distinct_copy_names()
+    {
+        await VerifyRoundtrip("""
+            resource first 'Microsoft.Network/virtualNetworks@2020-06-01' = [for i in range(0, 3): if (i == 0) {
+              name: 'vnet-${i}'
+              location: 'westus'
+            }]
+            resource second 'Microsoft.Network/virtualNetworks@2020-06-01' = [for i in range(0, 3): if (i == 1) {
+              name: 'vnet-${i}'
+              location: 'westus'
+            }]
+            resource third 'Microsoft.Network/virtualNetworks@2020-06-01' = [for i in range(0, 3): if (i == 2) {
+              name: 'vnet-${i}'
+              location: 'westus'
+            }]
+            """, false, "The decompiler generates a range loop over the ARM copy count.");
+    }
+
+    [TestMethod]
+    public async Task Two_module_collections_with_different_scopes_should_not_share_an_identifier()
+    {
+        await VerifyRoundtrip("""
+            param names array
+
+            module first 'child.bicep' = [for item in names: {
+              name: item
+              scope: resourceGroup('one')
+            }]
+            module second 'child.bicep' = [for item in names: {
+              name: item
+              scope: resourceGroup('two')
+            }]
+            """, false, "Each deployment gets a separate generated module file.", additionalFiles: [("child.bicep", "")]);
+    }
+
+    [TestMethod]
+    [DataRow("_", "__")]
+    [DataRow("w38__", "w38___")]
+    public async Task Variable_names_should_preserve_repeated_underscores(string first, string second)
+    {
+        await VerifyRoundtrip($"""
+            var {first} = 1
+            var {second} = ({first} + 1)
+            """, false);
+    }
+
+    [TestMethod]
+    public async Task Tenant_module_should_preserve_management_group_scope()
+    {
+        await VerifyRoundtrip("""
+            targetScope = 'tenant'
+
+            module child 'child.bicep' = {
+              name: 'child'
+              scope: managementGroup('group')
+            }
+            """, false, "The child module gets a generated path.", additionalFiles: [("child.bicep", "targetScope = 'managementGroup'")]);
+    }
+
+    [TestMethod]
+    public async Task Untyped_parameter_schema_should_roundtrip_as_any()
+    {
+        await VerifyRoundtrip("param value any", false);
+    }
+
+    [TestMethod]
+    [DataRow(false, "'secretName'")]
+    [DataRow(false, "'secretName', 'version'")]
+    [DataRow(true, "'secretName', 'version'")]
+    public async Task Secure_module_parameter_should_preserve_the_Key_Vault_reference(bool symbolic, string arguments)
+    {
+        await VerifyRoundtrip($$"""
+            resource vault 'Microsoft.KeyVault/vaults@2022-07-01' existing = {
+              name: 'myvault'
+            }
+
+            module child 'child.bicep' = {
+              name: 'child'
+              params: {
+                secret: vault.getSecret({{arguments}})
+                other: vault.getSecret('other')
+              }
+            }
+            """, symbolic, "The child module path and classic existing vault identifier are not emitted.",
+            additionalFiles: [("child.bicep", "@secure()\nparam secret string\n@secure()\nparam other string")]);
+    }
+
+    [TestMethod]
+    public async Task Matching_range_is_simplified_without_rewriting_other_ranges()
+    {
+        await VerifyRoundtrip("""
+            output values array = [for (item, i) in range(1, 3): {
+              current: item
+              other: range(2, 3)[i]
+            }]
+            """, false);
+    }
+
+    [TestMethod]
+    [DataRow("tenant")]
+    [DataRow("managementGroup")]
+    [DataRow("subscription")]
+    public async Task Dependencies_should_use_symbols_rather_than_scoped_resource_ID_strings(string scope)
+    {
+        await VerifyRoundtrip($$"""
+            targetScope = '{{scope}}'
+
+            resource first 'Microsoft.Authorization/roleAssignments@2020-04-01-preview' = {
+              name: guid('first')
+              properties: {
+                principalId: guid('principal')
+                roleDefinitionId: guid('role')
+              }
+            }
+            resource second 'Microsoft.Authorization/roleAssignments@2020-04-01-preview' = {
+              name: guid('second')
+              properties: {
+                principalId: guid('other')
+                roleDefinitionId: guid('role')
+              }
+              dependsOn: [
+                first
+              ]
+            }
+            """, false, "Classic resource identifiers are inferred from the name expressions.");
+    }
+
+    [TestMethod]
+    public async Task Array_argument_should_not_be_interpolated_into_a_single_line_string()
+    {
+        await VerifyRoundtrip("""
+            var value = concat(
+              'abc',
+              any(['hello']),
+              'def'
+            )
+            """, false);
+    }
+
+    [TestMethod]
+    public async Task Description_decorator_should_remain_qualified_when_shadowed()
+    {
+        await VerifyRoundtrip("""
+            @sys.description('my description')
+            param description string
             """, false);
     }
 }

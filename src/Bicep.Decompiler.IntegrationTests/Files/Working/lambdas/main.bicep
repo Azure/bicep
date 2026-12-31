@@ -177,7 +177,7 @@ var objectMap2 = toObject(range(0, 10), i => '${i}', i => {
 })
 var objectMap3 = toObject(sortByObjectKey, x => x.name)
 //@[04:14) [no-unused-vars (Warning)] Variable "objectMap3" is declared but never used. (bicep core linter https://aka.ms/bicep/linter-diagnostics#no-unused-vars) |objectMap3|
-var itemForLoop = [for i in range(0, length(range(0, 10))): range(0, 10)[i]]
+var itemForLoop = [for item in range(0, 10): item]
 
 module asdfsadf './nested_asdfsadf.bicep' = {
   name: 'asdfsadf'

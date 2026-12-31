@@ -191,17 +191,8 @@ namespace Bicep.LangServer.UnitTests.Handlers
     , extraProperty: ""hello""
 }}",
             PasteType.FullTemplate,
-            @"
-                param location string = resourceGroup().location
-
-                resource name 'Microsoft.Storage/storageAccounts@2021-02-01' = {
-                  name: 'name'
-                  location: location
-                  kind: 'StorageV2'
-                  sku: {
-                    name: 'Premium_LRS'
-                  }
-                }",
+            null,
+            "[23:20]: Unrecognized template property 'extraProperty'.",
             DisplayName = "Extra property"
         )]
         [DataRow(
@@ -285,7 +276,7 @@ random characters
             }}",
             DisplayName = "Schema not a string"
         )]
-        public async Task FullTemplate(string json, PasteType expectedPasteType, string expectedBicep, string? errorMessage = null)
+        public async Task FullTemplate(string json, PasteType expectedPasteType, string? expectedBicep, string? errorMessage = null)
         {
             await TestDecompileForPaste(
                     json: json,

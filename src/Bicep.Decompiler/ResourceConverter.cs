@@ -25,6 +25,9 @@ internal sealed class ResourceConverter
     private readonly ExpressionConverter expressionConverter;
     private readonly TypeSchemaConverter typeSchemaConverter;
     private readonly Func<IOUri, JObject, DecompileOptions, ProgramSyntax> parseNestedTemplate;
+    private readonly List<ResourceDeclarationSyntax> referencedVaults = [];
+
+    public IEnumerable<ResourceDeclarationSyntax> ReferencedVaults => referencedVaults;
 
     public ResourceConverter(
         TemplateConversionContext context,
@@ -131,48 +134,58 @@ internal sealed class ResourceConverter
             value);
     }
 
-    private SyntaxBase ParseModule(IReadOnlyDictionary<string, string> copyResourceLookup, JObject resource, string? symbolicName, string typeString, string? nameString)
+    private JObject ValidateDeployment(JObject resource)
     {
-        var expectedProps = new HashSet<string>(new[]
+        TemplateHelpers.ValidateProperties(resource, "top-level resource",
+            "name", "type", "apiVersion", "location", "properties", "dependsOn", "comments", "metadata",
+            "condition", LanguageConstants.CopyLoopIdentifier, "resourceGroup", "subscriptionId", "scope");
+        if (TemplateHelpers.GetProperty(resource, "location") is { } location)
         {
-            "name",
-            "type",
-            "apiVersion",
-            "location",
-            "properties",
-            "dependsOn",
-            "comments",
-            "metadata",
-        }, StringComparer.OrdinalIgnoreCase);
-
-        var propsToOmit = new HashSet<string>(new[]
-        {
-            "condition",
-            LanguageConstants.CopyLoopIdentifier,
-            "resourceGroup",
-            "subscriptionId",
-            "metadata",
-        }, StringComparer.OrdinalIgnoreCase);
-
-        TemplateHelpers.AssertUnsupportedProperty(resource, "scope", "The 'scope' property is not supported");
-        foreach (var prop in resource.Properties())
-        {
-            if (propsToOmit.Contains(prop.Name))
+            var implicitLocation = context.TargetScope is null ? "[resourceGroup().location]" : "[deployment().location]";
+            if (!StringComparer.OrdinalIgnoreCase.Equals(location.Value.ToString(), implicitLocation))
             {
-                continue;
-            }
-
-            if (!expectedProps.Contains(prop.Name))
-            {
-                throw new ConversionFailedException($"Unrecognized top-level resource property '{prop.Name}'", prop);
+                throw new ConversionFailedException("An explicit deployment location cannot be represented by a Bicep module.", location);
             }
         }
 
-        var identifier = context.LookupResourceIdentifier(symbolicName, typeString, nameString);
+        var nestedProperties = TemplateHelpers.AssertObject(TemplateHelpers.AssertRequiredProperty(resource, "properties", "Missing deployment properties."));
+        TemplateHelpers.ValidateProperties(nestedProperties, "deployment",
+            "template", "templateLink", "parameters", "mode", "expressionEvaluationOptions");
+        if (TemplateHelpers.GetProperty(nestedProperties, "mode") is { } mode &&
+            !StringComparer.OrdinalIgnoreCase.Equals(mode.Value.ToString(), "Incremental"))
+        {
+            throw new ConversionFailedException("Only incremental deployments can be represented by a Bicep module.", mode);
+        }
+        if (TemplateHelpers.GetProperty(nestedProperties, "expressionEvaluationOptions") is { } options)
+        {
+            var evaluation = TemplateHelpers.AssertObject(options.Value);
+            TemplateHelpers.ValidateProperties(evaluation, "expression evaluation", "scope");
+            if (TemplateHelpers.GetProperty(evaluation, "scope") is { } scope &&
+                !StringComparer.OrdinalIgnoreCase.Equals(scope.Value.ToString(), "inner") &&
+                !StringComparer.OrdinalIgnoreCase.Equals(scope.Value.ToString(), "outer"))
+            {
+                throw new ConversionFailedException("Expected 'inner' or 'outer' evaluation scope.", scope);
+            }
+        }
+        if (TemplateHelpers.GetProperty(nestedProperties, "templateLink") is { } link)
+        {
+            var linkObject = TemplateHelpers.AssertObject(link.Value);
+            TemplateHelpers.ValidateProperties(linkObject, "template link", "uri", "relativePath", "id", "contentVersion");
+            if (TemplateHelpers.HasProperty(nestedProperties, "template") ||
+                new[] { "uri", "relativePath", "id" }.Count(key => TemplateHelpers.HasProperty(linkObject, key)) > 1)
+            {
+                throw new ConversionFailedException("A deployment must specify a single template source.", link);
+            }
+        }
+        return nestedProperties;
+    }
 
-        var nestedProperties = TemplateHelpers.GetNestedProperty(resource, "properties");
-        var nestedTemplate = TemplateHelpers.GetNestedProperty(resource, "properties", "template");
-        if (nestedProperties is not null && nestedTemplate is not null)
+    private SyntaxBase ParseModule(IReadOnlyDictionary<string, string> copyResourceLookup, JObject resource, string? symbolicName, string typeString, string? nameString)
+    {
+        var nestedProperties = ValidateDeployment(resource);
+        var identifier = context.LookupResourceIdentifier(symbolicName, typeString, nameString);
+        var nestedTemplate = TemplateHelpers.GetNestedProperty(nestedProperties, "template");
+        if (nestedTemplate is not null)
         {
             if (nestedTemplate is not JObject nestedTemplateObject)
             {
@@ -183,13 +196,17 @@ internal sealed class ResourceConverter
             var existingParameters = TemplateHelpers.GetNestedProperty(nestedTemplateObject, "parameters");
             var hasNestedParameters = existingParameters is not null && existingParameters.Children().Any();
             var isInnerScope = StringComparer.OrdinalIgnoreCase.Equals(expressionEvaluationScope, "inner") ||
-                (expressionEvaluationScope is null && hasNestedParameters);
+                (expressionEvaluationScope is null && (hasNestedParameters || context.UsesSymbolicNames));
 
             if (!isInnerScope)
             {
                 if (hasNestedParameters && existingParameters is not null)
                 {
                     throw new ConversionFailedException($"Outer-scoped nested templates cannot contain parameters", existingParameters);
+                }
+                if (TemplateHelpers.GetProperty(nestedProperties, "parameters") is { Value: not JObject { Count: 0 } } supplied)
+                {
+                    throw new ConversionFailedException("Outer-scoped nested templates cannot accept parameters.", supplied);
                 }
 
                 var (rewrittenTemplate, parameters) = TemplateHelpers.ConvertNestedTemplateInnerToOuter(nestedTemplateObject);
@@ -306,11 +323,53 @@ internal sealed class ResourceConverter
         }
     }
 
-    private ObjectSyntax ProcessModuleBody(IReadOnlyDictionary<string, string> copyResourceLookup, JObject resource)
+    private SyntaxBase ParseSecretReference(string parameterName, JToken referenceValue)
     {
-        var parameters = (resource["properties"]?["parameters"] as JObject)?.Properties() ?? [];
+        var reference = TemplateHelpers.AssertObject(referenceValue);
+        TemplateHelpers.ValidateProperties(reference, "secret reference", "keyVault", "secretName", "secretVersion");
+        const string vaultType = "Microsoft.KeyVault/vaults";
+        if (TemplateHelpers.GetProperty(reference, "keyVault")?.Value is not JObject { Count: 1 } vault ||
+            TemplateHelpers.GetProperty(vault, "id")?.Value is not JValue { Type: JTokenType.String } id ||
+            ExpressionHelpers.ParseExpression(id.ToString()) is not FunctionExpression { Properties.Length: 0, Parameters: [var type, var name] } resourceId ||
+            !resourceId.IsNamed("resourceId") || !StringComparer.OrdinalIgnoreCase.Equals(ExpressionHelpers.TryGetStringValue(type), vaultType) ||
+            TemplateHelpers.GetProperty(reference, "secretName")?.Value is not JValue { Type: JTokenType.String } secretName ||
+            context.NameResolver is ScopedNamingResolver)
+        {
+            throw new ConversionFailedException($"Failed to convert parameter \"{parameterName}\": unsupported Key Vault secret reference.", referenceValue);
+        }
+
+        var identifier = context.NameResolver.TryLookupResourceName(vaultType, name);
+        if (identifier is null ? context.UsesSymbolicNames : !context.LocalVaultIdentifiers.Contains(identifier))
+        {
+            throw new ConversionFailedException("Unable to resolve the Key Vault reference to a vault in the current scope.", id);
+        }
+
+        if (identifier is null)
+        {
+            // Classic templates omit existing resources. Reintroduce the vault so getSecret has a receiver.
+            identifier = context.NameResolver.TryRequestResourceName(vaultType, name)
+                ?? throw new ConversionFailedException("Unable to name the referenced Key Vault.", id);
+            context.LocalVaultIdentifiers.Add(identifier);
+            referencedVaults.Add(new ResourceDeclarationSyntax(
+                [], SyntaxFactory.ResourceKeywordToken, SyntaxFactory.CreateIdentifierWithTrailingSpace(identifier),
+                SyntaxFactory.CreateStringLiteral($"{vaultType}@2022-07-01"), SyntaxFactory.ExistingKeywordToken,
+                SyntaxFactory.AssignmentToken, [], SyntaxFactory.CreateObject([
+                    SyntaxFactory.CreateObjectProperty("name", expressionConverter.ParseLanguageExpression(name))
+                ])));
+        }
+        var arguments = new List<SyntaxBase> { expressionConverter.ParseJToken(secretName) };
+        if (TemplateHelpers.GetProperty(reference, "secretVersion") is { } version)
+        {
+            TemplateHelpers.AssertString(version.Value);
+            arguments.Add(expressionConverter.ParseJToken(version.Value));
+        }
+        return SyntaxFactory.CreateInstanceFunctionCall(SyntaxFactory.CreateVariableAccess(identifier), "getSecret", [.. arguments]);
+    }
+
+    private ObjectSyntax ParseModuleArguments(JObject arguments)
+    {
         var paramProperties = new List<ObjectPropertySyntax>();
-        foreach (var param in parameters)
+        foreach (var param in arguments.Properties())
         {
             if (param.Value is JValue { Type: JTokenType.String } paramValueStr &&
                 ExpressionsEngine.IsLanguageExpression(paramValueStr.ToString()) &&
@@ -321,9 +380,15 @@ internal sealed class ResourceConverter
             }
 
             var paramObj = ExpectObject(param.Value);
-            if (paramObj["reference"] is { } referenceValue)
+            TemplateHelpers.ValidateProperties(paramObj, "module argument", "value", "copy", "reference");
+            if (paramObj.Count > 1)
             {
-                throw new ConversionFailedException($"Failed to convert parameter \"{param.Name}\": KeyVault secret references are not currently supported by the decompiler.", referenceValue);
+                throw new ConversionFailedException($"Conflicting values for module argument '{param.Name}'.", paramObj);
+            }
+            if (TemplateHelpers.GetProperty(paramObj, "reference")?.Value is { } referenceValue)
+            {
+                paramProperties.Add(SyntaxFactory.CreateObjectProperty(param.Name, ParseSecretReference(param.Name, referenceValue)));
+                continue;
             }
 
             var parsedParamObj = expressionConverter.ParseJObject(paramObj);
@@ -331,20 +396,32 @@ internal sealed class ResourceConverter
                 ?? throw new ConversionFailedException($"Failed to convert parameter \"{param.Name}\": missing \"value\" property.", paramObj);
             paramProperties.Add(SyntaxFactory.CreateObjectProperty(param.Name, valueProp.Value));
         }
+        return SyntaxFactory.CreateObject(paramProperties);
+    }
 
+    private ObjectSyntax ProcessModuleBody(IReadOnlyDictionary<string, string> copyResourceLookup, JObject resource)
+    {
         var properties = new List<ObjectPropertySyntax>();
         if (TemplateHelpers.GetProperty(resource, "name") is { } nameProperty)
         {
             properties.Add(SyntaxFactory.CreateObjectProperty("name", expressionConverter.ParseJToken(nameProperty.Value)));
         }
 
-        var scope = TryGetSubscriptionOrResourceGroupScope(resource);
+        var scope = TryGetScope(resource, isModule: true);
         if (scope is not null)
         {
             properties.Add(SyntaxFactory.CreateObjectProperty("scope", scope));
         }
 
-        properties.Add(SyntaxFactory.CreateObjectProperty("params", SyntaxFactory.CreateObject(paramProperties)));
+        if (TemplateHelpers.GetNestedProperty(resource, "properties", "parameters") is { } parameters)
+        {
+            properties.Add(SyntaxFactory.CreateObjectProperty("params", ParseModuleArguments(TemplateHelpers.AssertObject(parameters))));
+        }
+        else if (TemplateHelpers.GetNestedProperty(resource, "properties", "templateLink") is not null)
+        {
+            // A linked template may require parameters that we cannot inspect here.
+            properties.Add(SyntaxFactory.CreateObjectProperty("params", SyntaxFactory.CreateObject([])));
+        }
 
         var dependsOn = ProcessDependsOn(copyResourceLookup, resource);
         if (dependsOn != null)
@@ -446,7 +523,7 @@ internal sealed class ResourceConverter
         }, StringComparer.OrdinalIgnoreCase);
 
         var topLevelProperties = new List<ObjectPropertySyntax>();
-        var scope = TryGetResourceScopeProperty(resource);
+        var scope = TryGetScope(resource, isModule: false);
         if (scope is not null)
         {
             topLevelProperties.Add(SyntaxFactory.CreateObjectProperty("scope", scope));
@@ -557,11 +634,13 @@ internal sealed class ResourceConverter
 
     private (SyntaxBase body, IEnumerable<SyntaxBase> decorators) ProcessResourceCopy(JObject resource, Func<JObject, SyntaxBase> resourceBodyFunc)
     {
-        if (TemplateHelpers.GetProperty(resource, LanguageConstants.CopyLoopIdentifier)?.Value is not JObject copyProperty)
+        if (TemplateHelpers.GetProperty(resource, LanguageConstants.CopyLoopIdentifier) is not { } copy)
         {
             return (resourceBodyFunc(resource), Enumerable.Empty<SyntaxBase>());
         }
 
+        var copyProperty = TemplateHelpers.AssertObject(copy.Value);
+        TemplateHelpers.ValidateProperties(copyProperty, "resource copy", "name", "count", "mode", "batchSize");
         var name = TemplateHelpers.AssertRequiredProperty(copyProperty, "name", "The copy object is missing a \"name\" property").ToString();
         var count = TemplateHelpers.AssertRequiredProperty(copyProperty, "count", "The copy object is missing a \"count\" property");
 
@@ -574,7 +653,7 @@ internal sealed class ResourceConverter
         if (IsSerialMode(TemplateHelpers.GetProperty(copyProperty, "mode")?.Value, resource))
         {
             var batchSize = ParseBatchSize(TemplateHelpers.GetProperty(copyProperty, "batchSize")?.Value, resource);
-            decoratorAndNewLines.Add(SyntaxFactory.CreateDecorator("batchSize", batchSize));
+            decoratorAndNewLines.Add(typeSchemaConverter.CreateDecorator("batchSize", batchSize));
             decoratorAndNewLines.Add(SyntaxFactory.NewlineToken);
         }
 
@@ -678,7 +757,7 @@ internal sealed class ResourceConverter
             {
                 syntaxEntry = expressionConverter.CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression);
             }
-            else if ((context.TryLookupResource(entryExpression) ?? copyResourceLookup.TryGetValue(entryString)) is { } resourceRef)
+            else if ((copyResourceLookup.TryGetValue(entryString) ?? context.TryLookupResource(NormalizeDependency(entryExpression))) is { } resourceRef)
             {
                 syntaxEntry = new VariableAccessSyntax(SyntaxFactory.CreateIdentifier(resourceRef));
             }
@@ -692,6 +771,29 @@ internal sealed class ResourceConverter
         }
 
         return SyntaxFactory.CreateArray(syntaxItems);
+    }
+
+    private LanguageExpression NormalizeDependency(LanguageExpression expression)
+    {
+        if (expression is not FunctionExpression { Properties.Length: 0 } function)
+        {
+            return expression;
+        }
+
+        // Only strip a scope that is the current deployment scope, never an explicit subscription or parent.
+        if ((context.TargetScope == "tenant" && function.IsNamed("tenantResourceId")) ||
+            (context.TargetScope == "subscription" && function.IsNamed("subscriptionResourceId") &&
+                function.Parameters.Length >= 2 && ExpressionHelpers.TryGetStringValue(function.Parameters[0])?.Contains('/') == true))
+        {
+            return new FunctionExpression("resourceId", function.Parameters, []);
+        }
+        if (context.TargetScope == "managementGroup" && function.IsNamed("extensionResourceId") &&
+            function.Parameters.FirstOrDefault() is FunctionExpression { Parameters.Length: 0, Properties: [var property] } parent &&
+            parent.IsNamed("managementGroup") && ExpressionHelpers.TryGetStringValue(property) == "id")
+        {
+            return new FunctionExpression("resourceId", function.Parameters[1..], []);
+        }
+        return expression;
     }
 
     private SyntaxBase? TryGetSubscriptionOrResourceGroupScope(JObject resource)
@@ -708,7 +810,7 @@ internal sealed class ResourceConverter
         };
     }
 
-    private SyntaxBase? TryGetResourceScopeProperty(JObject resource)
+    private SyntaxBase? TryGetScope(JObject resource, bool isModule)
     {
         if (TemplateHelpers.GetProperty(resource, "scope") is not JProperty scopeProperty)
         {
@@ -721,12 +823,20 @@ internal sealed class ResourceConverter
             throw new ConversionFailedException("Cannot specify \"scope\" together with \"subscriptionId\" or \"resourceGroup\".", scopeProperty);
         }
 
-        var scopeExpression = ExpressionHelpers.ParseExpression(scopeProperty.Value.ToString());
-        if (scopeExpression is JTokenExpression value && string.Equals(value.Value.ToString(), "/", StringComparison.OrdinalIgnoreCase))
+        var scopeExpression = ExpressionHelpers.ParseExpression(TemplateHelpers.AssertString(scopeProperty.Value));
+        if (ExpressionHelpers.TryGetStringValue(scopeExpression) == "/")
         {
-            // tenant scope resources can be deployed from any other scope as long as the "scope" property is set to "/"
-            // the bicep equivalent is "scope: tenant()"
             return SyntaxFactory.CreateFunctionCall("tenant");
+        }
+
+        if (isModule)
+        {
+            if (ExpressionHelpers.TryGetResourceNormalizedForm(scopeExpression) is { } normalized &&
+                StringComparer.OrdinalIgnoreCase.Equals(normalized.typeString, "Microsoft.Management/managementGroups"))
+            {
+                return SyntaxFactory.CreateFunctionCall("managementGroup", expressionConverter.ParseLanguageExpression(normalized.nameExpression));
+            }
+            throw new ConversionFailedException("Unsupported deployment scope.", scopeProperty);
         }
 
         if (context.TryLookupSymbolicResource(scopeExpression) is { } symbolicRef)

@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using Azure.Deployments.Expression.Expressions;
+using Bicep.Core;
 using Bicep.Core.Emit;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
@@ -12,7 +13,12 @@ using Newtonsoft.Json.Linq;
 
 namespace Bicep.Decompiler;
 
-internal readonly record struct ResourceEntry(string? SymbolicName, JObject Resource);
+internal readonly record struct ResourceEntry(string? SymbolicName, JObject Resource)
+{
+    public bool InheritedCopy { get; init; }
+
+    public string? CopyName => InheritedCopy ? null : TemplateHelpers.GetNestedProperty(Resource, LanguageConstants.CopyLoopIdentifier, "name")?.ToString();
+}
 
 internal sealed class TemplateConversionContext
 {
@@ -47,6 +53,9 @@ internal sealed class TemplateConversionContext
     public ActiveSourceFileSet Workspace { get; }
     public IOUri BicepFileUri { get; }
     public JObject Template { get; }
+    public bool UsesSymbolicNames => TemplateHelpers.GetProperty(Template, "resources")?.Value is JObject;
+    public HashSet<string> LocalVaultIdentifiers { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public string? TargetScope { get; set; }
     public Dictionary<ModuleDeclarationSyntax, IOUri> JsonTemplateUrisByModule { get; }
     public HashSet<IOUri> ReservedFileUris { get; }
     public DecompileOptions Options { get; }
@@ -101,7 +110,7 @@ internal sealed class TemplateConversionContext
 
     public (string bicepName, LanguageExpression? indexExpression)? TryLookupSymbolicResource(LanguageExpression expression)
     {
-        if (!allowResourceReferences)
+        if (!allowResourceReferences || !UsesSymbolicNames)
         {
             return null;
         }
