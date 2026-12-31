@@ -1,0 +1,53 @@
+name: PR performance
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: merge
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: merge/global.json
+
+      - name: Benchmark base and PR merge on the same runner
+        run: |
+          for revision in base merge; do
+            cd "$GITHUB_WORKSPACE/$revision"
+            # Don't forward the repository's test runner flags to BenchmarkDotNet.
+            dotnet run -c Release --project src/Bicep.Tools.Benchmark -p:TestingPlatformCommandLineArguments= -- \
+              --filter '*.Compilation.*' '*.PrettyPrint.*' '*.LanguageServer.*' \
+              --job Short --buildTimeout 600 --exporters json --artifacts "$GITHUB_WORKSPACE/results/$revision"
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: performance
+          path: results/*/results/*-report-full-compressed.json
+          if-no-files-found: error
+          retention-days: 7
