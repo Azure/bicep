@@ -500,6 +500,56 @@ public class BicepDecompilerTests : TestBase
         bicepOutput.Should().Contain("mappedItems: [for item in items: 'prefix-${item}']");
     }
 
+    [TestMethod]
+    public async Task Decompiler_preserves_integer_output_copy_count()
+    {
+        var result = await DecompileAsync("""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "resources": [],
+          "outputs": {
+            "indices": {
+              "type": "array",
+              "copy": { "count": 2, "input": "[copyIndex()]" }
+            }
+          }
+        }
+        """);
+
+        var bicepOutput = result.FilesToSave[result.EntrypointUri];
+        bicepOutput.Should().Contain("output indices array = [for i in range(0, 2): i]");
+        CompilationHelper.Compile(bicepOutput).Should().NotHaveAnyCompilationBlockingDiagnostics();
+    }
+
+    [TestMethod]
+    [DataRow("0")]
+    [DataRow("true")]
+    public async Task Decompiler_preserves_type_of_literal_copy_input(string input)
+    {
+        var result = await DecompileAsync($$"""
+        {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "variables": {
+            "copy": [{ "name": "fromVariable", "count": 2, "input": {{input}} }]
+          },
+          "resources": [],
+          "outputs": {
+            "fromOutput": {
+              "type": "array",
+              "copy": { "count": 2, "input": {{input}} }
+            }
+          }
+        }
+        """);
+
+        var bicepOutput = result.FilesToSave[result.EntrypointUri];
+        bicepOutput.Should().Contain($"var fromVariable = [for i in range(0, 2): {input}]");
+        bicepOutput.Should().Contain($"output fromOutput array = [for i in range(0, 2): {input}]");
+        CompilationHelper.Compile(bicepOutput).Should().NotHaveAnyCompilationBlockingDiagnostics();
+    }
+
     [TestMethod] // https://github.com/Azure/bicep/issues/18414
     public async Task Decompiler_converts_property_copy_to_map_where_for_expressions_are_not_supported()
     {
