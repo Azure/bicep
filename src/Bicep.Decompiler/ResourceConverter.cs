@@ -170,7 +170,7 @@ internal sealed class ResourceConverter
         if (TemplateHelpers.GetProperty(nestedProperties, "templateLink") is { } link)
         {
             var linkObject = TemplateHelpers.AssertObject(link.Value);
-            TemplateHelpers.ValidateProperties(linkObject, "template link", "uri", "relativePath", "id", "contentVersion");
+            TemplateHelpers.ValidateProperties(linkObject, "template link", "uri", "relativePath", "id");
             if (TemplateHelpers.HasProperty(nestedProperties, "template") ||
                 new[] { "uri", "relativePath", "id" }.Count(key => TemplateHelpers.HasProperty(linkObject, key)) > 1)
             {
@@ -391,6 +391,16 @@ internal sealed class ResourceConverter
                 continue;
             }
 
+            if (TemplateHelpers.GetProperty(paramObj, "copy") is { } copy)
+            {
+                if (copy.Value is not JArray { Count: 1 } entries || entries[0] is not JObject entry ||
+                    !StringComparer.OrdinalIgnoreCase.Equals(TemplateHelpers.GetProperty(entry, "name")?.Value.ToString(), "value"))
+                {
+                    throw new ConversionFailedException("A module argument copy must contain exactly one entry named 'value'.", copy);
+                }
+                TemplateHelpers.ValidateProperties(entry, "module argument copy", "name", "count", "input");
+            }
+
             var parsedParamObj = expressionConverter.ParseJObject(paramObj);
             var valueProp = parsedParamObj.TryGetPropertyByName("value", StringComparison.OrdinalIgnoreCase)
                 ?? throw new ConversionFailedException($"Failed to convert parameter \"{param.Name}\": missing \"value\" property.", paramObj);
@@ -500,7 +510,6 @@ internal sealed class ResourceConverter
             "comments",
             "scope",
             "metadata",
-            "asserts",
         }, StringComparer.OrdinalIgnoreCase);
 
         var resourcePropsToOmit = new HashSet<string>(new[]

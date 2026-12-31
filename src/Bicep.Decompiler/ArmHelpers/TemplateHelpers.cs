@@ -154,7 +154,7 @@ namespace Bicep.Decompiler.ArmHelpers
                 {
                     if (GetProperty(childResourceObject, "condition") is not { } childCondition)
                     {
-                        childResourceObject["condition"] = conditionProperty.Value;
+                        throw new ConversionFailedException("Cannot flatten an unconditional child resource under a conditional parent.", childResourceObject);
                     }
                     else if (!JToken.DeepEquals(childCondition.Value, conditionProperty.Value))
                     {
