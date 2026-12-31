@@ -1653,6 +1653,10 @@ public class BicepDecompilerTests : TestBase
     [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","properties":{"templateLink":{"relativePath":"child.json","contentVersion":"2.0.0.0"}}}] """, "Unrecognized template link property 'contentVersion'")]
     [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","properties":{"templateLink":{"uri":"[variables('module1Url')]","contentVersion":"1.0.0.0"}}}] """, "Unrecognized template link property 'contentVersion'")]
     [DataRow(""" "apiProfile":"2019-03-01-hybrid" """, "Bicep does not support template API profiles")]
+    [DataRow(""" "apiProfile":false """, "Expected a string")]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","copy":{"name":"parents","count":2},"resources":[{"type":"baz","apiVersion":"1","name":"b","copy":{"name":"children","count":3}}]}] """, "Cannot flatten nested resource copy loops")]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","scope":false}] """, "Expected a string")]
+    [DataRow(""" "languageVersion":"2.0","resources":{"child":{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","properties":{"templateLink":{"relativePath":"child.json"},"parameters":{"p":{"reference":{"keyVault":{"id":"[resourceId('Microsoft.KeyVault/vaults','missing')]"},"secretName":"secret"}}}}}} """, "Unable to resolve the Key Vault reference")]
     [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","location":"westus","properties":{"template":{}}}] """, "An explicit deployment location")]
     [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","properties":{"template":{"$schema":"https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#","unknown":true}}}] """, "Unrecognized template property 'unknown'")]
     [DataRow(""" "variables": {"copy":{}} """, "Expected variable copy loops to be an array")]
@@ -1672,9 +1676,40 @@ public class BicepDecompilerTests : TestBase
     }
 
     [TestMethod]
+    [DataRow(""" "future":true, "properties":{} """, "Unrecognized top-level resource property 'future'")]
+    [DataRow(""" "comments":"missing properties" """, "Missing deployment properties")]
+    [DataRow(""" "properties":[] """, "Expected an object")]
+    [DataRow(""" "properties":{"template":false} """, "Expected template object for Microsoft.Resources/deployments child")]
+    [DataRow(""" "properties":{"template":{},"expressionEvaluationOptions":{"scope":"outer"},"parameters":{"p":{"value":"lost"}}} """, "Outer-scoped nested templates cannot accept parameters")]
+    [DataRow(""" "properties":{"templateLink":false} """, "Expected an object")]
+    [DataRow(""" "properties":{"templateLink":{"uri":"child.json","relativePath":"other.json"}} """, "single template source")]
+    [DataRow(""" "scope":"Microsoft.Storage/storageAccounts/store", "properties":{"templateLink":{"relativePath":"child.json"}} """, "Unsupported deployment scope")]
+    public async Task Invalid_deployment_shapes_are_rejected(string section, string message)
+    {
+        var act = () => DecompileAsync($$"""
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              "resources": [{
+                "type": "Microsoft.Resources/deployments",
+                "apiVersion": "2022-09-01",
+                "name": "child",
+                {{section}}
+              }]
+            }
+            """);
+        await act.Should().ThrowAsync<ConversionFailedException>().WithMessage($"*{message}*");
+    }
+
+    [TestMethod]
     [DataRow(""" "extensionConfigs": {"k8s":{"namespace":{"value":"default"}}} """, "Unrecognized deployment property 'extensionConfigs'")]
     [DataRow(""" "extensionConfigs": {"k8s":"[extensions('k8s').config]"} """, "Unrecognized deployment property 'extensionConfigs'")]
     [DataRow(""" "mode":"Complete" """, "Only incremental deployments")]
+    [DataRow(""" "expressionEvaluationOptions":false """, "Expected an object")]
+    [DataRow(""" "expressionEvaluationOptions":{"future":true} """, "Unrecognized expression evaluation property 'future'")]
+    [DataRow(""" "parameters":[] """, "Expected an object")]
+    [DataRow(""" "parameters":{"p":{"future":true}} """, "Unrecognized module argument property 'future'")]
+    [DataRow(""" "parameters":{"p":{"reference":false}} """, "Expected an object")]
+    [DataRow(""" "parameters":{"p":{"copy":[{"name":"other","count":2,"input":"lost"}]}} """, "exactly one entry named 'value'")]
     [DataRow(""" "parameters":{"p":{"copy":[{"name":"value","count":2,"input":"ok"},{"name":"future","count":3,"input":"lost"}]}} """, "exactly one entry named 'value'")]
     [DataRow(""" "parameters":{"p":{"copy":[{"name":"value","count":2,"input":"ok","future":true}]}} """, "Unrecognized module argument copy property 'future'")]
     [DataRow(""" "onErrorDeployment":{"type":"LastSuccessful"} """, "Unrecognized deployment property 'onErrorDeployment'")]
