@@ -8,6 +8,7 @@ import { motion } from "motion/react";
 import { styled } from "styled-components";
 import { EXPAND_TRANSITION } from "@/ui";
 import { camelCaseToWords } from "@/utils";
+import { ContextStrip, describeContext } from "./ContextStrip";
 import { RESOURCE_NODE_PREVIEW_HEIGHT, RESOURCE_NODE_PREVIEW_WIDTH } from "./ResourceNodePreview";
 
 export interface ResourceNodeProps {
@@ -24,8 +25,7 @@ const $ResourceNode = styled(motion.div)<{
   position: relative;
   flex: 1;
   display: flex;
-  align-items: center;
-  padding: 14px 20px;
+  flex-direction: column;
   margin: 4px;
   box-sizing: border-box;
   border: ${({ theme }) => theme.node.borderWidth} solid
@@ -33,7 +33,6 @@ const $ResourceNode = styled(motion.div)<{
       $hasError ? theme.error : $isSelected ? theme.node.focusBorder : theme.node.border};
   border-radius: 8px;
   background-color: ${({ theme }) => theme.node.background};
-  height: 76px;
   min-width: 220px;
   box-shadow: ${({ $isSelected, $hasError, theme }) =>
     $isSelected ? ($hasError ? theme.node.selectedErrorShadow : theme.node.selectedShadow) : theme.node.shadow};
@@ -78,6 +77,14 @@ const $ResourceNode = styled(motion.div)<{
   }}
 `;
 
+const $Body = styled.div`
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: calc(76px - 2 * ${({ theme }) => theme.node.borderWidth});
+  padding: 14px 20px;
+`;
+
 const $TextContainer = styled.div`
   display: flex;
   flex-direction: column;
@@ -118,7 +125,7 @@ const $ResourceTypeContainer = styled.div`
 `;
 
 export function ResourceNode({ data, focused, selected }: ResourceNodeProps) {
-  const { symbolicName, resourceType, isCollection, hasError, replacesPlaceholder } = data;
+  const { symbolicName, resourceType, isCollection, context, replacesPlaceholder } = data;
   const resourceTypeDisplayName = camelCaseToWords(resourceType.split("/").pop());
   const initialScaleX = RESOURCE_NODE_PREVIEW_WIDTH / 220;
   const initialScaleY = RESOURCE_NODE_PREVIEW_HEIGHT / 76;
@@ -131,26 +138,29 @@ export function ResourceNode({ data, focused, selected }: ResourceNodeProps) {
       initial={replacesPlaceholder ? { scaleX: initialScaleX, scaleY: initialScaleY } : false}
       animate={{ scaleX: 1, scaleY: 1 }}
       transition={EXPAND_TRANSITION}
-      $hasError={hasError}
+      $hasError={!!context?.errorCount}
       $isCollection={isCollection}
       $isSelected={selected}
       role="group"
       aria-label={symbolicName}
-      aria-description={hasError ? "Declaration has errors" : undefined}
+      aria-description={describeContext(context)}
       data-focused={focused}
       data-selected={selected}
     >
-      <$ResourceIcon
-        initial={replacesPlaceholder ? { scaleX: initialIconScaleX, scaleY: initialIconScaleY } : false}
-        animate={{ scaleX: 1, scaleY: 1 }}
-        transition={EXPAND_TRANSITION}
-      >
-        <AzureIcon resourceType={resourceType} size={36} />
-      </$ResourceIcon>
-      <$TextContainer>
-        <$SymbolicNameContainer>{symbolicName}</$SymbolicNameContainer>
-        <$ResourceTypeContainer>{resourceTypeDisplayName}</$ResourceTypeContainer>
-      </$TextContainer>
+      <$Body>
+        <$ResourceIcon
+          initial={replacesPlaceholder ? { scaleX: initialIconScaleX, scaleY: initialIconScaleY } : false}
+          animate={{ scaleX: 1, scaleY: 1 }}
+          transition={EXPAND_TRANSITION}
+        >
+          <AzureIcon resourceType={resourceType} size={36} />
+        </$ResourceIcon>
+        <$TextContainer>
+          <$SymbolicNameContainer>{symbolicName}</$SymbolicNameContainer>
+          <$ResourceTypeContainer>{resourceTypeDisplayName}</$ResourceTypeContainer>
+        </$TextContainer>
+      </$Body>
+      {context && <ContextStrip {...context} />}
     </$ResourceNode>
   );
 }

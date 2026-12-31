@@ -12,6 +12,7 @@ import {
   collapsedModuleIdsAtom,
   focusedNodeIdAtom,
   isGraphChangeInProgressAtom,
+  pendingModuleExpansionsAtom,
   restoringModuleIdsAtom,
   selectedNodeIdsAtom,
   sourceGraphAtom,
@@ -107,7 +108,8 @@ export function useModuleCollapse(coordinator: SourceGraphCoordinator<GetGraphRe
         return;
       }
 
-      store.set(restoringModuleIdsAtom, (ids) => new Set(ids).add(moduleId));
+      const request = Symbol(moduleId);
+      store.set(pendingModuleExpansionsAtom, (pending) => new Map(pending).set(request, moduleId));
 
       try {
         await api.restoreModule(moduleId);
@@ -123,15 +125,16 @@ export function useModuleCollapse(coordinator: SourceGraphCoordinator<GetGraphRe
         // the user asked, once they are laid out; when there are none, the module says why.
         await coordinator.requestUpdate();
 
-        if (store.get(collapsedModuleIdsAtom).has(moduleId)) {
-          toggleModuleCollapsed(moduleId);
+        const currentId = store.get(pendingModuleExpansionsAtom).get(request);
+        if (currentId && store.get(collapsedModuleIdsAtom).has(currentId)) {
+          toggleModuleCollapsed(currentId);
         }
       } catch (error) {
         console.error("Visual designer graph update failed:", getErrorMessage(error, "Failed to update the graph."));
       } finally {
-        store.set(restoringModuleIdsAtom, (ids) => {
-          const next = new Set(ids);
-          next.delete(moduleId);
+        store.set(pendingModuleExpansionsAtom, (pending) => {
+          const next = new Map(pending);
+          next.delete(request);
           return next;
         });
       }

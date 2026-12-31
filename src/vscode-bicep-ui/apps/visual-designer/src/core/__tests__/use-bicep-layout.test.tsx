@@ -27,7 +27,7 @@ function node(id: string, nodeKind: BicepNodeData["nodeKind"], parentId: string 
       symbolicName: id,
       resourceType: "test",
       isCollection: false,
-      hasError: false,
+      context: undefined,
       isCollapsed: id === "collapsed",
       canCollapse: nodeKind === "module",
       sourceStatus: null,
@@ -38,8 +38,9 @@ function node(id: string, nodeKind: BicepNodeData["nodeKind"], parentId: string 
   };
 }
 
+const insets = { top: 50, right: 40, bottom: 66, left: 40 };
 const input: MeasuredGraph<BicepNodeData> = {
-  nodes: [node("module", "module"), node("child", "resource", "module"), node("collapsed", "module")],
+  nodes: [{ ...node("module", "module"), insets }, node("child", "resource", "module"), node("collapsed", "module")],
   edges: [{ id: "link", sourceId: "child", targetId: "collapsed" }],
 };
 const success: LayoutGraphResult = {
@@ -63,7 +64,8 @@ function sourceGraph(hiddenChild: string) {
       type: data.resourceType,
       hasChildren: data.canCollapse,
       isCollection: false,
-      hasError: false,
+      errorCount: 0,
+      warningCount: 0,
       isRemote: false,
       sourceStatus: null,
       sourceError: null,
@@ -106,7 +108,7 @@ describe("useBicepLayout", () => {
       revision: "original",
       graph: {
         nodes: [
-          { id: "module", kind: "module", parentId: null, width: 220, height: 80 },
+          { id: "module", kind: "module", parentId: null, width: 220, height: 80, insets },
           { id: "child", kind: "resource", parentId: "module", width: 220, height: 80 },
           { id: "collapsed", kind: "module", parentId: null, width: 220, height: 80 },
         ],

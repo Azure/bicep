@@ -29,7 +29,7 @@ public class VisualGraphBuilderTests
 
         var graph = CreateBuilder().Build(context).Graph;
 
-        graph.Nodes.Should().ContainSingle().Which.HasError.Should().BeTrue();
+        graph.Nodes.Should().ContainSingle().Which.ErrorCount.Should().Be(1);
     }
 
     [TestMethod]
@@ -48,7 +48,60 @@ public class VisualGraphBuilderTests
 
         var graph = CreateBuilder().Build(context).Graph;
 
-        graph.Nodes.Should().ContainSingle().Which.HasError.Should().BeFalse();
+        var node = graph.Nodes.Should().ContainSingle().Which;
+        node.ErrorCount.Should().Be(0);
+        node.WarningCount.Should().Be(0);
+    }
+
+    [TestMethod]
+    public void Build_NestedResource_CountsDiagnosticsOnlyOnTheDeclaringNode()
+    {
+        var result = CompilationHelper.Compile(
+            new ServiceBuilder().WithAzResources(BuiltInTestTypes.Types),
+            """
+            resource basicTest 'Test.Rp/basicTests@2020-01-01' = {
+              name: 'example'
+
+              resource child 'unknownChildren' = {
+                name: missingName
+                properties: missingProperties
+              }
+            }
+            """);
+
+        var graph = CreateBuilder().Build(new CompilationContext(result.Compilation)).Graph;
+        var nodes = graph.Nodes.ToDictionary(node => node.Id);
+
+        nodes["basicTest"].ErrorCount.Should().Be(0);
+        nodes["basicTest"].WarningCount.Should().Be(0);
+        nodes["child"].ErrorCount.Should().Be(2);
+        nodes["child"].WarningCount.Should().Be(1);
+    }
+
+    [TestMethod]
+    public void Build_LocalModule_SeparatesModuleDiagnosticsFromItsFile()
+    {
+        var result = CompilationHelper.Compile(
+            ("main.bicep", """
+                module inner 'inner.bicep' = {
+                  name: 'inner'
+                }
+                """),
+            ("inner.bicep", """
+                resource item 'Test.Rp/unknown@2020-01-01' = {
+                  name: missingName
+                  properties: missingProperties
+                }
+                """));
+
+        var graph = CreateBuilder().Build(new CompilationContext(result.Compilation)).Graph;
+        var nodes = graph.Nodes.ToDictionary(node => node.Id);
+
+        // The module reference reports BCP104, not the diagnostics from the referenced file.
+        nodes["inner"].ErrorCount.Should().Be(1);
+        nodes["inner"].WarningCount.Should().Be(0);
+        nodes["inner::item"].ErrorCount.Should().Be(2);
+        nodes["inner::item"].WarningCount.Should().Be(1);
     }
 
     [TestMethod]

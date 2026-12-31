@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+import type { ContainerInsets } from "@vscode-bicep-ui/components";
 import type { ResourceTypeReference } from "./types";
 
 import { defineNotification, defineRequest, useWebviewMessageChannel } from "@vscode-bicep-ui/messaging";
@@ -221,7 +222,8 @@ export interface GraphNode {
   symbolName: string;
   isCollection: boolean;
   hasChildren: boolean;
-  hasError: boolean;
+  errorCount: number;
+  warningCount: number;
   /** Why a remote module shows no children, or null when it shows them or has none to show. */
   sourceStatus: GraphNodeSourceStatus | null;
   /** What went wrong, when `sourceStatus` is `error`. */
@@ -256,6 +258,7 @@ export interface BicepLayoutNode {
   parentId: string | null;
   width: number;
   height: number;
+  insets?: ContainerInsets;
 }
 
 export interface NodePosition {

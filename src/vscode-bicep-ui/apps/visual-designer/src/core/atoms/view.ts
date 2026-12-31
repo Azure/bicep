@@ -28,7 +28,8 @@ export const selectNodeAtom = atom(null, (_get, set, nodeId: string | null) => {
  */
 export const collapsedModuleIdsAtom = atom<ReadonlySet<string>>(new Set<string>());
 
-/** Modules being restored because the user expanded them. Each shows progress until it opens, or says why not. */
-export const restoringModuleIdsAtom = atom<ReadonlySet<string>>(new Set<string>());
+/** The request stays bound to its original declaration; only its expansion intent follows a rename. */
+export const pendingModuleExpansionsAtom = atom<ReadonlyMap<symbol, string>>(new Map());
+export const restoringModuleIdsAtom = atom((get) => new Set(get(pendingModuleExpansionsAtom).values()));
 
 export const isDraggingNodesAtom = atom(false);

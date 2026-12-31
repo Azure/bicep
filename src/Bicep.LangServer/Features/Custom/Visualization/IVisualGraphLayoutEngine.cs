@@ -11,10 +11,10 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
     /// back to a deterministic default for any node the client has not measured yet (for example on initial
     /// load, where the client submits no graph at all).
     /// </summary>
-    public record NodeSize(double Width, double Height);
+    public record NodeSize(double Width, double Height, ModulePadding? Insets = null);
 
     /// <summary>
-    /// Padding reserved inside a module box around its laid-out children.
+    /// Padding reserved inside a container around its laid-out children.
     /// </summary>
     public sealed record ModulePadding
     {
@@ -82,7 +82,7 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization
         /// <param name="graph">The canonical graph to lay out.</param>
         /// <param name="nodeSizes">
         /// Client-measured sizes keyed by node id. Missing or non-positive sizes fall back to a deterministic
-        /// default; container nodes (modules with children) are sized by the engine from their children.
+        /// default. Containers wrap their children using measured insets or the configured module padding.
         /// </param>
         /// <param name="options">Shared defaults and renderer-provided layout overrides.</param>
         /// <param name="cancellationToken">Cancels the layout computation.</param>

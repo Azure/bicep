@@ -101,6 +101,7 @@ describe("Graph", () => {
     const layout = vi.fn<GraphLayout<string>>(place).mockReturnValueOnce(first.promise);
     const ref = createRef<GraphHandle>();
     await act(() => root.render(<Graph {...props} ref={ref} layout={layout} />));
+    expect(ref.current?.getPositions().size).toBe(0);
     const edges = [{ id: "ab", sourceId: "a", targetId: "b" }];
     await act(() => root.render(<Graph {...props} ref={ref} layout={layout} edges={edges} />));
     expect(layout.mock.calls[0]?.[1].aborted).toBe(true);
@@ -235,6 +236,46 @@ describe("Graph", () => {
     await expect(pending).resolves.toBe("applied");
     expect(layout).toHaveBeenCalledTimes(2);
     expect(change).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cause: "reset" }));
+  });
+
+  it("sizes a replacement child region even when the frame geometry did not change", async () => {
+    const nodes = [node("group"), node("a", "group"), node("b", "group")];
+    const render = (key: string) =>
+      root.render(<Graph {...props} nodes={nodes} renderNode={({ children }) => <div key={key}>{children}</div>} />);
+    await act(() => render("first"));
+    const region = () => container.querySelector<HTMLElement>('[data-testid="graph-child-region"]');
+    const before = region();
+    expect(before?.style.width).toBe("100px");
+    await act(() => render("second"));
+    expect(region()).not.toBe(before);
+    expect(region()?.style.width).toBe("100px");
+  });
+
+  it("reopens at the folded center after a hidden child is removed, preserving sibling offsets", async () => {
+    const layout = vi.fn(place);
+    const ref = createRef<GraphHandle>();
+    const render = (collapsed: boolean, children: string[]) =>
+      root.render(
+        <Graph
+          {...props}
+          ref={ref}
+          layout={layout}
+          nodes={[{ ...node("group"), collapsed }, ...children.map((id) => node(id, "group")), node("other")]}
+        />,
+      );
+    await act(() => render(false, ["a", "b", "c"]));
+    await act(() => render(true, ["a", "b", "c"]));
+    const folded = ref.current?.getPositions();
+    await act(() => render(true, ["a", "b"]));
+    await act(() => render(false, ["a", "b"]));
+    const after = ref.current?.getPositions();
+    const a = after?.get("a");
+    const b = after?.get("b");
+    if (!a || !b) throw new Error("Expected both surviving children.");
+    expect((a.x + b.x) / 2).toBe(folded?.get("group")?.x);
+    expect(b.x - a.x).toBe(100);
+    expect(after?.get("other")).toEqual(folded?.get("other"));
+    expect(layout).toHaveBeenCalledTimes(1);
   });
 
   it("lays out children added during collapse without moving siblings", async () => {

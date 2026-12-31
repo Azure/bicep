@@ -53,13 +53,13 @@ const $CanvasWrapper = styled.div`
   }
 `;
 
-const containerPadding = { top: 50 };
-
-function SourceNode({ id, isContainer, data, selected }: NodeRenderProps<BicepNodeData>) {
+function SourceNode({ id, isContainer, data, selected, children }: NodeRenderProps<BicepNodeData>) {
   const focused = useIsNodeFocused(id);
   const restoring = useIsModuleRestoring(id);
   return data.nodeKind === "module" || data.canCollapse ? (
-    <ContainerNode focused={focused} restoring={restoring} expanded={isContainer} data={data} selected={selected} />
+    <ContainerNode focused={focused} restoring={restoring} expanded={isContainer} data={data} selected={selected}>
+      {children}
+    </ContainerNode>
   ) : (
     <ResourceNode focused={focused} data={data} selected={selected} />
   );
@@ -108,7 +108,7 @@ export function Canvas() {
   const reduceMotion = useIsMotionReduced();
   const isGraphChangeInProgress = useAtomValue(isGraphChangeInProgressAtom);
   const exportTheme = useAtomValue(effectiveExportThemeAtom);
-  const graphTheme = useMemo(() => ({ ...exportTheme, containerPadding, cursors }), [exportTheme, cursors]);
+  const graphTheme = useMemo(() => ({ ...exportTheme, cursors }), [exportTheme, cursors]);
   const setCanvasElement = useSetAtom(canvasElementAtom);
 
   return (

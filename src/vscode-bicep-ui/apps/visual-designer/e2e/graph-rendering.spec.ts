@@ -394,21 +394,17 @@ test.describe("Graph rendering", () => {
     await expect.poll(isModuleAbovePublicIp).toBe(true);
   });
 
-  test("lays out a node whose size changed at its new size", async ({ page }) => {
+  test("resizing a node keeps its neighbors in place", async ({ page }) => {
     await loadSampleGraph(page, "flat");
     await waitForStableNodePosition(page, "vnet");
 
-    // Becoming a collection changes a node's size without changing which nodes are shown.
+    const before = await getNodeBoxes(page, ["nsg", "pip", "subnet"]);
+    const width = () => page.locator('[data-node-id="vnet"]').evaluate((element) => element.clientWidth);
+    const initial = await width();
     await page.getByRole("button", { name: "Toggle collection" }).click();
-    for (const nodeId of FLAT_LAYOUT_ORDER) {
-      await waitForStableNodePosition(page, nodeId);
-    }
-    const afterChange = await getNodeBoxes(page, FLAT_LAYOUT_ORDER);
-
-    // Reset Layout lays out the same graph again, with every node certainly measured.
-    await page.getByTestId("control-reset-layout").click();
-
-    await expect.poll(() => nodesAreAt(page, afterChange)).toBe(true);
+    await expect.poll(width).toBeGreaterThan(initial);
+    await waitForStableNodePosition(page, "vnet");
+    expect(await nodesAreAt(page, before)).toBe(true);
   });
 
   test("renders a richer topology for the complex graph", async ({ page }) => {

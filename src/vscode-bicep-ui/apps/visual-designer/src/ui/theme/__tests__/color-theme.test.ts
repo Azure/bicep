@@ -256,7 +256,7 @@ describe("createColorTheme", () => {
     });
 
     it("keeps focus, module, and error accents visible", () => {
-      for (const accent of [theme.focusBorder, theme.node.moduleAccent, theme.error]) {
+      for (const accent of [theme.focusBorder, theme.node.moduleAccent, theme.error, theme.warning]) {
         expect(contrast(accent, theme.node.background)).toBeGreaterThanOrEqual(graphicMinimum);
       }
     });

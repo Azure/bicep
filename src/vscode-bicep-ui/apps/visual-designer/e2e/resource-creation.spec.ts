@@ -179,8 +179,11 @@ test.describe("resource creation", () => {
     await loadSampleGraph(page, "empty");
     await dragStorageAccountToCanvas(page);
     await expect(page.getByTestId("graph-node")).toHaveCount(1);
+    const status = page.getByTestId("status-bar");
+    await expect(status).toHaveAttribute("data-error-count", "1");
     await clickHistoryButton(page, "Undo");
     await expect(page.getByTestId("graph-node")).toHaveCount(0);
+    await expect(status).toHaveAttribute("data-error-count", "0");
     await page.getByRole("region", { name: "Visual designer canvas" }).press("Shift+F10");
     await page.keyboard.press("End");
     const redo = page.getByRole("menuitem", { name: "Redo: Create storageAccount" });
@@ -188,6 +191,7 @@ test.describe("resource creation", () => {
     await expect(redo).toBeEnabled();
     await page.keyboard.press("Enter");
     await expect(page.locator('[data-node-id="storageAccount"]')).toBeVisible();
+    await expect(status).toHaveAttribute("data-error-count", "1");
   });
 
   test("does not start dragging a pressed node while undoing resource creation", async ({ page }) => {
@@ -248,29 +252,6 @@ test.describe("resource creation", () => {
     await waitForStableNodePosition(page, "subnet");
     expect(await getGraphTransform(page)).toBe(camera);
     await expectNodePositions(page, survivingPositions);
-  });
-
-  test("redo cancels a pending undo exemption so unrelated removal still lays out", async ({ page }) => {
-    await openVisualDesigner(page, { skipGraphUpdateAfterUndo: "true" });
-    await loadSampleGraph(page, "flat");
-    await dragStorageAccountToCanvas(page);
-    const createdNode = page.locator('[data-node-id="storageAccount"]');
-    await expect(createdNode).toBeVisible();
-
-    await clickHistoryButton(page, "Undo");
-    await expectHistoryButtonEnabled(page, "Redo", true);
-    await expect(createdNode).toBeVisible();
-    await clickHistoryButton(page, "Redo");
-    await expectHistoryButtonEnabled(page, "Undo", true);
-
-    const beforeZoom = await getGraphTransform(page);
-    await page.getByTestId("control-zoom-in").click();
-    await expect.poll(() => getGraphTransform(page)).not.toBe(beforeZoom);
-    const zoomedCamera = await getGraphTransform(page);
-
-    await page.getByRole("button", { name: /Remove last node/ }).click();
-    await expect(createdNode).toHaveCount(0);
-    await expect.poll(() => getGraphTransform(page)).not.toBe(zoomedCamera);
   });
 
   test("keeps undo for a creation after an unrelated change to the Bicep file", async ({ page }) => {

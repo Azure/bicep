@@ -25,6 +25,9 @@ const $BaseNode = styled(motion.div)<{ $isExiting: boolean }>`
   display: flex;
   position: absolute;
   box-sizing: border-box;
+  &[data-node-kind="compound"] {
+    width: max-content;
+  }
   /* The canvas or tool decides the cursor. */
   cursor: inherit;
   transform-origin: 0 0;
@@ -42,6 +45,7 @@ export const BaseNode = forwardRef<HTMLDivElement, BaseNodeProps>(
       animate={{ opacity: isExiting || (isEntering && !isPlaced) ? 0 : 1 }}
       transition={isExiting ? NODE_EXIT_TRANSITION : NODE_ENTER_TRANSITION}
       data-testid="graph-node"
+      data-graph-frame=""
       data-node-id={id}
       data-node-kind={kind}
     >

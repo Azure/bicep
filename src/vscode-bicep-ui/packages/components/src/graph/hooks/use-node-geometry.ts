@@ -6,17 +6,11 @@ import type { RefObject } from "react";
 import type { NodeState, Size } from "../atoms";
 
 import useResizeObserver from "@react-hook/resize-observer";
-import { getBoxCenter, pointsEqual } from "@vscode-bicep-ui/math";
+import { getBoxCenter, getBoxHeight, getBoxWidth, pointsEqual } from "@vscode-bicep-ui/math";
 import { atom } from "jotai";
 import { animate } from "motion";
 import { useContext, useLayoutEffect, useRef } from "react";
-import {
-  encloseWithPadding,
-  intrinsicSizeRevisionAtom,
-  nodePaddingAtom,
-  nodePositionsAtom,
-  nodesByIdAtom,
-} from "../atoms";
+import { encloseBoxes, frameBox, intrinsicSizeRevisionAtom, nodePositionsAtom, nodesByIdAtom } from "../atoms";
 import { useGraphStore } from "../context/graph-store";
 import { NODE_MORPH_TRANSITION, NODE_MOVE_TRANSITION, ReducedMotionContext } from "../motion";
 import { cancelWrite, scheduleWrite } from "./batched-writes";
@@ -62,6 +56,8 @@ function sizesEqual(left: Size | null, right: Size): boolean {
  */
 export function useNodeGeometry(
   ref: RefObject<HTMLElement | null>,
+  regionRef: RefObject<HTMLElement | null>,
+  regionSizeRef: RefObject<Size | null>,
   node: NodeState,
   isContainer: boolean,
   isFrozen: boolean,
@@ -70,7 +66,7 @@ export function useNodeGeometry(
   const reduceMotion = useContext(ReducedMotionContext);
   const reduceMotionRef = useRef(reduceMotion);
   const isFrozenRef = useRef(isFrozen);
-  /** Whether the element is sized by the drawn box rather than by its content. */
+  /** Whether the drawn box controls sizing rather than a leaf's natural measurement. */
   const isSizedByBoxRef = useRef(isContainer);
   /** Whether the node was a container when it was last laid out, or null before then. */
   const wasContainerRef = useRef<boolean | null>(null);
@@ -95,8 +91,16 @@ export function useNodeGeometry(
 
       element.style.visibility = "visible";
       element.style.translate = `${box.min.x}px ${box.min.y}px`;
-      element.style.width = isSizedByBoxRef.current ? `${box.max.x - box.min.x}px` : "";
-      element.style.height = isSizedByBoxRef.current ? `${box.max.y - box.min.y}px` : "";
+      const region = isContainer && regionRef.current;
+      const size = regionSizeRef.current;
+      if (region && size) {
+        region.style.width = `${size.width}px`;
+        region.style.height = `${size.height}px`;
+      }
+      // Only morphing leaves and renderers without a child region need an explicit outer size.
+      const sizeFrame = !region && isSizedByBoxRef.current;
+      element.style.width = sizeFrame ? `${getBoxWidth(box)}px` : "";
+      element.style.height = sizeFrame ? `${getBoxHeight(box)}px` : "";
     };
 
     scheduleWrite(key, write);
@@ -106,7 +110,7 @@ export function useNodeGeometry(
       unsubscribe();
       cancelWrite(key);
     };
-  }, [store, ref, node]);
+  }, [store, ref, regionRef, regionSizeRef, node, isContainer]);
 
   useResizeObserver(ref as RefObject<HTMLElement>, (entry) => {
     const borderBoxSize = entry.borderBoxSize[0];
@@ -151,7 +155,7 @@ export function useNodeGeometry(
     if (isContainer) {
       isSizedByBoxRef.current = true;
 
-      const enclosingAtom = atom((get) => {
+      const regionAtom = atom((get) => {
         const nodesById = get(nodesByIdAtom);
         const childBoxes = get(node.childIdsAtom).flatMap((childId) => {
           const child = nodesById[childId];
@@ -159,14 +163,34 @@ export function useNodeGeometry(
           return box ? [box] : [];
         });
 
-        return encloseWithPadding(childBoxes, get(nodePaddingAtom));
+        return encloseBoxes(childBoxes);
       });
 
+      const initialInsets = store.get(node.insetsAtom);
       let progress = morphFrom ? 0 : 1;
       const draw = () => {
-        const enclosing = store.get(enclosingAtom);
-        if (enclosing) {
-          store.set(node.boxAtom, morphFrom && progress < 1 ? lerpBox(morphFrom, enclosing, progress) : enclosing);
+        const region = store.get(regionAtom);
+        if (!region) return;
+        const enclosing = frameBox(region, store.get(node.insetsAtom));
+        const width = getBoxWidth(region);
+        const height = getBoxHeight(region);
+        if (morphFrom && progress < 1) {
+          regionSizeRef.current = {
+            width: lerp(
+              Math.max(0, getBoxWidth(morphFrom) - initialInsets.left - initialInsets.right),
+              width,
+              progress,
+            ),
+            height: lerp(
+              Math.max(0, getBoxHeight(morphFrom) - initialInsets.top - initialInsets.bottom),
+              height,
+              progress,
+            ),
+          };
+          store.set(node.boxAtom, lerpBox(morphFrom, enclosing, progress));
+        } else {
+          regionSizeRef.current = { width, height };
+          store.set(node.boxAtom, enclosing);
         }
       };
       const morph = morphFrom
@@ -184,10 +208,12 @@ export function useNodeGeometry(
         : null;
 
       draw();
-      const unsubscribe = store.sub(enclosingAtom, draw);
+      const unsubscribeRegion = store.sub(regionAtom, draw);
+      const unsubscribeInsets = store.sub(node.insetsAtom, draw);
 
       return () => {
-        unsubscribe();
+        unsubscribeRegion();
+        unsubscribeInsets();
         morph?.stop();
       };
     }
@@ -307,5 +333,5 @@ export function useNodeGeometry(
       unsubscribe();
       controls?.stop();
     };
-  }, [store, ref, node, isContainer, isFrozen]);
+  }, [store, ref, regionSizeRef, node, isContainer, isFrozen]);
 }

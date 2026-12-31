@@ -15,12 +15,13 @@ import { graphDataAtom, sourceGraphRevisionAtom } from "../atoms";
 
 function toBicepLayoutGraph({ nodes, edges }: MeasuredGraph<BicepNodeData>): BicepLayoutGraph {
   return {
-    nodes: nodes.map(({ id, data, parentId, width, height }) => ({
+    nodes: nodes.map(({ id, data, parentId, width, height, insets }) => ({
       id,
       kind: data.nodeKind,
       parentId,
       width,
       height,
+      insets,
     })),
     edges,
   };

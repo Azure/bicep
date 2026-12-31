@@ -5,7 +5,13 @@ import type { GraphEdge, GraphNode } from "../api";
 import type { ClientGraph } from "../graph-model";
 
 import { describe, expect, it } from "vitest";
-import { clientGraphsRenderEqually, EMPTY_CLIENT_GRAPH, getModulesWithNewChildren, indexGraph } from "../graph-model";
+import {
+  clientGraphsRenderEqually,
+  EMPTY_CLIENT_GRAPH,
+  findRenames,
+  getModulesWithNewChildren,
+  indexGraph,
+} from "../graph-model";
 
 function node(overrides: Partial<GraphNode> = {}): GraphNode {
   return {
@@ -16,7 +22,8 @@ function node(overrides: Partial<GraphNode> = {}): GraphNode {
     symbolName: "n",
     isCollection: false,
     hasChildren: false,
-    hasError: false,
+    errorCount: 0,
+    warningCount: 0,
     sourceStatus: null,
     sourceError: null,
     isRemote: false,
@@ -33,6 +40,44 @@ describe("indexGraph", () => {
 
     expect([...graph.nodes.keys()]).toEqual(["a", "b"]);
     expect(graph.edges.get("a->b")).toEqual({ id: "a->b", sourceId: "a", targetId: "b" });
+  });
+});
+
+describe("findRenames", () => {
+  const resource = (id: string, parentId: string | null = null) =>
+    node({ id, parentId, symbolName: id.split("::").at(-1) });
+  const graph = (...nodes: GraphNode[]) => indexGraph({ nodes, edges: [] });
+
+  it("matches renamed containers before their children, retaining same-name siblings first", () => {
+    const tree = (name: string, child: string) =>
+      graph(
+        resource(`${name}::${child}`, name),
+        resource(`${name}::same`, name),
+        node({ id: name, symbolName: name, kind: "module", type: "<module>", hasChildren: true }),
+      );
+    expect(findRenames(tree("old", "a"), tree("new", "b"), new Map())).toEqual(
+      new Map([
+        ["old", "new"],
+        ["old::same", "new::same"],
+        ["old::a", "new::b"],
+      ]),
+    );
+  });
+
+  const one = graph(resource("a"));
+  const many = graph(resource("b"), resource("c"));
+  const scoped = (id: string, parent: string) => graph(resource("left"), resource("right"), resource(id, parent));
+  it.each([
+    ["multiple additions", one, many],
+    ["multiple removals", many, one],
+    ["a type change", one, graph(node({ id: "b", type: "Other" }))],
+    ["different parents", scoped("a", "left"), scoped("b", "right")],
+  ] as const)("does not infer a rename for %s", (_reason, before, after) => {
+    expect(findRenames(before, after, new Map()).size).toBe(0);
+  });
+
+  it("excludes pending creations from rename candidates", () => {
+    expect(findRenames(one, graph(resource("b")), new Map([["b", {}]])).size).toBe(0);
   });
 });
 
@@ -58,17 +103,18 @@ describe("getModulesWithNewChildren", () => {
       edges: [],
     });
 
-    expect(getModulesWithNewChildren(previous, next)).toEqual(["remote", "explained"]);
+    expect(getModulesWithNewChildren(previous, next, new Map())).toEqual(["remote", "explained"]);
   });
 
   it("ignores modules that are new, or still have nothing to show", () => {
     const next = indexGraph({ nodes: withChildren(remote), edges: [] });
 
-    expect(getModulesWithNewChildren(EMPTY_CLIENT_GRAPH, next)).toEqual([]);
+    expect(getModulesWithNewChildren(EMPTY_CLIENT_GRAPH, next, new Map())).toEqual([]);
     expect(
       getModulesWithNewChildren(
         indexGraph({ nodes: [remote], edges: [] }),
         indexGraph({ nodes: [explained], edges: [] }),
+        new Map(),
       ),
     ).toEqual([]);
   });
@@ -102,7 +148,8 @@ describe("clientGraphsRenderEqually", () => {
     ["symbolName", { symbolName: "other" }],
     ["isCollection", { isCollection: true }],
     ["hasChildren", { hasChildren: true }],
-    ["hasError", { hasError: true }],
+    ["errorCount", { errorCount: 2 }],
+    ["warningCount", { warningCount: 1 }],
     ["sourceStatus", { sourceStatus: "unrestored" }],
     ["sourceError", { sourceError: "Failed." }],
   ])("reports a change when %s differs", (_field, overrides) => {

@@ -25,7 +25,14 @@ export interface GraphData<T> {
 }
 
 export type GraphPositions = ReadonlyMap<string, Readonly<Point>>;
-export type MeasuredNode<T> = GraphNode<T> & { parentId: string | null; width: number; height: number };
+export type ContainerInsets = Readonly<{ top: number; right: number; bottom: number; left: number }>;
+export type MeasuredNode<T> = GraphNode<T> & {
+  parentId: string | null;
+  width: number;
+  height: number;
+  /** Space between the container's outer box and its child region, in graph coordinates. */
+  insets?: ContainerInsets;
+};
 export interface MeasuredGraph<T> {
   nodes: MeasuredNode<T>[];
   edges: GraphEdge[];
@@ -53,6 +60,17 @@ export type NodeRenderProps<T> = {
   selected: boolean;
   /** True when the node is drawn as a frame around its children. */
   isContainer: boolean;
+  /**
+   * A placeholder sized to the bounds of the child nodes, not the nodes themselves.
+   * Render it once in normal flow and let the frame size itself around it, e.g.
+   * a column with a header, `{children}`, and a footer.
+   *
+   * Graph measures the surrounding insets before the children are placed. Keep
+   * those insets independent of the placeholder size. Don't stretch, constrain
+   * or transform the region. Use inline-size containment on wide labels so the
+   * child region determines the frame width.
+   */
+  children?: ReactNode;
 };
 
 export interface GraphTheme {
@@ -61,7 +79,6 @@ export interface GraphTheme {
   marquee: { border: string; background: string };
   grabCursor: { background: string; blur: number };
   cursors?: { arrow: string; hand: string; grabbing: string };
-  containerPadding?: Partial<{ top: number; right: number; bottom: number; left: number }>;
 }
 
 export interface GraphHandle {
@@ -74,6 +91,7 @@ export interface GraphHandle {
   zoomOut(factor?: number): void;
   resetLayout(): Promise<ResetOutcome>;
   restorePositions(positions: GraphPositions): void;
+  /** Established centers only, excluding temporary starting points for nodes awaiting layout. */
   getPositions(): GraphPositions;
   getBounds(): Box | null;
   /** Convert a browser client point, accounting for the viewport's offset in the page. */

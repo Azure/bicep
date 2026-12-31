@@ -15,6 +15,7 @@ import {
   recordLayoutChange,
   recordStep,
   recordUntrackedAction,
+  renameVisualSteps,
 } from "../undo-history";
 
 function positions(entries: Record<string, [number, number]>) {
@@ -54,6 +55,24 @@ function recordDrag(history: UndoHistory, before: ReturnType<typeof positions>, 
 }
 
 describe("undo history", () => {
+  it("remaps collapse and drag history on both stacks without retargeting a source edit", () => {
+    const creation = resourceCreation("old");
+    const history = recordStep(recordStep(EMPTY_UNDO_HISTORY, creation), {
+      kind: "moduleCollapse",
+      moduleId: "old",
+      collapsed: true,
+    });
+    const moved = recordDrag(history, positions({ old: [0, 1] }), positions({ old: [2, 3] }));
+    const updated = renameVisualSteps(undoNext(moved), new Map([["old", "new"]]));
+    expect(updated.undoStack[0]).toBe(creation);
+    expect(updated.undoStack[1]).toMatchObject({ moduleId: "new" });
+    expect(updated.redoStack[0]).toMatchObject({
+      nodeId: "new",
+      before: positions({ new: [0, 1] }),
+      after: positions({ new: [2, 3] }),
+    });
+  });
+
   it("distinguishes a container drag from a reset with identical position changes", () => {
     const before = positions({ child: [0, 0] });
     const after = positions({ child: [1, 1] });
@@ -117,8 +136,8 @@ describe("undo history", () => {
   });
 
   it("refuses to complete a step that is not next on its stack", () => {
-    const history = recordStep(recordStep(EMPTY_UNDO_HISTORY, resourceCreation("a")), resourceCreation("b"));
-    const [olderStep] = history.undoStack;
+    const olderStep = resourceCreation("a");
+    const history = recordStep(recordStep(EMPTY_UNDO_HISTORY, olderStep), resourceCreation("b"));
 
     expect(() => completeUndo(history, olderStep)).toThrow(/changed while undoing/);
     expect(() => completeRedo(history, olderStep)).toThrow(/changed while redoing/);
@@ -207,8 +226,8 @@ describe("undo history", () => {
   });
 
   it("drops a single step from whichever stack holds it", () => {
-    const history = undoNext(recordStep(recordStep(EMPTY_UNDO_HISTORY, resourceCreation("a")), resourceCreation("b")));
-    const [redoStep] = history.redoStack;
+    const redoStep = resourceCreation("b");
+    const history = undoNext(recordStep(recordStep(EMPTY_UNDO_HISTORY, resourceCreation("a")), redoStep));
 
     expect(dropStep(history, redoStep)).toEqual({ undoStack: [resourceCreation("a")], redoStack: [] });
   });

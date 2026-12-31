@@ -18,10 +18,10 @@ function previewMock(): Plugin {
 <script>
   var graph = {
     nodes: [
-      { id: "vnet", kind: "resource", parentId: null, type: "Microsoft.Network/virtualNetworks", symbolName: "vnet", isCollection: false, hasChildren: false, hasError: false },
-      { id: "subnet", kind: "resource", parentId: null, type: "Microsoft.Network/virtualNetworks/subnets", symbolName: "subnet", isCollection: false, hasChildren: false, hasError: false },
-      { id: "nsg", kind: "resource", parentId: null, type: "Microsoft.Network/networkSecurityGroups", symbolName: "nsg", isCollection: false, hasChildren: false, hasError: false },
-      { id: "pip", kind: "resource", parentId: null, type: "Microsoft.Network/publicIPAddresses", symbolName: "pip", isCollection: true, hasChildren: false, hasError: false },
+      { id: "vnet", kind: "resource", parentId: null, type: "Microsoft.Network/virtualNetworks", symbolName: "vnet", isCollection: false, hasChildren: false, errorCount: 0, warningCount: 0 },
+      { id: "subnet", kind: "resource", parentId: null, type: "Microsoft.Network/virtualNetworks/subnets", symbolName: "subnet", isCollection: false, hasChildren: false, errorCount: 0, warningCount: 0 },
+      { id: "nsg", kind: "resource", parentId: null, type: "Microsoft.Network/networkSecurityGroups", symbolName: "nsg", isCollection: false, hasChildren: false, errorCount: 0, warningCount: 0 },
+      { id: "pip", kind: "resource", parentId: null, type: "Microsoft.Network/publicIPAddresses", symbolName: "pip", isCollection: true, hasChildren: false, errorCount: 0, warningCount: 0 },
     ],
     edges: [
       { id: "subnet->vnet", sourceId: "subnet", targetId: "vnet" },

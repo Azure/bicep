@@ -63,7 +63,7 @@ public class VisualGraphRemoteModuleTests
             node.Kind == GraphNodeKind.Resource &&
             node.ParentId == "storage" &&
             node.Type == "Microsoft.Network/networkSecurityGroups" &&
-            !node.HasError);
+            node.ErrorCount == 0 && node.WarningCount == 0);
         nodes["storage::copies"].IsCollection.Should().BeTrue();
         nodes["storage::inner"].Should().Match<GraphNode>(node => node.Kind == GraphNodeKind.Module && node.HasChildren && node.IsCollection);
         // A local module in the published source is a file of that source, not a module from somewhere else.

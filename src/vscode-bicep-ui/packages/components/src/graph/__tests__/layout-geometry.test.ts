@@ -86,14 +86,19 @@ describe("keepFocusedNodeInPlace", () => {
 it("centers the outer frame including asymmetric padding around nested children", () => {
   const node = (id: string, parentId: string | null) => ({ id, parentId, width: 20, height: 10, data: id });
   const graph = {
-    nodes: [node("outer", null), node("a", "outer"), node("inner", "outer"), node("b", "inner")],
+    nodes: [
+      { ...node("outer", null), insets: { top: 50, bottom: 40, left: 40, right: 40 } },
+      node("a", "outer"),
+      { ...node("inner", "outer"), insets: { top: 50, bottom: 66, left: 40, right: 40 } },
+      node("b", "inner"),
+    ],
     edges: [],
   };
   const positions = new Map([
     ["a", { x: 0, y: 0 }],
     ["b", { x: 100, y: 100 }],
   ]);
-  const result = anchorLayout(graph, positions, { x: 0, y: 0 }, { top: 50, bottom: 40, left: 40, right: 40 });
-  expect(result.positions.get("a")).toEqual({ x: -70, y: -65 });
-  expect(result.positions.get("b")).toEqual({ x: 30, y: 35 });
+  const result = anchorLayout(graph, positions, { x: 0, y: 0 });
+  expect(result.positions.get("a")).toEqual({ x: -70, y: -78 });
+  expect(result.positions.get("b")).toEqual({ x: 30, y: 22 });
 });

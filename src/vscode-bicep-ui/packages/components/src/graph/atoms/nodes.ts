@@ -3,10 +3,19 @@
 
 import type { Box } from "@vscode-bicep-ui/math";
 import type { Atom, PrimitiveAtom } from "jotai";
+import type { ContainerInsets } from "../types";
 
 import { atom } from "jotai";
 import { nodePositionsAtom } from "./positions";
-import { nodePaddingAtom } from "./presentation";
+
+/** Retain the original spacing for renderers that do not provide a child region. */
+export const defaultInsets: ContainerInsets = { top: 40, right: 40, bottom: 40, left: 40 };
+
+export function sameInsets(a: ContainerInsets | undefined, b: ContainerInsets | undefined): boolean {
+  return (
+    a === b || (!!a && !!b && a.top === b.top && a.right === b.right && a.bottom === b.bottom && a.left === b.left)
+  );
+}
 
 export interface Size {
   width: number;
@@ -26,6 +35,7 @@ export interface NodeState {
   readonly dataAtom: PrimitiveAtom<{ value: unknown }>;
   /** The size of the node's content, measured once it renders. Containers are sized by their children. */
   readonly sizeAtom: PrimitiveAtom<Size | null>;
+  readonly insetsAtom: PrimitiveAtom<ContainerInsets>;
   /**
    * Whether the node has a position: its own, or for a container, one of its children's. A node that is not placed
    * renders hidden, so it is still measured, and a container is drawn as a leaf until one of its children is placed.
@@ -46,24 +56,28 @@ export type NodeKind = "atomic" | "compound";
 const emptyNodes: Readonly<Record<string, NodeState>> = Object.create(null);
 export const nodesByIdAtom = atom(emptyNodes);
 
-/** The smallest box enclosing `boxes`, grown by the container padding. Null when there are none. */
-export function encloseWithPadding(
-  boxes: readonly Box[],
-  padding: { top: number; right: number; bottom: number; left: number },
-): Box | null {
+/** The child region is independent of the frame that surrounds it. */
+export function encloseBoxes(boxes: readonly Box[]): Box | null {
   if (boxes.length === 0) {
     return null;
   }
 
   return {
     min: {
-      x: Math.min(...boxes.map((box) => box.min.x)) - padding.left,
-      y: Math.min(...boxes.map((box) => box.min.y)) - padding.top,
+      x: Math.min(...boxes.map((box) => box.min.x)),
+      y: Math.min(...boxes.map((box) => box.min.y)),
     },
     max: {
-      x: Math.max(...boxes.map((box) => box.max.x)) + padding.right,
-      y: Math.max(...boxes.map((box) => box.max.y)) + padding.bottom,
+      x: Math.max(...boxes.map((box) => box.max.x)),
+      y: Math.max(...boxes.map((box) => box.max.y)),
     },
+  };
+}
+
+export function frameBox(region: Box, insets: ContainerInsets): Box {
+  return {
+    min: { x: region.min.x - insets.left, y: region.min.y - insets.top },
+    max: { x: region.max.x + insets.right, y: region.max.y + insets.bottom },
   };
 }
 
@@ -75,6 +89,7 @@ export function createNodeState(
 ): NodeState {
   const childIdsAtom = atom(childIds);
   const sizeAtom = atom<Size | null>(null);
+  const insetsAtom = atom(defaultInsets);
   const centerAtom = atom((get) => get(nodePositionsAtom).centers.get(id));
   const isPlacedAtom: Atom<boolean> = atom((get) => {
     const ids = get(childIdsAtom);
@@ -100,9 +115,9 @@ export function createNodeState(
         return box ? [box] : [];
       });
 
-      const enclosing = encloseWithPadding(childBoxes, get(nodePaddingAtom));
-      if (enclosing) {
-        return enclosing;
+      const region = encloseBoxes(childBoxes);
+      if (region) {
+        return frameBox(region, get(insetsAtom));
       }
     }
 
@@ -126,6 +141,7 @@ export function createNodeState(
     // Node data can itself be a function, which Jotai would interpret as a read or an updater.
     dataAtom: atom({ value: data }),
     sizeAtom,
+    insetsAtom,
     isPlacedAtom,
     targetBoxAtom,
     boxAtom: atom<Box | null>(null),

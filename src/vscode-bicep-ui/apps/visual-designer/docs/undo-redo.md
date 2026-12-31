@@ -95,10 +95,8 @@ current document; if that fails, the step leaves the history and the failure is 
    The webview then advances its history cursor and reconciles the graph.
    Undo discards any still-pending preview and placement even if the graph update failed.
    Redo correlates the returned node with the original graph position and restores a pending
-   preview only if the canonical node has not mounted. Undo of an independent top-level resource
-   does not lay out or auto-fit its survivors. This exemption survives a delayed graph update
-   until the matching removal is observed or redo cancels it; edges and structural changes still
-   request layout.
+   preview only if the canonical node has not mounted. Removing a resource does not lay out or
+   auto-fit surviving nodes. Inferred renames update layout and collapse steps, never source steps.
 
 The extension stores each creation's node ID and inserted text, not offsets, hashes, or document
 copies, so unrelated edits and designer replays never need to be reconciled with it.

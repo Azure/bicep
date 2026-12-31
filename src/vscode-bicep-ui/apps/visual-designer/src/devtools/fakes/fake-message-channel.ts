@@ -43,7 +43,7 @@ import {
 import { getResourceTypeVersions, listResourceTypes } from "@/features/palette";
 import { showProblems } from "@/features/status";
 import { getGraphRevision, layoutGraph, toGraph } from "./fake-graph";
-import { MODULE_GRAPH } from "./sample-graphs";
+import { addSampleNode, MODULE_GRAPH, removeSampleNodes } from "./sample-graphs";
 import { getCatalogDelayMs, getSampleApiVersions, getSampleResourceTypes } from "./sample-resource-types";
 
 const FAKE_FILE_PATH = "file:///main.bicep";
@@ -194,12 +194,9 @@ export class FakeMessageChannel implements WebviewMessageChannelApi {
             type: request.resourceType.fullyQualifiedType,
             isCollection: false,
             hasChildren: false,
-            hasError: true,
+            errorCount: 1,
           };
-          this.pushGraph({
-            ...current,
-            nodes: [...current.nodes, node],
-          });
+          this.pushGraph(addSampleNode(current, node));
           this.createdResources.set(request.operationId, { node, isInSource: true });
 
           resolve({
@@ -221,12 +218,9 @@ export class FakeMessageChannel implements WebviewMessageChannelApi {
         return Promise.reject({ code: "replayUnavailable", message: "The graph changed outside the designer." });
       }
 
-      this.pushGraph({
-        ...current,
-        nodes: isUndo
-          ? current.nodes.filter((node) => node.id !== creation.node.id)
-          : [...current.nodes, creation.node],
-      });
+      this.pushGraph(
+        isUndo ? removeSampleNodes(current, new Set([creation.node.id])) : addSampleNode(current, creation.node),
+      );
       creation.isInSource = !isUndo;
       this.isWithholdingUndoneRemoval =
         isUndo && new URLSearchParams(window.location.search).get("skipGraphUpdateAfterUndo") === "true";

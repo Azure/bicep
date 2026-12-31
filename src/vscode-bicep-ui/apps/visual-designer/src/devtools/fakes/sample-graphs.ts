@@ -20,7 +20,8 @@ export interface SampleGraphNode {
   type: string;
   isCollection: boolean;
   hasChildren: boolean;
-  hasError: boolean;
+  errorCount?: number;
+  warningCount?: number;
   /** The container, when it is not the module the id names, as for a resource inside its parent resource. */
   parentId?: string | null;
   /** Where the fake layout puts the node's top-left corner, instead of stacking it. */
@@ -52,35 +53,30 @@ export const MODULE_GRAPH: SampleGraph = {
       type: "<module>",
       isCollection: false,
       hasChildren: true,
-      hasError: false,
     },
     {
       id: "myModule::vmResource",
       type: "Microsoft.Compute/virtualMachines",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
     {
       id: "myModule::storageAccount",
       type: "Microsoft.Storage/storageAccounts",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
     {
       id: "networkInterface",
       type: "Microsoft.Network/networkInterfaces",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
     {
       id: "publicIp",
       type: "Microsoft.Network/publicIPAddresses",
       isCollection: true,
       hasChildren: false,
-      hasError: false,
     },
   ],
   edges: [
@@ -101,28 +97,24 @@ const FLAT_GRAPH: SampleGraph = {
       type: "Microsoft.Network/virtualNetworks",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
     {
       id: "subnet",
       type: "Microsoft.Network/virtualNetworks/subnets",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
     {
       id: "nsg",
       type: "Microsoft.Network/networkSecurityGroups",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
     {
       id: "pip",
       type: "Microsoft.Network/publicIPAddresses",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
   ],
   edges: [
@@ -141,28 +133,29 @@ const ERROR_GRAPH: SampleGraph = {
       type: "Microsoft.Storage/storageAccounts",
       isCollection: false,
       hasChildren: false,
-      hasError: true,
+      errorCount: 1,
     },
     {
       id: "webApps",
       type: "Microsoft.Web/sites",
       isCollection: true,
       hasChildren: false,
-      hasError: false,
+      warningCount: 1,
     },
     {
       id: "badModule",
       type: "<module>",
       isCollection: false,
       hasChildren: true,
-      hasError: true,
+      errorCount: 1,
+      warningCount: 2,
     },
     {
       id: "badModule::db",
       type: "Microsoft.Sql/servers",
       isCollection: false,
       hasChildren: false,
-      hasError: true,
+      errorCount: 1,
     },
   ],
   edges: [{ sourceId: "webApps", targetId: "brokenStorage" }],
@@ -181,14 +174,12 @@ const COMPLEX_GRAPH: SampleGraph = {
       type: "Microsoft.Resources/resourceGroups",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
     {
       id: "vwanrg",
       type: "Microsoft.Resources/resourceGroups",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
 
     // ── vnet module (scope: hubrg) ───────────────────────────────────────
@@ -197,28 +188,24 @@ const COMPLEX_GRAPH: SampleGraph = {
       type: "<module>",
       isCollection: false,
       hasChildren: true,
-      hasError: false,
     },
     {
       id: "vnet::servernsg",
       type: "Microsoft.Network/networkSecurityGroups",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
     {
       id: "vnet::bastionnsg",
       type: "Microsoft.Network/networkSecurityGroups",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
     {
       id: "vnet::vnet",
       type: "Microsoft.Network/virtualNetworks",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
 
     // ── vpngw module (scope: hubrg, depends on: vnet) ────────────────────
@@ -227,21 +214,18 @@ const COMPLEX_GRAPH: SampleGraph = {
       type: "<module>",
       isCollection: false,
       hasChildren: true,
-      hasError: false,
     },
     {
       id: "vpngw::vpngwpip",
       type: "Microsoft.Network/publicIPAddresses",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
     {
       id: "vpngw::vpngw",
       type: "Microsoft.Network/virtualNetworkGateways",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
 
     // ── fwpolicy module (scope: hubrg) ───────────────────────────────────
@@ -250,21 +234,18 @@ const COMPLEX_GRAPH: SampleGraph = {
       type: "<module>",
       isCollection: false,
       hasChildren: true,
-      hasError: false,
     },
     {
       id: "fwpolicy::policy",
       type: "Microsoft.Network/firewallPolicies",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
     {
       id: "fwpolicy::platformrcgroup",
       type: "Microsoft.Network/firewallPolicies/ruleCollectionGroups",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
 
     // ── fwpip module (scope: hubrg) ──────────────────────────────────────
@@ -273,21 +254,18 @@ const COMPLEX_GRAPH: SampleGraph = {
       type: "<module>",
       isCollection: false,
       hasChildren: true,
-      hasError: false,
     },
     {
       id: "fwpip::fwipprefix",
       type: "Microsoft.Network/publicIPPrefixes",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
     {
       id: "fwpip::fwip",
       type: "Microsoft.Network/publicIPAddresses",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
 
     // ── fw module (scope: hubrg, depends on: fwpolicy, fwpip, vnet) ──────
@@ -296,14 +274,12 @@ const COMPLEX_GRAPH: SampleGraph = {
       type: "<module>",
       isCollection: false,
       hasChildren: true,
-      hasError: false,
     },
     {
       id: "fw::firewall",
       type: "Microsoft.Network/azureFirewalls",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
 
     // ── vwan module (scope: vwanrg) ──────────────────────────────────────
@@ -312,14 +288,12 @@ const COMPLEX_GRAPH: SampleGraph = {
       type: "<module>",
       isCollection: false,
       hasChildren: true,
-      hasError: false,
     },
     {
       id: "vwan::wan",
       type: "Microsoft.Network/virtualWans",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
 
     // ── vhub module (scope: vwanrg, depends on: vwan) ────────────────────
@@ -328,14 +302,12 @@ const COMPLEX_GRAPH: SampleGraph = {
       type: "<module>",
       isCollection: false,
       hasChildren: true,
-      hasError: false,
     },
     {
       id: "vhub::hub",
       type: "Microsoft.Network/virtualHubs",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
 
     // ── vhubfwpolicy module (scope: vwanrg) ──────────────────────────────
@@ -344,21 +316,18 @@ const COMPLEX_GRAPH: SampleGraph = {
       type: "<module>",
       isCollection: false,
       hasChildren: true,
-      hasError: false,
     },
     {
       id: "vhubfwpolicy::policy",
       type: "Microsoft.Network/firewallPolicies",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
     {
       id: "vhubfwpolicy::platformrcgroup",
       type: "Microsoft.Network/firewallPolicies/ruleCollectionGroups",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
 
     // ── vhubfw module (scope: vwanrg, depends on: vhub, vhubfwpolicy) ────
@@ -367,14 +336,12 @@ const COMPLEX_GRAPH: SampleGraph = {
       type: "<module>",
       isCollection: false,
       hasChildren: true,
-      hasError: false,
     },
     {
       id: "vhubfw::firewall",
       type: "Microsoft.Network/azureFirewalls",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
 
     // ── vhubvpngw module (scope: vwanrg, depends on: vhub) ──────────────
@@ -383,14 +350,12 @@ const COMPLEX_GRAPH: SampleGraph = {
       type: "<module>",
       isCollection: false,
       hasChildren: true,
-      hasError: false,
     },
     {
       id: "vhubvpngw::hubvpngw",
       type: "Microsoft.Network/vpnGateways",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
 
     // ── vwanvpnsite module (scope: vwanrg, depends on: vnet, vpngw, vwan)
@@ -399,14 +364,12 @@ const COMPLEX_GRAPH: SampleGraph = {
       type: "<module>",
       isCollection: false,
       hasChildren: true,
-      hasError: false,
     },
     {
       id: "vwanvpnsite::vpnsite",
       type: "Microsoft.Network/vpnSites",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
 
     // ── vhubs2s module (scope: vwanrg, depends on: vhubvpngw, vwanvpnsite)
@@ -415,14 +378,12 @@ const COMPLEX_GRAPH: SampleGraph = {
       type: "<module>",
       isCollection: false,
       hasChildren: true,
-      hasError: false,
     },
     {
       id: "vhubs2s::hubvpnconnection",
       type: "Microsoft.Network/vpnGateways/vpnConnections",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
 
     // ── vnets2s module (scope: hubrg, depends on: vhub, vhubvpngw, vpngw)
@@ -431,21 +392,18 @@ const COMPLEX_GRAPH: SampleGraph = {
       type: "<module>",
       isCollection: false,
       hasChildren: true,
-      hasError: false,
     },
     {
       id: "vnets2s::localnetworkgw",
       type: "Microsoft.Network/localNetworkGateways",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
     {
       id: "vnets2s::s2sconnection",
       type: "Microsoft.Network/connections",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
   ],
   edges: [
@@ -500,28 +458,25 @@ const COMPLEX_GRAPH: SampleGraph = {
  */
 const REMOTE_MODULE_GRAPH: SampleGraph = {
   nodes: [
-    { id: "storage", type: "<module>", isCollection: false, hasChildren: true, hasError: false, isRemote: true },
+    { id: "storage", type: "<module>", isCollection: false, hasChildren: true, isRemote: true },
     {
       id: "storage::account",
       type: "Microsoft.Storage/storageAccounts",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
     },
-    { id: "storage::blobs", type: "<module>", isCollection: false, hasChildren: true, hasError: false },
+    { id: "storage::blobs", type: "<module>", isCollection: false, hasChildren: true },
     {
       id: "storage::blobs::container",
       type: "Microsoft.Storage/storageAccounts/blobServices/containers",
       isCollection: true,
       hasChildren: false,
-      hasError: false,
     },
     {
       id: "network",
       type: "<module>",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
       sourceStatus: "unavailable",
       isRemote: true,
     },
@@ -530,7 +485,6 @@ const REMOTE_MODULE_GRAPH: SampleGraph = {
       type: "<module>",
       isCollection: false,
       hasChildren: false,
-      hasError: false,
       sourceStatus: "unrestored",
       isRemote: true,
       restoredSubgraph: {
@@ -540,23 +494,20 @@ const REMOTE_MODULE_GRAPH: SampleGraph = {
             type: "Microsoft.OperationalInsights/workspaces",
             isCollection: false,
             hasChildren: false,
-            hasError: false,
           },
           {
             id: "monitoring::alerts",
             type: "Microsoft.Insights/metricAlerts",
             isCollection: true,
             hasChildren: false,
-            hasError: false,
           },
           // A local module in the published source, so a container arrives with the restore too.
-          { id: "monitoring::diagnostics", type: "<module>", isCollection: false, hasChildren: true, hasError: false },
+          { id: "monitoring::diagnostics", type: "<module>", isCollection: false, hasChildren: true },
           {
             id: "monitoring::diagnostics::settings",
             type: "Microsoft.Insights/diagnosticSettings",
             isCollection: false,
             hasChildren: false,
-            hasError: false,
           },
         ],
         edges: [
@@ -575,7 +526,7 @@ const REMOTE_MODULE_GRAPH: SampleGraph = {
 
 /** A sample node with defaults for the fields most samples leave unset. */
 function sampleNode(id: string, type: string, extra: Partial<SampleGraphNode> = {}): SampleGraphNode {
-  return { id, type, isCollection: false, hasChildren: false, hasError: false, ...extra };
+  return { id, type, isCollection: false, hasChildren: false, ...extra };
 }
 
 /** Child resources inside their parent resource, with dependencies that cross the parent's frame. */
@@ -593,7 +544,7 @@ const RESOURCE_CONTAINER_GRAPH: SampleGraph = {
     sampleNode("nsg", "Microsoft.Network/networkSecurityGroups", { position: { x: 680, y: 0 } }),
     sampleNode("nic", "Microsoft.Network/networkInterfaces", { position: { x: 0, y: 230 } }),
     sampleNode("vm", "Microsoft.Compute/virtualMachines", { position: { x: 300, y: 230 } }),
-    sampleNode("monitoring", "<module>", { hasChildren: true }),
+    sampleNode("monitoring", "<module>", { hasChildren: true, position: { x: 680, y: 230 } }),
     sampleNode("monitoring::workspace", "Microsoft.OperationalInsights/workspaces", { position: { x: 680, y: 230 } }),
   ],
   edges: [
@@ -635,7 +586,8 @@ const NESTED_RESOURCE_CONTAINER_GRAPH: SampleGraph = {
     sampleNode("blobService", "Microsoft.Storage/storageAccounts/blobServices", {
       parentId: "storage",
       hasChildren: true,
-      hasError: true,
+      errorCount: 1,
+      warningCount: 1,
     }),
     sampleNode("logs", "Microsoft.Storage/storageAccounts/blobServices/containers", {
       parentId: "blobService",
@@ -674,6 +626,10 @@ function getScope(id: string): string {
   return idx === -1 ? "" : id.slice(0, idx);
 }
 
+export function sampleParentId(node: SampleGraphNode): string | null {
+  return node.parentId !== undefined ? node.parentId : getScope(node.id) || null;
+}
+
 export interface GraphMutation {
   /** Where the dev panel lists the mutation. */
   group: "Nodes" | "Modules" | "Edges";
@@ -685,6 +641,25 @@ export interface GraphMutation {
   icon: string;
   description: string;
   apply: (graph: SampleGraph) => SampleGraph;
+}
+
+export function addSampleNode(graph: SampleGraph, node: SampleGraphNode): SampleGraph {
+  return { ...graph, nodes: [...graph.nodes, node], errorCount: graph.errorCount + (node.errorCount ?? 0) };
+}
+
+export function removeSampleNodes(graph: SampleGraph, ids: ReadonlySet<string>): SampleGraph {
+  let errorCount = graph.errorCount;
+  const nodes = graph.nodes.filter((node) => {
+    if (!ids.has(node.id)) return true;
+    errorCount -= node.errorCount ?? 0;
+    return false;
+  });
+  const parents = new Set(nodes.map(sampleParentId));
+  return {
+    nodes: nodes.map((node) => (node.hasChildren && !parents.has(node.id) ? { ...node, hasChildren: false } : node)),
+    edges: graph.edges.filter((edge) => !ids.has(edge.sourceId) && !ids.has(edge.targetId)),
+    errorCount,
+  };
 }
 
 /** All available mutations for testing incremental updates. */
@@ -709,7 +684,6 @@ export const GRAPH_MUTATIONS: GraphMutation[] = [
             type: "Microsoft.Web/sites",
             isCollection: false,
             hasChildren: false,
-            hasError: false,
           },
         ],
         edges: firstTopLevel ? [...graph.edges, { sourceId: newId, targetId: firstTopLevel.id }] : graph.edges,
@@ -735,14 +709,12 @@ export const GRAPH_MUTATIONS: GraphMutation[] = [
             type: "<module>",
             isCollection: false,
             hasChildren: true,
-            hasError: false,
           },
           {
             id: childId,
             type: "Microsoft.Storage/storageAccounts",
             isCollection: false,
             hasChildren: false,
-            hasError: false,
           },
         ],
       };
@@ -757,12 +729,7 @@ export const GRAPH_MUTATIONS: GraphMutation[] = [
     apply: (graph) => {
       const atomicNodes = graph.nodes.filter((n) => !n.hasChildren);
       const target = atomicNodes[atomicNodes.length - 1];
-      if (!target) return graph;
-      return {
-        ...graph,
-        nodes: graph.nodes.filter((n) => n.id !== target.id),
-        edges: graph.edges.filter((e) => e.sourceId !== target.id && e.targetId !== target.id),
-      };
+      return target ? removeSampleNodes(graph, new Set([target.id])) : graph;
     },
   },
   {
@@ -773,12 +740,7 @@ export const GRAPH_MUTATIONS: GraphMutation[] = [
     description: "Remove the first atomic node and any edges referencing it",
     apply: (graph) => {
       const target = graph.nodes.find((n) => !n.hasChildren);
-      if (!target) return graph;
-      return {
-        ...graph,
-        nodes: graph.nodes.filter((n) => n.id !== target.id),
-        edges: graph.edges.filter((e) => e.sourceId !== target.id && e.targetId !== target.id),
-      };
+      return target ? removeSampleNodes(graph, new Set([target.id])) : graph;
     },
   },
   {
@@ -794,11 +756,7 @@ export const GRAPH_MUTATIONS: GraphMutation[] = [
       const removedIds = new Set(
         graph.nodes.filter((n) => n.id === target.id || n.id.startsWith(`${target.id}::`)).map((n) => n.id),
       );
-      return {
-        ...graph,
-        nodes: graph.nodes.filter((n) => !removedIds.has(n.id)),
-        edges: graph.edges.filter((e) => !removedIds.has(e.sourceId) && !removedIds.has(e.targetId)),
-      };
+      return removeSampleNodes(graph, removedIds);
     },
   },
   {
@@ -826,14 +784,14 @@ export const GRAPH_MUTATIONS: GraphMutation[] = [
     label: "Toggle error",
     action: "Error",
     icon: "error",
-    description: "Toggle hasError on the first atomic node",
+    description: "Toggle errors on the first atomic node",
     apply: (graph) => {
       const target = graph.nodes.find((n) => !n.hasChildren);
       if (!target) return graph;
       return {
         ...graph,
-        nodes: graph.nodes.map((n) => (n.id === target.id ? { ...n, hasError: !n.hasError } : n)),
-        errorCount: target.hasError ? Math.max(0, graph.errorCount - 1) : graph.errorCount + 1,
+        nodes: graph.nodes.map((n) => (n.id === target.id ? { ...n, errorCount: n.errorCount ? 0 : 1 } : n)),
+        errorCount: target.errorCount ? Math.max(0, graph.errorCount - target.errorCount) : graph.errorCount + 1,
       };
     },
   },

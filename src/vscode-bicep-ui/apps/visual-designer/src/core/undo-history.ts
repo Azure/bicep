@@ -119,6 +119,18 @@ export function completeReplay(history: UndoHistory, step: HistoryStep, directio
   return direction === "undo" ? completeUndo(history, step) : completeRedo(history, step);
 }
 
+export function renameVisualSteps(history: UndoHistory, renames: ReadonlyMap<string, string>): UndoHistory {
+  const rename = (id: string) => renames.get(id) ?? id;
+  const positions = (values: LayoutStep["before"]) => new Map([...values].map(([id, point]) => [rename(id), point]));
+  const update = (step: HistoryStep): HistoryStep => {
+    if (isSourceStep(step)) return step;
+    if (step.kind === "moduleCollapse") return { ...step, moduleId: rename(step.moduleId) };
+    const moved = { before: positions(step.before), after: positions(step.after) };
+    return step.cause === "drag" ? { ...step, ...moved, nodeId: rename(step.nodeId) } : { ...step, ...moved };
+  };
+  return { undoStack: history.undoStack.map(update), redoStack: history.redoStack.map(update) };
+}
+
 /**
  * Keep only the parts of a step that refer to kept nodes. Returns an empty list if nothing is left.
  * Source steps are always kept: whether one can still be replayed is the host's call, not the graph's.

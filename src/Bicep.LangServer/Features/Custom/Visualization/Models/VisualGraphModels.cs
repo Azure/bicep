@@ -66,7 +66,8 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization.Models
         string SymbolName,
         bool IsCollection,
         bool HasChildren,
-        bool HasError,
+        int ErrorCount,
+        int WarningCount,
         string? SourceStatus = null,
         string? SourceError = null,
         bool IsRemote = false);
@@ -203,7 +204,8 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization.Models
                     SymbolName: string.Empty,
                     IsCollection: false,
                     HasChildren: parentIds.Contains(node.Id),
-                    HasError: false))
+                    ErrorCount: 0,
+                    WarningCount: 0))
                 .ToArray();
 
             return new CanonicalGraph(nodes, this.Edges);
@@ -226,12 +228,13 @@ namespace Bicep.LanguageServer.Features.Custom.Visualization.Models
     }
 
     /// <summary>
-    /// A node's identity and containment, and its client-measured size.
+    /// A node's identity, containment, measured size and optional space around its children.
     /// </summary>
     public record MeasuredGraphNode(
         string Id,
         string Kind,
         string? ParentId,
         double Width,
-        double Height);
+        double Height,
+        ModulePadding? Insets = null);
 }

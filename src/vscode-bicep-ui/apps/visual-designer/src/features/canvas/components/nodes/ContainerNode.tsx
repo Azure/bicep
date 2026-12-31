@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+import type { ReactNode } from "react";
 import type { DefaultTheme } from "styled-components";
 import type { BicepNodeData } from "@/core";
 
@@ -11,11 +12,11 @@ import { useId, useLayoutEffect, useRef } from "react";
 import { keyframes, styled, useTheme } from "styled-components";
 import { ICON_BUTTON_ICON_SIZE } from "@/ui";
 import { camelCaseToWords } from "@/utils";
+import { ContextStrip, describeContext } from "./ContextStrip";
 
 /** Matches `ResourceNode`, so a collapsed container reads as one more node on the graph. */
 const COLLAPSED_HEIGHT = 76;
 const COLLAPSED_ICON_SIZE = 36;
-/** The header must fit above a compound node's children, inside its top padding. */
 export const HEADER_HEIGHT = 48;
 const HEADER_ICON_SIZE = 24;
 /** A fixed line height lets the type label animate to an exact height. */
@@ -29,6 +30,7 @@ export interface ContainerNodeProps {
   restoring: boolean;
   expanded: boolean;
   data: BicepNodeData;
+  children?: ReactNode;
 }
 
 type FrameProps = {
@@ -72,6 +74,7 @@ function getHoverShadow({ $expanded, $isSelected, $hasError, theme }: FrameProps
 }
 
 const $Frame = styled.div<FrameProps>`
+  --strip-inset: ${({ $expanded }) => ($expanded ? "24px" : "12px")};
   position: relative;
   flex: 1 1 auto;
   display: flex;
@@ -79,12 +82,10 @@ const $Frame = styled.div<FrameProps>`
   margin: 4px;
   box-sizing: border-box;
   min-width: ${({ $expanded }) => ($expanded ? "0" : "220px")};
-  /* Keep the collapsed height stable while the header animates. */
-  min-height: ${({ $expanded }) => ($expanded ? "0" : `${COLLAPSED_HEIGHT}px`)};
   border: ${({ theme }) => theme.node.borderWidth} solid
     ${({ $hasError, $isSelected, theme }) =>
       $hasError ? theme.error : $isSelected ? theme.node.focusBorder : theme.node.border};
-  border-radius: 8px;
+  border-radius: ${({ $expanded }) => ($expanded ? 12 : 8)}px;
   background-color: ${({ $expanded, theme }) => getFrameBackground($expanded, theme)};
   box-shadow: ${getRestingShadow};
   transition:
@@ -111,7 +112,7 @@ const $Frame = styled.div<FrameProps>`
       right: -${offset}px;
       bottom: -${offset}px;
       border: ${theme.node.borderWidth} solid ${$hasError ? theme.error : $isSelected ? theme.node.focusBorder : theme.node.border};
-      border-radius: 10px;
+      border-radius: ${$expanded ? 14 : 10}px;
       background-color: ${getFrameBackground($expanded, theme)};
       z-index: -1;
       box-shadow: ${getRestingShadow({ $expanded, $isSelected, $hasError, theme })};
@@ -125,12 +126,23 @@ const $Frame = styled.div<FrameProps>`
   }}
 `;
 
-const $Row = styled(motion.div)`
+const $Content = styled.div`
+  /* The child's 4px margin aligns its left edge with the header icon and footer. */
+  padding: 4px 20px 20px;
+
+  &:last-child {
+    padding-bottom: 24px;
+  }
+`;
+
+const $Row = styled.div<{ $expanded: boolean }>`
   display: flex;
-  flex: 0 0 auto;
+  contain: ${({ $expanded }) => ($expanded ? "inline-size" : "none")};
+  flex: 0 0
+    ${({ $expanded, theme }) => ($expanded ? `${HEADER_HEIGHT}px` : `calc(${COLLAPSED_HEIGHT}px - 2 * ${theme.node.borderWidth})`)};
   align-items: center;
   box-sizing: border-box;
-  padding: 0 12px 0 20px;
+  padding: 0 12px 0 ${({ $expanded }) => ($expanded ? "24px" : "20px")};
 `;
 
 const $Icon = styled.div`
@@ -235,11 +247,11 @@ const $ProgressRing = styled.div`
  * A node that can be drawn around its children: a module, or a resource with child resources or declarations scoped to it.
  * Both kinds share one frame and differ only in the header's icon and type label.
  */
-export function ContainerNode({ data, expanded, focused, restoring, selected }: ContainerNodeProps) {
+export function ContainerNode({ data, expanded, focused, restoring, selected, children }: ContainerNodeProps) {
   const {
     symbolicName,
     isCollection,
-    hasError,
+    context,
     isCollapsed,
     sourceStatus,
     sourceError,
@@ -253,11 +265,10 @@ export function ContainerNode({ data, expanded, focused, restoring, selected }: 
   const frameRef = useRef<HTMLDivElement>(null);
   const iconRef = useRef<HTMLDivElement>(null);
   const transition = useContainerTransition();
-  const rowHeight = expanded ? HEADER_HEIGHT : COLLAPSED_HEIGHT - 2 * parseFloat(theme.node.borderWidth);
   const iconSize = expanded ? HEADER_ICON_SIZE : COLLAPSED_ICON_SIZE;
 
   // The graph morphs the node's box when the module opens or closes; the icon and background change
-  // with it. The header and type label animate through their own props.
+  // with it. The header keeps its final size so measurement doesn't follow the animation.
   const wasExpandedRef = useRef(expanded);
   useLayoutEffect(() => {
     const wasExpanded = wasExpandedRef.current;
@@ -292,18 +303,18 @@ export function ContainerNode({ data, expanded, focused, restoring, selected }: 
   return (
     <$Frame
       ref={frameRef}
-      $hasError={hasError}
+      $hasError={!!context?.errorCount}
       $isCollection={isCollection}
       $isSelected={selected}
       $expanded={expanded}
       role="group"
       aria-label={symbolicName}
-      aria-description={hasError ? "Declaration has errors" : undefined}
+      aria-description={describeContext(context)}
       data-focused={focused}
       data-selected={selected}
       data-module-collapsed={isCollapsed}
     >
-      <$Row initial={false} animate={{ height: rowHeight }} transition={transition}>
+      <$Row $expanded={expanded}>
         <$Icon ref={iconRef}>
           {isRemote && !isResource ? (
             <RemoteFolderIcon size={iconSize} />
@@ -342,6 +353,8 @@ export function ContainerNode({ data, expanded, focused, restoring, selected }: 
           )
         )}
       </$Row>
+      {expanded && <$Content>{children}</$Content>}
+      {context && <ContextStrip {...context} />}
     </$Frame>
   );
 }

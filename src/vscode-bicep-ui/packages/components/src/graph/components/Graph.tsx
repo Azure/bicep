@@ -4,8 +4,8 @@
 import type { ReactNode } from "react";
 import type { GraphProps, NodeRenderProps } from "../types";
 
-import { useCallback, useContext, useImperativeHandle, useLayoutEffect, useMemo } from "react";
-import { bringToFrontAtom, defaultPadding, nodePaddingAtom, nodesByIdAtom } from "../atoms";
+import { useCallback, useContext, useImperativeHandle, useMemo } from "react";
+import { bringToFrontAtom, nodesByIdAtom } from "../atoms";
 import { GraphStoreContext, useGraphStore } from "../context/graph-store";
 import { NodeInteractionContext } from "../context/node-interactions";
 import { projectGraph } from "../graph-projection";
@@ -44,9 +44,6 @@ function GraphInstance<T>(props: GraphProps<T>) {
   const handle = useGraph();
   useImperativeHandle(ref, () => handle, [handle]);
   const projection = useMemo(() => projectGraph({ nodes, edges }), [nodes, edges]);
-  useLayoutEffect(() => {
-    store.set(nodePaddingAtom, { ...defaultPadding, ...theme.containerPadding });
-  }, [theme.containerPadding, store]);
   const layout = useGraphLayout(projection, props);
   const drag = useNodeDrag(projection, props, layout);
   const selection = useGraphSelection(projection, props);
