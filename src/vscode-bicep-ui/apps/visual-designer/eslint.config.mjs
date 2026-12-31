@@ -1,9 +1,8 @@
 import sharedConfig from "../../eslint.config.mjs";
 
 // Layer boundaries for this app. See README.md:
-//   app -> features, core, ui, lib, utils, devtools | devtools -> features, core, ui, lib, utils
-//   features -> core, ui, lib, utils | core -> lib, utils | ui -> lib, utils
-//   lib -> lib, utils | utils -> utils
+//   app -> features, core, ui, utils, devtools | devtools -> features, core, ui, utils
+//   features -> core, ui, utils | core -> utils | ui -> utils | utils -> utils
 // Structure rules that are not machine-checked decay.
 //
 // devtools is not a feature: it impersonates the extension host, which is why it is the one module
@@ -16,10 +15,6 @@ import sharedConfig from "../../eslint.config.mjs";
 const LAYERS = [
   {
     layer: "utils",
-    forbids: ["features", "core", "ui", "app", "devtools", "lib"],
-  },
-  {
-    layer: "lib",
     forbids: ["features", "core", "ui", "app", "devtools"],
   },
   {
@@ -53,40 +48,4 @@ const layerBoundaries = LAYERS.map(({ layer, forbids }) => ({
   },
 }));
 
-// lib/graph is a Bicep-agnostic rendering engine, so it must not know the host protocol. The layer
-// rule above cannot catch this on its own, because lib/graph -> a messaging module is a legal
-// lib -> lib edge. Bicep behaviour reaches the engine through nodeConfigAtom instead.
-const graphEngineBoundary = {
-  files: ["src/lib/graph/**/*.{ts,tsx}"],
-  rules: {
-    "no-restricted-imports": [
-      "error",
-      {
-        patterns: [
-          {
-            group: [
-              "@/features",
-              "@/features/**",
-              "@/core",
-              "@/core/**",
-              "@/ui",
-              "@/ui/**",
-              "@/app",
-              "@/app/**",
-              "@/devtools",
-              "@/devtools/**",
-            ],
-            message: '"lib" must not import from a higher layer. See apps/visual-designer/README.md.',
-          },
-          {
-            group: ["@vscode-bicep-ui/messaging"],
-            message:
-              "lib/graph is a Bicep-agnostic engine and must not know the host protocol. Inject the behaviour through nodeConfigAtom instead.",
-          },
-        ],
-      },
-    ],
-  },
-};
-
-export default [...sharedConfig, ...layerBoundaries, graphEngineBoundary];
+export default [...sharedConfig, ...layerBoundaries];

@@ -75,11 +75,8 @@ namespace Bicep.Core.TypeSystem
         public IEnumerable<IDiagnostic> GetAllDiagnostics()
             => typeAssignmentVisitor.GetAllDiagnostics();
 
-        public FunctionOverload? GetMatchedFunctionOverload(FunctionCallSyntaxBase syntax)
-            => typeAssignmentVisitor.GetMatchedFunctionOverload(syntax);
-
-        public Expression? GetMatchedFunctionResultValue(FunctionCallSyntaxBase syntax)
-            => typeAssignmentVisitor.GetMatchedFunctionResultValue(syntax);
+        public FunctionMatch? GetFunctionMatch(FunctionCallSyntaxBase syntax)
+            => typeAssignmentVisitor.GetFunctionMatch(syntax);
 
         public TypeExpression? TryGetReifiedType(ParameterizedTypeInstantiationSyntaxBase syntax)
             => declaredTypeManager.TryGetReifiedType(syntax);

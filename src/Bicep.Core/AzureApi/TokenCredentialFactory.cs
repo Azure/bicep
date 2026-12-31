@@ -9,9 +9,9 @@ namespace Bicep.Core.AzureApi
 {
     public class TokenCredentialFactory : ITokenCredentialFactory
     {
-        private readonly CloudConfigurationTrustPolicy cloudTrustPolicy;
+        private readonly CloudTrustPolicy cloudTrustPolicy;
 
-        public TokenCredentialFactory(CloudConfigurationTrustPolicy cloudTrustPolicy)
+        public TokenCredentialFactory(CloudTrustPolicy cloudTrustPolicy)
         {
             this.cloudTrustPolicy = cloudTrustPolicy;
         }

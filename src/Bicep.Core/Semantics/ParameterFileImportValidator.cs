@@ -132,7 +132,7 @@ internal static class ParameterFileImportValidator
 
     private static bool CanEvaluateFunctionWhileBuildingParametersFile(SemanticModel model, FunctionSymbol functionSymbol, FunctionCallSyntaxBase functionCall)
     {
-        var overload = model.TypeManager.GetMatchedFunctionOverload(functionCall);
+        var overload = model.TypeManager.GetFunctionMatch(functionCall)?.Overload;
         var flags = overload?.Flags ?? functionSymbol.FunctionFlags;
 
         return flags.HasFlag(FunctionFlags.Pure) ||

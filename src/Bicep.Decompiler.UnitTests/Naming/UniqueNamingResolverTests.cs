@@ -62,5 +62,81 @@ namespace Bicep.Decompiler.UnitTests.Naming
             assigned.Should().OnlyHaveUniqueItems().And.NotContainNulls();
             resolver.TryRequestResourceName("Microsoft.Storage/storageAccounts", new JTokenExpression($"{prefix}2")).Should().BeNull();
         }
+
+        [TestMethod]
+        // a format specifier formats an integer, but not a string, so these are the names 'id7' and 'id007'
+        [DataRow("[format('id{0:D3}', format('{0}', parameters('n')))]", "[format('id{0:D3}', parameters('n'))]")]
+        [DataRow("[format('id{0:D3}', concat(parameters('n')))]", "[format('id{0:D3}', parameters('n'))]")]
+        [DataRow("[format('{1}{0:D3}', format('{0}', parameters('n')), 'id')]", "[format('{1}{0:D3}', parameters('n'), 'id')]")]
+        [DataRow("[format('id{0:D3}', if(true(), format('{0}', parameters('n')), ''))]", "[format('id{0:D3}', if(true(), parameters('n'), ''))]")]
+        [DataRow("[format('{{{0:D3}', format('{0}', parameters('n')))]", "[format('{{{0:D3}', parameters('n'))]")]
+        // punctuation is part of a name
+        [DataRow("[concat('a-', parameters('name'))]", "[concat('a_', parameters('name'))]")]
+        [DataRow("[format('id{0,5}x', parameters('n'))]", "[format('id{0,-5}x', parameters('n'))]")]
+        [DataRow("[format('id{0:D3}', add(parameters('n'), 1))]", "[format('id{0:D3}', add(parameters('n'), -1))]")]
+        [DataRow("[format('id{0:D3}', '7')]", "[format('id{0:D3}', 7)]")]
+        // other functions can tell an integer or an array from its text
+        [DataRow("[format('id{0:D3}', concat(length(format('{0}', parameters('items')))))]", "[format('id{0:D3}', concat(length(parameters('items'))))]")]
+        [DataRow("[format('id{0}', length(format('{0}', parameters('items'))))]", "[format('id{0}', length(parameters('items')))]")]
+        [DataRow("[format('id{0}', length(format('{0}', parameters('items'))))]", "[format('id{0}', length(concat(parameters('items'))))]")]
+        [DataRow("[format('id{0}', length(format('{0}{1}', parameters('a'), parameters('b'))))]", "[format('id{0}', length(concat(parameters('a'), parameters('b'))))]")]
+        [DataRow("[format('id{0}', length(concat(format('{0}', parameters('a')), format('{0}', parameters('b')))))]", "[format('id{0}', length(concat(parameters('a'), parameters('b'))))]")]
+        [DataRow("[format('id{0}', equals(format('{0}', parameters('n')), '7'))]", "[format('id{0}', equals(parameters('n'), '7'))]")]
+        public void TryLookupResourceName_does_not_find_a_resource_with_another_name(string name, string otherName)
+        {
+            var resolver = new UniqueNamingResolver();
+            const string typeString = "Microsoft.Storage/storageAccounts";
+
+            var assigned = resolver.TryRequestResourceName(typeString, ExpressionHelpers.ParseExpression(name));
+            resolver.TryLookupResourceName(typeString, ExpressionHelpers.ParseExpression(otherName)).Should().BeNull();
+
+            var otherAssigned = resolver.TryRequestResourceName(typeString, ExpressionHelpers.ParseExpression(otherName));
+            otherAssigned.Should().NotBeNull().And.NotBe(assigned);
+            resolver.TryLookupResourceName(typeString, ExpressionHelpers.ParseExpression(name)).Should().Be(assigned);
+            resolver.TryLookupResourceName(typeString, ExpressionHelpers.ParseExpression(otherName)).Should().Be(otherAssigned);
+        }
+
+        [TestMethod]
+        [DataRow("[format('id{0}', format('{0}', parameters('n')))]", "[format('id{0}', parameters('n'))]")]
+        [DataRow("[format('{0}', parameters('name'))]", "[parameters('name')]")]
+        [DataRow("[format('id{0}', toLower(format('{0}', parameters('name'))))]", "[concat('id', toLower(parameters('name')))]")]
+        [DataRow("[concat('id', uniqueString(format('{0}{1}', parameters('name'), parameters('n'))))]", "[concat('id', uniqueString(concat(parameters('name'), parameters('n'))))]")]
+        [DataRow("[concat('id', if(parameters('b'), format('{0}{1}', parameters('name'), parameters('n')), ''))]", "[concat('id', if(parameters('b'), concat(parameters('name'), parameters('n')), ''))]")]
+        [DataRow("[concat('id', length(format('{0}-{1}', parameters('name'), parameters('n'))))]", "[concat('id', length(concat(parameters('name'), '-', parameters('n'))))]")]
+        [DataRow("[format('id{0:D3}', format('a{0}', format('{0}', parameters('n'))))]", "[format('id{0:D3}', concat('a', parameters('n')))]")]
+        [DataRow("[format('id{0:D3}', format('{0}', format('{0:D2}', parameters('n'))))]", "[format('id{0:D3}', format('{0:D2}', parameters('n')))]")]
+        public void TryLookupResourceName_finds_a_resource_if_its_name_is_written_in_another_way(string name, string sameName)
+        {
+            var resolver = new UniqueNamingResolver();
+            const string typeString = "Microsoft.Storage/storageAccounts";
+
+            var assigned = resolver.TryRequestResourceName(typeString, ExpressionHelpers.ParseExpression(name));
+            assigned.Should().NotBeNull();
+            resolver.TryLookupResourceName(typeString, ExpressionHelpers.ParseExpression(sameName)).Should().Be(assigned);
+        }
+
+        [TestMethod]
+        [DataRow("[concat(parameters('parent'), '/child')]", "child", true)]
+        [DataRow("[concat(parameters('parent'), '/', parameters('child'))]", "[parameters('child')]", true)]
+        [DataRow("[format('id{0,5}x', parameters('n'))]", "[format('id{0,5}x', parameters('n'))]", true)]
+        [DataRow("[format('id{0,5}x', parameters('n'))]", "[format('id{0,-5}x', parameters('n'))]", false)]
+        [DataRow("parent/child", "child", true)]
+        [DataRow("child", "child", true)]
+        [DataRow("[parameters('child')]", "[parameters('child')]", true)]
+        [DataRow("a-b", "a_b", false)]
+        [DataRow("[concat(parameters('parent'), '/grandchild')]", "child", false)]
+        [DataRow("grandchild", "child", false)]
+        [DataRow("my_child", "child", false)]
+        [DataRow("[concat(parameters('parent'), '/my-child')]", "child", false)]
+        [DataRow("[concat('my-', parameters('child'))]", "[parameters('child')]", false)]
+        [DataRow("[toLower(parameters('child'))]", "[parameters('child')]", false)]
+        public void TryLookupResourceName_without_a_type_compares_the_end_of_the_name(string name, string otherName, bool isMatch)
+        {
+            var resolver = new UniqueNamingResolver();
+
+            var assigned = resolver.TryRequestResourceName("Microsoft.Storage/storageAccounts", ExpressionHelpers.ParseExpression(name));
+            assigned.Should().NotBeNull();
+            resolver.TryLookupResourceName(null, ExpressionHelpers.ParseExpression(otherName)).Should().Be(isMatch ? assigned : null);
+        }
     }
 }

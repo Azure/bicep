@@ -14,7 +14,7 @@ namespace Bicep.Core.RegistryClients.Oci.Oras;
 
 internal sealed class OrasRegistrySession(
     OrasOciRegistryTransport transport,
-    IBicepCloudConfiguration cloud,
+    CloudConfiguration cloud,
     string registry,
     string repository,
     bool useDockerCredentials = true) : IRegistrySession

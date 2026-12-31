@@ -14,7 +14,7 @@ namespace Bicep.Core.Configuration;
 /// </summary>
 public class BicepConfigurationChain : IBicepConfigurationChain
 {
-    private readonly IBicepConfiguration effectiveConfiguration;
+    private readonly BicepConfiguration effectiveConfiguration;
 
     private readonly ImmutableArray<IOUri> configFileUris;
 
@@ -26,7 +26,7 @@ public class BicepConfigurationChain : IBicepConfigurationChain
     /// <param name="configFileUris">The configuration files in the chain that were read, leaf first.</param>
     /// <param name="diagnostics">Every diagnostic for the chain, with the file each belongs to.</param>
     public BicepConfigurationChain(
-        IBicepConfiguration configuration,
+        BicepConfiguration configuration,
         ImmutableArray<IOUri> configFileUris,
         ImmutableArray<ConfigurationDiagnostic> diagnostics)
     {
@@ -38,10 +38,10 @@ public class BicepConfigurationChain : IBicepConfigurationChain
     }
 
     /// <summary>
-    /// Returns the fully merged effective configuration. Its <see cref="IBicepConfiguration.GetDiagnostics"/> returns
+    /// Returns the fully merged effective configuration. Its <see cref="BicepConfiguration.GetDiagnostics"/> returns
     /// every diagnostic for the chain, whichever file it belongs to.
     /// </summary>
-    public IBicepConfiguration GetEffectiveConfiguration() => this.effectiveConfiguration;
+    public BicepConfiguration GetEffectiveConfiguration() => this.effectiveConfiguration;
 
     /// <summary>
     /// Returns the diagnostics for each configuration file in the chain, including files without any,

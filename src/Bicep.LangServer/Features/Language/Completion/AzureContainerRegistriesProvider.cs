@@ -20,20 +20,20 @@ namespace Bicep.LanguageServer.Features.Language.Completion
     public class AzureContainerRegistriesProvider : IAzureContainerRegistriesProvider
     {
         private readonly ITokenCredentialFactory tokenCredentialFactory;
-        private readonly CloudConfigurationTrustPolicy cloudTrustPolicy;
+        private readonly CloudTrustPolicy cloudTrustPolicy;
 
         private const string queryToGetRegistryNames = @"Resources
 | where type == ""microsoft.containerregistry/registries""
 | project properties[""loginServer""]";
 
-        public AzureContainerRegistriesProvider(ITokenCredentialFactory tokenCredentialFactory, CloudConfigurationTrustPolicy cloudTrustPolicy)
+        public AzureContainerRegistriesProvider(ITokenCredentialFactory tokenCredentialFactory, CloudTrustPolicy cloudTrustPolicy)
         {
             this.tokenCredentialFactory = tokenCredentialFactory;
             this.cloudTrustPolicy = cloudTrustPolicy;
         }
 
         // Used for completions after typing "'br:"
-        public async IAsyncEnumerable<string> GetContainerRegistriesAccessibleFromAzure(IBicepCloudConfiguration cloud, [EnumeratorCancellation] CancellationToken cancellationToken)
+        public async IAsyncEnumerable<string> GetContainerRegistriesAccessibleFromAzure(CloudConfiguration cloud, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -67,7 +67,7 @@ namespace Bicep.LanguageServer.Features.Language.Completion
             }
         }
 
-        private ArmClient GetArmClient(IBicepCloudConfiguration cloud)
+        private ArmClient GetArmClient(CloudConfiguration cloud)
         {
             cloudTrustPolicy.ThrowIfCloudIsUntrusted(cloud);
             var credential = tokenCredentialFactory.CreateChain(cloud.CredentialPrecedence, cloud.CredentialOptions, cloud.ActiveDirectoryAuthorityUri);

@@ -4,7 +4,7 @@
 import type { RefObject } from "react";
 import type { PaletteDragState } from "../atoms";
 
-import { usePanZoomTransform } from "@vscode-bicep-ui/components";
+import { useGraphZoom } from "@vscode-bicep-ui/components";
 import { useAtomValue } from "jotai";
 import { useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
@@ -30,7 +30,7 @@ function ActivePaletteDragOverlay({
   previewRef: RefObject<HTMLDivElement | null>;
   positionRef: RefObject<{ clientX: number; clientY: number } | null>;
 }) {
-  const { scale } = usePanZoomTransform();
+  const scale = useGraphZoom();
 
   useLayoutEffect(() => {
     const position = positionRef.current;

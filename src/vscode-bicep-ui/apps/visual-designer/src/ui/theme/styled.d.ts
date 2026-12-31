@@ -3,11 +3,11 @@
 
 import "styled-components";
 
-import type { GraphTheme } from "@/lib/graph";
+import type { GraphTheme } from "@vscode-bicep-ui/components";
 
 declare module "styled-components" {
   /**
-   * `GraphTheme` carries the tokens `lib/graph` requires. Extending it makes the app's theme the
+   * `GraphTheme` carries the tokens the shared graph requires. Extending it makes the app's theme the
    * thing that satisfies the engine's contract, so dropping a token the engine reads fails to
    * compile.
    */
@@ -19,8 +19,6 @@ declare module "styled-components" {
       border: string;
       /** Border width for nodes. Thicker in high-contrast themes. */
       borderWidth: string;
-      /** Border width for error nodes. Slightly thicker than default in normal themes. */
-      errorBorderWidth: string;
       /** Resting box-shadow for default node elevation. */
       shadow: string;
       hoverBorder: string;

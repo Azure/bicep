@@ -97,6 +97,23 @@ namespace Bicep.Cli.Commands
                 return 1;
             }
 
+            // Redirected content is for local development only, so it must never be published under a registry identity.
+            // Checked whatever the "artifact-redirect" rule level is.
+            var redirects = compilation.GetAllBicepModels()
+                .SelectMany(model => model.RedirectedReferences.Select(reference => (File: model.SourceFile.FileHandle.Uri, reference.Redirect)))
+                .ToArray();
+            if (redirects.Length > 0)
+            {
+                await ioContext.Error.Writer.WriteLineAsync($"Cannot publish \"{inputUri}\" because \"artifacts.redirects\" replaced {redirects.Length} reference(s) with local files:");
+                foreach (var (file, redirect) in redirects)
+                {
+                    await ioContext.Error.Writer.WriteLineAsync($"  {file}: \"{redirect.SourceText}\" -> \"{redirect.TargetUri}\" (\"{redirect.MatchedKey}\" in \"{redirect.DeclaringConfigUri}\")");
+                }
+
+                await ioContext.Error.Writer.WriteLineAsync($"Remove the redirects, or use \"{OptionNames.Config}\" to publish with a configuration that doesn't declare any.");
+                return 1;
+            }
+
             // Handle publishing source
             SourceArchive? sourceArchive = null;
             if (publishSource)

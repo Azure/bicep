@@ -17,14 +17,15 @@ using Bicep.Cli.Helpers.Repl;
 using Bicep.Cli.Logging;
 using Bicep.Cli.Services;
 using Bicep.Core;
-using Bicep.Core.Emit;
 using Bicep.Core.Configuration;
+using Bicep.Core.Emit;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Tracing;
 using Bicep.Core.Utils;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
+using TextCopy;
 
 namespace Bicep.Cli
 {
@@ -225,6 +226,8 @@ namespace Bicep.Cli
                 .AddSingleton<DocsCommandRunner>()
                 .AddSingleton<PlaceholderParametersWriter>()
                 .AddSingleton(io)
+                .AddSingleton<IClipboard, Clipboard>()
+                .AddSingleton(sp => new ClipboardHelper(sp.GetRequiredService<IClipboard>(), verifyWrites: OperatingSystem.IsMacOS()))
                 .AddSingleton<ReplEnvironment>()
                 .AddSingleton(AnsiConsole.Create(new AnsiConsoleSettings
                 {

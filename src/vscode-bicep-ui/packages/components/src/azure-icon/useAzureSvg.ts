@@ -27,6 +27,10 @@ const svgPathsByResourceType: Record<string, string> = {
   "Microsoft.Batch/batchAccounts": "compute/10031-icon-service-Batch-Accounts",
   "Microsoft.Compute/images": "compute/10033-icon-service-Images",
   "Microsoft.Compute/galleries": "compute/10039-icon-service-Shared-Image-Galleries",
+  "Microsoft.Compute/galleries/images": "compute/10037-icon-service-Image-Definitions",
+  "Microsoft.Compute/galleries/images/versions": "compute/10038-icon-service-Image-Versions",
+  "Microsoft.Compute/restorePointCollections": "compute/02818-icon-service-Restore-Points-Collections",
+  "Microsoft.Compute/sshPublicKeys": "other/00412-icon-service-SSH-Keys",
 
   // Microsoft.ServiceFabric
   "Microsoft.ServiceFabric/clusters": "containers/10036-icon-service-Service-Fabric-Clusters",
@@ -186,6 +190,7 @@ const svgPathsByResourceType: Record<string, string> = {
 
   // Microsoft.OperationalInsights
   "Microsoft.OperationalInsights/workspaces": "analytics/00009-icon-service-Log-Analytics-Workspaces",
+  "Microsoft.OperationalInsights/queryPacks": "other/01085-icon-service-Log-Analytics-Query-Pack",
 
   // Microsoft.EventHub
   "Microsoft.EventHub/namespaces": "analytics/00039-icon-service-Event-Hubs",
@@ -231,6 +236,7 @@ const svgPathsByResourceType: Record<string, string> = {
   "Microsoft.Insights/dataCollectionRules": "other/01857-icon-service-Data-Collection-Rules",
   "Microsoft.Insights/diagnosticSettings": "monitor/00008-icon-service-Diagnostics-Settings",
   "Microsoft.Insights/workbooks": "monitor/02189-icon-service-Azure-Workbooks",
+  "Microsoft.Insights/webtests": "general/10850-icon-service-Web-Test",
 
   // Microsoft.Dashboard
   "Microsoft.Dashboard/grafana": "other/02905-icon-service-Azure-Managed-Grafana",
@@ -276,6 +282,36 @@ const svgPathsByResourceType: Record<string, string> = {
 
   // Microsoft.Cdn
   "Microsoft.Cdn/profiles": "app-services/00056-icon-service-CDN-Profiles",
+
+  // Microsoft.Maintenance
+  "Microsoft.Maintenance/maintenanceConfigurations": "compute/00195-icon-service-Maintenance-Configuration",
+
+  // Microsoft.DesktopVirtualization
+  "Microsoft.DesktopVirtualization/hostPools": "compute/00328-icon-service-Host-Pools",
+  "Microsoft.DesktopVirtualization/applicationGroups": "compute/00329-icon-service-Application-Group",
+  "Microsoft.DesktopVirtualization/workspaces": "compute/00330-icon-service-Workspaces",
+
+  // Microsoft.OperationsManagement
+  "Microsoft.OperationsManagement/solutions": "management/00021-icon-service-Solutions",
+
+  // Microsoft.VisualStudio
+  "Microsoft.VisualStudio/account": "devops/10261-icon-service-Azure-DevOps",
+
+  // Microsoft.AzureArcData
+  "Microsoft.AzureArcData/sqlServerInstances": "other/01850-icon-service-Arc-SQL-Server",
+
+  // Microsoft.SaaS
+  "Microsoft.SaaS/resources": "integration/10213-icon-service-Software-as-a-Service",
+
+  // Microsoft.Solutions
+  "Microsoft.Solutions/applicationDefinitions": "management/00027-icon-service-Service-Catalog-MAD",
+  "Microsoft.Solutions/applications": "management/10313-icon-service-Managed-Applications-Center",
+
+  // Microsoft.BillingBenefits
+  "Microsoft.BillingBenefits/maccs": "other/03495-icon-service-Azure-Consumption-Commitment",
+
+  // Microsoft.AlertsManagement
+  "Microsoft.AlertsManagement/prometheusRuleGroups": "other/033112809-icon-service-promethus",
 
   // Module icon
   folder: "general/10802-icon-service-Folder-Blank",

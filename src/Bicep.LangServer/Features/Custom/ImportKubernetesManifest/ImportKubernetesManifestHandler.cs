@@ -8,6 +8,7 @@ using Bicep.Core.Configuration;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Parsing;
 using Bicep.Core.PrettyPrint;
+using Bicep.Core.Semantics;
 using Bicep.Core.Semantics.Namespaces;
 using Bicep.Core.Syntax;
 using Bicep.IO.Abstraction;
@@ -76,6 +77,12 @@ namespace Bicep.LanguageServer.Features.Custom.ImportKubernetesManifest
 
             try
             {
+                // The YAML model copies aliases during loading, before serializer limits could apply.
+                if (YamlObjectParser.ValidateAliasExpansion(manifestContents, allowMultipleDocuments: true) is { } diagnostic)
+                {
+                    throw new YamlException(diagnostic(DiagnosticBuilder.ForDocumentStart()).Message);
+                }
+
                 var reader = new StringReader(manifestContents);
                 var yamlStream = YamlStream.Load(reader, null);
 

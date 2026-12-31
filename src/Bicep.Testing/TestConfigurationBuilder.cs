@@ -11,14 +11,14 @@ namespace Bicep.Testing;
 
 public sealed class TestConfigurationBuilder
 {
-    private IBicepConfiguration configuration;
+    private BicepConfiguration configuration;
 
-    private TestConfigurationBuilder(IBicepConfiguration configuration)
+    private TestConfigurationBuilder(BicepConfiguration configuration)
     {
         this.configuration = configuration;
     }
 
-    public static TestConfigurationBuilder Create(IBicepConfiguration? configuration = null) =>
+    public static TestConfigurationBuilder Create(BicepConfiguration? configuration = null) =>
         new(configuration ?? BicepConfiguration.BuiltIn);
 
     public TestConfigurationBuilder WithAllAnalyzers()
@@ -38,7 +38,7 @@ public sealed class TestConfigurationBuilder
         this.WithAnalyzersConfiguration(AnalyzersConfiguration.Empty);
 
     public TestConfigurationBuilder WithAnalyzer(string analyzerCode, DiagnosticLevel level) =>
-        this.WithAnalyzersConfiguration(((AnalyzersConfiguration)this.configuration.Analyzers).SetValue($"core.rules.{analyzerCode}.level", level.ToString().ToLowerInvariant()));
+        this.WithAnalyzersConfiguration(this.configuration.Analyzers.SetValue($"core.rules.{analyzerCode}.level", level.ToString().ToLowerInvariant()));
 
     public TestConfigurationBuilder WithAnalyzersDisabled(params string[] analyzerCodes)
     {
@@ -65,7 +65,7 @@ public sealed class TestConfigurationBuilder
     public TestConfigurationBuilder WithExperimentalFeaturesEnabled(ExperimentalFeaturesEnabled experimentalFeaturesEnabled) =>
         this.With(experimentalFeaturesEnabled: experimentalFeaturesEnabled);
 
-    public IBicepConfiguration Build() => this.configuration;
+    public BicepConfiguration Build() => this.configuration;
 
     private TestConfigurationBuilder With(
         CloudConfiguration? cloud = null,

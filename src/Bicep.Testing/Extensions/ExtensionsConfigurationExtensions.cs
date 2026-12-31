@@ -14,9 +14,9 @@ public static class ExtensionsConfigurationExtensions
     public static ImplicitExtensionsConfiguration WithImplicitExtensions(this ImplicitExtensionsConfiguration c, string implicitExtensionsJsonString)
         => ImplicitExtensionsConfiguration.Bind(JsonDocument.Parse(implicitExtensionsJsonString).RootElement);
 
-    public static IBicepConfiguration WithExtensions(this IBicepConfiguration configuration, string payload)
-        => configuration.With(extensions: ((ExtensionsConfiguration)configuration.Extensions).WithExtensions(payload));
+    public static BicepConfiguration WithExtensions(this BicepConfiguration configuration, string payload)
+        => configuration.With(extensions: configuration.Extensions.WithExtensions(payload));
 
-    public static IBicepConfiguration WithImplicitExtensions(this IBicepConfiguration configuration, string payload)
-        => configuration.With(implicitExtensions: ((ImplicitExtensionsConfiguration)configuration.ImplicitExtensions).WithImplicitExtensions(payload));
+    public static BicepConfiguration WithImplicitExtensions(this BicepConfiguration configuration, string payload)
+        => configuration.With(implicitExtensions: configuration.ImplicitExtensions.WithImplicitExtensions(payload));
 }

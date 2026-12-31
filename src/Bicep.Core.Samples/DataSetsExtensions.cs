@@ -135,8 +135,8 @@ namespace Bicep.Core.Samples
 
             var clientFactoryMock = StrictMock.Of<ITemplateSpecClientFactory>();
             clientFactoryMock
-                .Setup(x => x.CreateClient(It.IsAny<IBicepCloudConfiguration>(), It.IsAny<string>()))
-                .Returns<IBicepCloudConfiguration, string>((_, subscriptionId) =>
+                .Setup(x => x.CreateClient(It.IsAny<CloudConfiguration>(), It.IsAny<string>()))
+                .Returns<CloudConfiguration, string>((_, subscriptionId) =>
                     clientMocksBySubscription.TryGetValue(subscriptionId, out var client)
                         ? client.Object
                         : throw new InvalidOperationException($"No mock client was registered for subscription '{subscriptionId}'."));

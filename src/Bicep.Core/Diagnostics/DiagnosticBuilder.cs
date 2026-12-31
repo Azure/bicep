@@ -1622,10 +1622,6 @@ namespace Bicep.Core.Diagnostics
                 "BCP340",
                 $"Unable to parse literal YAML value. Please ensure that it is well-formed.");
 
-            public Diagnostic MultiDocumentYamlNotSupported() => CoreError(
-                "BCP467",
-                "Unable to parse literal YAML value. Multi-document YAML (documents separated by \"---\") is not supported; provide a single YAML document.");
-
             public Diagnostic RuntimeValueNotAllowedInFunctionDeclaration(string? accessedSymbolName, IEnumerable<string>? accessiblePropertyNames, IEnumerable<string>? variableDependencyChain)
             {
                 var variableDependencyChainClause = BuildVariableDependencyChainClause(variableDependencyChain);
@@ -2100,7 +2096,7 @@ namespace Bicep.Core.Diagnostics
 
             public Diagnostic LocalModuleFileExtensionNotSupported(string reference) => CoreError(
                 "BCP461",
-                $"The reference \"{reference}\" is not valid. A module referenced with the \"{ArtifactSchemes.File}\" scheme or a file alias must be a Bicep file (\"{LanguageConstants.LanguageFileExtension}\" or \"{LanguageConstants.ParamsFileExtension}\") or an ARM template (\"{LanguageConstants.JsonFileExtension}\", \"{LanguageConstants.JsoncFileExtension}\" or \"{LanguageConstants.ArmTemplateFileExtension}\").");
+                $"The reference \"{reference}\" is not valid. A module referenced with the \"{ArtifactSchemes.File}\" scheme, a file alias or a redirect must be a Bicep file (\"{LanguageConstants.LanguageFileExtension}\" or \"{LanguageConstants.ParamsFileExtension}\") or an ARM template (\"{LanguageConstants.JsonFileExtension}\", \"{LanguageConstants.JsoncFileExtension}\" or \"{LanguageConstants.ArmTemplateFileExtension}\").");
 
             public Diagnostic ArtifactAliasNotFound(string aliasName, IOUri? configFileUri) => CoreError(
                 "BCP462",
@@ -2126,6 +2122,10 @@ namespace Bicep.Core.Diagnostics
                 "BCP466",
                 $"The reference \"{reference}\" names a registry artifact, so a load function can't read it. Use a relative path, a \"{ArtifactSchemes.File}:\" path, or a file alias.");
 
+            public Diagnostic MultiDocumentYamlNotSupported() => CoreError(
+                "BCP467",
+                "Unable to parse literal YAML value. Multi-document YAML (documents separated by \"---\") is not supported; provide a single YAML document.");
+
             public Diagnostic DeprecatedBicepConfigSetting(string propertyPath, IOUri configFileUri, string guidance) => CoreWarning(
                 "BCP468",
                 $"The \"{propertyPath}\" property in the Bicep configuration file \"{configFileUri}\" is deprecated. {guidance}");
@@ -2133,6 +2133,28 @@ namespace Bicep.Core.Diagnostics
             public Diagnostic InvalidArtifactCacheDirEnvironmentVariable(string value) => CoreError(
                 "BCP469",
                 $"The {BicepEnvironmentVariables.ArtifactCacheDir} environment variable value \"{value}\" is not valid. Set it to an absolute path.");
+
+            public Diagnostic InvalidArtifactRedirect(string redirectKey, IOUri? configFileUri, string reason) => CoreError(
+                "BCP470",
+                $"The redirect \"{redirectKey}\" in \"{BicepConfiguration.ArtifactsKey}.{ArtifactsConfiguration.RedirectsKey}\" of the {BuildBicepConfigurationClause(configFileUri)} is invalid. {reason}");
+
+            public Diagnostic AmbiguousArtifactRedirect(string reference, IEnumerable<string> redirectKeys) => CoreError(
+                "BCP471",
+                $"The reference \"{reference}\" matches more than one redirect with the same number of literal characters: {ToQuotedString(redirectKeys)}. Add a more specific redirect, or remove one of them.");
+
+            public Diagnostic ArtifactRedirectTargetNotFound(string reference, string redirectKey, IOUri targetUri, bool isDirectory) => CoreError(
+                "BCP472",
+                isDirectory
+                    ? $"The reference \"{reference}\" is redirected by \"{redirectKey}\" to \"{targetUri}\", which is a directory. A redirect target must be a file."
+                    : $"The reference \"{reference}\" is redirected by \"{redirectKey}\" to \"{targetUri}\", which does not exist.");
+
+            public Diagnostic RedirectNotSupportedForDirectory(string reference) => CoreError(
+                "BCP473",
+                $"The reference \"{reference}\" matches an entry in \"{BicepConfiguration.ArtifactsKey}.{ArtifactsConfiguration.RedirectsKey}\", but a redirect can't apply to a directory, because a redirect target must be a file. Remove the entry, or use a file alias to point the reference elsewhere.");
+
+            public Diagnostic YamlAliasExpansionLimitExceeded() => CoreError(
+                "BCP474",
+                "YAML aliases copy more than the allowed number of characters. Reduce the size or number of referenced values.");
 
             public Diagnostic RemovedBicepConfigSetting(string propertyPath, IOUri configFileUri, string guidance) => CoreWarning(
                 "BCP476",

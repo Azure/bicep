@@ -9,9 +9,9 @@ namespace Bicep.Core.Artifacts.References;
 /// <summary>
 /// The settings used to reach a Template Spec.
 /// </summary>
-public sealed record TemplateSpecArtifactContext(IBicepCloudConfiguration Cloud, IDirectoryHandle CacheRootDirectory)
+public sealed record TemplateSpecArtifactContext(CloudConfiguration Cloud, IDirectoryHandle CacheRootDirectory)
     : RemoteArtifactContext(Cloud, CacheRootDirectory)
 {
-    public static TemplateSpecArtifactContext Create(IBicepConfiguration configuration, IDirectoryHandle cacheRootDirectory) =>
+    public static TemplateSpecArtifactContext Create(BicepConfiguration configuration, IDirectoryHandle cacheRootDirectory) =>
         new(configuration.Cloud, cacheRootDirectory);
 }

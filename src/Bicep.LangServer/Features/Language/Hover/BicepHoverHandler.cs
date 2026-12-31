@@ -367,7 +367,7 @@ namespace Bicep.LanguageServer.Features.Language.Hover
 
         private static MarkedStringsOrMarkupContent GetFunctionMarkdown(IFunctionSymbol function, FunctionCallSyntaxBase functionCall, SemanticModel model)
         {
-            if (model.TypeManager.GetMatchedFunctionOverload(functionCall) is { } matchedOverload)
+            if (model.TypeManager.GetFunctionMatch(functionCall)?.Overload is { } matchedOverload)
             {
                 return AsMarkdown(GetFunctionOverloadMarkdown(matchedOverload));
             }

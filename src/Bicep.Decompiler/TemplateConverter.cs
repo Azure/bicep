@@ -223,9 +223,9 @@ namespace Bicep.Decompiler
             AddSyntaxBlock(statements, remainingDefinitions.Select(ParseTypeDeclaration), true);
             AddSyntaxBlock(statements, remainingFunctions.Select(x => ParseFunctionDeclaration(x.@namespace, x.name, x.declaration)), true);
             AddSyntaxBlock(statements, parameters.Select(ParseParam), false);
-            AddSyntaxBlock(statements, remainingVariables.Select(x => ParseVariable(x.name, x.value, x.isCopyVariable)), false);
+            AddSyntaxBlock(statements, remainingVariables.Select(x => context.WithoutPropertyLoops(() => ParseVariable(x.name, x.value, x.isCopyVariable))), false);
             AddSyntaxBlock(statements, flattenedResources.Select(resource => resourceConverter.ParseResource(evalContext, copyResourceLookup, resource)), true);
-            AddSyntaxBlock(statements, outputs.Select(ParseOutput), false);
+            AddSyntaxBlock(statements, outputs.Select(x => context.WithoutPropertyLoops(() => ParseOutput(x))), false);
 
             return new ProgramSyntax(
                 statements.SelectMany(x => new[] { x, SyntaxFactory.NewlineToken }),
@@ -602,7 +602,7 @@ namespace Bicep.Decompiler
                 ? SyntaxFactory.NewlineToken.AsEnumerable().Concat(decoratorsAndNewLines)
                 : decoratorsAndNewLines;
 
-            var defaultValueSyntax = context.WithoutResourceReferences(() => expressionConverter.TryParseJToken(paramObj["defaultValue"]));
+            var defaultValueSyntax = context.WithoutPropertyLoops(() => context.WithoutResourceReferences(() => expressionConverter.TryParseJToken(paramObj["defaultValue"])));
             SyntaxBase? modifier = defaultValueSyntax is not null
                 ? new ParameterDefaultValueSyntax(SyntaxFactory.AssignmentToken, defaultValueSyntax)
                 : null;
@@ -650,7 +650,7 @@ namespace Bicep.Decompiler
                 throw new ConversionFailedException($"Type decorators are not supported on function output for '{name}'.", outputObj);
             }
             var outputBody = context.PerformScopedAction(
-                () => expressionConverter.ParseJToken(TemplateHelpers.AssertRequiredProperty(outputObj, "value")),
+                () => context.WithoutPropertyLoops(() => expressionConverter.ParseJToken(TemplateHelpers.AssertRequiredProperty(outputObj, "value"))),
                 [],
                 parameterData.Select(x => x.Name));
 

@@ -20,7 +20,7 @@ using OrasRepositoryClient = OrasProject.Oras.Registry.Remote.Repository;
 namespace Bicep.Core.RegistryClients.Oci.Oras;
 
 public class OrasOciRegistryTransport(
-    RegistryConfiguration registryConfiguration,
+    RegistryTrustPolicy registryTrustPolicy,
     DockerCredentialProvider dockerCredentialProvider,
     ITokenCredentialFactory tokenCredentialFactory,
     IHttpClientFactory httpClientFactory) : IOciRegistryTransport
@@ -28,10 +28,10 @@ public class OrasOciRegistryTransport(
     internal const string RegistryHttpClient = "OciRegistry";
     internal const string AuthenticationHttpClient = "OciRegistryAuthentication";
 
-    internal OrasRegistrySession CreateSession(IBicepCloudConfiguration cloud, string registry, string repository, bool useDockerCredentials = true) =>
+    internal OrasRegistrySession CreateSession(CloudConfiguration cloud, string registry, string repository, bool useDockerCredentials = true) =>
         new(this, cloud, registry, repository, useDockerCredentials);
 
-    public Task<string[]> GetRepositoryNamesAsync(IBicepCloudConfiguration cloud, string registry, int maxResults, CancellationToken cancellationToken = default)
+    public Task<string[]> GetRepositoryNamesAsync(CloudConfiguration cloud, string registry, int maxResults, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxResults);
         return ExecuteAsync(cloud, registry, async client =>
@@ -61,7 +61,7 @@ public class OrasOciRegistryTransport(
         }, cancellationToken, anonymousFirst: false, allowAnonymousFallback: true);
     }
 
-    public Task<IReadOnlyList<string>> GetRepositoryTagsAsync(IBicepCloudConfiguration cloud, string registry, string repository, CancellationToken cancellationToken = default) =>
+    public Task<IReadOnlyList<string>> GetRepositoryTagsAsync(CloudConfiguration cloud, string registry, string repository, CancellationToken cancellationToken = default) =>
         ExecuteAsync<IReadOnlyList<string>>(cloud, registry, async client =>
         {
             Trace.WriteLine($"Listing tags for repository {registry}/{repository} using ORAS SDK.");
@@ -77,7 +77,7 @@ public class OrasOciRegistryTransport(
             return tags;
         }, cancellationToken, anonymousFirst: false, allowAnonymousFallback: true);
 
-    public async Task<OciArtifactPayload> PullArtifactAsync(IBicepCloudConfiguration cloud, IOciArtifactAddressComponents artifactReference, CancellationToken cancellationToken = default)
+    public async Task<OciArtifactPayload> PullArtifactAsync(CloudConfiguration cloud, IOciArtifactAddressComponents artifactReference, CancellationToken cancellationToken = default)
     {
         Trace.WriteLine($"Pulling artifact {artifactReference.ArtifactId} using ORAS SDK.");
         var payload = await CreateSession(cloud, artifactReference.Registry, artifactReference.Repository).PullArtifactAsync(artifactReference, cancellationToken);
@@ -87,7 +87,7 @@ public class OrasOciRegistryTransport(
     }
 
     public async Task PushArtifactAsync(
-        IBicepCloudConfiguration cloud,
+        CloudConfiguration cloud,
         IOciArtifactReference artifactReference,
         OciArtifactPayload payload,
         CancellationToken cancellationToken = default)
@@ -99,7 +99,7 @@ public class OrasOciRegistryTransport(
     }
 
     internal async Task<T> ExecuteAsync<T>(
-        IBicepCloudConfiguration cloud,
+        CloudConfiguration cloud,
         string registry,
         Func<Client, Task<T>> operation,
         CancellationToken cancellationToken,
@@ -107,7 +107,7 @@ public class OrasOciRegistryTransport(
         bool useDockerCredentials = true,
         bool allowAnonymousFallback = false)
     {
-        if (!registryConfiguration.IsRegistryTrusted(registry))
+        if (!registryTrustPolicy.IsRegistryTrusted(registry))
         {
             throw new ArtifactException($"Cannot connect to registry \"{registry}\" because it is not in the list of trusted registries.");
         }

@@ -186,7 +186,7 @@ export const layoutGraph = defineRequest<LayoutGraphParams, LayoutGraphResult>("
 
 export interface LayoutGraphParams {
   /** The graph the webview renders, which may omit hidden nodes. The host lays it out as sent. */
-  graph: MeasuredGraph;
+  graph: BicepLayoutGraph;
   /** The revision of the graph it was rendered from. */
   revision: string | null;
 }
@@ -244,13 +244,13 @@ export interface GraphEdge {
   targetId: string;
 }
 
-/** The graph as rendered, with the size measured for each node: the input to layout. */
-export interface MeasuredGraph {
-  nodes: MeasuredGraphNode[];
+/** The visible graph sent to the Bicep language server for layout. */
+export interface BicepLayoutGraph {
+  nodes: BicepLayoutNode[];
   edges: GraphEdge[];
 }
 
-export interface MeasuredGraphNode {
+export interface BicepLayoutNode {
   id: string;
   kind: GraphNodeKind;
   parentId: string | null;

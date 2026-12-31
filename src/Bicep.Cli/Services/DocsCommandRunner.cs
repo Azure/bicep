@@ -21,7 +21,7 @@ public abstract record DocsRenderResult(
     public sealed record Succeeded(
         IOUri SourceUri,
         Compilation Compilation,
-        IBicepConfiguration Configuration,
+        BicepConfiguration Configuration,
         string Contents)
         : DocsRenderResult(SourceUri, Compilation);
 

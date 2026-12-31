@@ -1,13 +1,12 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import { PanZoomTransformed } from "@vscode-bicep-ui/components";
 import { useAtomValue } from "jotai";
 import styled from "styled-components";
 import { pendingResourcesAtom } from "@/core";
 import { ResourceNodePreview } from "./nodes/ResourceNodePreview";
 
-const $Layer = styled(PanZoomTransformed)`
+const $Layer = styled.div`
   position: absolute;
   inset: 0;
   transform-origin: 0 0;
@@ -24,7 +23,7 @@ export function PendingResourceLayer() {
   const pendingResources = useAtomValue(pendingResourcesAtom);
 
   return (
-    <$Layer aria-live="polite">
+    <$Layer aria-live="polite" data-export-exclude="">
       {pendingResources.map((pending) => (
         <$PendingPosition key={pending.operationId} style={{ left: pending.origin.x, top: pending.origin.y }}>
           <div data-testid="pending-resource-node">

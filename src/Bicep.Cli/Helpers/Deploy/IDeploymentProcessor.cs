@@ -10,9 +10,9 @@ namespace Bicep.Cli.Helpers.Deploy;
 
 public interface IDeploymentProcessor
 {
-    Task Deploy(IBicepConfiguration bicepConfig, DeployCommandsConfig config, Action<DeploymentWrapperView> onRefresh, CancellationToken cancellationToken);
+    Task Deploy(BicepConfiguration bicepConfig, DeployCommandsConfig config, Action<DeploymentWrapperView> onRefresh, CancellationToken cancellationToken);
 
-    Task Teardown(IBicepConfiguration bicepConfig, DeployCommandsConfig config, Action<GeneralOperationView> onRefresh, CancellationToken cancellationToken);
+    Task Teardown(BicepConfiguration bicepConfig, DeployCommandsConfig config, Action<GeneralOperationView> onRefresh, CancellationToken cancellationToken);
 
-    Task<DeploymentWhatIfResponseDefinition> WhatIf(IBicepConfiguration bicepConfig, DeployCommandsConfig config, CancellationToken cancellationToken);
+    Task<DeploymentWhatIfResponseDefinition> WhatIf(BicepConfiguration bicepConfig, DeployCommandsConfig config, CancellationToken cancellationToken);
 }

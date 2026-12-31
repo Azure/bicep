@@ -42,7 +42,7 @@ public class ServiceBuilder
             .AddSingleton(BicepVersionInfo.Development)
             .AddBicepCore()
             .AddBicepDecompiler()
-            .AddSingleton(BicepTestConstants.TestRegistryConfiguration)
+            .AddSingleton(BicepTestConstants.TestRegistryTrustPolicy)
             .AddMockHttpClient(BrmIndexHttpClientMocks.Create([]).Object)
             .WithWorkspace(new ActiveSourceFileSet());
     }

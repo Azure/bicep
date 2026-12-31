@@ -1,65 +1,48 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { NodeClickModifiers } from "@/lib/graph";
-import type { Point } from "@/lib/math";
+import type { NodeClickModifiers } from "@vscode-bicep-ui/components";
+import type { Point } from "@vscode-bicep-ui/math";
 
-import { useAtomValue, useStore } from "jotai";
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import {
-  canvasElementAtom,
-  selectedNodeIdsAtom,
-  selectNodeAtom,
-  setSelectedNodeIdsAtom,
-  toggleNodeSelectedAtom,
-} from "@/core";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
+import { useCallback, useEffect, useMemo } from "react";
+import { canvasElementAtom, focusedNodeIdAtom, selectedNodeIdsAtom, selectNodeAtom } from "@/core";
 import { isExportOverlayOpenAtom } from "@/features/export";
-import { getNodeTargetBox } from "@/lib/graph";
 import { isInTextInput } from "@/utils";
-import { isHandModeAtom, nodeMenuAtom } from "../atoms";
+import { canvasMenuAtom, isHandModeAtom } from "../atoms";
 import { NODE_TOOLBAR_SELECTOR } from "../components/NodeToolbar";
 
 export interface SelectionGestures {
   onNodeClick: (nodeId: string | null, modifiers: NodeClickModifiers) => void;
   onNodeContextMenu: (nodeId: string | null, clientPoint: Point) => void;
-  onMarqueeStart: (modifiers: NodeClickModifiers) => void;
-  onMarqueeChange: (nodeIds: string[]) => void;
+  onSelectionChange: (nodeIds: ReadonlySet<string>) => void;
 }
 
 /**
  * What clicks, marquees, and context-menu requests on the canvas do.
  *
  * A click selects one node, Shift/Ctrl/Cmd+click adds or removes one, and a marquee selects what it covers, added to the
- * selection when started with a modifier. A right click opens a node's context menu only when it leaves
- * exactly one node selected. Shift+F10 or the Context Menu key opens it for the selected node, and Escape
- * clears the selection.
+ * selection when started with a modifier. A single target gets node actions; otherwise show the canvas menu.
  */
 export function useSelectionGestures(): SelectionGestures {
   const store = useStore();
   const canvas = useAtomValue(canvasElementAtom);
-  const marqueeBaseRef = useRef<ReadonlySet<string>>(new Set());
+  const onSelectionChange = useSetAtom(selectedNodeIdsAtom);
 
   const onNodeClick = useCallback(
     (nodeId: string | null, { additive }: NodeClickModifiers) => {
-      if (nodeId === null) {
-        if (!additive) store.set(selectNodeAtom, null);
-      } else if (additive) {
-        store.set(toggleNodeSelectedAtom, nodeId);
-      } else {
-        store.set(selectNodeAtom, nodeId);
-      }
+      if (!additive || (nodeId !== null && store.get(selectedNodeIdsAtom).has(nodeId)))
+        store.set(focusedNodeIdAtom, nodeId);
     },
     [store],
   );
 
   const onNodeContextMenu = useCallback(
     (nodeId: string | null, clientPoint: Point) => {
-      if (store.get(isHandModeAtom) || store.get(isExportOverlayOpenAtom)) {
-        return;
-      }
+      if (store.get(isExportOverlayOpenAtom)) return;
 
-      if (nodeId === null) {
-        store.set(nodeMenuAtom, null);
+      if (nodeId === null || store.get(isHandModeAtom)) {
+        store.set(canvasMenuAtom, { nodeId: null, clientPoint });
         return;
       }
 
@@ -70,26 +53,7 @@ export function useSelectionGestures(): SelectionGestures {
         store.set(selectNodeAtom, nodeId);
       }
 
-      store.set(nodeMenuAtom, store.get(selectedNodeIdsAtom).size === 1 ? { nodeId, clientPoint } : null);
-    },
-    [store],
-  );
-
-  const onMarqueeStart = useCallback(
-    ({ additive }: NodeClickModifiers) => {
-      marqueeBaseRef.current = additive ? store.get(selectedNodeIdsAtom) : new Set();
-    },
-    [store],
-  );
-
-  const onMarqueeChange = useCallback(
-    (nodeIds: string[]) => {
-      const next = new Set([...marqueeBaseRef.current, ...nodeIds]);
-      const current = store.get(selectedNodeIdsAtom);
-      // The marquee reports on every pointer move; most moves do not change what it covers.
-      if (next.size !== current.size || [...next].some((id) => !current.has(id))) {
-        store.set(setSelectedNodeIdsAtom, next);
-      }
+      store.set(canvasMenuAtom, { nodeId: store.get(selectedNodeIdsAtom).size === 1 ? nodeId : null, clientPoint });
     },
     [store],
   );
@@ -98,7 +62,7 @@ export function useSelectionGestures(): SelectionGestures {
     if (!canvas) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || isInTextInput(event.target) || store.get(isHandModeAtom)) return;
+      if (event.defaultPrevented || isInTextInput(event.target) || store.get(isExportOverlayOpenAtom)) return;
       // The context menu and the node toolbar handle their own keys, such as Escape, which must not clear the selection.
       if (event.target instanceof Element && event.target.closest(`[role="menu"], ${NODE_TOOLBAR_SELECTOR}`)) return;
 
@@ -106,20 +70,20 @@ export function useSelectionGestures(): SelectionGestures {
       if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
         event.preventDefault();
         event.stopPropagation();
-        const [nodeId] = selected;
-        const box = selected.size === 1 && nodeId !== undefined ? getNodeTargetBox(store, nodeId) : null;
-        if (nodeId === undefined || !box || store.get(isExportOverlayOpenAtom)) return;
-
-        // The node's top center, in client coordinates.
-        const element = canvas.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(nodeId)}"]`);
-        const rect = element?.getBoundingClientRect();
-        if (rect) {
-          store.set(nodeMenuAtom, { nodeId, clientPoint: { x: rect.left + rect.width / 2, y: rect.top } });
-        }
-      } else if (event.key === "Escape" && selected.size > 0 && !store.get(isExportOverlayOpenAtom)) {
+        const [nodeId = null] = selected;
+        const element =
+          selected.size === 1 && nodeId && !store.get(isHandModeAtom)
+            ? canvas.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(nodeId)}"]`)
+            : null;
+        const rect = (element ?? canvas).getBoundingClientRect();
+        store.set(canvasMenuAtom, {
+          nodeId: element ? nodeId : null,
+          clientPoint: { x: rect.left + rect.width / 2, y: element ? rect.top : rect.top + rect.height / 2 },
+        });
+      } else if (event.key === "Escape" && selected.size > 0 && !store.get(isHandModeAtom)) {
         event.preventDefault();
         event.stopPropagation();
-        store.set(nodeMenuAtom, null);
+        store.set(canvasMenuAtom, null);
         store.set(selectNodeAtom, null);
       }
     };
@@ -129,7 +93,7 @@ export function useSelectionGestures(): SelectionGestures {
   }, [canvas, store]);
 
   return useMemo(
-    () => ({ onNodeClick, onNodeContextMenu, onMarqueeStart, onMarqueeChange }),
-    [onMarqueeChange, onMarqueeStart, onNodeClick, onNodeContextMenu],
+    () => ({ onNodeClick, onNodeContextMenu, onSelectionChange }),
+    [onSelectionChange, onNodeClick, onNodeContextMenu],
   );
 }

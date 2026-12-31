@@ -21,6 +21,8 @@ internal sealed class TemplateConversionContext
 
     private bool allowResourceReferences = true;
 
+    public bool AllowPropertyLoops { get; private set; } = true;
+
     public TemplateConversionContext(
         ISourceFileFactory sourceFileFactory,
         ActiveSourceFileSet workspace,
@@ -186,6 +188,45 @@ internal sealed class TemplateConversionContext
         {
             allowResourceReferences = prev;
         }
+    }
+
+    /// <summary>
+    /// Bicep only permits property for-expressions in resource and module bodies, and does not permit nesting them.
+    /// Use this for all other positions, so that property copy loops are converted to map() calls instead.
+    /// </summary>
+    public T WithoutPropertyLoops<T>(Func<T> action)
+    {
+        var prev = AllowPropertyLoops;
+        try
+        {
+            AllowPropertyLoops = false;
+            return action();
+        }
+        finally
+        {
+            AllowPropertyLoops = prev;
+        }
+    }
+
+    public string GetPropertyCopyLoopIndexName(JToken input)
+    {
+        // a lambda parameter with the same name would hide the loop index inside the lambda body
+        var lambdaParameters = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        JTokenHelpers.VisitExpressions(input, expression =>
+        {
+            if (ExpressionHelpers.TryGetNamedFunction(expression, "lambda") is { } lambda)
+            {
+                lambdaParameters.UnionWith(lambda.Parameters.SkipLast(1).Select(ExpressionHelpers.TryGetStringValue).OfType<string>());
+            }
+        });
+
+        var name = PropertyCopyLoopIndexVar;
+        for (var i = 2; IsSymbolShadowed(name) || lambdaParameters.Contains(name); i++)
+        {
+            name = $"{PropertyCopyLoopIndexVar}{i}";
+        }
+
+        return name;
     }
 
     public static string GetBicepFunctionName(string @namespace, string name)

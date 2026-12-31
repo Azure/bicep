@@ -10,14 +10,14 @@ namespace Bicep.Core.RegistryClients.Oci;
 
 public interface IOciRegistryTransport
 {
-    Task<string[]> GetRepositoryNamesAsync(IBicepCloudConfiguration cloud, string registry, int maxResults, CancellationToken cancellationToken = default);
+    Task<string[]> GetRepositoryNamesAsync(CloudConfiguration cloud, string registry, int maxResults, CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<string>> GetRepositoryTagsAsync(IBicepCloudConfiguration cloud, string registry, string repository, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<string>> GetRepositoryTagsAsync(CloudConfiguration cloud, string registry, string repository, CancellationToken cancellationToken = default);
 
-    Task<OciArtifactPayload> PullArtifactAsync(IBicepCloudConfiguration cloud, IOciArtifactAddressComponents artifactReference, CancellationToken cancellationToken = default);
+    Task<OciArtifactPayload> PullArtifactAsync(CloudConfiguration cloud, IOciArtifactAddressComponents artifactReference, CancellationToken cancellationToken = default);
 
     Task PushArtifactAsync(
-        IBicepCloudConfiguration cloud,
+        CloudConfiguration cloud,
         IOciArtifactReference artifactReference,
         OciArtifactPayload payload,
         CancellationToken cancellationToken = default);

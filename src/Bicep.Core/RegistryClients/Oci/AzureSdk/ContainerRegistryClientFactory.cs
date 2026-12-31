@@ -11,15 +11,15 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
     public class ContainerRegistryClientFactory : IContainerRegistryClientFactory
     {
         private readonly ITokenCredentialFactory credentialFactory;
-        private readonly RegistryConfiguration registryConfiguration;
+        private readonly RegistryTrustPolicy registryTrustPolicy;
 
-        public ContainerRegistryClientFactory(RegistryConfiguration registryConfiguration, ITokenCredentialFactory credentialFactory)
+        public ContainerRegistryClientFactory(RegistryTrustPolicy registryTrustPolicy, ITokenCredentialFactory credentialFactory)
         {
-            this.registryConfiguration = registryConfiguration;
+            this.registryTrustPolicy = registryTrustPolicy;
             this.credentialFactory = credentialFactory;
         }
 
-        public ContainerRegistryContentClient CreateAuthenticatedBlobClient(IBicepCloudConfiguration cloud, Uri registryUri, string repository)
+        public ContainerRegistryContentClient CreateAuthenticatedBlobClient(CloudConfiguration cloud, Uri registryUri, string repository)
         {
             ThrowIfRegistryNotTrusted(registryUri);
 
@@ -29,7 +29,7 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
             return new(registryUri, repository, credential, options);
         }
 
-        public ContainerRegistryContentClient CreateAnonymousBlobClient(IBicepCloudConfiguration cloud, Uri registryUri, string repository)
+        public ContainerRegistryContentClient CreateAnonymousBlobClient(CloudConfiguration cloud, Uri registryUri, string repository)
         {
             ThrowIfRegistryNotTrusted(registryUri);
 
@@ -37,7 +37,7 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
             return new(registryUri, repository, options);
         }
 
-        public ContainerRegistryClient CreateAuthenticatedContainerClient(IBicepCloudConfiguration cloud, Uri registryUri)
+        public ContainerRegistryClient CreateAuthenticatedContainerClient(CloudConfiguration cloud, Uri registryUri)
         {
             ThrowIfRegistryNotTrusted(registryUri);
 
@@ -47,7 +47,7 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
             return new(registryUri, credential, options);
         }
 
-        public ContainerRegistryClient CreateAnonymousContainerClient(IBicepCloudConfiguration cloud, Uri registryUri)
+        public ContainerRegistryClient CreateAnonymousContainerClient(CloudConfiguration cloud, Uri registryUri)
         {
             ThrowIfRegistryNotTrusted(registryUri);
 
@@ -55,7 +55,7 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
             return new(registryUri, options);
         }
 
-        private static ContainerRegistryClientOptions CreateClientOptions(IBicepCloudConfiguration cloud)
+        private static ContainerRegistryClientOptions CreateClientOptions(CloudConfiguration cloud)
         {
             var options = new ContainerRegistryClientOptions();
             options.Diagnostics.ApplySharedContainerRegistrySettings();
@@ -68,7 +68,7 @@ namespace Bicep.Core.RegistryClients.Oci.AzureSdk
             // This should have been already checked to raise an informative error message,
             // but also check here to ensure it's not possible to violate this security requirement.
 
-            if (!registryConfiguration.IsRegistryTrusted(registryUri.Host))
+            if (!registryTrustPolicy.IsRegistryTrusted(registryUri.Host))
             {
                 throw new InvalidOperationException($"Registry {registryUri.Host} is not trusted. Cannot create authenticated client.");
             }

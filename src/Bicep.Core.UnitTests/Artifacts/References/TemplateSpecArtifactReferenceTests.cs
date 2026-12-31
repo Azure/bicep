@@ -106,7 +106,7 @@ namespace Bicep.Core.UnitTests.Artifacts.References
 
         [TestMethod]
         [DynamicData(nameof(GetInvalidData))]
-        public void TryParse_InvalidAlias_ReturnsFalseAndSetsError(string aliasName, string referenceValue, IBicepConfiguration configuration, string expectedCode, string expectedMessage)
+        public void TryParse_InvalidAlias_ReturnsFalseAndSetsError(string aliasName, string referenceValue, BicepConfiguration configuration, string expectedCode, string expectedMessage)
         {
             var bicepFile = CreateBicepFile(configuration);
             TryParseWithAlias(bicepFile, aliasName, referenceValue).IsSuccess(out var reference, out var errorBuilder).Should().BeFalse();
@@ -119,7 +119,7 @@ namespace Bicep.Core.UnitTests.Artifacts.References
 
         [TestMethod]
         [DynamicData(nameof(GetValidData))]
-        public void TryGetModuleReference_ValidAlias_ReplacesReferenceValue(string aliasName, string referenceValue, string fullyQualifiedReferenceValue, IBicepConfiguration configuration)
+        public void TryGetModuleReference_ValidAlias_ReplacesReferenceValue(string aliasName, string referenceValue, string fullyQualifiedReferenceValue, BicepConfiguration configuration)
         {
             var bicepFile = CreateBicepFile(configuration);
             TryParseWithAlias(bicepFile, aliasName, referenceValue).IsSuccess(out var reference, out var errorBuilder).Should().BeTrue();
@@ -242,6 +242,6 @@ namespace Bicep.Core.UnitTests.Artifacts.References
             return parsed!;
         }
 
-        private static BicepFile CreateBicepFile(IBicepConfiguration configuration) => BicepTestConstants.CreateDummyBicepFile(configuration);
+        private static BicepFile CreateBicepFile(BicepConfiguration configuration) => BicepTestConstants.CreateDummyBicepFile(configuration);
     }
 }

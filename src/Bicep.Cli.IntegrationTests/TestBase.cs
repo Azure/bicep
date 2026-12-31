@@ -62,7 +62,7 @@ namespace Bicep.Cli.IntegrationTests
             public ITemplateSpecClientFactory TemplateSpecClientFactory { get; init; }
             public IEnvironment? Environment { get; init; }
             public IBrmIndexHttpClient ModuleMetadataClient { get; init; }
-            public RegistryConfiguration RegistryConfiguration { get; init; }
+            public RegistryTrustPolicy RegistryTrustPolicy { get; init; }
 
             public InvocationSettings(
                 FeatureProviderOverrides? FeatureOverrides = null,
@@ -70,13 +70,13 @@ namespace Bicep.Cli.IntegrationTests
                 ITemplateSpecClientFactory? TemplateSpecClientFactory = null,
                 IEnvironment? Environment = null,
                 IBrmIndexHttpClient? ModuleMetadataClient = null,
-                RegistryConfiguration? registryConfiguration = null)
+                RegistryTrustPolicy? registryTrustPolicy = null)
             {
                 this.FeatureOverrides = FeatureOverrides;
                 this.ClientFactory = ClientFactory ?? Repository.Create<IContainerRegistryClientFactory>().Object;
                 this.TemplateSpecClientFactory = TemplateSpecClientFactory ?? Repository.Create<ITemplateSpecClientFactory>().Object;
                 this.Environment = Environment;
-                this.RegistryConfiguration = registryConfiguration ?? BicepTestConstants.TestRegistryConfiguration;
+                this.RegistryTrustPolicy = registryTrustPolicy ?? BicepTestConstants.TestRegistryTrustPolicy;
                 this.ModuleMetadataClient = ModuleMetadataClient ?? new MockBrmIndexHttpClient(new());
             }
 
@@ -204,7 +204,7 @@ namespace Bicep.Cli.IntegrationTests
                             .AddSingletonIfNotNull(settings.Environment ?? CreateDefaultEnvironment())
                             .AddSingletonIfNotNull(settings.ClientFactory)
                             .AddSingletonIfNotNull(settings.TemplateSpecClientFactory)
-                            .AddSingleton(settings.RegistryConfiguration)
+                            .AddSingleton(settings.RegistryTrustPolicy)
                             .AddSingleton(AnsiConsole.Create(new()
                             {
                                 Ansi = AnsiSupport.Yes,

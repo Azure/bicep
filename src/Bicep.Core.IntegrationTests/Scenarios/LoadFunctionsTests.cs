@@ -945,6 +945,23 @@ var fileObj = loadYamlContent('file.yaml')
         }
 
         [TestMethod]
+        public void LoadYamlFunction_rejects_excessive_alias_expansion_before_selecting_a_path()
+        {
+            var yaml = $$"""
+                selected: hello
+                source: &text {{new string('x', 400_000)}}
+                group: &group { text: *text }
+                copies: [*group, *group]
+                """;
+            var (template, diagnostics, _) = CompilationHelper.Compile(
+                ("main.bicep", "output selected string = loadYamlContent('file.yaml', '$.selected')"),
+                ("file.yaml", yaml));
+
+            template.Should().BeNull();
+            diagnostics.ExcludingLinterDiagnostics().Should().ContainSingle().Which.Code.Should().Be("BCP474");
+        }
+
+        [TestMethod]
         [DataRow("$")]
         [DataRow(".propObject")]
         [DataRow(".propArrayFloat[0]")]

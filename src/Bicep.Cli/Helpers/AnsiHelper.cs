@@ -23,6 +23,8 @@ public static class AnsiHelper
         ["Bold,Red"] = $"{Color.Esc}[1;91m",
         [nameof(PrintHelper.HideCursor)] = PrintHelper.HideCursor,
         [nameof(PrintHelper.ShowCursor)] = PrintHelper.ShowCursor,
+        [nameof(PrintHelper.Inverse)] = PrintHelper.Inverse,
+        [nameof(PrintHelper.ResetInverse)] = PrintHelper.ResetInverse,
         [nameof(PrintHelper.ClearToEndOfScreen)] = PrintHelper.ClearToEndOfScreen,
         [nameof(PrintHelper.MoveCursorToLineStart)] = PrintHelper.MoveCursorToLineStart,
     }.ToImmutableDictionary();

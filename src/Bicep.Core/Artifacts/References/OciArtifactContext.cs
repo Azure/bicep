@@ -11,9 +11,9 @@ namespace Bicep.Core.Artifacts.References;
 /// The settings used to reach an OCI artifact.
 /// </summary>
 /// <param name="UseOrasSdk">Whether registries are reached with the ORAS SDK instead of the Azure SDK (the <c>ociEnabled</c> experimental feature).</param>
-public sealed record OciArtifactContext(IBicepCloudConfiguration Cloud, IDirectoryHandle CacheRootDirectory, bool UseOrasSdk)
+public sealed record OciArtifactContext(CloudConfiguration Cloud, IDirectoryHandle CacheRootDirectory, bool UseOrasSdk)
     : RemoteArtifactContext(Cloud, CacheRootDirectory)
 {
-    public static OciArtifactContext Create(IBicepConfiguration configuration, IFeatureProvider features, IDirectoryHandle cacheRootDirectory) =>
+    public static OciArtifactContext Create(BicepConfiguration configuration, IFeatureProvider features, IDirectoryHandle cacheRootDirectory) =>
         new(configuration.Cloud, cacheRootDirectory, features.OciEnabled);
 }

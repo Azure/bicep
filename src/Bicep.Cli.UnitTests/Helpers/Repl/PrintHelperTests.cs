@@ -78,6 +78,39 @@ public class PrintHelperTests
     }
 
     [TestMethod]
+    public void PrintWithSyntaxHighlighting_highlights_selection_across_tokens_and_plain_text()
+    {
+        const string sourceText = "var foo = '${bar}123'";
+        var compilation = CompilationHelper.Compile(sourceText).Compilation;
+        var model = compilation.GetEntrypointSemanticModel();
+
+        // Select "foo = '${b" ([4..14)), spanning a Variable token, plain text, a String token, an Operator token (${), and part of a Variable token.
+        var result = PrintHelper.PrintWithSyntaxHighlighting(model, sourceText, selection: new SelectionSpan(4, 10));
+
+        AnsiHelper.ReplaceCodes(result).Should().Be(
+            "[Gray]var[Reset] [Blue][Inverse]foo[ResetInverse][Reset][Inverse] = [ResetInverse][Orange][Inverse]'[ResetInverse][Reset][Reset][Inverse]${[ResetInverse][Reset][Blue][Inverse]b[ResetInverse]ar[Reset][Reset]}[Reset][Orange]123'[Reset]");
+    }
+
+    [TestMethod]
+    public void PrintInputLine_repositions_cursor_correctly_when_content_has_selection_codes()
+    {
+        var input = $"0123456789{PrintHelper.Inverse}0123456789{PrintHelper.ResetInverse}0123456789";
+
+        var result = PrintHelper.PrintInputLine("> ", input, 10, terminalWidth: 20, previousCursorOffset: 30);
+
+        AnsiHelper.ReplaceCodes(result).Should().Be(string.Concat(
+            "[HideCursor]",
+            "[MoveCursorUp(1)]",
+            "[MoveCursorToLineStart]",
+            "[ClearToEndOfScreen]",
+            "[Gray]> [Reset]0123456789[Inverse]0123456789[ResetInverse]0123456789",
+            "[MoveCursorToLineStart]",
+            "[MoveCursorUp(1)]",
+            "[MoveCursorRight(12)]",
+            "[ShowCursor]"));
+    }
+
+    [TestMethod]
     public void PrintWithAnnotations_allows_annotating_highlighted_syntax()
     {
         var sourceText = """

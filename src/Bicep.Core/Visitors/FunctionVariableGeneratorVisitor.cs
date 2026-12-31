@@ -46,18 +46,17 @@ namespace Bicep.Core.Visitors
 
         private void GenerateVariableFromFunctionCall(FunctionCallSyntaxBase syntax)
         {
-            if (semanticModel.TypeManager.GetMatchedFunctionOverload(syntax) is not { } functionOverload ||
-                semanticModel.TypeManager.GetMatchedFunctionResultValue(syntax) is not { } functionResult)
+            if (semanticModel.TypeManager.GetFunctionMatch(syntax) is not { Overload.Flags: var flags, Result.Value: { } value })
             {
                 return;
             }
 
             var directVariableAssignment = semanticModel.Binder.GetParent(syntax) is VariableDeclarationSyntax;
 
-            if (functionOverload.Flags.HasFlag(FunctionFlags.GenerateIntermediateVariableAlways) ||
-                (!directVariableAssignment && functionOverload.Flags.HasFlag(FunctionFlags.GenerateIntermediateVariableOnIndirectAssignment)))
+            if (flags.HasFlag(FunctionFlags.GenerateIntermediateVariableAlways) ||
+                (!directVariableAssignment && flags.HasFlag(FunctionFlags.GenerateIntermediateVariableOnIndirectAssignment)))
             {
-                variables.Add(syntax, new($"$fxv#{variables.Count}", functionResult));
+                variables.Add(syntax, new($"$fxv#{variables.Count}", value));
             }
         }
     }

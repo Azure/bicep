@@ -17,19 +17,19 @@ namespace Bicep.Core.Configuration
         /// Any argument left null retains the value from <paramref name="configuration"/>.
         /// </summary>
         public static BicepConfiguration With(
-            this IBicepConfiguration configuration,
-            IBicepCloudConfiguration? cloud = null,
-            IBicepModuleAliasesConfiguration? moduleAliases = null,
-            IBicepModuleAliasesMockConfiguration? moduleAliasesMock = null,
-            IBicepArtifactsConfiguration? artifacts = null,
-            IBicepExtensionsConfiguration? extensions = null,
-            IBicepImplicitExtensionsConfiguration? implicitExtensions = null,
-            IBicepAnalyzersConfiguration? analyzers = null,
+            this BicepConfiguration configuration,
+            CloudConfiguration? cloud = null,
+            ModuleAliasesConfiguration? moduleAliases = null,
+            ModuleAliasesMockConfiguration? moduleAliasesMock = null,
+            ArtifactsConfiguration? artifacts = null,
+            ExtensionsConfiguration? extensions = null,
+            ImplicitExtensionsConfiguration? implicitExtensions = null,
+            AnalyzersConfiguration? analyzers = null,
             bool? experimentalFeaturesWarning = null,
             ExperimentalFeaturesEnabled? experimentalFeaturesEnabled = null,
             FormattingConfiguration? formatting = null,
-            IBicepDocumentationConfiguration? documentation = null,
-            IBicepCompilerConfiguration? compiler = null,
+            DocumentationConfiguration? documentation = null,
+            CompilerConfiguration? compiler = null,
             IOUri? configFileIdentifier = null,
             IEnumerable<IDiagnostic>? diagnostics = null)
         {
@@ -53,7 +53,7 @@ namespace Bicep.Core.Configuration
         /// <summary>
         /// Serializes the effective configuration to indented UTF-8 JSON.
         /// </summary>
-        public static string ToUtf8Json(this IBicepConfiguration configuration)
+        public static string ToUtf8Json(this BicepConfiguration configuration)
         {
             var bufferWriter = new ArrayBufferWriter<byte>();
             using (var writer = new Utf8JsonWriter(bufferWriter, new() { Indented = true }))
@@ -61,29 +61,29 @@ namespace Bicep.Core.Configuration
                 writer.WriteStartObject();
 
                 writer.WritePropertyName(BicepConfiguration.CloudKey);
-                ((IWritableConfigurationSection)configuration.Cloud).WriteTo(writer);
+                configuration.Cloud.WriteTo(writer);
 
                 writer.WritePropertyName(BicepConfiguration.ModuleAliasesKey);
-                ((IWritableConfigurationSection)configuration.ModuleAliases).WriteTo(writer);
+                configuration.ModuleAliases.WriteTo(writer);
 
                 writer.WritePropertyName(BicepConfiguration.ModuleAliasesMockKey);
-                ((IWritableConfigurationSection)configuration.ModuleAliasesMock).WriteTo(writer);
+                configuration.ModuleAliasesMock.WriteTo(writer);
 
                 // Only written when configured. The predefined aliases are defined in code.
                 if (configuration.Artifacts.IsDeclared)
                 {
                     writer.WritePropertyName(BicepConfiguration.ArtifactsKey);
-                    ((IWritableConfigurationSection)configuration.Artifacts).WriteTo(writer);
+                    configuration.Artifacts.WriteTo(writer);
                 }
 
                 writer.WritePropertyName(BicepConfiguration.ExtensionsKey);
-                ((IWritableConfigurationSection)configuration.Extensions).WriteTo(writer);
+                configuration.Extensions.WriteTo(writer);
 
                 writer.WritePropertyName(BicepConfiguration.ImplicitExtensionsKey);
-                ((IWritableConfigurationSection)configuration.ImplicitExtensions).WriteTo(writer);
+                configuration.ImplicitExtensions.WriteTo(writer);
 
                 writer.WritePropertyName(BicepConfiguration.AnalyzersKey);
-                ((IWritableConfigurationSection)configuration.Analyzers).WriteTo(writer);
+                configuration.Analyzers.WriteTo(writer);
 
                 writer.WriteBoolean(BicepConfiguration.ExperimentalFeaturesWarningKey, configuration.ExperimentalFeaturesWarning);
 
@@ -94,10 +94,10 @@ namespace Bicep.Core.Configuration
                 configuration.Formatting.WriteTo(writer);
 
                 writer.WritePropertyName(BicepConfiguration.DocumentationKey);
-                ((IWritableConfigurationSection)configuration.Documentation).WriteTo(writer);
+                configuration.Documentation.WriteTo(writer);
 
                 writer.WritePropertyName(BicepConfiguration.CompilerKey);
-                ((IWritableConfigurationSection)configuration.Compiler).WriteTo(writer);
+                configuration.Compiler.WriteTo(writer);
 
                 writer.WriteEndObject();
             }

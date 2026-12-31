@@ -15,7 +15,7 @@ public interface IBicepConfigurationChain
     /// Returns the effective configuration produced by merging all layers in the chain,
     /// with leaf settings winning over base settings. Its diagnostics include every diagnostic for the chain.
     /// </summary>
-    IBicepConfiguration GetEffectiveConfiguration();
+    BicepConfiguration GetEffectiveConfiguration();
 
     /// <summary>
     /// Returns the diagnostics for each configuration file in the chain, keyed by the file they belong to.

@@ -3,8 +3,8 @@
 
 using System.Collections.Immutable;
 using System.Text;
-using Bicep.Core.Configuration;
 using Bicep.Core;
+using Bicep.Core.Configuration;
 using Bicep.Core.Extensions;
 using Bicep.Core.Parsing;
 using Bicep.Core.PrettyPrint;

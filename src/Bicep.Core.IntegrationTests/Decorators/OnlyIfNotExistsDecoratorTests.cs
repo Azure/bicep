@@ -19,7 +19,7 @@ namespace Bicep.Core.IntegrationTests.Decorators
         {
             var result = TestCompiler.ForInMemoryCompilation()
                 .WithConfiguration(TestConfigurations.BuiltInWithAllAnalyzersDisabled)
-                .CompileWithoutRestore( @"
+                .CompileWithoutRestore(@"
             @onlyIfNotExists()
             resource sqlServer 'Microsoft.Sql/servers@2021-11-01' = {
                 name: 'sql-server-name'
@@ -45,7 +45,7 @@ namespace Bicep.Core.IntegrationTests.Decorators
         {
             var result = TestCompiler.ForInMemoryCompilation()
                 .WithConfiguration(TestConfigurations.BuiltInWithAllAnalyzersDisabled)
-                .CompileWithoutRestore( @"
+                .CompileWithoutRestore(@"
             @onlyIfNotExists()
             @retryOn(['ResourceNotFound', 'ServerError'], 1)
             resource sqlServer 'Microsoft.Sql/servers@2021-11-01' = {
@@ -109,7 +109,7 @@ namespace Bicep.Core.IntegrationTests.Decorators
         {
             var result = TestCompiler.ForInMemoryCompilation()
                 .WithConfiguration(TestConfigurations.BuiltInWithAllAnalyzersDisabled)
-                .CompileWithoutRestore( @"
+                .CompileWithoutRestore(@"
             @onlyIfNotExists()
             ");
             using (new AssertionScope())
@@ -126,7 +126,7 @@ namespace Bicep.Core.IntegrationTests.Decorators
         {
             var result = TestCompiler.ForInMemoryCompilation()
                 .WithConfiguration(TestConfigurations.BuiltInWithAllAnalyzersDisabled)
-                .CompileWithoutRestore( @"
+                .CompileWithoutRestore(@"
             @onlyIfNotExists()
             resource sqlServer 'Microsoft.Sql/servers@2021-11-01' = [for i in range(1, 2):{
                 name: 'sql-server-name${i}'
@@ -150,7 +150,7 @@ namespace Bicep.Core.IntegrationTests.Decorators
         {
             var result = TestCompiler.ForInMemoryCompilation()
                 .WithConfiguration(TestConfigurations.BuiltInWithAllAnalyzersDisabled)
-                .CompileWithoutRestore( @"
+                .CompileWithoutRestore(@"
             @onlyIfNotExists(1)
             resource sqlServer 'Microsoft.Sql/servers@2021-11-01' = {
                 name: 'sql-server-name'

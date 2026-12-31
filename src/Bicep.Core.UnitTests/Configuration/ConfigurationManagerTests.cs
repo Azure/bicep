@@ -845,7 +845,7 @@ namespace Bicep.Core.UnitTests.Configuration
                       }
                     }
                     """));
-            var trustPolicy = CloudConfigurationTrustPolicy.FromEnvironmentValue("""
+            var trustPolicy = BicepTestConstants.CreateCloudTrustPolicy("""
                 [{
                   "resourceManagerEndpoint": "https://bicep.example.com",
                   "activeDirectoryAuthority": "https://login.bicep.example.com"

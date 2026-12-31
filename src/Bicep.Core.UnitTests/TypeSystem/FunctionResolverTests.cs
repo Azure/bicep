@@ -30,6 +30,22 @@ namespace Bicep.Core.UnitTests.TypeSystem
             => TestCompiler.ForInMemoryCompilation().CompileWithoutRestore("").Compilation.GetEntrypointSemanticModel();
 
         [TestMethod]
+        public void GetFunctionMatch_RuntimeArgument_ReturnsOverloadAndTypeWithoutValue()
+        {
+            var model = TestCompiler.ForInMemoryCompilation().CompileWithoutRestore("""
+                param input string
+                var size = length(input)
+                """).Compilation.GetEntrypointSemanticModel();
+            var call = (FunctionCallSyntax)model.Root.VariableDeclarations.Single().DeclaringVariable.Value;
+
+            var match = model.TypeManager.GetFunctionMatch(call).Should().BeOfType<FunctionMatch>().Which;
+
+            match.Overload.Name.Should().Be("length");
+            match.Result.Type.Should().BeOfType<IntegerType>();
+            match.Result.Value.Should().BeNull();
+        }
+
+        [TestMethod]
         [DynamicData(nameof(GetExactMatchData), DynamicDataDisplayName = nameof(GetDisplayName))]
         public void ExactOrPartialFunctionMatchShouldHaveCorrectReturnType(string displayName, string functionName, TypeSymbol expectedReturnType, IList<TypeSymbol> argumentTypes)
         {

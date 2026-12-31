@@ -133,8 +133,9 @@ is laid out and nothing moves; the user opens it when they want to see inside.
 
 ### Layout contract
 
-`graph/layout` submits a `MeasuredGraph`, the graph the webview renders: node identity and containment,
-measured node dimensions, and edges. It may omit nodes the webview hides, such as the children of a
+The Bicep layout adapter converts the graph library's `MeasuredGraph<BicepNodeData>` into a
+`BicepLayoutGraph` for `graph/layout`. It sends node IDs, kinds, parents, dimensions and edges,
+not the renderer's node data. It may omit nodes the webview hides, such as the children of a
 collapsed module. Positions are not sent to the server. The request also carries the `revision` that
 `graph/get` returned with the graph it was rendered from: a hash of the graph's topology (node IDs,
 kinds, and parents, and edge IDs and endpoints) that ignores metadata such as errors. The language
@@ -173,10 +174,12 @@ A correlated resource node with an explicit placement does not invalidate layout
 Undo of an independent top-level resource creation likewise removes only that node;
 surviving positions and the camera stay put, even if the graph update arrives late. An edge
 change or another layout-affecting change still requests layout. Changes limited to `hasError` or
-the error count do not invalidate layout.
+the error count do not invalidate layout. Errors change the border color, not its width,
+so node measurements stay the same. Each affected node also has an accessible error description.
 
-After an invalidating change, the webview renders and measures the graph. It requests layout only when
-topology or dimensions differ from the last successful layout input.
+The graph compares measured leaf sizes, containment and edge endpoints, not the identity of
+the arrays React receives. A status-only refresh can update rendered content without restarting
+a pending request. Dragging a sibling does not cancel the layout of an opening container.
 
 - Automatic layout may skip unchanged input. A graph that was just opened or replaced springs out from the middle of the view,
   and the camera zooms to frame it in step with the nodes. The zoom finishes early, so the graph never grows past
@@ -200,7 +203,7 @@ step. Hidden descendants keep their positions in the one positions map, and they
 however it moves (a drag, a layout, or undo), so they are in place when the module opens. Children that
 were never shown, because they arrived while the module was collapsed or the module was just restored,
 are laid out before the module opens: they render hidden and unplaced, so they are measured, while the
-module stays drawn as it was (`lib/graph` draws a node as a container only once one of its children has a
+module stays drawn as it was (`Graph` draws a node as a container only once one of its children has a
 position). A subgraph layout then places them: the webview sends the language server the module and its
 descendants alone, as a graph of their own with the same revision, and centers the resulting box where
 the module was. The module then opens around them with the same single morph and fade as any other
@@ -213,10 +216,10 @@ in flight.
 
 ### Positions and drawing
 
-Core owns one map of node **centers**, including those of nodes hidden in a collapsed module.
+The graph owns one map of node **centers**, including those of nodes hidden in a collapsed module.
 Containers have none: they enclose their children. Layout, drags, and undo write the map, each saying
 whether nodes animate there or move at once; the server's top-left layout positions are converted to
-centers with the measured sizes. `lib/graph` derives each node's target box from its center and the
+centers with the measured sizes. `Graph` derives each node's target box from its center and the
 size it measured, and owns where each node is drawn: a node springs toward its target, a container
 encloses where its children are drawn, and a node that becomes a container or stops being one morphs
 from the box it was drawn at. Only the drawn boxes move during an animation, so the positions core
@@ -246,7 +249,7 @@ those modules cover, the compromises of a single stacking context.
 
 Later stages extend these boundaries rather than move them:
 
-- Remote modules (stage 3) were more containers from the server, with no change to `lib/graph`. They
+- Remote modules (stage 3) were more containers from the server, with no change to `Graph`. They
   added the `subgraph` layout, which places a module's new children around it; keeping placed
   nodes fixed in a whole-graph layout is still open. Resource containers (stage 4) followed suit: they
   render through the same `ContainerNode` as modules, and `isCollapsible` is "has children".
@@ -255,22 +258,25 @@ Later stages extend these boundaries rather than move them:
   dragging a node in a multiple selection moves every selected subtree in one undo step. Graph
   refreshes prune removed or hidden selections, and collapsing a container replaces its selected
   descendants with the container. Selection is not an undo step.
-- `Viewport` takes a `mode` (`pan`, its default, or `select` or `hand`, which the canvas uses) that decides what a left
-  press does, through a `PanZoom` filter: `select` draws a marquee on the background instead of
-  panning (and from a node when Alt, Ctrl, or Cmd is held, which `Graph`'s `marqueeOnModifiedDrag`
-  lets through by not starting the node drag), and `hand` disables node drags so the press pans. In
+- The graph's interaction mode decides what a left press does. `select` draws a marquee on the
+  background (or from a node with Alt, Ctrl, or Cmd held). `hand` pans even on a node. In
   `select` and `hand`, a right press pans, and a right click without travel is reported as a
-  context-menu request on release, so a right drag never opens a menu; `pan` mode ignores right presses. `lib/graph` hit-tests the marquee against drawn node boxes
-  (`getNodeIdsInMarquee`); the canvas feature turns clicks, marquees, and right clicks into
-  selection changes and owns the V/H shortcuts and hold-Space, which switches to the
+  context-menu request on release, so a right drag never opens a menu; `pan` mode ignores right presses. `Graph` hit-tests the marquee against drawn node boxes
+  (`getNodeIdsInMarquee`) and reports selection changes. The canvas owns context menus,
+  the V/H shortcuts and hold-Space, which switches to the
   hand tool while Space is held. The cursors live in `ui/cursors.ts`:
   the app's default arrow, the pointing hand for clickable controls, and the tool cursors, whose
-  shapes the dock reuses as icons. `Viewport` takes the tool's `cursor` and a
-  `grabbingCursor` shown while panning; without the latter, panning hides the
+  shapes the dock reuses as icons. The graph theme supplies the tool cursors.
+  Without a grabbing cursor, panning hides the
   pointer behind the translucent grab indicator. In `select`, a press on a node shows neither.
-- The node context menu is a screen-space canvas sibling of the viewport, not graph content, and
-  opens only for a single selection. It exposes source navigation only; source-editing actions,
-  and a floating node toolbar for them, are deferred.
+- The canvas mounts only the menu for the current target. `CanvasContextMenu` reads designer
+  history. `NodeContextMenu` and `FloatingNodeToolbar` call `useNodeActions` for their own
+  target. `ContextMenu` and `NodeToolbar` render the supplied actions without a document session.
+  `GraphNodeOverlay` tracks the animated node, adjusts for the camera and keeps the toolbar
+  inside the viewport. Center on Node translates the camera without fitting the node.
+  The pending drop and export background are children
+  of `Graph`, in graph coordinates. [GraphRenderer](../../../packages/components/src/graph/components/GraphRenderer.tsx) hides only nodes and edges while awaiting
+  placement, so the first drop is visible even before the first node arrives.
 - Rename (stage 6) remaps IDs in the view state, the positions map, and the undo history.
 - Placeholders (stage 7) stay outside the graph; a committed drop becomes a position. A module dropped
   collapsed is added to the collapsed set before its node arrives. Keeping placed nodes fixed while
@@ -283,7 +289,8 @@ of the gesture: the nodes whose positions changed, including the hidden descenda
 collapsed module. Dragging a module moves everything inside it in one step. Collapsing or expanding a
 module is one step. A successful Reset Layout
 records one step from the positions to the server's layout; a failed or unchanged layout adds none.
-Positions are where nodes are going, so a reset or drag that interrupts an animation records its target. **Undo** and **Redo** are buttons in their own panel below the control bar;
+Positions are where nodes are going, so a reset or drag that interrupts an animation records its target.
+**Undo** and **Redo** describe the next steps in the canvas context menu;
 the focused designer also accepts Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and Ctrl+Y (Windows/Linux). Both
 traverse one session-local timeline of layout steps **and** designer-created resource
 declarations. Layout replay uses the same spring as automatic layout
@@ -310,30 +317,44 @@ Text fields and the source editor retain their native undo behavior. See the
 
 ### Client implementation
 
-| Module                                                                      | Responsibility                                                         |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| [graph-model.ts](../src/core/graph-model.ts)                                | Indexed client graph, collapse projection, measurement, and comparison |
-| [graph-layout.ts](../src/core/graph-layout.ts)                              | Layout invalidation, centering, and layout centers                     |
-| [node-positions.ts](../src/core/node-positions.ts)                          | The positions map and the pure rules for changing it                   |
-| [show-graph.ts](../src/core/show-graph.ts)                                  | Hands the shown graph and node data to `lib/graph`                     |
-| [undo-history.ts](../src/core/undo-history.ts)                              | Pure undo/redo stacks of layout and source steps                       |
-| [graph-update-coordinator.ts](../src/core/graph-update-coordinator.ts)      | Update/layout ordering, coalescing, and mutation serialization         |
-| [GraphActionsProvider.tsx](../src/core/components/GraphActionsProvider.tsx) | Composes the hooks below and provides `useGraphActions`                |
-| [use-graph-sync.ts](../src/core/hooks/use-graph-sync.ts)                    | Graph updates, layout, and Reset Layout                                |
-| [use-node-drag.ts](../src/core/hooks/use-node-drag.ts)                      | Moving dragged nodes and their drag history                            |
-| [use-module-collapse.ts](../src/core/hooks/use-module-collapse.ts)          | Collapse, expand, and restoring a remote module the user expands       |
-| [use-resource-creation.ts](../src/core/hooks/use-resource-creation.ts)      | Placeholder, extension insertion, and creation history step            |
-| [use-undo-redo.ts](../src/core/hooks/use-undo-redo.ts)                      | Undo/redo of layout and resource-creation steps                        |
+| Module                                                                                   | Responsibility                                                              |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| [graph-model.ts](../src/core/graph-model.ts)                                             | Indexed client graph and render comparison                                  |
+| [use-bicep-layout.ts](../src/core/hooks/use-bicep-layout.ts)                             | Layout requests, stale replies, and conversion to leaf centers and bounds   |
+| [graph-projection.ts](../../../packages/components/src/graph/graph-projection.ts)        | Validates containment and projects visible nodes and edges                  |
+| [GraphRenderer.tsx](../../../packages/components/src/graph/components/GraphRenderer.tsx) | Draws edges, nodes and custom children in the same graph coordinate system  |
+| [positions.ts](../../../packages/components/src/graph/positions.ts)                      | The pure rules for moving nodes and their hidden descendants                |
+| [atoms/graph.ts](../src/core/atoms/graph.ts)                                             | Derives `graphDataAtom` from `sourceGraphAtom`, collapse choices and drops  |
+| [undo-history.ts](../src/core/undo-history.ts)                                           | Pure undo/redo stacks of layout and source steps                            |
+| [source-graph-coordinator.ts](../src/core/source-graph-coordinator.ts)                   | Document update coalescing and mutation serialization                       |
+| [GraphActionsProvider.tsx](../src/core/components/GraphActionsProvider.tsx)              | Composes the hooks below and provides `useGraphActions`                     |
+| [use-graph-sync.ts](../src/core/hooks/use-graph-sync.ts)                                 | Reconciles source declarations and document metadata                        |
+| [use-graph-layout.ts](../../../packages/components/src/graph/layout/use-graph-layout.ts) | Connects React measurement and resize notifications to the layout session   |
+| [plan-layout.ts](../../../packages/components/src/graph/layout/plan-layout.ts)           | Decides whether to preserve positions, arrange the graph or reveal subtrees |
+| [execute-layout.ts](../../../packages/components/src/graph/layout/execute-layout.ts)     | Runs the chosen layout algorithm for the requested scope                    |
+| [layout-session.ts](../../../packages/components/src/graph/layout/layout-session.ts)     | Owns pending requests, cancellation, position changes and camera framing    |
+| [use-node-drag.ts](../../../packages/components/src/graph/hooks/use-node-drag.ts)        | Moving nodes and reporting a single change per drag                         |
+| [use-module-collapse.ts](../src/core/hooks/use-module-collapse.ts)                       | Collapse, expand, and restoring a remote module the user expands            |
+| [use-resource-creation.ts](../src/core/hooks/use-resource-creation.ts)                   | Placeholder, extension insertion, and creation history step                 |
+| [use-undo-redo.ts](../src/core/hooks/use-undo-redo.ts)                                   | Undo/redo of layout and resource-creation steps                             |
 
-The coordinator tracks pending update and layout work independently:
+The source graph coordinator serializes source changes. The graph independently schedules layout:
 
 - Reconciliation runs before layout.
 - Reset layout takes precedence over automatic layout.
+- A provisional center is only an animation origin. If the initial layout is superseded,
+  the replacement still has to position the nodes. A fold or reveal stays local only if
+  the rest of the graph's layout inputs have not changed.
+- Node dragging must be allowed both at pointer-down and at the first movement. A source
+  replay that starts between them blocks the gesture until release.
 - The host sends `document/didChange` on every change. The webview discards any response in flight at
   once and requests the update after changes pause for 200 ms; repeated requests coalesce.
 - Responses superseded by notifications or mutations are discarded before applying graph or scope state.
-- `graphChanged` schedules reconciliation and retries the same layout mode.
-- Request promises settle after all currently pending work completes.
+- `graphChanged` schedules reconciliation. If the visible topology still matches, retry
+  the same measurements once against the latest revision. Otherwise the new projection
+  determines which layout to run.
+- Replacing the graph cancels the previous layout request. The host transport may still finish
+  that request, but its response cannot change positions or the camera.
 
 The language server is stateless between requests. It rebuilds the authoritative graph from the live
 compilation and validates measured layout input before computing positions. Building the graph keeps
@@ -548,21 +569,20 @@ CSS variable on `<html>`. [atoms.ts](../src/ui/theme/atoms.ts) observes both and
 
 ## State ownership
 
-| Area            | State                                                                                 |
-| --------------- | ------------------------------------------------------------------------------------- |
-| Core            | Client graph, graph facts, pending resources and removals, undo history, coordination |
-| Core view       | Focused node, collapsed modules, restoring modules, and pending subgraph layouts      |
-| Core layout     | Node positions (centers), including those of hidden nodes                             |
-| `lib/graph`     | Shown nodes and edges, measured sizes, drawn boxes, animation, and paint order        |
-| Canvas          | The rendered surface and its drop target                                              |
-| Dock            | Select/Hand navigation modes, creation tools, and palette launcher                    |
-| Palette         | Catalog, search, browsing view, recent types, drag state, and preview                 |
-| Export          | Export options, preview visibility, target element, and progress                      |
-| Status          | User-facing graph status, derived from core graph facts                               |
-| App environment | Jotai store, message channel, theme, and mounting the core host syncs                 |
+| Area            | State                                                                                        |
+| --------------- | -------------------------------------------------------------------------------------------- |
+| Core            | Client graph, pending resources, initial drop positions, undo history, document sync         |
+| Core view       | Focus, selection, collapse choices and restoration progress                                  |
+| `Graph`         | Visibility, node centers (including hidden nodes), layout, camera, animation and paint order |
+| Canvas          | The rendered surface and its drop target                                                     |
+| Dock            | Select/Hand navigation modes, creation tools, and palette launcher                           |
+| Palette         | Catalog, search, browsing view, recent types, drag state, and preview                        |
+| Export          | Export options, preview visibility, target element, and progress                             |
+| Status          | User-facing graph status, derived from core graph facts                                      |
+| App environment | Jotai store, message channel, theme, and mounting the core host syncs                        |
 
 Jotai stores shared observable state, including undo/redo availability. The client graph, view
-choices, pending resources, pending removals, and the chronological undo history are core atoms;
+choices, pending resources, drop origins, and the chronological undo history are core atoms;
 `GraphActionsProvider` owns the coordinator that orders host requests. The extension owns the validated source insertion/inverse for each
 operation ID. Features change the graph through `useGraphActions`; the palette drops resources
 through the canvas's `useCanvasDropTarget`.

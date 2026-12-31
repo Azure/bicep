@@ -933,16 +933,16 @@ public class ExpressionBuilder
                 [.. functionCall.Arguments.Select(a => ConvertWithoutLowering(a.Expression))]);
         }
 
-        if (Context.SemanticModel.TypeManager.GetMatchedFunctionResultValue(functionCall) is { } functionValue)
+        var match = Context.SemanticModel.TypeManager.GetFunctionMatch(functionCall);
+        if (match?.Result.Value is { } functionValue)
         {
             return functionValue;
         }
 
         var converted = ConvertFunctionDirect(functionCall);
-        if (converted is FunctionCallExpression convertedFunction &&
-            Context.SemanticModel.TypeManager.GetMatchedFunctionOverload(functionCall) is { Evaluator: { } } functionOverload)
+        if (converted is FunctionCallExpression convertedFunction && match?.Overload.Evaluator is { } evaluator)
         {
-            return functionOverload.Evaluator(convertedFunction);
+            return evaluator(convertedFunction);
         }
 
         return converted;

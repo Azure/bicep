@@ -1,8 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.Configuration;
+using Bicep.Core.UnitTests.Assertions;
 using Bicep.IO.InMemory;
 using Bicep.Testing.Fakes;
 using FluentAssertions;

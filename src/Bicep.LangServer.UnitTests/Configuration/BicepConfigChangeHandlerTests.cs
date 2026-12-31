@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO.Abstractions.TestingHelpers;
 using Bicep.Core;
 using Bicep.Core.Analyzers.Linter;
+using Bicep.Core.AzureApi;
 using Bicep.Core.Configuration;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.UnitTests;
@@ -227,14 +228,14 @@ namespace Bicep.LangServer.UnitTests.Configuration
             mockFileSystem.AddFile("/base/bicepconfig.base.json", """{ "cloud": { "currentProfile": "Custom", "profiles": { "Custom": { "resourceManagerEndpoint": "https://management.example.invalid", "activeDirectoryAuthority": "https://login.example.invalid" } } } }""");
             mockFileSystem.AddFile("/bicepconfig.json", """{ "extends": "./base/bicepconfig.base.json" }""");
 
-            var published = OpenConfigFile(mockFileSystem, "/bicepconfig.json", CloudConfigurationTrustPolicy.FromEnvironmentValue("{ not json"));
+            var published = OpenConfigFile(mockFileSystem, "/bicepconfig.json", BicepTestConstants.CreateCloudTrustPolicy("{ not json"));
 
             // An invalid environment variable isn't caused by either file; Bicep files show it instead.
             published[DocumentUri.From(InMemoryFileResolver.GetFileUri("/bicepconfig.json"))].Should().BeEmpty();
             published[DocumentUri.From(InMemoryFileResolver.GetFileUri("/base/bicepconfig.base.json"))].Should().BeEmpty();
         }
 
-        private static Dictionary<DocumentUri, Container<Diagnostic>> OpenConfigFile(MockFileSystem mockFileSystem, string configFilePath, CloudConfigurationTrustPolicy? trustPolicy = null)
+        private static Dictionary<DocumentUri, Container<Diagnostic>> OpenConfigFile(MockFileSystem mockFileSystem, string configFilePath, CloudTrustPolicy? trustPolicy = null)
         {
             var published = new Dictionary<DocumentUri, Container<Diagnostic>>();
             var document = BicepCompilationManagerHelper.CreateMockDocument(p => published[p.Uri] = p.Diagnostics);
@@ -249,7 +250,7 @@ namespace Bicep.LangServer.UnitTests.Configuration
                 BicepCompilationManagerHelper.CreateEmptyCompilationProvider(configurationManager),
                 workspace,
                 BicepCompilationManagerHelper.CreateMockScheduler().Object,
-                new SourceFileFactory(configurationManager, BicepTestConstants.FeatureProviderFactory, BicepTestConstants.AuxiliaryFileCache, BicepTestConstants.FileExplorer, BicepTestConstants.DependencyResolver, BicepTestConstants.LocalPathResolver),
+                new SourceFileFactory(configurationManager, BicepTestConstants.FeatureProviderFactory, BicepTestConstants.AuxiliaryFileCache, BicepTestConstants.FileExplorer, BicepTestConstants.ReferenceResolver, BicepTestConstants.LocalPathResolver),
                 BicepTestConstants.AuxiliaryFileCache);
 
             var lifecycleManager = new BicepConfigLifecycleManager(
@@ -316,7 +317,7 @@ namespace Bicep.LangServer.UnitTests.Configuration
             var fileExplorer = new FileSystemFileExplorer(mockFileSystem);
             var bicepConfigManager = BicepTestConstants.CreateConfigurationManager(fileExplorer);
             var configurationManager = bicepConfigManager;
-            var sourceFileFactory = new SourceFileFactory(configurationManager, BicepTestConstants.FeatureProviderFactory, BicepTestConstants.AuxiliaryFileCache, BicepTestConstants.FileExplorer, BicepTestConstants.DependencyResolver, BicepTestConstants.LocalPathResolver);
+            var sourceFileFactory = new SourceFileFactory(configurationManager, BicepTestConstants.FeatureProviderFactory, BicepTestConstants.AuxiliaryFileCache, BicepTestConstants.FileExplorer, BicepTestConstants.ReferenceResolver, BicepTestConstants.LocalPathResolver);
             var bicepCompilationManager = new BicepCompilationManager(
                 server,
                 BicepCompilationManagerHelper.CreateEmptyCompilationProvider(configurationManager),

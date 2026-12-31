@@ -11,7 +11,7 @@ namespace Bicep.Core.AzureApi;
 
 public class ArmClientProvider(
     ITokenCredentialFactory credentialFactory,
-    CloudConfigurationTrustPolicy cloudTrustPolicy
+    CloudTrustPolicy cloudTrustPolicy
 ) : IArmClientProvider
 {
     public ArmClient CreateArmClient(TokenCredential credential, string? defaultSubscriptionId, ArmClientOptions options)
@@ -19,7 +19,7 @@ public class ArmClientProvider(
         return new ArmClient(credential, defaultSubscriptionId, options);
     }
 
-    public ArmClient CreateArmClient(IBicepCloudConfiguration cloud, string? defaultSubscriptionId)
+    public ArmClient CreateArmClient(CloudConfiguration cloud, string? defaultSubscriptionId)
     {
         cloudTrustPolicy.ThrowIfCloudIsUntrusted(cloud);
 

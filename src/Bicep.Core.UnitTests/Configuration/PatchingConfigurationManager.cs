@@ -11,9 +11,9 @@ namespace Bicep.Core.UnitTests.Configuration;
 public class PatchingConfigurationManager : IBicepConfigurationManager
 {
     private readonly IBicepConfigurationManager inner;
-    private readonly Func<IBicepConfiguration, IBicepConfiguration> patchFunc;
+    private readonly Func<BicepConfiguration, BicepConfiguration> patchFunc;
 
-    public PatchingConfigurationManager(IBicepConfigurationManager inner, Func<IBicepConfiguration, IBicepConfiguration> patchFunc)
+    public PatchingConfigurationManager(IBicepConfigurationManager inner, Func<BicepConfiguration, BicepConfiguration> patchFunc)
     {
         this.inner = inner;
         this.patchFunc = patchFunc;
@@ -25,9 +25,9 @@ public class PatchingConfigurationManager : IBicepConfigurationManager
     public bool InvalidateFile(IOUri fileUri) => inner.InvalidateFile(fileUri);
     public void InvalidateAll() => inner.InvalidateAll();
 
-    private sealed class PatchingChain(IBicepConfigurationChain inner, Func<IBicepConfiguration, IBicepConfiguration> patchFunc) : IBicepConfigurationChain
+    private sealed class PatchingChain(IBicepConfigurationChain inner, Func<BicepConfiguration, BicepConfiguration> patchFunc) : IBicepConfigurationChain
     {
-        public IBicepConfiguration GetEffectiveConfiguration() => patchFunc(inner.GetEffectiveConfiguration());
+        public BicepConfiguration GetEffectiveConfiguration() => patchFunc(inner.GetEffectiveConfiguration());
         public IEnumerable<KeyValuePair<IOUri, ImmutableArray<IDiagnostic>>> EnumerateDiagnosticsPerFile() => inner.EnumerateDiagnosticsPerFile();
         public int LayerCount => inner.LayerCount;
     }

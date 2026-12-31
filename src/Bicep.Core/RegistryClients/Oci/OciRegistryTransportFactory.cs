@@ -31,7 +31,7 @@ public class OciRegistryTransportFactory : IOciRegistryTransportFactory
 
     public IOciRegistryTransport GetTransport(string registry, bool useOrasSdk) => useOrasSdk ? transport : azureManager;
 
-    public IRegistrySession CreateSession(IBicepCloudConfiguration cloud, string registry, string repository, bool useOrasSdk) =>
+    public IRegistrySession CreateSession(CloudConfiguration cloud, string registry, string repository, bool useOrasSdk) =>
         useOrasSdk
             ? transport.CreateSession(cloud, registry, repository)
             : new AcrRegistrySession(azureManager, cloud);

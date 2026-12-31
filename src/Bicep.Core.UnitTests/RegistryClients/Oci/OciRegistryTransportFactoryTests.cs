@@ -116,7 +116,7 @@ public class OciRegistryTransportFactoryTests
         clients.Setup(x => x.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(http, disposeHandler: false));
         var sdk = StrictMock.Of<IContainerRegistryClientFactory>();
         var oras = new OrasOciRegistryTransport(
-            new RegistryConfiguration(PermitUntrustedRegistries: false),
+            BicepTestConstants.BuiltInRegistryTrustPolicy,
             new DockerCredentialProvider(TestEnvironment.Default, new InMemoryFileExplorer()),
             StrictMock.Of<ITokenCredentialFactory>().Object, clients.Object);
         var factory = new OciRegistryTransportFactory(oras, new AzureContainerRegistryManager(sdk.Object));
@@ -139,7 +139,7 @@ public class OciRegistryTransportFactoryTests
     {
         var docker = new DockerCredentialProvider(TestEnvironment.Default, new InMemoryFileExplorer());
         var transport = new OrasOciRegistryTransport(
-            new RegistryConfiguration(PermitUntrustedRegistries: false),
+            BicepTestConstants.BuiltInRegistryTrustPolicy,
             docker,
             StrictMock.Of<ITokenCredentialFactory>().Object,
             StrictMock.Of<IHttpClientFactory>().Object);

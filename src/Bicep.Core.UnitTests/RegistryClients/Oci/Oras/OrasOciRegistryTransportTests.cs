@@ -25,7 +25,7 @@ namespace Bicep.Core.UnitTests.RegistryClients.Oci.Oras;
 [TestClass]
 public class OrasOciRegistryTransportTests
 {
-    private static readonly IBicepCloudConfiguration Cloud = BicepTestConstants.BuiltInConfiguration.Cloud;
+    private static readonly CloudConfiguration Cloud = BicepTestConstants.BuiltInConfiguration.Cloud;
     private const string Registry = "example.azurecr.io";
     private const string Repository = "modules/test";
     private const string ManifestUrl = $"https://{Registry}/v2/{Repository}/manifests/v1";
@@ -468,7 +468,7 @@ public class OrasOciRegistryTransportTests
         defaultCredentials.Setup(x => x.CreateChain(Cloud.CredentialPrecedence, Cloud.CredentialOptions, Cloud.ActiveDirectoryAuthorityUri))
             .Returns(StrictMock.Of<TokenCredential>().Object);
         return new OrasOciRegistryTransport(
-            new RegistryConfiguration(PermitUntrustedRegistries: false),
+            BicepTestConstants.BuiltInRegistryTrustPolicy,
             docker ?? new DockerCredentialProvider(TestEnvironment.Default, new InMemoryFileExplorer()),
             credentials ?? defaultCredentials.Object,
             clients.Object);

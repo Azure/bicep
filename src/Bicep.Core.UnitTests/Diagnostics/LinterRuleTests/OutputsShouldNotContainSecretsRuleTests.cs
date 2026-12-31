@@ -13,7 +13,7 @@ namespace Bicep.Core.UnitTests.Diagnostics.LinterRuleTests
     [TestClass]
     public class OutputsShouldNotContainSecretsRuleTests : LinterRuleTestsBase
     {
-        private void CompileAndTest(string text, OnCompileErrors onCompileErrors, string[] expectedMessages, Func<IBicepConfiguration, IBicepConfiguration>? configurationPatchFunc = null)
+        private void CompileAndTest(string text, OnCompileErrors onCompileErrors, string[] expectedMessages, Func<BicepConfiguration, BicepConfiguration>? configurationPatchFunc = null)
         {
             AssertLinterRuleDiagnostics(OutputsShouldNotContainSecretsRule.Code, text, expectedMessages, new Options(onCompileErrors, IncludePosition.None, ConfigurationPatch: configurationPatchFunc));
         }

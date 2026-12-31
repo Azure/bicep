@@ -160,7 +160,7 @@ export function Dock() {
               data-testid="open-resource-palette"
               onClick={toggle}
             >
-              <Codicon name="library" size={DOCK_ICON_SIZE} />
+              <Codicon name="add" size={DOCK_ICON_SIZE} />
             </$ResourceButton>
           </>
         )}

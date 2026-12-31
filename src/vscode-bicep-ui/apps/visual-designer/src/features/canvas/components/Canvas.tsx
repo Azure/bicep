@@ -1,26 +1,38 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import { useAtomValue, useSetAtom } from "jotai";
-import { useCallback } from "react";
+import type { NodeRenderProps } from "@vscode-bicep-ui/components";
+import type { BicepNodeData } from "@/core";
+
+import { Graph } from "@vscode-bicep-ui/components";
+import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
+import { useCallback, useEffect, useMemo } from "react";
 import { styled, ThemeProvider, useTheme } from "styled-components";
 import {
   canvasElementAtom,
+  graphDataAtom,
   isGraphChangeInProgressAtom,
-  raisedNodeIdsAtom,
+  selectedNodeIdsAtom,
   useGraphActions,
   useGraphApi,
   useIsMotionReduced,
 } from "@/core";
-import { effectiveExportThemeAtom, ExportAreaCover, ExportPreviewLayer } from "@/features/export";
-import { Graph, Viewport } from "@/lib/graph";
+import {
+  effectiveExportThemeAtom,
+  ExportAreaCover,
+  ExportPreviewLayer,
+  isExportOverlayOpenAtom,
+} from "@/features/export";
 import { getCursors } from "@/ui";
-import { isHandModeAtom } from "../atoms";
+import { canvasMenuAtom, isHandModeAtom } from "../atoms";
 import { useNavigationShortcuts } from "../hooks/use-navigation-shortcuts";
+import { useIsModuleRestoring, useIsNodeFocused } from "../hooks/use-node-state";
 import { useSelectionGestures } from "../hooks/use-selection-gestures";
+import { CanvasContextMenu } from "./CanvasContextMenu";
+import { FloatingNodeToolbar } from "./FloatingNodeToolbar";
 import { NodeContextMenu } from "./NodeContextMenu";
-import { NodeContentProvider } from "./nodes/NodeContentProvider";
-import { NodeToolbar } from "./NodeToolbar";
+import { ContainerNode } from "./nodes/ContainerNode";
+import { ResourceNode } from "./nodes/ResourceNode";
 import { PendingResourceLayer } from "./PendingResourceLayer";
 import { ScopeIndicator } from "./ScopeIndicator";
 
@@ -41,9 +53,52 @@ const $CanvasWrapper = styled.div`
   }
 `;
 
+const containerPadding = { top: 50 };
+
+function SourceNode({ id, isContainer, data, selected }: NodeRenderProps<BicepNodeData>) {
+  const focused = useIsNodeFocused(id);
+  const restoring = useIsModuleRestoring(id);
+  return data.nodeKind === "module" || data.canCollapse ? (
+    <ContainerNode focused={focused} restoring={restoring} expanded={isContainer} data={data} selected={selected} />
+  ) : (
+    <ResourceNode focused={focused} data={data} selected={selected} />
+  );
+}
+
+function renderNode(props: NodeRenderProps<BicepNodeData>) {
+  return <SourceNode {...props} />;
+}
+
+function ActiveContextMenu() {
+  const store = useStore();
+  const canvas = useAtomValue(canvasElementAtom);
+  const [menu, setMenu] = useAtom(canvasMenuAtom);
+  const close = useCallback(() => setMenu(null), [setMenu]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const unsubscribe = [
+      store.sub(selectedNodeIdsAtom, close),
+      store.sub(isHandModeAtom, close),
+      store.sub(isExportOverlayOpenAtom, close),
+    ];
+    return () => unsubscribe.forEach((dispose) => dispose());
+  }, [menu, store, close]);
+
+  if (!menu || !canvas) return null;
+  const anchor = { container: canvas, clientPoint: menu.clientPoint, onClose: close };
+  return menu.nodeId === null ? (
+    <CanvasContextMenu {...anchor} />
+  ) : (
+    <NodeContextMenu {...anchor} nodeId={menu.nodeId} />
+  );
+}
+
 /** The surface that renders the graph. */
 export function Canvas() {
-  const { handleNodeDragStart, handleNodeDrag, handleNodeDragEnd } = useGraphActions();
+  const { layout, handleDraggingChange, handlePositionsChange } = useGraphActions();
+  const graphData = useAtomValue(graphDataAtom);
+  const selected = useAtomValue(selectedNodeIdsAtom);
   const api = useGraphApi();
   const selectionGestures = useSelectionGestures();
   const cursors = getCursors(useTheme());
@@ -53,44 +108,40 @@ export function Canvas() {
   const reduceMotion = useIsMotionReduced();
   const isGraphChangeInProgress = useAtomValue(isGraphChangeInProgressAtom);
   const exportTheme = useAtomValue(effectiveExportThemeAtom);
+  const graphTheme = useMemo(() => ({ ...exportTheme, containerPadding, cursors }), [exportTheme, cursors]);
   const setCanvasElement = useSetAtom(canvasElementAtom);
 
   return (
     <>
-      <NodeContentProvider>
-        <ThemeProvider theme={exportTheme}>
-          <$CanvasWrapper
-            ref={setCanvasElement}
-            role="region"
-            aria-label="Visual designer canvas"
-            aria-busy={isGraphChangeInProgress}
-            tabIndex={0}
+      <ThemeProvider theme={exportTheme}>
+        <$CanvasWrapper
+          ref={setCanvasElement}
+          role="region"
+          aria-label="Visual designer canvas"
+          aria-busy={isGraphChangeInProgress}
+          tabIndex={0}
+        >
+          <Graph
+            {...graphData}
+            layout={layout}
+            renderNode={renderNode}
+            theme={graphTheme}
+            selectedNodeIds={selected}
+            reduceMotion={reduceMotion}
+            draggable={!isGraphChangeInProgress}
+            onDraggingChange={handleDraggingChange}
+            onPositionsChange={handlePositionsChange}
+            onNodeDoubleClick={revealNode}
+            mode={handMode ? "hand" : "select"}
+            {...selectionGestures}
           >
-            <Viewport
-              mode={handMode ? "hand" : "select"}
-              cursor={handMode ? cursors.hand : cursors.arrow}
-              grabbingCursor={cursors.grabbing}
-              {...selectionGestures}
-            >
-              <PendingResourceLayer />
-              <Graph
-                raisedNodeIdsAtom={raisedNodeIdsAtom}
-                reduceMotion={reduceMotion}
-                panOnNodeDrag={handMode}
-                marqueeOnModifiedDrag={!handMode}
-                onNodeDragStart={handleNodeDragStart}
-                onNodeDrag={handleNodeDrag}
-                onNodeDragEnd={handleNodeDragEnd}
-                onNodeDoubleClick={revealNode}
-              >
-                <ExportAreaCover />
-              </Graph>
-            </Viewport>
-            <NodeToolbar />
-            <NodeContextMenu />
-          </$CanvasWrapper>
-        </ThemeProvider>
-      </NodeContentProvider>
+            <ExportAreaCover />
+            <PendingResourceLayer />
+          </Graph>
+          <FloatingNodeToolbar />
+          <ActiveContextMenu />
+        </$CanvasWrapper>
+      </ThemeProvider>
       <ExportPreviewLayer />
       <ScopeIndicator />
     </>

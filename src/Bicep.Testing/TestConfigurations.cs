@@ -9,14 +9,14 @@ namespace Bicep.Testing;
 
 public static class TestConfigurations
 {
-    public static IBicepConfiguration BuiltIn => TestConfigurationBuilder.Create().Build();
+    public static BicepConfiguration BuiltIn => TestConfigurationBuilder.Create().Build();
 
-    public static IBicepConfiguration BuiltInWithAllAnalyzersDisabled => TestConfigurationBuilder
+    public static BicepConfiguration BuiltInWithAllAnalyzersDisabled => TestConfigurationBuilder
         .Create()
         .WithAllAnalyzersDisabled()
         .Build();
 
-    public static IBicepConfiguration BuiltInWithStableAnalyzers => TestConfigurationBuilder
+    public static BicepConfiguration BuiltInWithStableAnalyzers => TestConfigurationBuilder
         .Create()
         .WithAllAnalyzers()
         .WithAnalyzersDisabled(

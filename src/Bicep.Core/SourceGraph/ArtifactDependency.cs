@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Bicep.Core.Artifacts;
+using Bicep.Core.Artifacts.Redirects;
 using Bicep.Core.Artifacts.References;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Navigation;
@@ -33,6 +34,11 @@ public abstract record ArtifactDependency
     /// Gets the reference the declaration resolved to, or <c>null</c> if it did not resolve.
     /// </summary>
     public abstract ArtifactReference? Reference { get; }
+
+    /// <summary>
+    /// Gets the redirect that selected <see cref="Reference"/>, if any. A redirected dependency can still fail, for example in a cycle.
+    /// </summary>
+    public ArtifactRedirect? Redirect { get; init; }
 
     /// <summary>
     /// Gets the artifact, or the error that explains why it is not available.

@@ -22,7 +22,7 @@ public sealed record CompilerOptions
 /// <summary>
 /// Provides the "bicep" section of a Bicep configuration.
 /// </summary>
-public sealed class CompilerConfiguration : ConfigurationSection<CompilerOptions>, IBicepCompilerConfiguration
+public sealed class CompilerConfiguration : ConfigurationSection<CompilerOptions>
 {
     public CompilerConfiguration(CompilerOptions data, VersionRange? version, IOUri? declaringConfigUri = null)
         : base(data)

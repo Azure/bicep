@@ -21,7 +21,7 @@ public class NoHardcodedOutputsRuleTests : LinterRuleTestsBase
     private static readonly Options RuleOptions = new(
         ConfigurationPatch: EnableRule);
 
-    private static IBicepConfiguration EnableRule(IBicepConfiguration configuration) =>
+    private static BicepConfiguration EnableRule(BicepConfiguration configuration) =>
         TestConfigurationBuilder
             .Create(configuration)
             .WithAnalyzer(NoHardcodedOutputsRule.Code, DiagnosticLevel.Warning)

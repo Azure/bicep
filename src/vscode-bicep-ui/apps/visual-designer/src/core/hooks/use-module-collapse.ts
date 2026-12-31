@@ -1,32 +1,23 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { Point } from "@/lib/math";
 import type { GetGraphResult } from "../api";
-import type { GraphUpdateCoordinator } from "../graph-update-coordinator";
+import type { SourceGraphCoordinator } from "../source-graph-coordinator";
 
 import { useStore } from "jotai";
 import { useCallback } from "react";
-import { getNodeTargetBox } from "@/lib/graph";
-import { getBoxCenter } from "@/lib/math";
 import { getErrorMessage } from "@/utils";
 import { useGraphApi } from "../api";
 import {
   collapsedModuleIdsAtom,
   focusedNodeIdAtom,
-  focusNodeAtom,
   isGraphChangeInProgressAtom,
-  pendingSubgraphLayoutsAtom,
-  raiseNodeAtom,
   restoringModuleIdsAtom,
   selectedNodeIdsAtom,
-  shownGraphAtom,
   sourceGraphAtom,
   undoHistoryAtom,
 } from "../atoms";
-import { getDescendantIds, isCollapsible, isDescendant, isRestorable, projectGraph } from "../graph-model";
-import { getNodePositions, getPositionedNodeIds, setNodePositions } from "../node-positions";
-import { showGraph } from "../show-graph";
+import { isCollapsible, isDescendant, isRestorable } from "../graph-model";
 import { recordStep } from "../undo-history";
 
 export interface ModuleCollapse {
@@ -53,46 +44,25 @@ export interface ModuleCollapse {
  * restored, are laid out as a subgraph around the module, leaving the other nodes where they are. They stay hidden
  * until then, so the module opens around them in one morph, as it does when they were laid out before.
  */
-export function useModuleCollapse(
-  coordinator: GraphUpdateCoordinator<GetGraphResult>,
-  getViewportCenter: () => Point,
-): ModuleCollapse {
+export function useModuleCollapse(coordinator: SourceGraphCoordinator<GetGraphResult>): ModuleCollapse {
   const store = useStore();
   const api = useGraphApi();
 
-  /**
-   * Collapse or expand a module. Returns null when nothing changed, or a promise that settles once any layout the
-   * change needs is done.
-   */
-  const changeModuleCollapsed = useCallback(
-    (moduleId: string, collapsed: boolean): Promise<void> | null => {
+  const setModuleCollapsed = useCallback(
+    (moduleId: string, collapsed: boolean): boolean => {
       const collapsedModuleIds = new Set(store.get(collapsedModuleIdsAtom));
       if (collapsedModuleIds.has(moduleId) === collapsed) {
-        return null;
+        return false;
       }
 
       const source = store.get(sourceGraphAtom);
 
       if (collapsed) {
-        // A module that is not shown has no frame to replace, so it stays where it was.
-        if (store.get(shownGraphAtom).nodes.has(moduleId)) {
-          const containerBox = getNodeTargetBox(store, moduleId);
-          if (!containerBox) {
-            return null;
-          }
-
-          setNodePositions(
-            store,
-            new Map(getNodePositions(store)).set(moduleId, getBoxCenter(containerBox)),
-            "instant",
-          );
-        }
-
         collapsedModuleIds.add(moduleId);
 
         const focusedNodeId = store.get(focusedNodeIdAtom);
         if (focusedNodeId !== null && isDescendant(source, focusedNodeId, moduleId)) {
-          store.set(focusNodeAtom, moduleId);
+          store.set(focusedNodeIdAtom, moduleId);
         }
         const selected = store.get(selectedNodeIdsAtom);
         if ([...selected].some((id) => isDescendant(source, id, moduleId))) {
@@ -103,84 +73,29 @@ export function useModuleCollapse(
         }
       } else {
         collapsedModuleIds.delete(moduleId);
-        // An opened module comes to the front, so its frame and children are not hidden under the neighbors it
-        // grew over.
-        store.set(raiseNodeAtom, moduleId);
       }
 
       store.set(collapsedModuleIdsAtom, collapsedModuleIds);
 
-      const graph = projectGraph(source, collapsedModuleIds);
-      const positions = getNodePositions(store);
-      const center = positions.get(moduleId);
-      const unplacedNodeIds = getPositionedNodeIds(graph).filter((nodeId) => !positions.has(nodeId));
-
-      // Descendants shown for the first time are laid out around the module, so nothing else moves. Until then they
-      // stay hidden and the module as it was, so it opens with one morph.
-      const anchor =
-        !collapsed &&
-        center &&
-        (unplacedNodeIds.length > 0 || store.get(pendingSubgraphLayoutsAtom).has(moduleId)) &&
-        unplacedNodeIds.every((nodeId) => isDescendant(graph, nodeId, moduleId))
-          ? center
-          : undefined;
-      if (anchor) {
-        store.set(pendingSubgraphLayoutsAtom, (subgraphs) => new Map(subgraphs).set(moduleId, anchor));
-      }
-
-      const origins = new Map(
-        !collapsed && center ? getDescendantIds(graph, moduleId).map((nodeId) => [nodeId, center]) : [],
-      );
-      showGraph(store, graph, { origins, getDefaultOrigin: getViewportCenter });
-      const awaitsLayout = !collapsed && store.get(pendingSubgraphLayoutsAtom).has(moduleId);
-
-      if (unplacedNodeIds.length === 0 && !awaitsLayout) {
-        return Promise.resolve();
-      }
-
-      const mode = unplacedNodeIds.length > 0 && !anchor ? "auto" : "subgraph";
-      return coordinator.requestGraphLayout(mode).catch((error: unknown) => {
-        console.error("Visual designer layout failed:", getErrorMessage(error, "Failed to lay out the graph."));
-      });
+      return true;
     },
-    [coordinator, getViewportCenter, store],
-  );
-
-  /** Returns whether the module changed. */
-  const setModuleCollapsed = useCallback(
-    (moduleId: string, collapsed: boolean): boolean => changeModuleCollapsed(moduleId, collapsed) !== null,
-    [changeModuleCollapsed],
-  );
-
-  /** Toggle a module as one undo step. Returns null when it did not change, or a promise as `changeModuleCollapsed`. */
-  const toggleModule = useCallback(
-    (moduleId: string): Promise<void> | null => {
-      // The toggle records an undo step, so like a drag it is ignored while a source edit or Reset Layout is
-      // in flight: a step recorded meanwhile could land above one still being replayed.
-      if (
-        store.get(isGraphChangeInProgressAtom) ||
-        !isCollapsible(store.get(sourceGraphAtom).nodes.get(moduleId)) ||
-        !store.get(shownGraphAtom).nodes.has(moduleId)
-      ) {
-        return null;
-      }
-
-      const collapsed = !store.get(collapsedModuleIdsAtom).has(moduleId);
-      const changed = changeModuleCollapsed(moduleId, collapsed);
-      if (changed) {
-        store.set(undoHistoryAtom, (history) => recordStep(history, { kind: "moduleCollapse", moduleId, collapsed }));
-      }
-
-      return changed;
-    },
-    [changeModuleCollapsed, store],
+    [store],
   );
 
   const toggleModuleCollapsed = useCallback(
     (moduleId: string) => {
-      void toggleModule(moduleId);
+      // The toggle records an undo step, so like a drag it is ignored while a source edit or Reset Layout is
+      // in flight: a step recorded meanwhile could land above one still being replayed.
+      if (store.get(isGraphChangeInProgressAtom) || !isCollapsible(store.get(sourceGraphAtom).nodes.get(moduleId))) {
+        return;
+      }
+
+      const collapsed = !store.get(collapsedModuleIdsAtom).has(moduleId);
+      if (setModuleCollapsed(moduleId, collapsed)) {
+        store.set(undoHistoryAtom, (history) => recordStep(history, { kind: "moduleCollapse", moduleId, collapsed }));
+      }
     },
-    [toggleModule],
+    [setModuleCollapsed, store],
   );
 
   const restoreModule = useCallback(
@@ -209,7 +124,7 @@ export function useModuleCollapse(
         await coordinator.requestUpdate();
 
         if (store.get(collapsedModuleIdsAtom).has(moduleId)) {
-          await toggleModule(moduleId);
+          toggleModuleCollapsed(moduleId);
         }
       } catch (error) {
         console.error("Visual designer graph update failed:", getErrorMessage(error, "Failed to update the graph."));
@@ -221,7 +136,7 @@ export function useModuleCollapse(
         });
       }
     },
-    [api, coordinator, store, toggleModule],
+    [api, coordinator, store, toggleModuleCollapsed],
   );
 
   return { toggleModuleCollapsed, setModuleCollapsed, restoreModule };

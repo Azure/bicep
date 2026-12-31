@@ -7,6 +7,7 @@ using System.Numerics;
 using System.Text;
 using Azure.Deployments.Expression.Extensions;
 using Bicep.Core.Analyzers.Linter;
+using Bicep.Core.Artifacts.Redirects;
 using Bicep.Core.Diagnostics;
 using Bicep.Core.Extensions;
 using Bicep.Core.Features;
@@ -30,7 +31,7 @@ namespace Bicep.Core.Semantics.Namespaces
 {
     public static class SystemNamespaceType
     {
-        private record LoadTextContentResult(IOUri FileUri, string Content);
+        private record LoadTextContentResult(IOUri FileUri, string Content, ArtifactRedirect? Redirect);
         private record struct LoadDirectoryFileInfoResult(string RelativePath, string BaseName, string Extension);
 
         public const string BuiltInName = "sys";
@@ -1442,7 +1443,7 @@ namespace Bicep.Core.Semantics.Namespaces
             if (TryLoadTextContentFromFile(model, diagnostics, (arguments[0], argumentTypes[0]), arguments.Length > 1 ? (arguments[1], argumentTypes[1]) : null, LanguageConstants.MaxLiteralCharacterLimit)
                 .IsSuccess(out var result, out var errorDiagnostic))
             {
-                return new(TypeFactory.CreateStringLiteralType(result.Content), new StringLiteralExpression(functionCall, result.Content));
+                return new(TypeFactory.CreateStringLiteralType(result.Content), new StringLiteralExpression(functionCall, result.Content), result.Redirect);
             }
 
             return new(ErrorType.Create(errorDiagnostic));
@@ -1474,10 +1475,10 @@ namespace Bicep.Core.Semantics.Namespaces
                 .IsSuccess(out var result, out var errorDiagnostic) &&
                 objectParser.TryExtractFromObject(result.Content, tokenSelectorPath, positionables).IsSuccess(out var token, out errorDiagnostic))
             {
-                return new(ConvertJsonToBicepType(token), ConvertJsonToExpression(token));
+                return new(ConvertJsonToBicepType(token), ConvertJsonToExpression(token), result.Redirect);
             }
 
-            return new(ErrorType.Create(errorDiagnostic));
+            return new(ErrorType.Create(errorDiagnostic), Redirect: result?.Redirect);
         }
 
         private static FunctionResult ReadEnvironmentVariableResultBuilder(SemanticModel model, IDiagnosticWriter diagnostics, FunctionCallSyntaxBase functionCall, ImmutableArray<TypeSymbol> argumentTypes)
@@ -1551,23 +1552,23 @@ namespace Bicep.Core.Semantics.Namespaces
 
             var auxiliaryFileLoadResult = model.SourceFile.TryLoadAuxiliaryFile(filePathType.RawStringValue);
 
-            if (!auxiliaryFileLoadResult.IsSuccess(out var auxiliaryFile, out var errorBuilder))
+            if (!auxiliaryFileLoadResult.IsSuccess(out var load, out var errorBuilder))
             {
                 return new(errorBuilder(DiagnosticBuilder.ForPosition(filePathArgument.syntax)));
             }
 
-            if (encodingArgument is not null && auxiliaryFile.TryDetectEncodingFromByteOrderMarks() is { } detectedEncoding && !Equals(encoding, detectedEncoding))
+            if (encodingArgument is not null && load.File.TryDetectEncodingFromByteOrderMarks() is { } detectedEncoding && !Equals(encoding, detectedEncoding))
             {
                 // FileEncodingMimatch has DiagnosticLevel.Info
                 diagnostics.Write(DiagnosticBuilder.ForPosition(encodingArgument.Value.syntax).FileEncodingMismatch(detectedEncoding.WebName));
             }
 
-            if (!auxiliaryFile.TryReadText(encoding, maxCharacters).IsSuccess(out var content, out errorBuilder))
+            if (!load.File.TryReadText(encoding, maxCharacters).IsSuccess(out var content, out errorBuilder))
             {
                 return new(errorBuilder(DiagnosticBuilder.ForPosition(filePathArgument.syntax)));
             }
 
-            return new(new LoadTextContentResult(auxiliaryFile.Uri, content));
+            return new(new LoadTextContentResult(load.File.Uri, content, load.Redirect));
         }
 
         private static ResultWithDiagnostic<LoadTextContentResult> TryLoadTextContentAsBase64(SemanticModel model, (FunctionArgumentSyntax syntax, TypeSymbol typeSymbol) filePathArgument)
@@ -1579,21 +1580,21 @@ namespace Bicep.Core.Semantics.Namespaces
 
             var auxiliaryFileLoadResult = model.SourceFile.TryLoadAuxiliaryFile(filePathType.RawStringValue);
 
-            if (!auxiliaryFileLoadResult.IsSuccess(out var auxiliaryFile, out var readErrorBuilder))
+            if (!auxiliaryFileLoadResult.IsSuccess(out var load, out var readErrorBuilder))
             {
                 return new(readErrorBuilder(DiagnosticBuilder.ForPosition(filePathArgument.syntax)));
             }
 
             var maxFileSizeInBytes = LanguageConstants.MaxLiteralCharacterLimit / 4 * 3; //each base64 character represents 6 bits
 
-            if (!auxiliaryFile.TryReadBytes(maxFileSizeInBytes).IsSuccess(out var bytes, out var errorBuilder))
+            if (!load.File.TryReadBytes(maxFileSizeInBytes).IsSuccess(out var bytes, out var errorBuilder))
             {
                 return new(errorBuilder(DiagnosticBuilder.ForPosition(filePathArgument.syntax)));
             }
 
             var content = Convert.ToBase64String(bytes.Span, Base64FormattingOptions.None);
 
-            return new(new LoadTextContentResult(auxiliaryFile.Uri, content));
+            return new(new LoadTextContentResult(load.File.Uri, content, load.Redirect));
         }
 
         private static FunctionResult LoadContentAsBase64ResultBuilder(SemanticModel model, IDiagnosticWriter diagnostics, FunctionCallSyntaxBase functionCall, ImmutableArray<TypeSymbol> argumentTypes)
@@ -1603,7 +1604,8 @@ namespace Bicep.Core.Semantics.Namespaces
             {
                 return new(
                     new StringLiteralType(result.FileUri.GetPathRelativeTo(model.SourceFile.FileHandle.Uri), result.Content, TypeSymbolValidationFlags.Default),
-                    new StringLiteralExpression(functionCall, result.Content));
+                    new StringLiteralExpression(functionCall, result.Content),
+                    result.Redirect);
             }
 
             return new(ErrorType.Create(errorDiagnostic));

@@ -25,7 +25,7 @@ namespace Bicep.LanguageServer.Features.Custom.ModuleRestore
     public class BicepForceModulesRestoreCommandHandler : ExecuteTypedResponseCommandHandlerBase<DocumentUri, string>
     {
         private readonly IFileExplorer fileExplorer;
-        private readonly ArtifactDependencyResolver dependencyResolver;
+        private readonly ArtifactReferenceResolver referenceResolver;
         private readonly IRemoteArtifactRestorer restorer;
         private readonly ICompilationManager compilationManager;
         private readonly IActiveSourceFileSet workspace;
@@ -35,7 +35,7 @@ namespace Bicep.LanguageServer.Features.Custom.ModuleRestore
         public BicepForceModulesRestoreCommandHandler(
             ISerializer serializer,
             IFileExplorer fileExplorer,
-            ArtifactDependencyResolver dependencyResolver,
+            ArtifactReferenceResolver referenceResolver,
             IRemoteArtifactRestorer restorer,
             ICompilationManager compilationManager,
             IActiveSourceFileSet workspace,
@@ -44,7 +44,7 @@ namespace Bicep.LanguageServer.Features.Custom.ModuleRestore
             : base(LangServerConstants.ForceModulesRestoreCommand, serializer)
         {
             this.fileExplorer = fileExplorer;
-            this.dependencyResolver = dependencyResolver;
+            this.referenceResolver = referenceResolver;
             this.restorer = restorer;
             this.compilationManager = compilationManager;
             this.workspace = workspace;
@@ -63,7 +63,7 @@ namespace Bicep.LanguageServer.Features.Custom.ModuleRestore
 
             var sourceFileGrouping = SourceFileGroupingBuilder.Build(
                 this.fileExplorer,
-                this.dependencyResolver,
+                this.referenceResolver,
                 this.restorer,
                 this.workspace,
                 this.sourceFileFactory,

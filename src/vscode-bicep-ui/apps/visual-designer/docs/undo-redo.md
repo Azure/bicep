@@ -5,7 +5,10 @@
 The visual designer has **one chronological, session-local history** of actions initiated in the
 designer. Stage 0 records resource creation, node drags, and Reset Layout; stage 2 adds collapsing and
 expanding a module. **Undo** and **Redo**
-traverse that history from the history-bar buttons or keyboard shortcuts while the designer has focus.
+traverse that history from the canvas context menu or keyboard shortcuts while the designer has focus.
+The menu names the next step (for example, **Undo: Move webVm**), even if blocked.
+When the stack is empty it shows just **Undo** or **Redo**. A drag records its original targets, so moving
+a container is described as one move of the container, not a move of all its children.
 They do not present separate source and layout commands.
 Source edits made directly in the Bicep editor are **not** designer actions.
 Renaming, conversion to `existing`, and module edits are future additions to this contract, not
@@ -66,7 +69,7 @@ Confirmation is withdrawn as soon as the file changes. The extension sends `docu
 every change without debouncing; the webview then disables every source step and discards any graph
 update already in flight, and fetches a new one once the edits pause.
 A step that was just recorded or replayed likewise waits for the graph update that follows it (the
-buttons are disabled for that mutation anyway). If the host cannot answer, it reports `null` and no
+menu items are disabled for that mutation anyway). If the host cannot answer, it reports `null` and no
 source step is offered until the next update. Clicking still prepares the edit again against the
 current document; if that fails, the step leaves the history and the failure is logged.
 
@@ -173,8 +176,8 @@ silently pass its `WorkspaceEdit` through that handler.
   removed, or its name is taken for redo.
 - Host tests cover the enablement gate, availability reported with graph updates, version drift
   while preparing a replay, failed application, unexpected results, and source undo/redo.
-- Playwright tests cover flag-off viewer behavior, slow/cancelled drags, the history-bar
-  buttons and canvas shortcuts, and creation/layout undo and redo in one timeline. They use a fake host and do not prove VS
+- Playwright tests cover flag-off viewer behavior, slow/cancelled drags, the context menu
+  and canvas shortcuts, and creation/layout undo and redo in one timeline. They use a fake host and do not prove VS
   Code editor behavior.
 - Before enabling rename or multi-file replay, add extension-host tests with a real VS Code
   document and file-operation tests. Test manual editor Undo after a designer reversal, another

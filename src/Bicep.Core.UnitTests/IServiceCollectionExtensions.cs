@@ -100,10 +100,10 @@ public static class IServiceCollectionExtensions
     public static IServiceCollection WithConfigurationManager(this IServiceCollection services, IBicepConfigurationManager configurationManager)
         => Register(services, configurationManager);
 
-    public static IServiceCollection WithConfigurationPatch(this IServiceCollection services, Func<IBicepConfiguration, IBicepConfiguration> patchFunc)
+    public static IServiceCollection WithConfigurationPatch(this IServiceCollection services, Func<BicepConfiguration, BicepConfiguration> patchFunc)
         => Register(services, patchFunc)
             .AddSingleton<BicepConfigurationManager>()
-            .AddSingleton<IBicepConfigurationManager>(sp => new PatchingConfigurationManager(sp.GetRequiredService<BicepConfigurationManager>(), sp.GetRequiredService<Func<IBicepConfiguration, IBicepConfiguration>>()));
+            .AddSingleton<IBicepConfigurationManager>(sp => new PatchingConfigurationManager(sp.GetRequiredService<BicepConfigurationManager>(), sp.GetRequiredService<Func<BicepConfiguration, BicepConfiguration>>()));
 
     public static IServiceCollection WithDisabledAnalyzersConfiguration(this IServiceCollection services)
         => services.WithConfigurationPatch(c => c.WithAllAnalyzersDisabled());
@@ -111,7 +111,7 @@ public static class IServiceCollectionExtensions
     public static IServiceCollection WithAnalyzersCodesToDisableConfiguration(this IServiceCollection services, params string[] analyzerCodesToDisable)
         => services.WithConfigurationPatch(c => c.WithAllAnalyzers().WithAnalyzersDisabled(analyzerCodesToDisable));
 
-    public static IServiceCollection WithConfiguration(this IServiceCollection services, IBicepConfiguration configuration)
+    public static IServiceCollection WithConfiguration(this IServiceCollection services, BicepConfiguration configuration)
         => services.WithConfigurationPatch(c => configuration);
 
     public static IServiceCollection WithBicepAnalyzer(this IServiceCollection services, IBicepAnalyzer bicepAnalyzer)
@@ -175,11 +175,11 @@ public static class IServiceCollectionExtensions
     public static IServiceCollection AddMockArmClient(this IServiceCollection services, MockableResourcesArmClient armClient)
         => AddMockArmClient(services, _ => armClient);
 
-    public static IServiceCollection AddMockArmClient(this IServiceCollection services, Func<IBicepCloudConfiguration, MockableResourcesArmClient> armClient)
+    public static IServiceCollection AddMockArmClient(this IServiceCollection services, Func<CloudConfiguration, MockableResourcesArmClient> armClient)
     {
         var clientProvider = StrictMock.Of<IArmClientProvider>();
-        clientProvider.Setup(x => x.CreateArmClient(It.IsAny<IBicepCloudConfiguration>(), It.IsAny<string?>()))
-            .Returns<IBicepCloudConfiguration, string?>((cloud, _) =>
+        clientProvider.Setup(x => x.CreateArmClient(It.IsAny<CloudConfiguration>(), It.IsAny<string?>()))
+            .Returns<CloudConfiguration, string?>((cloud, _) =>
             {
                 var clientMock = StrictMock.Of<ArmClient>();
 

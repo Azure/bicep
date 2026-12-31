@@ -9,13 +9,16 @@ using Bicep.Core.UnitTests;
 using Bicep.Core.UnitTests.Assertions;
 using Bicep.Core.UnitTests.Baselines;
 using Bicep.Core.UnitTests.Utils;
+using Bicep.Core.Utils;
 using Bicep.Decompiler;
 using Bicep.Decompiler.Exceptions;
 using Bicep.IO.Abstraction;
 using Bicep.Testing;
+using Bicep.Testing.Assertions.Json;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Newtonsoft.Json.Linq;
 
 namespace Bicep.Decompiler.IntegrationTests
 {
@@ -237,6 +240,131 @@ namespace Bicep.Decompiler.IntegrationTests
             var (entryPointUri, filesToSave) = await CreateDecompilerWithEmptyAzResourceTypes().Decompile(fileUri, template);
 
             filesToSave[entryPointUri].Should().Contain($"output calculated {type} = {expectedValue}");
+        }
+
+        [TestMethod]
+        [DataRow("format('{0:D3}', variables('n'))", "format('{0:D3}', n)", "007")]
+        [DataRow("format('{0,3}|{0,-3}|', variables('n'))", "format('{0,3}|{0,-3}|', n)", "  7|7  |")]
+        [DataRow("format('{0 }/{1:}/{0,0}', variables('n'), variables('s'))", "'${n}/${s}/${n}'", "7/x/7")]
+        [DataRow("format('{{0}} {0}', variables('n'))", "'{0} ${n}'", "{0} 7")]
+        [DataRow("format('abc', variables('n'))", "format('abc', n)", "abc")]
+        [DataRow("format('{0:D3}-{0}', variables('n'))", "format('{0:D3}-{0}', n)", "007-7")]
+        // a nested format() or concat() returns a string, and a format specifier doesn't change a string
+        [DataRow("format('{0:D3}-{0}', format('{0}', variables('n')))", "format('{0:D3}-{0}', '${n}')", "7-7")]
+        [DataRow("format('{0:D3}-{0}', concat(format('{0}', variables('n'))))", "format('{0:D3}-{0}', '${n}')", "7-7")]
+        [DataRow("format('{0:D3}-{0}', if(true(), format('{0}', variables('n')), 'a'))", "format('{0:D3}-{0}', (true ? '${n}' : 'a'))", "7-7")]
+        [DataRow("format('{0:D3}-{0}', format('{0}', ''))", "format('{0:D3}-{0}', '')", "-")]
+        [DataRow("format('{0:D3}-{0}', concat('a', variables('s')))", "format('{0:D3}-{0}', 'a${s}')", "ax-ax")]
+        // a format string which is a single hole also returns a string, so it can only be removed if the argument is a string
+        [DataRow("format('{0}-{0:D3}', variables('formatted'))", "format('{0}-{0:D3}', formatted)", "7-7")]
+        [DataRow("string(length(format('{0:}', variables('n'))))", "string(length('${n}'))", "1")]
+        [DataRow("format('{0}', variables('n'))", "'${n}'", "7")]
+        [DataRow("format('{0}', variables('s'))", "s", "x")]
+        public async Task Decompiler_preserves_the_value_of_format_expressions(string expression, string expectedSyntax, string expectedValue)
+        {
+            var template = @"{
+    ""$schema"": ""https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#"",
+    ""contentVersion"": ""1.0.0.0"",
+    ""variables"": {
+        ""n"": 7,
+        ""s"": ""x"",
+        ""formatted"": ""[format('{0}', variables('n'))]""
+    },
+    ""resources"": [],
+    ""outputs"": {
+        ""calculated"": {
+            ""type"": ""string"",
+            ""value"": ""[" + expression + @"]""
+        }
+    }
+}";
+
+            var fileUri = new IOUri("file", "", "/path/to/main.bicep");
+            var (entryPointUri, filesToSave) = await CreateDecompilerWithEmptyAzResourceTypes().Decompile(fileUri, template);
+            filesToSave[entryPointUri].Should().Contain($"output calculated string = {expectedSyntax}");
+
+            var result = CompilationHelper.Compile(filesToSave[entryPointUri]);
+            foreach (var templateToEvaluate in new[] { JToken.Parse(template), result.Template })
+            {
+                TemplateEvaluator.Evaluate(templateToEvaluate).ToJToken().Should().HaveValueAtPath("$.outputs.calculated.value", expectedValue);
+            }
+        }
+
+        [TestMethod]
+        // a format specifier changes an integer, but not a string
+        [DataRow("format('id{0:D3}', format('{0}', parameters('n')))", "id7", "format('id{0:D3}', parameters('n'))", "id007")]
+        // names can differ only in punctuation
+        [DataRow("format('id{0,5}x', parameters('n'))", "id    7x", "format('id{0,-5}x', parameters('n'))", "id7    x")]
+        [DataRow("concat('id-', parameters('n'))", "id-7", "concat('id_', parameters('n'))", "id_7")]
+        // the length of a string is the number of characters, and the length of an array is the number of items
+        [DataRow("format('id{0:D3}', concat(length(format('{0}', parameters('items')))))", "id9", "format('id{0:D3}', concat(length(parameters('items'))))", "id2")]
+        [DataRow("format('id{0:D3}', length(format('{0}', parameters('items'))))", "id009", "format('id{0:D3}', length(parameters('items')))", "id002")]
+        [DataRow("format('id{0:D3}', length(format('{0}{1}', parameters('items'), parameters('items'))))", "id018", "format('id{0:D3}', length(concat(parameters('items'), parameters('items'))))", "id004")]
+        public async Task Decompiler_keeps_references_to_resources_with_similar_formatted_names_apart(string firstName, string firstResult, string secondName, string secondResult)
+        {
+            var template = JObject.Parse($$"""
+                {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "contentVersion": "1.0.0.0",
+                  "parameters": {
+                    "n": {
+                      "type": "int",
+                      "defaultValue": 7
+                    },
+                    "items": {
+                      "type": "array",
+                      "defaultValue": [ "a", "b" ]
+                    }
+                  },
+                  "resources": [
+                    {
+                      "type": "Microsoft.Foo/foos",
+                      "apiVersion": "2020-01-01",
+                      "name": "[{{firstName}}]"
+                    },
+                    {
+                      "type": "Microsoft.Foo/foos",
+                      "apiVersion": "2020-01-01",
+                      "name": "[{{secondName}}]"
+                    }
+                  ],
+                  "outputs": {
+                    "firstId": {
+                      "type": "string",
+                      "value": "[resourceId('Microsoft.Foo/foos', {{firstName}})]"
+                    },
+                    "secondId": {
+                      "type": "string",
+                      "value": "[resourceId('Microsoft.Foo/foos', {{secondName}})]"
+                    }
+                  }
+                }
+                """);
+
+            await VerifyReferences(template);
+
+            // if only one of the resources is in the template, the ID of the other one must not become a reference to it
+            foreach (var index in new[] { 0, 1 })
+            {
+                var templateWithOneResource = (JObject)template.DeepClone();
+                templateWithOneResource["resources"]![index]!.Remove();
+                await VerifyReferences(templateWithOneResource);
+            }
+
+            async Task VerifyReferences(JObject template)
+            {
+                var fileUri = new IOUri("file", "", "/path/to/main.bicep");
+                var (entryPointUri, filesToSave) = await CreateDecompilerWithEmptyAzResourceTypes().Decompile(fileUri, template.ToString());
+
+                var result = CompilationHelper.Compile(filesToSave[entryPointUri]);
+                result.Should().NotHaveAnyCompilationBlockingDiagnostics();
+                foreach (var templateToEvaluate in new[] { template, result.Template })
+                {
+                    var evaluated = TemplateEvaluator.Evaluate(templateToEvaluate).ToJToken();
+                    evaluated.SelectToken("$.outputs.firstId.value")!.ToString().Should().EndWith($"/Microsoft.Foo/foos/{firstResult}");
+                    evaluated.SelectToken("$.outputs.secondId.value")!.ToString().Should().EndWith($"/Microsoft.Foo/foos/{secondResult}");
+                }
+            }
         }
 
         [TestMethod]

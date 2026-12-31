@@ -160,6 +160,59 @@ test.describe("resource creation", () => {
     await expectHistoryButtonEnabled(page, "Redo", false);
   });
 
+  test("shows the first pending resource on an empty canvas before the host replies", async ({ page }) => {
+    await openVisualDesigner(page, { createDelay: "2000" });
+    await loadSampleGraph(page, "empty");
+    await dragStorageAccountToCanvas(page);
+    const preview = page.getByTestId("pending-resource-preview");
+    await expect(preview).toBeVisible();
+    // Playwright considers elements inside a fully transparent parent visible.
+    await expect
+      .poll(() => preview.evaluate((element) => element.checkVisibility({ opacityProperty: true })))
+      .toBe(true);
+    await expect(page.locator('[data-node-id="storageAccount"]')).toBeVisible();
+    await expect(preview).toHaveCount(0);
+  });
+
+  test("offers keyboard redo on the empty canvas after undoing the last creation", async ({ page }) => {
+    await openVisualDesigner(page);
+    await loadSampleGraph(page, "empty");
+    await dragStorageAccountToCanvas(page);
+    await expect(page.getByTestId("graph-node")).toHaveCount(1);
+    await clickHistoryButton(page, "Undo");
+    await expect(page.getByTestId("graph-node")).toHaveCount(0);
+    await page.getByRole("region", { name: "Visual designer canvas" }).press("Shift+F10");
+    await page.keyboard.press("End");
+    const redo = page.getByRole("menuitem", { name: "Redo: Create storageAccount" });
+    await expect(redo).toBeFocused();
+    await expect(redo).toBeEnabled();
+    await page.keyboard.press("Enter");
+    await expect(page.locator('[data-node-id="storageAccount"]')).toBeVisible();
+  });
+
+  test("does not start dragging a pressed node while undoing resource creation", async ({ page }) => {
+    await openVisualDesigner(page, { replayDelay: "2000" });
+    await loadSampleGraph(page, "flat");
+    await dragStorageAccountToCanvas(page);
+    const created = page.locator('[data-node-id="storageAccount"]');
+    await expect(created).toBeVisible();
+    await expectHistoryButtonEnabled(page, "Undo", true);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("complementary")).toBeHidden();
+    const before = await waitForStableNodePosition(page, "subnet");
+    await page.locator('[data-node-id="subnet"]').hover();
+    await page.mouse.down();
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.mouse.move(before.x + 250, before.y + 100, { steps: 5 });
+    await page.mouse.up();
+    await expect(page.getByRole("region", { name: "Visual designer canvas" })).toHaveAttribute("aria-busy", "true");
+    await expectHistoryButtonEnabled(page, "Undo", false);
+    await expect(created).toHaveCount(0);
+    await expectHistoryButtonEnabled(page, "Redo", true);
+    await expectHistoryButtonEnabled(page, "Undo", false);
+    await expectNodePositions(page, [{ id: "subnet", position: before }]);
+  });
+
   test("undo clears an unresolved creation preview and redo restores it", async ({ page }) => {
     await openVisualDesigner(page, { withholdGraphUpdatesAfterCreation: "true" });
     await loadSampleGraph(page, "flat");

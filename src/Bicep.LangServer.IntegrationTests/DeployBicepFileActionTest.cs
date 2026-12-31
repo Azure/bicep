@@ -34,7 +34,7 @@ namespace Bicep.LangServer.IntegrationTests
             return clientMock.Object;
         }
 
-        public ArmClient CreateArmClient(IBicepCloudConfiguration cloud, string? defaultSubscriptionId)
+        public ArmClient CreateArmClient(CloudConfiguration cloud, string? defaultSubscriptionId)
             => throw new NotImplementedException();
     }
 

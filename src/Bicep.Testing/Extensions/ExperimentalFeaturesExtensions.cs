@@ -7,10 +7,10 @@ namespace Bicep.Testing.Extensions
 {
     public static class ExperimentalFeaturesExtensions
     {
-        public static IBicepConfiguration WithExperimentalFeaturesConfiguration(this IBicepConfiguration current, ExperimentalFeaturesEnabled featuresEnabled) =>
+        public static BicepConfiguration WithExperimentalFeaturesConfiguration(this BicepConfiguration current, ExperimentalFeaturesEnabled featuresEnabled) =>
             current.With(experimentalFeaturesEnabled: featuresEnabled);
 
-        public static IBicepConfiguration WithExperimentalFeaturesEnabled(this IBicepConfiguration current, ExperimentalFeaturesEnabled configuration) =>
+        public static BicepConfiguration WithExperimentalFeaturesEnabled(this BicepConfiguration current, ExperimentalFeaturesEnabled configuration) =>
             current.WithExperimentalFeaturesConfiguration(configuration);
     }
 }

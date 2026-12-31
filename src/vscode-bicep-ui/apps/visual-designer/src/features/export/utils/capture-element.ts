@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { Box } from "@/lib/math";
+import type { Box } from "@vscode-bicep-ui/math";
 
 import { toPng } from "html-to-image";
 

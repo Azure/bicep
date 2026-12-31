@@ -7,6 +7,6 @@ namespace Bicep.Core.RegistryClients.TemplateSpecs
 {
     public interface ITemplateSpecClientFactory
     {
-        ITemplateSpecClient CreateClient(IBicepCloudConfiguration cloud, string subscriptionId);
+        ITemplateSpecClient CreateClient(CloudConfiguration cloud, string subscriptionId);
     }
 }

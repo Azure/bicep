@@ -14,7 +14,7 @@ public class DocsGenerationOptionsResolver(
     IFileSystem fileSystem)
 {
     public BicepDocumentationGenerationOptions Resolve(
-        IBicepConfiguration configuration,
+        BicepConfiguration configuration,
         IReadOnlyDictionary<string, string> customValues)
     {
         var settings = configuration.Documentation.Data;

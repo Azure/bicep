@@ -74,18 +74,27 @@ export function nodeCount(page: Page): Promise<number> {
   return page.getByTestId("graph-node").count();
 }
 
-/** Click Undo or Redo in the history bar. */
+async function openHistoryMenu(page: Page, action: "Undo" | "Redo") {
+  const canvas = page.getByTestId("graph-canvas");
+  // Stay clear of the dev panel on the left and node toolbars along the top.
+  const position = await canvas.evaluate((element) => ({ x: element.clientWidth - 8, y: element.clientHeight / 2 }));
+  await canvas.click({ button: "right", position });
+  return page.getByRole("menuitem", { name: new RegExp(`^${action}\\b`) });
+}
+
 export async function clickHistoryButton(page: Page, action: "Undo" | "Redo") {
-  await page.getByTestId("history-bar").getByRole("button", { name: action, exact: true }).click();
+  const button = await openHistoryMenu(page, action);
+  await button.click();
 }
 
 export async function expectHistoryButtonEnabled(page: Page, action: "Undo" | "Redo", isEnabled: boolean) {
-  const button = page.getByTestId("history-bar").getByRole("button", { name: action, exact: true });
+  const button = await openHistoryMenu(page, action);
   if (isEnabled) {
     await expect(button).toBeEnabled();
   } else {
     await expect(button).toBeDisabled();
   }
+  await page.keyboard.press("Escape");
 }
 
 /** Return the current pan-zoom transform on the inner graph layer. */

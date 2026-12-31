@@ -29,20 +29,23 @@ describe("msbuild", () => {
     example.expectTemplate("bin/Debug/net472/publish/main.parameters.json");
   });
 
-  it.each([true, false])("fails and returns info for an incorrect file extension (BicepBatchCompilation=%s)", (useRpc) => {
-    const example = new Example("bicepparam-bad-extension");
-    example.cleanProjectDir();
+  it.each([true, false])(
+    "fails and returns info for an incorrect file extension (BicepBatchCompilation=%s)",
+    (useRpc) => {
+      const example = new Example("bicepparam-bad-extension");
+      example.cleanProjectDir();
 
-    const result = example.build(false, [`/p:BicepBatchCompilation=${useRpc}`]);
+      const result = example.build(false, [`/p:BicepBatchCompilation=${useRpc}`]);
 
-    expect(result.status).not.toBe(0);
+      expect(result.status).not.toBe(0);
 
-    asserts.expectLinesInLog(result.stdout, [
-      "0 Warning(s)",
-      "1 Error(s)",
-      " was not recognized as a Bicep Parameters file. Bicep parameters files must use the .bicepparam extension. ",
-    ]);
-  });
+      asserts.expectLinesInLog(result.stdout, [
+        "0 Warning(s)",
+        "1 Error(s)",
+        " was not recognized as a Bicep Parameters file. Bicep parameters files must use the .bicepparam extension. ",
+      ]);
+    },
+  );
 
   it.each([true, false])("build failures should produce expected diagnostics (BicepBatchCompilation=%s)", (useRpc) => {
     const example = new Example("bicepparam-errors");
@@ -72,7 +75,10 @@ describe("msbuild", () => {
     example.cleanProjectDir();
 
     // MSBuild logs which tasks are executed at detailed verbosity
-    const result = example.build(true, ["-v:d", ...(useRpc === undefined ? [] : [`/p:BicepBatchCompilation=${useRpc}`])]);
+    const result = example.build(true, [
+      "-v:d",
+      ...(useRpc === undefined ? [] : [`/p:BicepBatchCompilation=${useRpc}`]),
+    ]);
 
     expect(result.stdout).toContain(`Using "${task}" task from assembly`);
     expect(result.stdout).not.toContain(`Using "${otherTask}" task from assembly`);

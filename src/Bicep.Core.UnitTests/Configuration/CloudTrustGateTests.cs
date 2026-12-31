@@ -15,7 +15,7 @@ namespace Bicep.Core.UnitTests.Configuration;
 [TestClass]
 public class CloudTrustGateTests
 {
-    private static readonly CloudConfigurationTrustPolicy BuiltInOnlyTrustPolicy = new();
+    private static readonly CloudTrustPolicy BuiltInOnlyTrustPolicy = BicepTestConstants.TestCloudTrustPolicy;
 
     [TestMethod]
     public void ArmClientProvider_WithUntrustedCloud_ThrowsBeforeAcquiringCredentials()
@@ -48,7 +48,7 @@ public class CloudTrustGateTests
             .WithMessage($"*{BicepEnvironmentVariables.TrustedClouds}*");
     }
 
-    private static IBicepConfiguration CreateUntrustedConfiguration() => BicepTestConstants.CreateMockConfiguration(new()
+    private static BicepConfiguration CreateUntrustedConfiguration() => BicepTestConstants.CreateMockConfiguration(new()
     {
         ["cloud.currentProfile"] = "Custom",
         ["cloud.profiles.Custom.resourceManagerEndpoint"] = "https://management.evil.attacker.com",

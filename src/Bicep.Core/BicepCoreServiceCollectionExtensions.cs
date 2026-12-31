@@ -10,6 +10,7 @@ using Bicep.Core.Analyzers.Linter.ApiVersions;
 using Bicep.Core.Artifacts.Catalog;
 using Bicep.Core.Artifacts.Catalog.Brm;
 using Bicep.Core.Artifacts.Catalog.PrivateRegistries;
+using Bicep.Core.Artifacts.Redirects;
 using Bicep.Core.Artifacts.Registries;
 using Bicep.Core.Artifacts.Resolution;
 using Bicep.Core.Artifacts.Restore;
@@ -54,24 +55,17 @@ public static class BicepCoreServiceCollectionExtensions
         services.TryAddSingleton<IRemoteArtifactContextFactory, RemoteArtifactContextFactory>();
         services.TryAddSingleton<LocalPathResolver>();
         services.TryAddSingleton<IArtifactReferenceFactory, ArtifactReferenceFactory>();
-        services.TryAddSingleton(sp => ArtifactDependencyResolver.Create(
+        services.TryAddSingleton<ArtifactRedirectMatcher>();
+        services.TryAddSingleton(sp => ArtifactReferenceResolver.Create(
             sp.GetRequiredService<IArtifactReferenceFactory>(),
+            sp.GetRequiredService<ArtifactRedirectMatcher>(),
             sp.GetRequiredService<IFileExplorer>(),
             sp.GetRequiredService<IBicepConfigurationManager>()));
         services.TryAddSingleton<IRemoteArtifactRestorer, RemoteArtifactRestorer>();
         services.TryAddSingleton<IEnvironment, BicepEnvironment>();
         services.TryAddSingleton<BicepEnvironmentSettings>();
-        services.TryAddSingleton<RegistryConfiguration>(serviceProvider =>
-        {
-            var environment = serviceProvider.GetRequiredService<IEnvironment>();
-            var additionalTrustedRegistries = RegistryConfiguration.ParseTrustedRegistries(environment.GetVariable(BicepEnvironmentVariables.TrustedRegistries));
-            return new RegistryConfiguration(PermitUntrustedRegistries: false, additionalTrustedRegistries);
-        });
-        services.TryAddSingleton<CloudConfigurationTrustPolicy>(serviceProvider =>
-        {
-            var environment = serviceProvider.GetRequiredService<IEnvironment>();
-            return CloudConfigurationTrustPolicy.FromEnvironmentValue(environment.GetVariable(BicepEnvironmentVariables.TrustedClouds));
-        });
+        services.TryAddSingleton<CloudTrustPolicy>();
+        services.TryAddSingleton<RegistryTrustPolicy>();
         services.TryAddSingleton<OciArtifactRegistry>();
         services.TryAddSingleton<TemplateSpecArtifactRegistry>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRemoteArtifactRegistry, OciArtifactRegistry>(sp => sp.GetRequiredService<OciArtifactRegistry>()));

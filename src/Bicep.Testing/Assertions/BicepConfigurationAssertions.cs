@@ -10,12 +10,12 @@ namespace Bicep.Testing.Assertions
 {
     public static class BicepConfigurationAssertionsExtensions
     {
-        public static BicepConfigurationAssertions Should(this IBicepConfiguration configuration) => new(configuration);
+        public static BicepConfigurationAssertions Should(this BicepConfiguration configuration) => new(configuration);
     }
 
-    public class BicepConfigurationAssertions : ReferenceTypeAssertions<IBicepConfiguration, BicepConfigurationAssertions>
+    public class BicepConfigurationAssertions : ReferenceTypeAssertions<BicepConfiguration, BicepConfigurationAssertions>
     {
-        public BicepConfigurationAssertions(IBicepConfiguration configuration)
+        public BicepConfigurationAssertions(BicepConfiguration configuration)
             : base(configuration)
         {
         }

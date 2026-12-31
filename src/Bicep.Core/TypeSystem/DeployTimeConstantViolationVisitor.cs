@@ -95,7 +95,7 @@ namespace Bicep.Core.TypeSystem
             }
 
             var argumentIndex = func.Arguments.IndexOf(arg);
-            var parameterName = SemanticModel.TypeManager.GetMatchedFunctionOverload(func) is FunctionOverload overload
+            var parameterName = SemanticModel.TypeManager.GetFunctionMatch(func)?.Overload is { } overload
                 ? (-1 < argumentIndex && argumentIndex < overload.FixedParameters.Length
                     ? overload.FixedParameters[argumentIndex].Name
                     : overload.VariableParameter?.GetNamedSignature(argumentIndex))

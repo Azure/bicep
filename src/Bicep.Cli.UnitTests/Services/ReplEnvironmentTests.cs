@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.IO.Abstractions.TestingHelpers;
 using System.Text;
+using Bicep.Cli.Helpers.Repl;
 using Bicep.Cli.Services;
 using Bicep.Core.Parsing;
 using Bicep.Core.UnitTests;
@@ -380,6 +381,32 @@ public class ReplEnvironmentTests
 
         bufferState.ShouldSubmit.Should().BeTrue();
         bufferState.IsTypeDeclaration.Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void HighlightInputLine_highlights_selection_with_multiline_prefix_and_supplementary_runes()
+    {
+        var replEnvironment = CreateReplEnvironment();
+        var prevLines = "var x = [\n";
+        var lineRunes = "  '💪a']".EnumerateRunes().ToArray();
+
+        // Select 💪a (rune indices 3..5 -> UTF-16 length 3 inside the string literal)
+        var output = replEnvironment.HighlightInputLine(
+            prefix: "",
+            prevLines: prevLines,
+            lineBuffer: lineRunes,
+            cursorOffset: 3,
+            printPrevLines: false,
+            selection: new SelectionSpan(3, 2));
+
+        AnsiHelper.ReplaceCodes(output).Should().Be(string.Concat(
+            "[HideCursor]",
+            "[MoveCursorToLineStart]",
+            "[ClearToEndOfScreen]",
+            "[Gray][Reset]  [Orange]'[Inverse]💪a[ResetInverse]'[Reset]]",
+            "[MoveCursorToLineStart]",
+            "[MoveCursorRight(3)]",
+            "[ShowCursor]"));
     }
 
     [TestMethod]

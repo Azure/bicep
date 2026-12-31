@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Text.Json;
+using Bicep.Core.AzureApi;
 using Bicep.Core.Diagnostics;
 using Bicep.IO.Abstraction;
 
@@ -26,14 +27,14 @@ public class BicepConfigurationManager : IBicepConfigurationManager
     private readonly ConcurrentDictionary<IOUri, ResultWithDiagnostic<ConfigurationFile>> parsedFileCache = new();
     private readonly ConcurrentDictionary<IOUri, ChainCacheEntry> chainCache = new();
     private readonly IFileExplorer fileExplorer;
-    private readonly CloudConfigurationTrustPolicy cloudTrustPolicy;
+    private readonly CloudTrustPolicy cloudTrustPolicy;
     private readonly ExplicitConfigurationContext explicitConfigurationContext;
 
     private readonly ImmutableArray<ConfigurationDiagnostic> environmentDiagnostics;
 
     public BicepConfigurationManager(
         IFileExplorer fileExplorer,
-        CloudConfigurationTrustPolicy cloudTrustPolicy,
+        CloudTrustPolicy cloudTrustPolicy,
         ExplicitConfigurationContext explicitConfigurationContext,
         BicepEnvironmentSettings environmentSettings)
     {
@@ -131,7 +132,7 @@ public class BicepConfigurationManager : IBicepConfigurationManager
     private IBicepConfigurationChain GetBuiltInChain(ImmutableArray<IOUri> configFileUris, ImmutableArray<ConfigurationDiagnostic> diagnostics) =>
         CreateChain(BicepConfiguration.BuiltIn, configFileUris, diagnostics);
 
-    private IBicepConfigurationChain CreateChain(IBicepConfiguration configuration, ImmutableArray<IOUri> configFileUris, ImmutableArray<ConfigurationDiagnostic> diagnostics) =>
+    private IBicepConfigurationChain CreateChain(BicepConfiguration configuration, ImmutableArray<IOUri> configFileUris, ImmutableArray<ConfigurationDiagnostic> diagnostics) =>
         new BicepConfigurationChain(configuration, configFileUris, [.. diagnostics, .. this.environmentDiagnostics]);
 
     private ChainCacheEntry LoadChain(IFileHandle leafFileHandle)
@@ -171,7 +172,7 @@ public class BicepConfigurationManager : IBicepConfigurationManager
 
         var merged = ConfigurationMerger.Merge(BicepConfiguration.BuiltInConfigurationElement, resolution.Files);
 
-        IBicepConfiguration configuration;
+        BicepConfiguration configuration;
         try
         {
             configuration = BicepConfiguration.Bind(merged.Root, leafUri, merged.Provenance);

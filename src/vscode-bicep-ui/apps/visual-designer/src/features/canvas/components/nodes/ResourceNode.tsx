@@ -1,19 +1,19 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import type { CanvasNodeData } from "@/core";
+import type { BicepNodeData } from "@/core";
 
 import { AzureIcon } from "@vscode-bicep-ui/components";
 import { motion } from "motion/react";
 import { styled } from "styled-components";
 import { EXPAND_TRANSITION } from "@/ui";
 import { camelCaseToWords } from "@/utils";
-import { useIsNodeFocused, useIsNodeSelected } from "../../hooks/use-node-selection";
 import { RESOURCE_NODE_PREVIEW_HEIGHT, RESOURCE_NODE_PREVIEW_WIDTH } from "./ResourceNodePreview";
 
 export interface ResourceNodeProps {
-  id: string;
-  data: CanvasNodeData;
+  selected: boolean;
+  focused: boolean;
+  data: BicepNodeData;
 }
 
 const $ResourceNode = styled(motion.div)<{
@@ -28,7 +28,7 @@ const $ResourceNode = styled(motion.div)<{
   padding: 14px 20px;
   margin: 4px;
   box-sizing: border-box;
-  border: ${({ $hasError, theme }) => ($hasError ? theme.node.errorBorderWidth : theme.node.borderWidth)} solid
+  border: ${({ theme }) => theme.node.borderWidth} solid
     ${({ $hasError, $isSelected, theme }) =>
       $hasError ? theme.error : $isSelected ? theme.node.focusBorder : theme.node.border};
   border-radius: 8px;
@@ -63,7 +63,7 @@ const $ResourceNode = styled(motion.div)<{
       left: ${offset}px;
       right: -${offset}px;
       bottom: -${offset}px;
-      border: ${$hasError ? theme.node.errorBorderWidth : theme.node.borderWidth} solid ${$hasError ? theme.error : $isSelected ? theme.node.focusBorder : theme.node.border};
+      border: ${theme.node.borderWidth} solid ${$hasError ? theme.error : $isSelected ? theme.node.focusBorder : theme.node.border};
       border-radius: 10px;
       background-color: ${theme.node.background};
       z-index: -1;
@@ -117,11 +117,9 @@ const $ResourceTypeContainer = styled.div`
   text-overflow: ellipsis;
 `;
 
-export function ResourceNode({ id, data }: ResourceNodeProps) {
+export function ResourceNode({ data, focused, selected }: ResourceNodeProps) {
   const { symbolicName, resourceType, isCollection, hasError, replacesPlaceholder } = data;
   const resourceTypeDisplayName = camelCaseToWords(resourceType.split("/").pop());
-  const isFocused = useIsNodeFocused(id);
-  const isSelected = useIsNodeSelected(id);
   const initialScaleX = RESOURCE_NODE_PREVIEW_WIDTH / 220;
   const initialScaleY = RESOURCE_NODE_PREVIEW_HEIGHT / 76;
   const initialIconScaleX = 18 / (36 * initialScaleX);
@@ -135,9 +133,12 @@ export function ResourceNode({ id, data }: ResourceNodeProps) {
       transition={EXPAND_TRANSITION}
       $hasError={hasError}
       $isCollection={isCollection}
-      $isSelected={isSelected}
-      data-focused={isFocused}
-      data-selected={isSelected}
+      $isSelected={selected}
+      role="group"
+      aria-label={symbolicName}
+      aria-description={hasError ? "Declaration has errors" : undefined}
+      data-focused={focused}
+      data-selected={selected}
     >
       <$ResourceIcon
         initial={replacesPlaceholder ? { scaleX: initialIconScaleX, scaleY: initialIconScaleY } : false}

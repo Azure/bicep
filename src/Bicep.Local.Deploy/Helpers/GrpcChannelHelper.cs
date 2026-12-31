@@ -4,13 +4,13 @@
 using System.Collections.Immutable;
 using System.IO.Pipes;
 using System.Net;
-using System.Net.Sockets;
 using System.Net.Security;
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Security.AccessControl;
-using System.Security.Principal;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
+using System.Security.Principal;
 using Bicep.Local.Rpc;
 using Grpc.Core;
 using Grpc.Net.Client;
