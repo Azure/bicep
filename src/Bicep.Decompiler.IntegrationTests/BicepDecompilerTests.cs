@@ -1828,6 +1828,11 @@ public class BicepDecompilerTests : TestBase
     [DataRow(""" "parameters":{"p":{"reference":{"keyVault":{"id":"[resourceId('Microsoft.KeyVault/vaults','v')]"},"secretName":"name","future":"value"}}} """, "Unrecognized secret reference property 'future'")]
     [DataRow(""" "parameters":{"p":"[createObject('reference',createObject('keyVault',createObject('id',resourceId('Microsoft.KeyVault/vaults','v')),'secretName','name','future','value'))]"} """, "Unrecognized secret reference property 'future'")]
     [DataRow(""" "parameters":{"p":{"reference":{"keyVault":{"id":"[extensionResourceId('/unknown', 'Microsoft.KeyVault/vaults', 'vault')]"},"secretName":"secret"}}} """, "Expected a resource group scope")]
+    [DataRow(""" "parameters":{"p":{"reference":{"keyVault":false,"secretName":"secret"}}} """, "Expected an object")]
+    [DataRow(""" "parameters":{"p":{"reference":{"keyVault":{"id":"[resourceId('Microsoft.KeyVault/vaults','v')]"},"secretName":42}}} """, "Expected a string")]
+    [DataRow(""" "parameters":{"p":"[createObject('reference','invalid')]"} """, "Expected a Key Vault reference object")]
+    [DataRow(""" "parameters":{"p":"[createObject('reference',createObject('secretName','first','SecretName','second'))]"} """, "Expected unique literal Key Vault reference keys")]
+    [DataRow(""" "parameters":{"p":"[createObject('reference',createObject(parameters('key'),'secret'))]"} """, "Expected unique literal Key Vault reference keys")]
     public async Task Unsupported_deployment_properties_are_not_discarded(string section, string message)
     {
         var act = () => DecompileAsync($$"""
@@ -1848,5 +1853,41 @@ public class BicepDecompilerTests : TestBase
             }
             """);
         await act.Should().ThrowAsync<ConversionFailedException>().WithMessage($"*{message}*");
+    }
+
+    [TestMethod]
+    public async Task Synthesized_vault_cannot_reuse_a_classic_collection_identity()
+    {
+        // Classic collections with identical name expressions are registered by their copy names.
+        var act = () => DecompileAsync("""
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              "resources": [
+                {
+                  "type": "Foo/bar", "apiVersion": "1", "name": "[format('item{0}', copyIndex())]",
+                  "copy": { "name": "vault0", "count": 2 }, "condition": true
+                },
+                {
+                  "type": "Foo/bar", "apiVersion": "1", "name": "[format('item{0}', copyIndex())]",
+                  "copy": { "name": "other", "count": 2 }, "condition": false
+                },
+                {
+                  "type": "Microsoft.Resources/deployments", "apiVersion": "2022-09-01", "name": "child",
+                  "properties": {
+                    "templateLink": { "relativePath": "child.json" },
+                    "parameters": {
+                      "p": {
+                        "reference": {
+                          "keyVault": { "id": "[resourceId('Microsoft.KeyVault/vaults', 'v')]" },
+                          "secretName": "secret"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+            """);
+        await act.Should().ThrowAsync<ConversionFailedException>().WithMessage("*Unable to name the referenced Key Vault*");
     }
 }
