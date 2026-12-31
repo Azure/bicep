@@ -1,6 +1,8 @@
 name: Performance
 
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
 
@@ -8,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: performance-${{ github.event.pull_request.number }}
+  group: performance-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -19,26 +21,41 @@ jobs:
     outputs:
       report: ${{ steps.report.outputs.result }}
     steps:
+      - name: Find latest stable Bicep release
+        id: release
+        if: github.event_name == 'push'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          result-encoding: string
+          script: |
+            const { data } = await github.rest.repos.getLatestRelease(context.repo);
+            return data.tag_name;
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.pull_request.base.sha || format('refs/tags/{0}', steps.release.outputs.result) }}
           path: base
           fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: merge
+          path: candidate
           fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          global-json-file: merge/global.json
+          global-json-file: base/global.json
 
-      - name: Benchmark base and PR merge on the same runner
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: hashFiles('base/global.json') != hashFiles('candidate/global.json')
+        with:
+          global-json-file: candidate/global.json
+
+      - name: Benchmark both revisions on the same runner
         run: |
-          for revision in base merge; do
+          for revision in base candidate; do
             cd "$GITHUB_WORKSPACE/$revision"
             # Don't forward the repository's test runner flags to BenchmarkDotNet.
             dotnet run -c Release --project src/Bicep.Tools.Benchmark -p:TestingPlatformCommandLineArguments= -- \
@@ -50,11 +67,13 @@ jobs:
         id: report
         if: ${{ !cancelled() }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.result }}
         with:
           result-encoding: string
           script: |
-            const { performanceReport } = await import(`${process.env.GITHUB_WORKSPACE}/merge/scripts/performance-report.mjs`);
-            const report = performanceReport(`${process.env.GITHUB_WORKSPACE}/results`);
+            const { performanceReport } = await import(`${process.env.GITHUB_WORKSPACE}/candidate/scripts/performance-report.mjs`);
+            const report = performanceReport(`${process.env.GITHUB_WORKSPACE}/results`, process.env.RELEASE_TAG);
             await core.summary.addRaw(report).write();
             return report;
 
@@ -68,7 +87,7 @@ jobs:
 
   comment:
     needs: benchmark
-    if: ${{ !cancelled() && !github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]' && needs.benchmark.outputs.report != '' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]' && needs.benchmark.outputs.report != '' }}
     runs-on: ubuntu-latest
     continue-on-error: true
     permissions:

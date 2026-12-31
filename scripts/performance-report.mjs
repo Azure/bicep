@@ -21,36 +21,37 @@ function readBenchmark(directory, scenario) {
   }
 }
 
-function comparison(base, merge, scale) {
-  if (!Number.isFinite(base) || !Number.isFinite(merge) || base <= 0 || merge <= 0) {
+function comparison(base, candidate, scale) {
+  if (!Number.isFinite(base) || !Number.isFinite(candidate) || base <= 0 || candidate <= 0) {
     return 'Unavailable';
   }
 
-  const delta = 100 * (merge - base) / base;
+  const delta = 100 * (candidate - base) / base;
   const change = `${delta > 0 ? '+' : ''}${delta.toFixed(1)}%`;
-  const values = `${(base / scale).toFixed(2)} → ${(merge / scale).toFixed(2)}`;
+  const values = `${(base / scale).toFixed(2)} → ${(candidate / scale).toFixed(2)}`;
   return `${values} (${delta >= 10 ? `**${change}**` : change})`;
 }
 
-export function performanceReport(directory) {
+export function performanceReport(directory, releaseTag) {
+  const revisions = releaseTag ? `Release ${releaseTag} → main` : 'Base → PR merge';
   const lines = [
     '### Performance',
     '',
-    'Base → PR merge. **Increases of 10% or more** are highlighted for investigation, not gated. Short runs on shared runners can be noisy.',
+    `${revisions}. **Increases of 10% or more** are highlighted for investigation, not gated. Short runs on shared runners can be noisy.`,
     '',
     '| Scenario | Median time (ms) | Allocated (MiB/op) |',
     '| --- | ---: | ---: |',
   ];
   for (const [scenario, label] of Object.entries(scenarios)) {
     const base = readBenchmark(`${directory}/base`, scenario);
-    const merge = readBenchmark(`${directory}/merge`, scenario);
-    if (!base?.FullName || base.FullName !== merge?.FullName) {
+    const candidate = readBenchmark(`${directory}/candidate`, scenario);
+    if (!base?.FullName || base.FullName !== candidate?.FullName) {
       lines.push(`| ${label} | Unavailable | Unavailable |`);
       continue;
     }
 
-    const time = comparison(base.Statistics?.Median, merge.Statistics?.Median, 1e6);
-    const memory = comparison(base.Memory?.BytesAllocatedPerOperation, merge.Memory?.BytesAllocatedPerOperation, 1024 ** 2);
+    const time = comparison(base.Statistics?.Median, candidate.Statistics?.Median, 1e6);
+    const memory = comparison(base.Memory?.BytesAllocatedPerOperation, candidate.Memory?.BytesAllocatedPerOperation, 1024 ** 2);
     lines.push(`| ${label} | ${time} | ${memory} |`);
   }
   return lines.join('\n');

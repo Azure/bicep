@@ -2,7 +2,10 @@
 
 ## Performance
 
-The [PR workflow](../../.github/workflows/performance.yml) runs compilation diagnostics, formatting, and language-server typing on the base commit and PR merge on the same runner. The job summary compares median elapsed time and allocations per operation. For same-repository PRs other than Dependabot runs, a separate job also updates one PR comment.
+The [Performance workflow](../../.github/workflows/performance.yml) benchmarks compilation diagnostics, formatting, and language-server typing on the same runner. The job summary compares median elapsed time and allocations per operation:
+
+- On pushes to `main`, it compares the latest stable GitHub release with the pushed commit and names the release tag in the summary.
+- On PRs, it compares the base commit with the PR merge. For same-repository PRs other than Dependabot runs, a separate job also updates one PR comment.
 
 Increases of 10% or more are advisory, not validation failures. Check the linked run for missing measurements. Confirm suspected regressions with longer local runs, especially when a PR changes the sample datasets or benchmarks themselves.
 
