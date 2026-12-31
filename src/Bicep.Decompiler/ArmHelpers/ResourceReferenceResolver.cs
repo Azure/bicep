@@ -60,7 +60,35 @@ internal sealed class ResourceReferenceResolver
             : ExpressionHelpers.Concat(new JTokenExpression("/subscriptions/"), id, new JTokenExpression("/resourceGroups/"), ExpressionHelpers.ParseExpression(group.Value.ToString()));
     }
 
-    public (string name, LanguageExpression? index)? Resolve(LanguageExpression expression, INamingResolver names, JToken? source = null, IEnumerable<string>? dependencies = null)
+    // Ordinary expressions can retain their ARM call if a rewrite would be ambiguous or add a dependency.
+    public string? TryResolveSingleton(LanguageExpression expression) =>
+        FindMatches(expression, null).Take(2).ToArray() is [(var name, null, false)] ? name : null;
+
+    public (string name, LanguageExpression? index)? Resolve(LanguageExpression expression, JToken source, IEnumerable<string>? dependencies = null)
+    {
+        var matches = FindMatches(expression, dependencies).ToArray();
+        if (matches.Length > 1)
+        {
+            var candidates = matches.Where(m => dependencies?.Contains(m.name) == true).ToArray();
+            if (candidates.Length != 1)
+            {
+                throw new ConversionFailedException($"Ambiguous resource reference '{source}'. Use a symbolic name or a unique resource name and scope.", source);
+            }
+            matches = candidates;
+        }
+        if (matches.Length == 0)
+        {
+            return null;
+        }
+        var (name, index, collection) = matches[0];
+        if (collection && index is null)
+        {
+            throw new ConversionFailedException($"Cannot determine which item in collection '{name}' is referenced by '{source}'. Use an indexed symbolic reference.", source);
+        }
+        return (name, index);
+    }
+
+    private IEnumerable<(string name, LanguageExpression? index, bool collection)> FindMatches(LanguageExpression expression, IEnumerable<string>? dependencies)
     {
         LanguageExpression? scope = null;
         if (expression is FunctionExpression { Parameters: [var parent, ..], Properties.Length: 0 } extension && extension.IsNamed("extensionResourceId"))
@@ -69,54 +97,24 @@ internal sealed class ResourceReferenceResolver
             expression = new FunctionExpression("resourceId", extension.Parameters[1..], []);
         }
 
-        if (ExpressionHelpers.TryGetResourceNormalizedForm(expression) is not { } id)
-        {
-            return scope is null && names.TryLookupResourceName(null, expression) is { } name ? (name, null) : null;
-        }
-        if (!byType.TryGetValue(id.typeString.TrimEnd('/'), out var declarations))
-        {
-            return null;
-        }
-
-        var matches = new List<(string name, LanguageExpression? index)>();
-        var requiresLocalScope = scope is null && expression is FunctionExpression fn && fn.IsNamed("resourceId");
+        var id = ExpressionHelpers.TryGetResourceNormalizedForm(expression);
+        var declarations = id is { } typed
+            ? byType.GetValueOrDefault(typed.typeString.TrimEnd('/')) ?? []
+            : byType.Values.SelectMany(group => group);
+        var relativeScope = id is not null && !(expression is FunctionExpression fn && fn.IsNamed("resourceId"));
         foreach (var declaration in declarations)
         {
             var matcher = new NameMatcher(declaration.Collection);
-            if ((requiresLocalScope && declaration.Scope is not null) ||
+            // A relative extension scope can identify a scoped parent via a symbolic dependsOn.
+            if ((scope is null && declaration.Scope is not null && !(relativeScope && dependencies?.Contains(declaration.Identifier) == true)) ||
                 (scope is not null && (declaration.Scope is null || !matcher.Matches(declaration.Scope, scope))) ||
-                !matcher.Matches(declaration.Name, id.nameExpression))
+                !matcher.Matches(declaration.Name, id?.nameExpression ?? expression))
             {
                 continue;
             }
 
-            if (declaration.Collection && matcher.Index is null)
-            {
-                if (source is null)
-                {
-                    return null;
-                }
-                throw new ConversionFailedException($"Cannot determine which item in collection '{declaration.Identifier}' is referenced by '{source}'. Use an indexed symbolic reference.", source);
-            }
-            matches.Add((declaration.Identifier, matcher.Index));
+            yield return (declaration.Identifier, matcher.Index, declaration.Collection);
         }
-
-        if (matches.Count > 1)
-        {
-            // Ordinary expressions can keep their original ARM function; dependencies require a symbol.
-            if (source is null)
-            {
-                return null;
-            }
-            // A symbolic dependsOn may disambiguate otherwise identical ARM scopes.
-            var candidates = matches.Where(m => dependencies?.Contains(m.name) == true).ToArray();
-            if (candidates.Length == 1)
-            {
-                return candidates[0];
-            }
-            throw new ConversionFailedException($"Ambiguous resource reference '{source}'. Use a symbolic name or a unique resource name and scope.", source);
-        }
-        return matches.Count == 1 ? matches[0] : null;
     }
 
     // ARM substitutes the selected index for every copyIndex() in the collection's ID.
@@ -140,13 +138,19 @@ internal sealed class ResourceReferenceResolver
         {
             if (pattern is JTokenExpression literal)
             {
-                return value is JTokenExpression token && (JToken.DeepEquals(literal.Value, token.Value) ||
-                    (literal.Value.Type == JTokenType.String && token.Value.Type == JTokenType.String &&
-                     StringComparer.OrdinalIgnoreCase.Equals(literal.Value.ToString(), token.Value.ToString())));
+                return value is JTokenExpression token && JToken.DeepEquals(literal.Value, token.Value);
             }
             if (pattern is not FunctionExpression function)
             {
                 return false;
+            }
+            // ARM identifiers are case-insensitive, unlike string operands of functions such as uniqueString.
+            if ((function.IsNamed("variables") || function.IsNamed("parameters")) &&
+                function.Parameters is [var key] && ExpressionHelpers.TryGetStringValue(key) is { } identifier &&
+                value is FunctionExpression { Parameters: [var otherKey] } lookup && lookup.IsNamed(function.Function))
+            {
+                return StringComparer.OrdinalIgnoreCase.Equals(identifier, ExpressionHelpers.TryGetStringValue(otherKey)) &&
+                    MatchAll(function.Properties, lookup.Properties);
             }
             if (collection && function.IsNamed("copyIndex") && function.Parameters.Length == 0 && function.Properties.Length == 0)
             {

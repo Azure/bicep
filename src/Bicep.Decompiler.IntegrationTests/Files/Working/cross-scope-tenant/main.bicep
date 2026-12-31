@@ -33,5 +33,5 @@ resource subscriptionAlias_resource 'Microsoft.Subscription/aliases@2020-09-01' 
   }
 }
 
-output subscriptionId string = subscriptionAlias_resource.properties.subscriptionId
+output subscriptionId string = reference(subscriptionAlias).subscriptionId
 

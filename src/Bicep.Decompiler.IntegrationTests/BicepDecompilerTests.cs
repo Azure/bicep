@@ -30,6 +30,8 @@ public class BicepDecompilerTests : TestBase
                 "local": { "type": "Microsoft.KeyVault/vaults", "apiVersion": "2022-07-01", "name": "shared", "existing": true }
               },
               "outputs": {
+                "bare": { "type": "string", "value": "[reference('shared').vaultUri]" },
+                "relative": { "type": "string", "value": "[reference('Microsoft.KeyVault/vaults/shared').vaultUri]" },
                 "vaultId": { "type": "string", "value": "[resourceId('Microsoft.KeyVault/vaults', 'shared')]" },
                 "vaultProperties": { "type": "object", "value": "[reference(resourceId('Microsoft.KeyVault/vaults', 'shared'))]" }
               }
@@ -42,6 +44,31 @@ public class BicepDecompilerTests : TestBase
         var outputs = result.Template!["outputs"]!;
         outputs["vaultId"]!["value"]!.Value<string>().Should().Be("[resourceId('Microsoft.KeyVault/vaults', 'shared')]");
         outputs["vaultProperties"]!["value"]!.Value<string>().Should().NotContain("extensionResourceId");
+        files["main.bicep"].Should().Contain("output bare string = local.properties.vaultUri").And.Contain("output relative string = local.properties.vaultUri");
+        outputs["bare"]!["value"]!.Value<string>().Should().NotContain("extensionResourceId");
+    }
+
+    [TestMethod]
+    public async Task Unmatched_expressions_should_keep_their_original_target()
+    {
+        var template = JObject.Parse("""
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              "languageVersion": "2.0",
+              "resources": {
+                "remote": { "type": "Microsoft.KeyVault/vaults", "apiVersion": "2022-07-01", "name": "shared", "resourceGroup": "other", "existing": true },
+                "local": { "type": "Microsoft.KeyVault/vaults", "apiVersion": "2022-07-01", "name": "[toLower(replace('ABC', 'A', 'D'))]", "existing": true }
+              },
+              "outputs": {
+                "relative": { "type": "string", "value": "[reference('Microsoft.KeyVault/vaults/shared').vaultUri]" },
+                "different": { "type": "string", "value": "[resourceId('Microsoft.KeyVault/vaults', toLower(replace('ABC', 'a', 'D')))]" }
+              }
+            }
+            """);
+        var files = await RoundtripTests.Decompile(template);
+        var result = RoundtripTests.Recompile(files, """{"experimentalFeaturesEnabled":{"symbolicNameCodegen":true}}""");
+        result.Should().GenerateATemplate();
+        JToken.DeepEquals(result.Template!["outputs"], template["outputs"]).Should().BeTrue();
     }
 
     [TestMethod]
@@ -1687,6 +1714,8 @@ public class BicepDecompilerTests : TestBase
     [DataRow(""" "outputs":{"x":{"type":"array","copy":{"count":2,"input":"a","future":true}}} """, "Unrecognized output copy property 'future'")]
     [DataRow(""" "variables":{"copy":[{"name":"v","count":2,"input":"a","future":true}]} """, "Unrecognized variable copy property 'future'")]
     [DataRow(""" "outputs":{"x":{"type":"object","value":{"copy":[{"name":"v","count":2,"input":"a","future":true}]}}} """, "Unrecognized property copy property 'future'")]
+    [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"mod","resourceGroup":"other","properties":{"templateLink":{"relativePath":"child.json"}}},{"type":"Foo/bar","name":"test","apiVersion":"1","dependsOn":["mod"]}] """, "Unable to resolve dependency")]
+    [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"mod","resourceGroup":"other","properties":{"templateLink":{"relativePath":"child.json"}}},{"type":"Foo/bar","name":"test","apiVersion":"1","dependsOn":["Microsoft.Resources/deployments/mod"]}] """, "Unable to resolve dependency")]
     [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","asserts":{"required":false}}] """, "Unrecognized top-level resource property 'asserts'")]
     [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","condition":false,"resources":[{"type":"baz","apiVersion":"1","name":"b"}]}] """, "Cannot flatten an unconditional child resource")]
     [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","properties":{"templateLink":{"relativePath":"child.json","contentVersion":"2.0.0.0"}}}] """, "Unrecognized template link property 'contentVersion'")]

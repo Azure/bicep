@@ -163,8 +163,7 @@ internal sealed class TemplateConversionContext
             return null;
         }
 
-        // Replacing an explicit ID with an indexed access can add a dependency on that item.
-        return References.Resolve(expression, NameResolver) is (var name, null) ? name : null;
+        return References.TryResolveSingleton(expression);
     }
 
     public T PerformScopedAction<T>(Func<T> action, IEnumerable<string> scopeVariables, IEnumerable<string> scopeParameters)

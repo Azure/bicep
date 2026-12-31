@@ -168,7 +168,7 @@
             ],
             "dependsOn": [
                 "[concat('Microsoft.Storage/storageAccounts/', parameters('defaultDataLakeStorageAccountName'))]",
-                "[concat('Microsoft.Resources/deployments/', parameters('defaultDataLakeStorageFilesystemName'))]"
+                "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('storageSubscriptionID'), parameters('storageResourceGroupName')), 'Microsoft.Resources/deployments', parameters('defaultDataLakeStorageFilesystemName'))]"
             ],
             "tags": "[parameters('tagValues')]"
         },

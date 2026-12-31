@@ -29,6 +29,5 @@ resource naME2_resource 'Microsoft.Resources/resourceGroups@2020-06-01' = {
 
 output name1 string = name1_resource.properties.val1
 //@[48:52) [BCP053 (Warning)] The type "ResourceGroupProperties" does not contain property "val1". Available properties include "provisioningState". (bicep https://aka.ms/bicep/core-diagnostics#BCP053) |val1|
-output Name2 string = naME2_resource.properties.val2
-//@[48:52) [BCP053 (Warning)] The type "ResourceGroupProperties" does not contain property "val2". Available properties include "provisioningState". (bicep https://aka.ms/bicep/core-diagnostics#BCP053) |val2|
+output Name2 string = reference(resourceId('Microsoft.Resources/resourceGroups', 'name2')).val2
 

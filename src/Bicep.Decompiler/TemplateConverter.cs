@@ -267,7 +267,7 @@ namespace Bicep.Decompiler
             foreach (var group in entries.Index().GroupBy(x => x.Item.NameExpression is { } name
                 ? UniqueNamingResolver.GetResourceNameKey(x.Item.Type, ExpressionHelpers.NormalizeNameExpression(name))
                 : throw new ConversionFailedException("Expected a classic resource name.", x.Item.Resource),
-                StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+                StringComparer.Ordinal).Where(g => g.Count() > 1))
             {
                 var singletons = new HashSet<(string? Scope, string? Group, string? Subscription, string? Condition)>();
                 foreach (var (index, entry) in group)

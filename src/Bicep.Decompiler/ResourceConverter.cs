@@ -785,7 +785,7 @@ internal sealed class ResourceConverter
     private SyntaxBase ResolveResourceReference(LanguageExpression expression, JToken source, string kind, IEnumerable<string>? dependencies = null)
     {
         var normalized = NormalizeDependency(expression);
-        if (context.References.Resolve(normalized, context.NameResolver, source, dependencies) is { } reference)
+        if (context.References.Resolve(normalized, source, dependencies) is { } reference)
         {
             return expressionConverter.CreateResourceReferenceSyntax(reference.name, reference.index);
         }

@@ -12,6 +12,26 @@ namespace Bicep.Decompiler.IntegrationTests;
 [TestClass]
 public class RoundtripRegressionTests
 {
+    [TestMethod]
+    public async Task Classic_declarations_distinguish_case_sensitive_name_operands()
+    {
+        await VerifyRoundtrip("""
+            param prefix string
+            resource first 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+              name: uniqueString(prefix, 'Foo')
+              location: 'eastus'
+              kind: 'StorageV2'
+              sku: { name: 'Standard_LRS' }
+            }
+            resource second 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+              name: uniqueString(prefix, 'foo')
+              location: 'eastus'
+              kind: 'StorageV2'
+              sku: { name: 'Standard_LRS' }
+            }
+            """, false, "Classic resource identifiers are inferred.");
+    }
+
     private static string Config(bool symbolic) => symbolic ? """{"experimentalFeaturesEnabled":{"symbolicNameCodegen":true}}""" : "{}";
 
     private static async Task VerifyRejection(string message, string source, bool symbolic = true, params (string path, string contents)[] additionalFiles)
