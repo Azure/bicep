@@ -1,8 +1,8 @@
 # Running Benchmarks
 
-## PR performance
+## Performance
 
-The [PR workflow](../../.github/workflows/performance.yml) runs compilation diagnostics, formatting, and language-server typing on the base commit and PR merge on the same runner. The [reporting workflow](../../.github/workflows/performance-comment.yml) updates one PR comment with median elapsed time and allocations per operation. It runs from the default branch, so comments start once that workflow is on `main`.
+The [PR workflow](../../.github/workflows/performance.yml) runs compilation diagnostics, formatting, and language-server typing on the base commit and PR merge on the same runner. The job summary compares median elapsed time and allocations per operation. For same-repository PRs other than Dependabot runs, a separate job also updates one PR comment.
 
 Increases of 10% or more are advisory, not validation failures. Check the linked run for missing measurements. Confirm suspected regressions with longer local runs, especially when a PR changes the sample datasets or benchmarks themselves.
 

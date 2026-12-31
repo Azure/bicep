@@ -1,4 +1,4 @@
-name: PR performance
+name: Performance
 
 on:
   pull_request:
@@ -16,6 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     continue-on-error: true
+    outputs:
+      report: ${{ steps.report.outputs.result }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,6 +46,18 @@ jobs:
               --job Short --buildTimeout 600 --exporters json --artifacts "$GITHUB_WORKSPACE/results/$revision"
           done
 
+      - name: Summarize performance
+        id: report
+        if: ${{ !cancelled() }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          result-encoding: string
+          script: |
+            const { performanceReport } = await import(`${process.env.GITHUB_WORKSPACE}/merge/scripts/performance-report.mjs`);
+            const report = performanceReport(`${process.env.GITHUB_WORKSPACE}/results`);
+            await core.summary.addRaw(report).write();
+            return report;
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() }}
         with:
@@ -51,3 +65,19 @@ jobs:
           path: results/*/results/*-report-full-compressed.json
           if-no-files-found: error
           retention-days: 7
+
+  comment:
+    needs: benchmark
+    if: ${{ !cancelled() && !github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]' && needs.benchmark.outputs.report != '' }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: mshick/add-pr-comment@ec328af66588ab8f77cdeb2c264f14aba45bbf59 # v3
+        with:
+          message-id: bicep-performance
+          message: |
+            ${{ needs.benchmark.outputs.report }}
+
+            [Benchmark run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) for ${{ github.event.pull_request.head.sha }}
