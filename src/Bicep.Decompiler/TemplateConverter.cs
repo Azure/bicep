@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using System.Diagnostics;
 using Azure.Deployments.Templates.Expressions;
 using Bicep.Core;
 using Bicep.Core.Emit;
@@ -264,10 +265,13 @@ namespace Bicep.Decompiler
                 .ToArray();
 
             // A type/name pair is not a declaration identity across different scopes or guards.
-            foreach (var group in entries.Index().GroupBy(x => x.Item.NameExpression is { } name
-                ? UniqueNamingResolver.GetResourceNameKey(x.Item.Type, ExpressionHelpers.NormalizeNameExpression(name))
-                : throw new ConversionFailedException("Expected a classic resource name.", x.Item.Resource),
-                StringComparer.Ordinal).Where(g => g.Count() > 1))
+            static string GetKey(ResourceEntry entry)
+            {
+                Debug.Assert(entry.NameExpression is not null, "ParseResource requires a name for classic resources.");
+                return UniqueNamingResolver.GetResourceNameKey(entry.Type, ExpressionHelpers.NormalizeNameExpression(entry.NameExpression));
+            }
+
+            foreach (var group in entries.Index().GroupBy(x => GetKey(x.Item), StringComparer.Ordinal).Where(g => g.Count() > 1))
             {
                 var singletons = new HashSet<(string? Scope, string? Group, string? Subscription, string? Condition)>();
                 foreach (var (index, entry) in group)
