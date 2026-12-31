@@ -32,7 +32,7 @@ public class ReplParser(string text) : BaseParser(text)
             if (declarationOrToken is StatementSyntax)
             {
                 // declarations must be followed by a newline or the file must end
-                var newLine = this.WithRecoveryNullable(this.NewLineOrEof, RecoveryFlags.ConsumeTerminator, TokenType.NewLine);
+                var newLine = this.NewLineOrEof();
                 if (newLine != null)
                 {
                     declarationsOrTokens.Add(newLine);
@@ -49,27 +49,23 @@ public class ReplParser(string text) : BaseParser(text)
         return programSyntax;
     }
 
-    protected override SyntaxBase Declaration(params string[] expectedKeywords) =>
-        this.WithRecovery(
-            () =>
+    protected override ParseResult ParseDeclaration(string[] expectedKeywords)
+    {
+        var leadingNodes = DecorableSyntaxLeadingNodes().ToImmutableArray();
+
+        var current = reader.Peek();
+
+        return current.Type switch
+        {
+            TokenType.Identifier => current.Text switch
             {
-                var leadingNodes = DecorableSyntaxLeadingNodes().ToImmutableArray();
-
-                var current = reader.Peek();
-
-                return current.Type switch
-                {
-                    TokenType.Identifier => current.Text switch
-                    {
-                        LanguageConstants.VariableKeyword => this.VariableDeclaration(leadingNodes),
-                        LanguageConstants.TypeKeyword => this.TypeDeclaration(leadingNodes),
-                        LanguageConstants.FunctionKeyword => this.FunctionDeclaration(leadingNodes),
-                        _ => WithRecovery(() => Expression(ExpressionFlags.AllowComplexLiterals), RecoveryFlags.ConsumeTerminator),
-                    },
-                    TokenType.NewLine => this.NewLine(),
-                    _ => WithRecovery(() => Expression(ExpressionFlags.AllowComplexLiterals), RecoveryFlags.ConsumeTerminator),
-                };
+                LanguageConstants.VariableKeyword => this.VariableDeclaration(leadingNodes),
+                LanguageConstants.TypeKeyword => this.TypeDeclaration(leadingNodes),
+                LanguageConstants.FunctionKeyword => this.FunctionDeclaration(leadingNodes),
+                _ => WithRecovery(reader.Position, ParseExpression(ExpressionFlags.AllowComplexLiterals), RecoveryFlags.ConsumeTerminator),
             },
-            RecoveryFlags.None,
-            TokenType.NewLine);
+            TokenType.NewLine => reader.Read(),
+            _ => WithRecovery(reader.Position, ParseExpression(ExpressionFlags.AllowComplexLiterals), RecoveryFlags.ConsumeTerminator),
+        };
+    }
 }
