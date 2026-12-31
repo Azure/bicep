@@ -405,6 +405,8 @@ param required string";
                 param tags object = { environment: 'example', owner: 'example' }
                 param newParam int = 42
                 param p string = 'd'
+                param apiKey string = 'example'
+                param nullValue string = 'example'
                 """);
 
             var existingParamsFilePath = Path.Combine(tempDirectory, "built.parameters.json");
@@ -413,7 +415,9 @@ param required string";
                   "parameters": {
                     "locations": { "value": ["westus2", "westus2"] },
                     "tags": { "value": { "environment": "production" } },
-                    "p": { "metadata": { "note": "n" } }
+                    "p": { "metadata": { "note": "n" } },
+                    "apiKey": { "reference": { "keyVault": { "id": "vaultId" }, "secretName": "apiKey" } },
+                    "nullValue": { "value": null }
                   }
                 }
                 """);
@@ -429,6 +433,8 @@ param required string";
                 parameters.Should().HaveValueAtPath("parameters.newParam.value", 42);
                 parameters.Should().HaveValueAtPath("parameters.p.value", "d");
                 parameters.Should().HaveValueAtPath("parameters.p.metadata.note", "n");
+                parameters.Should().HaveJsonAtPath("parameters.apiKey", """{"reference": {"keyVault": {"id": "vaultId"}, "secretName": "apiKey"}}""");
+                parameters.Should().HaveJsonAtPath("parameters.nullValue", """{"value": null}""");
             }
         }
 
