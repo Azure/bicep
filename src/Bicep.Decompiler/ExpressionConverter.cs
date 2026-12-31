@@ -209,8 +209,14 @@ internal sealed class ExpressionConverter(TemplateConversionContext context, boo
     }
 
     private SyntaxBase CreateSysFunctionCall(string functionName, params SyntaxBase[] arguments)
+        => CreateBuiltInCall(SystemNamespaceType.BuiltInName, functionName, arguments);
+
+    public SyntaxBase CreateAzFunctionCall(string functionName, params SyntaxBase[] arguments)
+        => CreateBuiltInCall(AzNamespaceType.BuiltInName, functionName, arguments);
+
+    private SyntaxBase CreateBuiltInCall(string namespaceName, string functionName, SyntaxBase[] arguments)
         => context.IsSymbolShadowed(functionName)
-            ? SyntaxFactory.CreateInstanceFunctionCall(SyntaxFactory.CreateIdentifier(SystemNamespaceType.BuiltInName), functionName, arguments)
+            ? SyntaxFactory.CreateInstanceFunctionCall(SyntaxFactory.CreateIdentifier(namespaceName), functionName, arguments)
             : SyntaxFactory.CreateFunctionCall(functionName, arguments);
 
     public ForSyntax ProcessCopySyntax<TToken>(TToken input, string indexIdentifier, Func<TToken, SyntaxBase> getSyntaxForInputFunc, JToken count, string? name = null)
@@ -341,11 +347,6 @@ internal sealed class ExpressionConverter(TemplateConversionContext context, boo
             if (expression.Parameters.Any())
             {
                 throw new ArgumentException($"Expected 0 parameters for function {expression.Function}");
-            }
-
-            if (expression.Properties.Any())
-            {
-                throw new ArgumentException($"Expected 0 properties for function {expression.Function}");
             }
 
             syntax = SyntaxFactory.CreateToken(keywordTokenType);
@@ -702,8 +703,6 @@ internal sealed class ExpressionConverter(TemplateConversionContext context, boo
 
         if (baseSyntax == null)
         {
-            // Try to correct the name - ARM JSON is case-insensitive, but Bicep is sensitive
-            var functionName = SyntaxHelpers.CorrectWellKnownFunctionCasing(expression.Function);
             var expressions = expression.Parameters.Select(ParseLanguageExpression).ToArray();
 
             if (expression.Function.Split('.') is { } funcNameArr &&
@@ -717,7 +716,9 @@ internal sealed class ExpressionConverter(TemplateConversionContext context, boo
             }
             else
             {
-                baseSyntax = SyntaxFactory.CreateFunctionCall(functionName, expressions);
+                baseSyntax = SyntaxHelpers.TryGetBuiltInFunction(expression.Function) is { } function
+                    ? CreateBuiltInCall(function.Namespace, function.Name, expressions)
+                    : SyntaxFactory.CreateFunctionCall(expression.Function, expressions);
             }
         }
 
@@ -939,6 +940,17 @@ internal sealed class ExpressionConverter(TemplateConversionContext context, boo
 
         Token? safeAccessMarker = safeNavigation ? SyntaxFactory.QuestionToken : null;
         Token? fromEndMarker = fromEnd ? SyntaxFactory.HatToken : null;
+
+        // ARM erases any() on both the receiver and the index.
+        if (baseExpression is Token { Type: TokenType.TrueKeyword or TokenType.FalseKeyword or TokenType.NullKeyword } ||
+            baseExpression is ObjectSyntax obj && !obj.Properties.Any())
+        {
+            baseExpression = CreateSysFunctionCall("any", baseExpression);
+        }
+        if (property is Token { Type: TokenType.TrueKeyword or TokenType.FalseKeyword or TokenType.NullKeyword })
+        {
+            property = CreateSysFunctionCall("any", property);
+        }
 
         return TryParseIdentifier(property) is { } propertyName
             ? new PropertyAccessSyntax(baseExpression, SyntaxFactory.DotToken, safeAccessMarker, propertyName)

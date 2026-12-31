@@ -370,7 +370,7 @@ public class BicepDecompilerTests : TestBase
 
         result.FilesToSave[result.EntrypointUri].Should().Contain("extension az with")
             .And.Contain("'Microsoft.Storage'").And.Contain("as cloud")
-            .And.Contain("resource storage 'Microsoft.Storage/storageAccounts@2023-01-01'");
+            .And.Contain("resource storage 'cloud:Microsoft.Storage/storageAccounts@2023-01-01'");
     }
 
     [TestMethod]
@@ -1101,7 +1101,7 @@ public class BicepDecompilerTests : TestBase
 
         var mainBicep = result.FilesToSave[result.EntrypointUri];
         mainBicep.Should().Contain("module child './nested_child.bicep'");
-        mainBicep.Should().Contain("val: (useDefault ? 'default' : (a ?? b).name)");
+        mainBicep.Should().Contain("val: useDefault ? 'default' : (a ?? b).name");
 
         var outerChildUri = result.EntrypointUri.Resolve("./nested_child.bicep");
         var innerChildUri = result.EntrypointUri.Resolve("./nested_child_1.bicep");
@@ -1825,7 +1825,9 @@ public class BicepDecompilerTests : TestBase
     [DataRow(""" "expressionEvaluationOptions":{"scope":"unknown"} """, "Expected 'inner' or 'outer'")]
     [DataRow(""" "templateLink":{"uri":"child.json"} """, "single template source")]
     [DataRow(""" "parameters":{"p":{"value":"a","reference":{}}} """, "Conflicting values")]
-    [DataRow(""" "parameters":{"p":{"reference":{"keyVault":{"id":"[extensionResourceId('/unknown', 'Microsoft.KeyVault/vaults', 'vault')]"},"secretName":"secret"}}} """, "unsupported Key Vault secret reference")]
+    [DataRow(""" "parameters":{"p":{"reference":{"keyVault":{"id":"[resourceId('Microsoft.KeyVault/vaults','v')]"},"secretName":"name","future":"value"}}} """, "Unrecognized secret reference property 'future'")]
+    [DataRow(""" "parameters":{"p":"[createObject('reference',createObject('keyVault',createObject('id',resourceId('Microsoft.KeyVault/vaults','v')),'secretName','name','future','value'))]"} """, "Unrecognized secret reference property 'future'")]
+    [DataRow(""" "parameters":{"p":{"reference":{"keyVault":{"id":"[extensionResourceId('/unknown', 'Microsoft.KeyVault/vaults', 'vault')]"},"secretName":"secret"}}} """, "Expected a resource group scope")]
     public async Task Unsupported_deployment_properties_are_not_discarded(string section, string message)
     {
         var act = () => DecompileAsync($$"""

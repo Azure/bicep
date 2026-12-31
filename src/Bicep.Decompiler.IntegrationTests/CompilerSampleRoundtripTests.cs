@@ -36,8 +36,6 @@ public class CompilerSampleRoundtripTests
         var rejection = name switch
         {
             nameof(DataSets.Extensions_CRLF) => "Unrecognized deployment property 'extensionConfigs'",
-            nameof(DataSets.Modules_CRLF) => "unsupported Key Vault secret reference",
-            nameof(DataSets.Variables_LF) => "Expected 0 properties for function true",
             nameof(DataSets.Loops_LF) or nameof(DataSets.LoopsIndexed_LF) when !forcedSymbolic => "Ambiguous resource reference",
             nameof(DataSets.Resources_CRLF) when !forcedSymbolic => "Unable to resolve resource scope",
             _ => null,
@@ -71,6 +69,21 @@ public class CompilerSampleRoundtripTests
         var actual = result.Template!;
         RemoveGeneratorMetadata(expected);
         RemoveGeneratorMetadata(actual);
+        if (name == nameof(DataSets.Modules_CRLF))
+        {
+            foreach (var module in new[] { "secureModule1", "secureModule2", "secureModuleLooped", "secureModuleCondition" })
+            {
+                var path = $"resources.{module}.properties.parameters";
+                JsonAssert.AreEqual(expected.SelectToken(path, errorWhenNoMatch: true)!, actual.SelectToken(path, errorWhenNoMatch: true)!);
+            }
+        }
+        if (name == nameof(DataSets.Variables_LF))
+        {
+            foreach (var variable in new[] { "expressionIndexOnAny", "anyIndexOnAny" })
+            {
+                JsonAssert.AreEqual(expected["variables"]![variable]!, actual["variables"]![variable]!);
+            }
+        }
         if (UnresolvedPaths(name, forcedSymbolic) is { } differences)
         {
             var left = ArmTemplateComparison.Lower(expected);

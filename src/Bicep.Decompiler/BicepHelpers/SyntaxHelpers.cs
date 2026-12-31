@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 using Bicep.Core.Parsing;
+using Bicep.Core.Semantics.Namespaces;
 using Bicep.Core.Syntax;
 using Bicep.Core.Text;
 
@@ -8,7 +9,26 @@ namespace Bicep.Decompiler.BicepHelpers
 {
     public static class SyntaxHelpers
     {
-        private static readonly IReadOnlyDictionary<string, string> WellKnownFunctions = new[]
+        private static readonly IReadOnlyDictionary<string, string> AzureFunctions = new[]
+        {
+            "subscription",
+            "resourceGroup",
+            "managementGroup",
+            "tenant",
+            "deployment",
+            "deployer",
+            "environment",
+            "managementGroupResourceId",
+            "resourceId",
+            "subscriptionResourceId",
+            "tenantResourceId",
+            "extensionResourceId",
+            "providers",
+            "pickZones",
+            "reference",
+        }.ToDictionary(x => x, StringComparer.OrdinalIgnoreCase);
+
+        private static readonly IReadOnlyDictionary<string, string> SystemFunctions = new[]
         {
             "any",
             "concat",
@@ -72,19 +92,6 @@ namespace Bicep.Decompiler.BicepHelpers
             "dateTimeFromEpoch",
             "utcNow",
             "newGuid",
-            "subscription",
-            "resourceGroup",
-            "deployment",
-            "deployer",
-            "environment",
-            "managementGroupResourceId",
-            "resourceId",
-            "subscriptionResourceId",
-            "tenantResourceId",
-            "extensionResourceId",
-            "providers",
-            "pickZones",
-            "reference",
             "items",
         }.ToDictionary(x => x, StringComparer.OrdinalIgnoreCase);
 
@@ -115,13 +122,17 @@ namespace Bicep.Decompiler.BicepHelpers
         };
 
         public static string CorrectWellKnownFunctionCasing(string functionName)
-        {
-            if (WellKnownFunctions.TryGetValue(functionName, out var correctedFunctionName))
-            {
-                return correctedFunctionName;
-            }
+            => TryGetBuiltInFunction(functionName)?.Name ?? functionName;
 
-            return functionName;
+        internal static (string Namespace, string Name)? TryGetBuiltInFunction(string functionName)
+        {
+            if (SystemFunctions.TryGetValue(functionName, out var systemFunction))
+            {
+                return (SystemNamespaceType.BuiltInName, systemFunction);
+            }
+            return AzureFunctions.TryGetValue(functionName, out var azureFunction)
+                ? (AzNamespaceType.BuiltInName, azureFunction)
+                : null;
         }
 
         public static TokenType? TryGetBinaryOperatorReplacement(string functionName)

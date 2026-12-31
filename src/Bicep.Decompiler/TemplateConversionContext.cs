@@ -71,7 +71,6 @@ internal sealed class TemplateConversionContext
     public IOUri BicepFileUri { get; }
     public JObject Template { get; }
     public bool UsesSymbolicNames => TemplateHelpers.GetProperty(Template, "resources")?.Value is JObject;
-    public HashSet<string> LocalVaultIdentifiers { get; } = new(StringComparer.OrdinalIgnoreCase);
     public string? TargetScope { get; set; }
     public Dictionary<ModuleDeclarationSyntax, IOUri> JsonTemplateUrisByModule { get; }
     public HashSet<IOUri> ReservedFileUris { get; }

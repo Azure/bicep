@@ -1,9 +1,6 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-using Bicep.Core.Diagnostics;
-using Bicep.Decompiler.Exceptions;
-using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static Bicep.Decompiler.IntegrationTests.RoundtripTests;
 
@@ -32,19 +29,21 @@ public class RoundtripRegressionTests
             """, false, "Classic resource identifiers are inferred.");
     }
 
-    private static string Config(bool symbolic) => symbolic ? """{"experimentalFeaturesEnabled":{"symbolicNameCodegen":true}}""" : "{}";
-
-    private static async Task VerifyRejection(string message, string source, bool symbolic = true, params (string path, string contents)[] additionalFiles)
+    [TestMethod]
+    public async Task Shadowed_built_ins_retain_their_namespace()
     {
-        var template = CompileOriginal(source, Config(symbolic), additionalFiles);
-        var error = await Assert.ThrowsExactlyAsync<ConversionFailedException>(() => Decompile(template));
-        error.Message.Should().Contain(message);
+        await VerifyRoundtrip("""
+            param environment string
+            param toLower string
+
+            output cloud string = sys.toLower(az.environment().name)
+            """, false);
     }
 
     [TestMethod]
     public async Task Erased_any_casts_on_literal_access_should_roundtrip()
     {
-        await VerifyRejection("Expected 0 properties for function true", """
+        await VerifyRoundtrip("""
             var resourceGroup = 'shadowed'
             var dynamicIndex = any(true)[any(false)]
             var emptyObject = any({})[az.resourceGroup().location]
@@ -56,7 +55,7 @@ public class RoundtripRegressionTests
     [DataRow(true)]
     public async Task Conditional_secret_uses_the_correct_scope_for_same_named_vaults(bool symbolic)
     {
-        await VerifyRejection("Expected to find an object, but found an expression", """
+        await VerifyRoundtrip("""
             param enabled bool
             param subscriptionId string
             resource local 'Microsoft.KeyVault/vaults@2022-07-01' existing = {
@@ -72,14 +71,14 @@ public class RoundtripRegressionTests
                 secret: enabled ? remote.getSecret('secret', 'v1') : local.getSecret('secret')
               }
             }
-            """, symbolic,
+            """, symbolic, "The child path and classic vault identifiers are inferred.",
             additionalFiles: [("child.bicep", "@secure()\nparam secret string")]);
     }
 
     [TestMethod]
     public async Task Looped_secret_uses_the_selected_vault_and_version()
     {
-        await VerifyRejection("unsupported Key Vault secret reference", """
+        await VerifyRoundtrip("""
             param vaults array
             resource remote 'Microsoft.KeyVault/vaults@2022-07-01' existing = [for item in vaults: {
               name: item.name
@@ -91,7 +90,7 @@ public class RoundtripRegressionTests
                 secret: remote[i].getSecret(item.secret, item.version)
               }
             }]
-            """,
+            """, equivalentBecause: "The generated module has an inferred path.",
             additionalFiles: [("child.bicep", "@secure()\nparam secret string")]);
     }
 

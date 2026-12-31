@@ -58,7 +58,7 @@ public class RoundtripTests
         return lexer.GetTokens().Where(token => token.Type != TokenType.NewLine).Select(token => token.Text);
     }
 
-    internal static JToken CompileOriginal(string source, string config, params (string path, string contents)[] additionalFiles)
+    private static JToken CompileOriginal(string source, string config, params (string path, string contents)[] additionalFiles)
     {
         var original = CompilationHelper.Compile(new ServiceBuilder(), [("main.bicep", source), .. additionalFiles, ("bicepconfig.json", config)]);
         original.Should().GenerateATemplate();
