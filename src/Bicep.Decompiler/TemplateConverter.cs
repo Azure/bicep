@@ -742,7 +742,7 @@ namespace Bicep.Decompiler
                     throw new ConversionFailedException($"Expected a copy object", copyVal);
                 }
 
-                var count = TemplateHelpers.AssertRequiredProperty(copyProperty, "count", "The copy object is missing a \"count\" property").ToString();
+                var count = TemplateHelpers.AssertRequiredProperty(copyProperty, "count", "The copy object is missing a \"count\" property");
                 var input = TemplateHelpers.AssertRequiredProperty(copyProperty, "input", "The copy object is missing an \"input\" property");
 
                 valueSyntax = expressionConverter.ProcessUnnamedCopySyntax(input, TemplateConversionContext.ResourceCopyLoopIndexVar, value => expressionConverter.ParseJToken(value), count);
