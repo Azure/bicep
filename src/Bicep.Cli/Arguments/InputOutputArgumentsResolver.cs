@@ -203,12 +203,14 @@ namespace Bicep.Cli.Arguments
                 : inputUri.Resolve(outputFileName);
         }
 
-        internal (IOUri rootUri, IReadOnlyList<string> relativePaths) ResolveFilePattern(string filePattern)
+        internal (IOUri rootUri, IReadOnlyList<string> relativePaths) ResolveFilePattern(
+            string filePattern,
+            StringComparison comparison = StringComparison.OrdinalIgnoreCase)
         {
             var (rootPath, relativePattern) = SplitFilePatternOnWildcard(filePattern);
             var rootUri = IOUri.FromFilePath(rootPath);
 
-            Matcher matcher = new();
+            var matcher = new Matcher(comparison);
             matcher.AddInclude(relativePattern);
 
             var root = new FileSystemGlobbingDirectory(this.fileSystem.DirectoryInfo.New(rootPath));

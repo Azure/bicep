@@ -26,6 +26,9 @@ namespace Bicep.Cli.Constants
         public const string Doc = "doc";
         public const string Docs = "docs";
         public const string DocsGenerate = "generate";
+        public const string Dependency = "dependency";
+        public const string DependencyOutdated = "outdated";
+        public const string DependencyUpdate = "update";
         public const string Root = "";
     }
 
@@ -99,5 +102,10 @@ namespace Bicep.Cli.Constants
         public const string Location = "--location";
         public const string ResourceGroup = "--resource-group";
         public const string DeploymentName = "--deployment-name";
+
+        // Dependency
+        public const string Kind = "--kind";
+        public const string Exclude = "--exclude";
+        public const string From = "--from";
     }
 }

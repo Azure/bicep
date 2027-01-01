@@ -13,6 +13,10 @@ namespace Bicep.Core.Dependencies;
 /// </summary>
 public static class WorkspacePathMatcher
 {
+    public static StringComparison GlobComparison => OperatingSystem.IsWindows()
+        ? StringComparison.OrdinalIgnoreCase
+        : StringComparison.Ordinal;
+
     public static string GetNormalizedRelativePath(IOUri fileUri, IOUri workingDirectoryUri)
     {
         var dirUri = workingDirectoryUri.Path.EndsWith('/')
@@ -29,10 +33,7 @@ public static class WorkspacePathMatcher
             return _ => false;
         }
 
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        var matcher = new Matcher(comparison);
+        var matcher = new Matcher(GlobComparison);
 
         foreach (var pattern in excludePatterns)
         {
