@@ -350,6 +350,10 @@ namespace Bicep.Decompiler
                 }
                 declarations.Add((entry, identifier));
                 context.References.Register(identifier, entry);
+                if (entry.ApiVersion is { } apiVersion)
+                {
+                    context.ResourceApiVersions.Add(identifier, apiVersion);
+                }
 
                 if (TemplateHelpers.GetProperty(resource, "condition")?.Value is { } condVal)
                 {
@@ -732,6 +736,7 @@ namespace Bicep.Decompiler
 
         private OutputDeclarationSyntax ParseOutput(JProperty value)
         {
+            var expressionConverter = new ExpressionConverter(context, isOutput: true);
             var outputObj = TemplateHelpers.AssertObject(value.Value, $"Expected output '{value.Name}' to be an object");
             var finalTypeSyntax = typeSchemaConverter.ParseTypeSchema(outputObj, allowAllowedValuesAsUnion: true, out var decoratorsAndNewLines, OutputAllowedProperties);
 

@@ -229,6 +229,67 @@ public class RoundtripTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Explicit_ids_do_not_introduce_self_or_cross_resource_dependencies(bool symbolic)
+    {
+        await VerifyRoundtrip("""
+            var firstId = resourceId('Microsoft.Storage/storageAccounts', 'first')
+            resource first 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+              name: 'first'
+              location: 'eastus'
+              kind: 'StorageV2'
+              sku: { name: 'Standard_LRS' }
+              tags: {
+                self: resourceId('Microsoft.Storage/storageAccounts', 'first')
+                other: resourceId('Microsoft.Storage/storageAccounts', 'second')
+              }
+            }
+            resource second 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+              name: 'second'
+              location: 'eastus'
+              kind: 'StorageV2'
+              sku: { name: 'Standard_LRS' }
+              tags: { other: firstId }
+            }
+            """, symbolic);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Explicit_id_passed_to_module_does_not_add_a_dependency(bool symbolic)
+    {
+        await VerifyRoundtrip("""
+            resource first 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+              name: 'first'
+              location: 'eastus'
+              kind: 'StorageV2'
+              sku: { name: 'Standard_LRS' }
+            }
+            module child 'child.bicep' = {
+              name: 'child'
+              params: {
+                id: resourceId('Microsoft.Storage/storageAccounts', 'first')
+              }
+            }
+            """, symbolic, "The module path is inferred.", additionalFiles: [("child.bicep", "param id string")]);
+    }
+
+    [TestMethod]
+    public async Task Symbolic_references_preserve_explicit_api_versions()
+    {
+        await VerifyRoundtrip("""
+            resource st 'Microsoft.Storage/storageAccounts@2023-05-01' existing = {
+              name: 'store'
+            }
+            output props object = reference('st', '2021-04-01')
+            output full object = reference('st', '2021-04-01', 'Full')
+            output location string = reference('st', '2021-04-01', 'full').location
+            """);
+    }
+
+    [TestMethod]
     public async Task Conditional_collection_with_indexed_safe_access()
     {
         await VerifyRoundtrip("""

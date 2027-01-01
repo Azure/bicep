@@ -362,8 +362,9 @@ internal sealed class ResourceConverter
         return SyntaxFactory.CreateInstanceFunctionCall(SyntaxFactory.CreateVariableAccess(identifier), "getSecret", [.. arguments]);
     }
 
-    private ObjectSyntax ParseModuleArguments(JObject arguments)
+    private ObjectSyntax ParseModuleArguments(JObject arguments, ArraySyntax? dependsOn)
     {
+        var expressionConverter = new ExpressionConverter(context, dependsOn: dependsOn);
         var paramProperties = new List<ObjectPropertySyntax>();
         foreach (var param in arguments.Properties())
         {
@@ -419,9 +420,10 @@ internal sealed class ResourceConverter
             properties.Add(SyntaxFactory.CreateObjectProperty("scope", scope));
         }
 
+        var dependsOn = ProcessDependsOn(resource);
         if (TemplateHelpers.GetNestedProperty(resource, "properties", "parameters") is { } parameters)
         {
-            properties.Add(SyntaxFactory.CreateObjectProperty("params", ParseModuleArguments(TemplateHelpers.AssertObject(parameters))));
+            properties.Add(SyntaxFactory.CreateObjectProperty("params", ParseModuleArguments(TemplateHelpers.AssertObject(parameters), dependsOn)));
         }
         else if (TemplateHelpers.GetNestedProperty(resource, "properties", "templateLink") is not null)
         {
@@ -429,7 +431,6 @@ internal sealed class ResourceConverter
             properties.Add(SyntaxFactory.CreateObjectProperty("params", SyntaxFactory.CreateObject([])));
         }
 
-        var dependsOn = ProcessDependsOn(resource);
         if (dependsOn != null)
         {
             properties.Add(SyntaxFactory.CreateObjectProperty("dependsOn", dependsOn));
@@ -529,6 +530,8 @@ internal sealed class ResourceConverter
 
         var topLevelProperties = new List<ObjectPropertySyntax>();
         var scope = TryGetScope(resource, isModule: false);
+        var dependsOn = ProcessDependsOn(resource, scope);
+        var bodyConverter = new ExpressionConverter(context, dependsOn: dependsOn);
         if (scope is not null)
         {
             topLevelProperties.Add(SyntaxFactory.CreateObjectProperty("scope", scope));
@@ -546,7 +549,7 @@ internal sealed class ResourceConverter
                 throw new ConversionFailedException($"Unrecognized top-level resource property '{prop.Name}'", prop);
             }
 
-            var valueSyntax = expressionConverter.TryParseJToken(prop.Value);
+            var valueSyntax = bodyConverter.TryParseJToken(prop.Value);
             if (valueSyntax == null)
             {
                 throw new ConversionFailedException($"Parsing failed for property value {prop.Value}", prop.Value);
@@ -555,7 +558,6 @@ internal sealed class ResourceConverter
             topLevelProperties.Add(SyntaxFactory.CreateObjectProperty(prop.Name, valueSyntax));
         }
 
-        var dependsOn = ProcessDependsOn(resource, scope);
         if (dependsOn != null)
         {
             topLevelProperties.Add(SyntaxFactory.CreateObjectProperty("dependsOn", dependsOn));
@@ -734,7 +736,7 @@ internal sealed class ResourceConverter
             body);
     }
 
-    private SyntaxBase? ProcessDependsOn(JObject resource, SyntaxBase? scope = null)
+    private ArraySyntax? ProcessDependsOn(JObject resource, SyntaxBase? scope = null)
     {
         if (TemplateHelpers.GetProperty(resource, "dependsOn") is not { } dependsOnProp)
         {

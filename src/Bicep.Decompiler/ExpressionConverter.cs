@@ -19,15 +19,8 @@ using Newtonsoft.Json.Linq;
 
 namespace Bicep.Decompiler;
 
-internal sealed class ExpressionConverter
+internal sealed class ExpressionConverter(TemplateConversionContext context, bool isOutput = false, ArraySyntax? dependsOn = null)
 {
-    private readonly TemplateConversionContext context;
-
-    public ExpressionConverter(TemplateConversionContext context)
-    {
-        this.context = context;
-    }
-
     public SyntaxBase? TryParseJToken(JToken? value)
         => value is null ? null : ParseJToken(value);
 
@@ -661,8 +654,9 @@ internal sealed class ExpressionConverter
                 }
                 break;
             case "resourceid":
-                // Modules do not expose .id. Preserve the original deployment resourceId() call.
-                if (context.TryLookupResource(expression) is { } idResourceName && !context.ModuleIdentifiers.Contains(idResourceName))
+                // Outside outputs, even an indirect .id access through a variable can introduce a dependency.
+                if (context.TryLookupResource(expression) is { } idResourceName && !context.ModuleIdentifiers.Contains(idResourceName) &&
+                    (isOutput || dependsOn?.Items.Any(item => item.Value is VariableAccessSyntax access && access.Name.IdentifierName == idResourceName) == true))
                 {
                     baseSyntax = new PropertyAccessSyntax(
                         SyntaxFactory.CreateVariableAccess(idResourceName),
@@ -783,6 +777,13 @@ internal sealed class ExpressionConverter
 
     private SyntaxBase? CreateSymbolicReferenceSyntax(FunctionExpression referenceExpr, (string bicepName, LanguageExpression? indexExpression) symbolicRef, bool safePropertiesAccess)
     {
+        if (HasExplicitApiVersion(referenceExpr) &&
+            (!context.ResourceApiVersions.TryGetValue(symbolicRef.bicepName, out var version) ||
+             ExpressionHelpers.TryGetStringValue(referenceExpr.Parameters[1]) != version))
+        {
+            return null;
+        }
+
         if (context.ExtensibleResourceIdentifiers.Contains(symbolicRef.bicepName))
         {
             return CreateResourceReferenceSyntax(symbolicRef.bicepName, symbolicRef.indexExpression);
@@ -807,6 +808,10 @@ internal sealed class ExpressionConverter
 
         return null;
     }
+
+    private static bool HasExplicitApiVersion(FunctionExpression reference) =>
+        reference.Parameters.Length >= 2 && !(reference.Parameters.Length == 2 &&
+            StringComparer.OrdinalIgnoreCase.Equals(ExpressionHelpers.TryGetStringValue(reference.Parameters[1]), "full"));
 
     private SyntaxBase? TryParseSymbolicAccessChain(FunctionExpression expression)
     {
@@ -851,7 +856,7 @@ internal sealed class ExpressionConverter
         var nextSegment = 0;
         var isModule = context.ModuleIdentifiers.Contains(symbolicRef.bicepName);
 
-        if (isModule && rootFunc.IsNamed("reference"))
+        if (isModule && rootFunc.IsNamed("reference") && !HasExplicitApiVersion(rootFunc))
         {
             if (segments.Count >= 3 &&
                 string.Equals(ExpressionHelpers.TryGetStringValue(segments[0].Key), "outputs", StringComparison.OrdinalIgnoreCase) &&
