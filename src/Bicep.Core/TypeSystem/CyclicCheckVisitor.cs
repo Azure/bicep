@@ -13,7 +13,10 @@ namespace Bicep.Core.TypeSystem
         private readonly IReadOnlyDictionary<SyntaxBase, Symbol> bindings;
         private readonly Dictionary<DeclaredSymbol, IList<SyntaxBase>> declarationAccessDict = new();
         private readonly Stack<DeclaredSymbol> currentDeclarations = new();
+        private readonly TypeMemberAccessSyntaxResolver memberAccessResolver;
+        private readonly HashSet<SyntaxBase> visitingMemberAccesses = new();
         private bool selfReferencePermitted = false;
+        private bool insideDeferredMemberAccess = false;
 
         public static ImmutableDictionary<DeclaredSymbol, ImmutableArray<DeclaredSymbol>> FindCycles(ProgramSyntax programSyntax, IReadOnlyDictionary<SyntaxBase, Symbol> bindings)
         {
@@ -35,6 +38,7 @@ namespace Bicep.Core.TypeSystem
         private CyclicCheckVisitor(IReadOnlyDictionary<SyntaxBase, Symbol> bindings)
         {
             this.bindings = bindings;
+            memberAccessResolver = new(syntax => bindings.TryGetValue(syntax, out var symbol) ? symbol : null);
         }
 
         private void VisitDeclaration<TDeclarationSyntax>(TDeclarationSyntax syntax, Action<TDeclarationSyntax> visitBaseFunc)
@@ -198,16 +202,45 @@ namespace Bicep.Core.TypeSystem
             => WithSelfReferencePermitted(() => base.VisitPropertyAccessSyntax(syntax), selfReferencePermitted: false);
 
         public override void VisitTypePropertyAccessSyntax(TypePropertyAccessSyntax syntax)
-            => WithSelfReferencePermitted(() => base.VisitTypePropertyAccessSyntax(syntax), selfReferencePermitted: false);
+            => VisitMemberAccess(syntax, () => base.VisitTypePropertyAccessSyntax(syntax));
 
         public override void VisitTypeAdditionalPropertiesAccessSyntax(TypeAdditionalPropertiesAccessSyntax syntax)
-            => WithSelfReferencePermitted(() => base.VisitTypeAdditionalPropertiesAccessSyntax(syntax), selfReferencePermitted: false);
+            => VisitMemberAccess(syntax, () => base.VisitTypeAdditionalPropertiesAccessSyntax(syntax));
 
         public override void VisitTypeArrayAccessSyntax(TypeArrayAccessSyntax syntax)
-            => WithSelfReferencePermitted(() => base.VisitTypeArrayAccessSyntax(syntax), selfReferencePermitted: false);
+            => VisitMemberAccess(syntax, () => base.VisitTypeArrayAccessSyntax(syntax));
 
         public override void VisitTypeItemsAccessSyntax(TypeItemsAccessSyntax syntax)
-            => WithSelfReferencePermitted(() => base.VisitTypeItemsAccessSyntax(syntax), selfReferencePermitted: false);
+            => VisitMemberAccess(syntax, () => base.VisitTypeItemsAccessSyntax(syntax));
+
+        private void VisitMemberAccess(SyntaxBase syntax, Action visitBase)
+        {
+            if (!visitingMemberAccesses.Add(syntax))
+            {
+                return;
+            }
+
+            var previousInsideDeferredMemberAccess = insideDeferredMemberAccess;
+            insideDeferredMemberAccess |= selfReferencePermitted;
+            try
+            {
+                WithSelfReferencePermitted(() =>
+                {
+                    // Keep the base dependency, but don't eagerly follow members inside a type container.
+                    // Preserve this distinction for every access in a chain such as A.x.name.
+                    visitBase();
+                    if (!insideDeferredMemberAccess && memberAccessResolver.TryGetReferencedSyntax(syntax) is { } referenced)
+                    {
+                        Visit(referenced);
+                    }
+                }, selfReferencePermitted: false);
+            }
+            finally
+            {
+                insideDeferredMemberAccess = previousInsideDeferredMemberAccess;
+                visitingMemberAccesses.Remove(syntax);
+            }
+        }
 
         private void WithSelfReferencePermitted(Action action, bool selfReferencePermitted)
         {
