@@ -655,7 +655,7 @@ internal sealed class ResourceConverter
 
         var indexIdentifier = context.GetCopyLoopIndexName(TemplateConversionContext.ResourceCopyLoopIndexVar, resource);
 
-        var bodySyntax = expressionConverter.ProcessNamedCopySyntax(resource, indexIdentifier, resourceBodyFunc, count, name);
+        var bodySyntax = expressionConverter.ProcessCopySyntax(resource, indexIdentifier, resourceBodyFunc, count, name);
 
         var decoratorAndNewLines = new List<SyntaxBase>();
 

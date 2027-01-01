@@ -170,6 +170,65 @@ public class RoundtripTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Module_and_parameter_loops_with_the_same_copy_name(bool symbolic)
+    {
+        await VerifyRoundtrip("""
+            module value 'child.bicep' = [for n in range(0, 2): {
+              name: 'value${n}'
+              params: {
+                p: [for j in range(0, 3): n * 10 + j]
+              }
+            }]
+            """, symbolic, "Module paths and loop variables are inferred.",
+            symbolic ? null : template => template["resources"]![0]!["copy"]!["name"] = "value_0_2",
+            additionalFiles: [("child.bicep", "param p array")]);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Resource_and_property_loops_with_the_same_copy_name(bool symbolic)
+    {
+        await VerifyRoundtrip("""
+            resource subnets 'Microsoft.Network/virtualNetworks@2022-09-01' = [for n in range(0, 2): {
+              name: 'subnets${n}'
+              location: 'westus'
+              properties: {
+                subnets: [for j in range(0, 3): {
+                  name: '${n}-${j}'
+                }]
+              }
+            }]
+            """, symbolic, "Loop variables are inferred.",
+            symbolic ? null : template => template["resources"]![0]!["copy"]!["name"] = "subnets_0_2");
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Simplified_loop_does_not_capture_an_unused_lambda_parameter(bool symbolic)
+    {
+        await VerifyRoundtrip("""
+            param ns array
+            output result array = [for n in ns: map(['x'], item => n)]
+            """, symbolic, "The inferred item name must not collide with the lambda parameter.");
+    }
+
+    [TestMethod]
+    public async Task Generated_range_does_not_bind_to_a_parameter()
+    {
+        var files = await Decompile(CompileOriginal("""
+            param range int
+            param names array
+            output result array = [for (n, i) in names: i + range]
+            """, "{}"));
+        files["main.bicep"].Should().Contain("for i in sys.range(0, length(names))");
+        Recompile(files, "{}").Should().GenerateATemplate();
+    }
+
+    [TestMethod]
     public async Task Conditional_collection_with_indexed_safe_access()
     {
         await VerifyRoundtrip("""

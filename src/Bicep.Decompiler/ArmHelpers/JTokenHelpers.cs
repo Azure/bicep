@@ -79,6 +79,10 @@ namespace Bicep.Decompiler.ArmHelpers
 
         public static TToken RewriteExpressions<TToken>(TToken input, Func<LanguageExpression, LanguageExpression> rewriteFunc)
             where TToken : JToken
+            => RewriteExpressions(input, (_, expression) => rewriteFunc(expression));
+
+        internal static TToken RewriteExpressions<TToken>(TToken input, Func<JToken, LanguageExpression, LanguageExpression> rewriteFunc)
+            where TToken : JToken
         {
             if (input.DeepClone() is not TToken clonedInput)
             {
@@ -87,13 +91,13 @@ namespace Bicep.Decompiler.ArmHelpers
 
             input = clonedInput;
 
-            string RewriteLanguageExpression(string value)
+            string RewriteLanguageExpression(JToken token, string value)
             {
                 if (ExpressionsEngine.IsLanguageExpression(value))
                 {
                     var expression = ExpressionsEngine.ParseLanguageExpression(value);
 
-                    var rewritten = LanguageExpressionRewriter.Rewrite(expression, rewriteFunc);
+                    var rewritten = LanguageExpressionRewriter.Rewrite(expression, expr => rewriteFunc(token, expr));
 
                     if (!object.ReferenceEquals(expression, rewritten))
                     {
@@ -106,7 +110,7 @@ namespace Bicep.Decompiler.ArmHelpers
 
             if (input is JValue { Type: JTokenType.String } jValue && jValue.ToObject<string>() is { } value)
             {
-                var expression = RewriteLanguageExpression(value);
+                var expression = RewriteLanguageExpression(jValue, value);
 
                 return (new JValue(expression) as TToken)!;
             }
@@ -118,7 +122,7 @@ namespace Bicep.Decompiler.ArmHelpers
                     // force enumeration with .ToArray() - to avoid modifying a collection while iterating
                     foreach (var property in @object.Properties().ToArray())
                     {
-                        var newName = RewriteLanguageExpression(property.Name);
+                        var newName = RewriteLanguageExpression(property, property.Name);
                         if (newName != property.Name)
                         {
                             property.AddBeforeSelf(new JProperty(newName, property.Value));
@@ -135,7 +139,7 @@ namespace Bicep.Decompiler.ArmHelpers
 
                     if (property.Value.Type == JTokenType.String && property.Value.ToObject<string>() is string value)
                     {
-                        var newValue = RewriteLanguageExpression(value);
+                        var newValue = RewriteLanguageExpression(property.Value, value);
                         if (newValue != value)
                         {
                             property.Value.Replace(newValue);
@@ -148,7 +152,7 @@ namespace Bicep.Decompiler.ArmHelpers
                         {
                             if (child.Type == JTokenType.String && child.ToObject<string>() is string childValue)
                             {
-                                var newValue = RewriteLanguageExpression(childValue);
+                                var newValue = RewriteLanguageExpression(child, childValue);
                                 if (newValue != childValue)
                                 {
                                     child.Replace(newValue);

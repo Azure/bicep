@@ -719,12 +719,13 @@ namespace Bicep.Decompiler
                     throw new ConversionFailedException($"Expected a copy object", value);
                 }
 
+                TemplateHelpers.ValidateProperties(copyProperty, "variable copy", "name", "count", "input");
                 var count = TemplateHelpers.AssertRequiredProperty(copyProperty, "count", "The copy object is missing a \"count\" property");
                 var input = TemplateHelpers.AssertRequiredProperty(copyProperty, "input", "The copy object is missing a \"input\" property");
 
                 var indexIdentifier = context.GetCopyLoopIndexName(TemplateConversionContext.ResourceCopyLoopIndexVar, input);
 
-                variableValue = expressionConverter.ProcessNamedCopySyntax(input, indexIdentifier, input => expressionConverter.ParseJToken(input), count, name);
+                variableValue = expressionConverter.ProcessCopySyntax(input, indexIdentifier, input => expressionConverter.ParseJToken(input), count, name);
             }
             else
             {
@@ -770,10 +771,15 @@ namespace Bicep.Decompiler
             var identifier = context.NameResolver.TryLookupName(NameType.Output, value.Name) ?? throw new ConversionFailedException($"Unable to find output {value.Name}", value);
 
             SyntaxBase valueSyntax;
-            var copyVal = outputObj[LanguageConstants.CopyLoopIdentifier];
+            var copyVal = TemplateHelpers.GetProperty(outputObj, LanguageConstants.CopyLoopIdentifier)?.Value;
+            var outputValue = TemplateHelpers.GetProperty(outputObj, "value")?.Value;
+            if ((copyVal is null) == (outputValue is null))
+            {
+                throw new ConversionFailedException($"Output '{value.Name}' must specify exactly one of 'value' or 'copy'.", outputObj);
+            }
             if (copyVal is null)
             {
-                valueSyntax = expressionConverter.ParseJToken(outputObj["value"]);
+                valueSyntax = expressionConverter.ParseJToken(outputValue);
             }
             else
             {
@@ -783,11 +789,12 @@ namespace Bicep.Decompiler
                 }
 
                 var count = TemplateHelpers.AssertRequiredProperty(copyProperty, "count", "The copy object is missing a \"count\" property");
+                TemplateHelpers.ValidateProperties(copyProperty, "output copy", "count", "input");
                 var input = TemplateHelpers.AssertRequiredProperty(copyProperty, "input", "The copy object is missing an \"input\" property");
 
                 var indexIdentifier = context.GetCopyLoopIndexName(TemplateConversionContext.ResourceCopyLoopIndexVar, input);
 
-                valueSyntax = expressionConverter.ProcessUnnamedCopySyntax(input, indexIdentifier, value => expressionConverter.ParseJToken(value), count);
+                valueSyntax = expressionConverter.ProcessCopySyntax(input, indexIdentifier, value => expressionConverter.ParseJToken(value), count);
             }
 
             return new OutputDeclarationSyntax(

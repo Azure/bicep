@@ -182,6 +182,10 @@ namespace Bicep.Core.Decompiler.Rewriters
                 {
                     variableAccesses.Add(variableAccess.Name.IdentifierName);
                 }
+                else if (child is LocalVariableSyntax local)
+                {
+                    variableAccesses.Add(local.Name.IdentifierName);
+                }
 
                 return true;
             });
