@@ -114,8 +114,7 @@
       "properties": {
         "mode": "Incremental",
         "templateLink": {
-          "uri": "[variables('module1Url')]",
-          "contentVersion": "1.0.0.0"
+          "uri": "[variables('module1Url')]"
         },
         "parameters": {
           "location": {
@@ -138,8 +137,7 @@
       "properties": {
         "mode": "Incremental",
         "templateLink": {
-          "uri": "[variables('module2Url')]",
-          "contentVersion": "1.0.0.0"
+          "uri": "[variables('module2Url')]"
         },
         "parameters": {
           "location": {

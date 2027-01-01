@@ -690,8 +690,7 @@ namespace Bicep.LangServer.UnitTests.Handlers
       ""properties"": {
         ""mode"": ""Incremental"",
         ""templateLink"": {
-          ""relativePath"": ""../../child.json"",
-          ""contentVersion"": ""1.0.0.0""
+          ""relativePath"": ""../../child.json""
         }
       }
     }

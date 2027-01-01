@@ -144,9 +144,18 @@ namespace Bicep.Decompiler
         {
             var statements = new List<SyntaxBase>();
 
+            TemplateHelpers.ValidateProperties(context.Template, "template",
+                "$schema", "contentVersion", "languageVersion", "apiProfile", "metadata", "definitions", "imports", "extensions",
+                "parameters", "variables", "functions", "resources", "outputs");
+            if (GetTemplateProperty("apiProfile") is { } profile && TemplateHelpers.AssertString(profile).Length > 0)
+            {
+                throw new ConversionFailedException("Bicep does not support template API profiles.", profile);
+            }
+
             var targetScope = ParseTargetScope(context.Template);
             if (targetScope != null)
             {
+                context.TargetScope = (targetScope.Value as StringSyntax)?.TryGetLiteralValue();
                 statements.Add(targetScope);
             }
 
@@ -224,7 +233,8 @@ namespace Bicep.Decompiler
             AddSyntaxBlock(statements, remainingFunctions.Select(x => ParseFunctionDeclaration(x.@namespace, x.name, x.declaration)), true);
             AddSyntaxBlock(statements, parameters.Select(ParseParam), false);
             AddSyntaxBlock(statements, remainingVariables.Select(x => context.WithoutPropertyLoops(() => ParseVariable(x.name, x.value, x.isCopyVariable))), false);
-            AddSyntaxBlock(statements, flattenedResources.Select(resource => resourceConverter.ParseResource(evalContext, copyResourceLookup, resource)), true);
+            var resources = flattenedResources.Select(resource => resourceConverter.ParseResource(evalContext, copyResourceLookup, resource)).ToArray();
+            AddSyntaxBlock(statements, resourceConverter.ReferencedVaults.Concat(resources), true);
             AddSyntaxBlock(statements, outputs.Select(x => context.WithoutPropertyLoops(() => ParseOutput(x))), false);
 
             return new ProgramSyntax(
@@ -243,26 +253,45 @@ namespace Bicep.Decompiler
                         return new ResourceEntry(prop.Name, resourceObj);
                     })
                     .ToArray(),
-                // FlattenAndNormalizeResource has side effects, so use .ToArray() to force single enumeration
-                JArray resourcesArray => resourcesArray
-                    .SelectMany(TemplateHelpers.FlattenAndNormalizeResource)
-                    .Select(resource => new ResourceEntry(null, resource))
-                    .ToArray(),
+                JArray resourcesArray => ParseClassicResources(resourcesArray),
                 null => [],
                 _ => throw new ConversionFailedException("Expected \"resources\" to be an array or object", resourcesToken),
             };
 
+        private static ResourceEntry[] ParseClassicResources(JArray resources)
+        {
+            var entries = resources.SelectMany(resource => TemplateHelpers.FlattenResources(resource)).ToArray();
+
+            // Different scopes or guards can give collections the same type and name expression.
+            // In that case the copy name, not the expression, identifies the collection.
+            var collections = entries.Select((entry, index) => (entry.Resource, index))
+                .Where(x => TemplateHelpers.GetNestedProperty(x.Resource, "copy", "name") is not null);
+            foreach (var group in collections.GroupBy(x =>
+            {
+                var (type, name, _) = TemplateHelpers.ParseResource(x.Resource);
+                return UniqueNamingResolver.GetResourceNameKey(type, ExpressionHelpers.NormalizeNameExpression(ExpressionHelpers.ParseExpression(name)));
+            }, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+            {
+                foreach (var (resource, index) in group)
+                {
+                    entries[index] = entries[index] with { SymbolicName = entries[index].CopyName };
+                }
+            }
+            return entries;
+        }
+
         private Dictionary<string, string> BuildCopyResourceLookup(ResourceEntry[] flattenedResources)
         {
             var copyResourceLookup = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (symbolicName, resource) in flattenedResources)
+            foreach (var entry in flattenedResources)
             {
-                var loopName = TemplateHelpers.GetNestedProperty(resource, LanguageConstants.CopyLoopIdentifier, "name")?.ToString();
-                if (loopName is null)
+                // Flattened children run in the parent's loop but do not declare another dependency target.
+                if (entry.CopyName is not { } loopName)
                 {
                     continue;
                 }
 
+                var (symbolicName, resource) = entry;
                 string? resourceRef;
                 if (symbolicName is not null)
                 {
@@ -336,7 +365,9 @@ namespace Bicep.Decompiler
                 {
                     var (parsedType, nameString, _) = TemplateHelpers.ParseSymbolicResource(resource, isExtensible);
                     typeString = parsedType;
-                    var nameExpression = nameString is not null ? ExpressionHelpers.ParseExpression(nameString) : null;
+                    var nameExpression = nameString is not null && context.UsesSymbolicNames
+                        ? ExpressionHelpers.ParseExpression(nameString)
+                        : null;
                     identifier = context.NameResolver.TryRequestResourceName(symbolicName, typeString, nameExpression);
                     if (identifier == null)
                     {
@@ -362,6 +393,12 @@ namespace Bicep.Decompiler
                 if (StringComparer.OrdinalIgnoreCase.Equals(typeString, TemplateWriter.NestedDeploymentResourceType))
                 {
                     context.ModuleIdentifiers.Add(identifier);
+                }
+                else if (StringComparer.OrdinalIgnoreCase.Equals(typeString, "Microsoft.KeyVault/vaults") &&
+                    !TemplateHelpers.HasProperty(resource, "scope") && !TemplateHelpers.HasProperty(resource, "resourceGroup") &&
+                    !TemplateHelpers.HasProperty(resource, "subscriptionId") && !TemplateHelpers.HasProperty(resource, "copy"))
+                {
+                    context.LocalVaultIdentifiers.Add(identifier);
                 }
                 else if (isExtensible)
                 {
@@ -590,7 +627,8 @@ namespace Bicep.Decompiler
             var paramObj = TemplateHelpers.AssertObject(value.Value, $"Expected parameter '{value.Name}' to be an object");
             if (!TemplateHelpers.HasProperty(paramObj, "$ref") &&
                 TemplateHelpers.GetNestedProperty(paramObj, "metadata", LanguageConstants.MetadataResourceDerivedTypePropertyName) is null &&
-                TemplateHelpers.GetProperty(paramObj, "type")?.Value is not JValue { Type: JTokenType.String })
+                TemplateHelpers.GetProperty(paramObj, "type")?.Value is not JValue { Type: JTokenType.String } &&
+                !(TemplateHelpers.IsBicepGeneratedTemplate(context.Template) && !TemplateHelpers.HasProperty(paramObj, "type")))
             {
                 throw new ConversionFailedException($"Parameter '{value.Name}' is missing the required 'type' property. ARM template parameters must declare a type, for example \"type\": \"string\".", value);
             }
@@ -658,7 +696,7 @@ namespace Bicep.Decompiler
             if (TemplateHelpers.GetNestedProperty(body, "metadata", LanguageConstants.MetadataExportedPropertyName) is JValue { Type: JTokenType.Boolean } exportedVal &&
                 exportedVal.Value<bool>())
             {
-                leadingNodes.Add(SyntaxFactory.CreateDecorator(LanguageConstants.ExportPropertyName));
+                leadingNodes.Add(typeSchemaConverter.CreateDecorator(LanguageConstants.ExportPropertyName));
                 leadingNodes.Add(SyntaxFactory.NewlineToken);
             }
 
@@ -681,12 +719,13 @@ namespace Bicep.Decompiler
                     throw new ConversionFailedException($"Expected a copy object", value);
                 }
 
+                TemplateHelpers.ValidateProperties(copyProperty, "variable copy", "name", "count", "input");
                 var count = TemplateHelpers.AssertRequiredProperty(copyProperty, "count", "The copy object is missing a \"count\" property");
                 var input = TemplateHelpers.AssertRequiredProperty(copyProperty, "input", "The copy object is missing a \"input\" property");
 
                 var indexIdentifier = context.GetCopyLoopIndexName(TemplateConversionContext.ResourceCopyLoopIndexVar, input);
 
-                variableValue = expressionConverter.ProcessNamedCopySyntax(input, indexIdentifier, input => expressionConverter.ParseJToken(input), count, name);
+                variableValue = expressionConverter.ProcessCopySyntax(input, indexIdentifier, input => expressionConverter.ParseJToken(input), count, name);
             }
             else
             {
@@ -698,7 +737,7 @@ namespace Bicep.Decompiler
                 var leadingNodes = new List<SyntaxBase>();
                 if (exportedVarInfo.Description is { } description)
                 {
-                    leadingNodes.Add(SyntaxFactory.CreateDecorator(LanguageConstants.MetadataDescriptionPropertyName, SyntaxFactory.CreateStringLiteral(description)));
+                    leadingNodes.Add(typeSchemaConverter.CreateDecorator(LanguageConstants.MetadataDescriptionPropertyName, SyntaxFactory.CreateStringLiteral(description)));
                     leadingNodes.Add(SyntaxFactory.NewlineToken);
                 }
 
@@ -709,7 +748,7 @@ namespace Bicep.Decompiler
                     leadingNodes.AddRange(typeDecorators);
                 }
 
-                leadingNodes.Add(SyntaxFactory.CreateDecorator(LanguageConstants.ExportPropertyName));
+                leadingNodes.Add(typeSchemaConverter.CreateDecorator(LanguageConstants.ExportPropertyName));
                 leadingNodes.Add(SyntaxFactory.NewlineToken);
 
                 return new VariableDeclarationSyntax(
@@ -732,10 +771,15 @@ namespace Bicep.Decompiler
             var identifier = context.NameResolver.TryLookupName(NameType.Output, value.Name) ?? throw new ConversionFailedException($"Unable to find output {value.Name}", value);
 
             SyntaxBase valueSyntax;
-            var copyVal = outputObj[LanguageConstants.CopyLoopIdentifier];
+            var copyVal = TemplateHelpers.GetProperty(outputObj, LanguageConstants.CopyLoopIdentifier)?.Value;
+            var outputValue = TemplateHelpers.GetProperty(outputObj, "value")?.Value;
+            if ((copyVal is null) == (outputValue is null))
+            {
+                throw new ConversionFailedException($"Output '{value.Name}' must specify exactly one of 'value' or 'copy'.", outputObj);
+            }
             if (copyVal is null)
             {
-                valueSyntax = expressionConverter.ParseJToken(outputObj["value"]);
+                valueSyntax = expressionConverter.ParseJToken(outputValue);
             }
             else
             {
@@ -745,11 +789,12 @@ namespace Bicep.Decompiler
                 }
 
                 var count = TemplateHelpers.AssertRequiredProperty(copyProperty, "count", "The copy object is missing a \"count\" property");
+                TemplateHelpers.ValidateProperties(copyProperty, "output copy", "count", "input");
                 var input = TemplateHelpers.AssertRequiredProperty(copyProperty, "input", "The copy object is missing an \"input\" property");
 
                 var indexIdentifier = context.GetCopyLoopIndexName(TemplateConversionContext.ResourceCopyLoopIndexVar, input);
 
-                valueSyntax = expressionConverter.ProcessUnnamedCopySyntax(input, indexIdentifier, value => expressionConverter.ParseJToken(value), count);
+                valueSyntax = expressionConverter.ProcessCopySyntax(input, indexIdentifier, value => expressionConverter.ParseJToken(value), count);
             }
 
             return new OutputDeclarationSyntax(
@@ -847,8 +892,11 @@ namespace Bicep.Decompiler
                 yield return (nonCopyVariable.Name, nonCopyVariable.Value, false);
             }
 
-            var copyVariables = variablesArray.FirstOrDefault(x => StringComparer.OrdinalIgnoreCase.Equals(x.Name, LanguageConstants.CopyLoopIdentifier))?.Value as JArray;
-            foreach (var copyVariable in copyVariables ?? Enumerable.Empty<JToken>())
+            if (variablesArray.FirstOrDefault(x => StringComparer.OrdinalIgnoreCase.Equals(x.Name, LanguageConstants.CopyLoopIdentifier)) is not { } copy)
+            {
+                yield break;
+            }
+            foreach (var copyVariable in TemplateHelpers.AssertArray(copy.Value, "Expected variable copy loops to be an array."))
             {
                 if (copyVariable is not JObject variableObject)
                 {

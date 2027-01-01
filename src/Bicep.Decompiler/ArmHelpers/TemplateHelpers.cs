@@ -54,6 +54,17 @@ namespace Bicep.Decompiler.ArmHelpers
             }
         }
 
+        internal static void ValidateProperties(JObject obj, string context, params string[] supported)
+        {
+            foreach (var property in obj.Properties())
+            {
+                if (!supported.Contains(property.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    throw new ConversionFailedException($"Unrecognized {context} property '{property.Name}'.", property);
+                }
+            }
+        }
+
         public static JToken AssertRequiredProperty(JObject parent, string propertyName, string? message = null)
         {
             if (GetProperty(parent, propertyName) is not { } value)
@@ -101,18 +112,25 @@ namespace Bicep.Decompiler.ArmHelpers
             => AssertRequiredProperty(resource, "type", "Unable to parse \"type\" for resource").ToString().Trim('/');
 
         public static IEnumerable<JObject> FlattenAndNormalizeResource(JToken resourceJtoken)
+            => FlattenResources(resourceJtoken).Select(entry => entry.Resource);
+
+        internal static IEnumerable<ResourceEntry> FlattenResources(JToken resourceJtoken, bool inheritedCopy = false)
         {
             var resource = resourceJtoken as JObject ?? throw new ConversionFailedException($"Unable to read resource", resourceJtoken);
 
             var (parentType, parentName, _) = ParseResource(resource);
 
             var childResources = GetProperty(resource, "resources");
+            if (childResources is { Value: not JArray })
+            {
+                throw new ConversionFailedException("Expected child resources to be an array.", childResources);
+            }
             if (childResources != null)
             {
                 childResources.Remove();
             }
 
-            yield return resource;
+            yield return new ResourceEntry(null, resource) { InheritedCopy = inheritedCopy };
 
             var childResourcesArray = childResources?.Value as JArray;
             if (childResourcesArray is null)
@@ -126,13 +144,22 @@ namespace Bicep.Decompiler.ArmHelpers
 
                 var (childType, childName, _) = ParseResource(childResourceObject);
 
-                if (GetProperty(resource, LanguageConstants.CopyLoopIdentifier) is { } copyProperty)
+                var copyProperty = GetProperty(resource, LanguageConstants.CopyLoopIdentifier);
+                if (copyProperty is not null)
                 {
+                    AssertUnsupportedProperty(childResourceObject, LanguageConstants.CopyLoopIdentifier, "Cannot flatten nested resource copy loops.");
                     childResourceObject[LanguageConstants.CopyLoopIdentifier] = copyProperty.Value;
                 }
                 if (GetProperty(resource, "condition") is { } conditionProperty)
                 {
-                    childResourceObject["condition"] = conditionProperty.Value;
+                    if (GetProperty(childResourceObject, "condition") is not { } childCondition)
+                    {
+                        throw new ConversionFailedException("Cannot flatten an unconditional child resource under a conditional parent.", childResourceObject);
+                    }
+                    else if (!JToken.DeepEquals(childCondition.Value, conditionProperty.Value))
+                    {
+                        throw new ConversionFailedException("Cannot flatten a child resource with its own condition under a conditional parent.", childCondition);
+                    }
                 }
 
                 // child may sometimes be specified using the fully-qualified type and name
@@ -142,7 +169,7 @@ namespace Bicep.Decompiler.ArmHelpers
                     childResourceObject["name"] = ExpressionsEngine.SerializeExpression(ExpressionHelpers.Concat(ExpressionHelpers.ParseExpression(parentName), new JTokenExpression("/"), ExpressionHelpers.ParseExpression(childName)));
                 }
 
-                foreach (var result in FlattenAndNormalizeResource(childResourceObject))
+                foreach (var result in FlattenResources(childResourceObject, copyProperty is not null))
                 {
                     // recurse
                     yield return result;

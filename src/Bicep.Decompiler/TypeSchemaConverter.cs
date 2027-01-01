@@ -48,6 +48,11 @@ internal sealed class TypeSchemaConverter
         this.tryParseJToken = tryParseJToken;
     }
 
+    public DecoratorSyntax CreateDecorator(string name, params SyntaxBase[] arguments)
+        => isSymbolShadowed(name)
+            ? new DecoratorSyntax(SyntaxFactory.AtToken, SyntaxFactory.CreateInstanceFunctionCall(SyntaxFactory.CreateVariableAccess("sys"), name, arguments))
+            : SyntaxFactory.CreateDecorator(name, arguments);
+
     public IEnumerable<SyntaxBase> ProcessMetadataDescription(JObject parent)
         => ProcessDecoratorsWithTransform(
             ["metadata"],
@@ -142,7 +147,7 @@ internal sealed class TypeSchemaConverter
         if (TemplateHelpers.GetNestedProperty(schemaObj, "metadata", LanguageConstants.MetadataExportedPropertyName) is JValue { Type: JTokenType.Boolean } exportedVal &&
             exportedVal.Value<bool>())
         {
-            decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(LanguageConstants.ExportPropertyName));
+            decoratorsAndNewLines.Add(CreateDecorator(LanguageConstants.ExportPropertyName));
             decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
         }
 
@@ -162,7 +167,7 @@ internal sealed class TypeSchemaConverter
             {
                 if (!addlPropsBool.Value<bool>())
                 {
-                    decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(LanguageConstants.ParameterSealedPropertyName));
+                    decoratorsAndNewLines.Add(CreateDecorator(LanguageConstants.ParameterSealedPropertyName));
                     decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
                 }
             }
@@ -175,7 +180,7 @@ internal sealed class TypeSchemaConverter
         if (string.Equals(typeProp, "securestring", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(typeProp, "secureobject", StringComparison.OrdinalIgnoreCase))
         {
-            decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(LanguageConstants.ParameterSecurePropertyName));
+            decoratorsAndNewLines.Add(CreateDecorator(LanguageConstants.ParameterSecurePropertyName));
             decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
         }
 
@@ -234,7 +239,7 @@ internal sealed class TypeSchemaConverter
 
             if (unionMembers.Count > 1 || seenDerivedDiscriminators.Count == 0)
             {
-                decoratorsAndNewLines.Add(SyntaxFactory.CreateDecorator(LanguageConstants.TypeDiscriminatorDecoratorName, SyntaxFactory.CreateStringLiteral(propertyName)));
+                decoratorsAndNewLines.Add(CreateDecorator(LanguageConstants.TypeDiscriminatorDecoratorName, SyntaxFactory.CreateStringLiteral(propertyName)));
                 decoratorsAndNewLines.Add(SyntaxFactory.NewlineToken);
             }
 
@@ -359,7 +364,7 @@ internal sealed class TypeSchemaConverter
             {
                 var (newFunctionName, newExpression) = transformOutput;
 
-                yield return SyntaxFactory.CreateDecorator(newFunctionName, newExpression);
+                yield return CreateDecorator(newFunctionName, newExpression);
                 yield return SyntaxFactory.NewlineToken;
             }
         }

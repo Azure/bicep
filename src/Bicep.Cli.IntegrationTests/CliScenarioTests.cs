@@ -132,8 +132,7 @@ namespace Bicep.Cli.IntegrationTests
 
             var (_, _, result) = await Bicep("decompile", fileName);
 
-            // This example has errors, but files should still have been generated
-            result.Should().Be(1);
+            result.Should().Be(0);
 
             var mainFile = Path.Combine(Path.GetDirectoryName(fileName)!, "main.bicep");
             File.ReadAllText(mainFile).Should().BeEquivalentToIgnoringNewlines("""
@@ -159,7 +158,7 @@ namespace Bicep.Cli.IntegrationTests
                     roleAssignmentName: roleAssignmentName
                   }
                   dependsOn: [
-                    subscriptionResourceId('Microsoft.Resources/resourceGroups', rgName)
+                    rg
                   ]
                 }
 

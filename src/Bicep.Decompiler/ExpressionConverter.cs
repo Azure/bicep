@@ -63,6 +63,12 @@ internal sealed class ExpressionConverter
 
     public SyntaxBase? TryParseStringExpression(LanguageExpression expression)
     {
+        // Bicep cannot contain an array or object literal inside an interpolation, even in a nested call.
+        if (ContainsCollectionLiteral(expression))
+        {
+            return null;
+        }
+
         var flattenedExpression = ExpressionHelpers.FlattenStringOperations(expression);
         if (flattenedExpression is JTokenExpression flattenedJTokenExpression)
         {
@@ -125,6 +131,11 @@ internal sealed class ExpressionConverter
         return SyntaxFactory.CreateString(values, expressions);
     }
 
+    private static bool ContainsCollectionLiteral(LanguageExpression expression)
+        => expression is FunctionExpression function &&
+            (function.IsNamed("createArray") || function.IsNamed("createObject") ||
+                function.Parameters.Any(ContainsCollectionLiteral) || function.Properties.Any(ContainsCollectionLiteral));
+
     public SyntaxBase ParseLanguageExpression(LanguageExpression expression)
         => expression switch
         {
@@ -151,6 +162,7 @@ internal sealed class ExpressionConverter
                         throw new ConversionFailedException($"Expected a copy object", entry);
                     }
 
+                    TemplateHelpers.ValidateProperties(copyProperty, "property copy", "name", "count", "input");
                     var name = TemplateHelpers.AssertRequiredProperty(copyProperty, "name", "The copy object is missing a \"name\" property").ToString();
                     var count = TemplateHelpers.AssertRequiredProperty(copyProperty, "count", "The copy object is missing a \"count\" property");
                     var input = TemplateHelpers.AssertRequiredProperty(copyProperty, "input", "The copy object is missing a \"input\" property");
@@ -185,7 +197,7 @@ internal sealed class ExpressionConverter
     {
         var useForExpression = context.AllowPropertyLoops;
         var indexIdentifier = context.GetCopyLoopIndexName(TemplateConversionContext.PropertyCopyLoopIndexVar, input);
-        var forSyntax = ProcessNamedCopySyntax(
+        var forSyntax = ProcessCopySyntax(
             input,
             indexIdentifier,
             input => context.WithoutPropertyLoops(() => ParseJToken(input)),
@@ -199,7 +211,7 @@ internal sealed class ExpressionConverter
 
         return CreateSysFunctionCall(
             "map",
-            CreateSysFunctionCall("range", SyntaxFactory.CreatePositiveOrNegativeInteger(0), ParseJToken(count)),
+            forSyntax.Expression,
             SyntaxFactory.CreateLambdaSyntax([indexIdentifier], forSyntax.Body));
     }
 
@@ -208,69 +220,37 @@ internal sealed class ExpressionConverter
             ? SyntaxFactory.CreateInstanceFunctionCall(SyntaxFactory.CreateIdentifier(SystemNamespaceType.BuiltInName), functionName, arguments)
             : SyntaxFactory.CreateFunctionCall(functionName, arguments);
 
-    /// <summary>
-    /// Used to generate a for-expression for a copy loop, where the copyIndex does not accept a 'name' parameter.
-    /// </summary>
-    public ForSyntax ProcessUnnamedCopySyntax<TToken>(TToken input, string indexIdentifier, Func<TToken, SyntaxBase> getSyntaxForInputFunc, JToken count)
-        where TToken : JToken
-    {
-        // Give it a fake name for now - it'll be replaced anyway.
-        // This avoids a lot of code duplication to be able to handle the unnamed copy loop.
-        return ProcessNamedCopySyntax(input, indexIdentifier, getSyntaxForInputFunc, count, "__BICEP_REPLACE");
-    }
-
-    /// <summary>
-    /// Used to generate a for-expression for a copy loop, where the copyIndex requires a 'name' parameter.
-    /// </summary>
-    public ForSyntax ProcessNamedCopySyntax<TToken>(TToken input, string indexIdentifier, Func<TToken, SyntaxBase> getSyntaxForInputFunc, JToken count, string name)
+    public ForSyntax ProcessCopySyntax<TToken>(TToken input, string indexIdentifier, Func<TToken, SyntaxBase> getSyntaxForInputFunc, JToken count, string? name = null)
         where TToken : JToken
     {
         return context.PerformScopedAction(() =>
         {
-            // simplify things by converting unnamed -> named copyIndex expressions
-            // this avoids the scenario with a nested copy loop referring ambiguously to the outer index with copyIndex()
-            input = JTokenHelpers.RewriteExpressions(input, expression =>
-            {
-                if (ExpressionHelpers.TryGetNamedFunction(expression, "copyIndex") is { } function)
-                {
-                    if (function.Parameters.Length == 0)
-                    {
-                        // copyIndex() -> copyIndex(<name>)
-                        return new FunctionExpression(
-                            "copyIndex",
-                            new[] { new JTokenExpression(name) },
-                            function.Properties);
-                    }
-                    else if (function.Parameters.Length == 1 && ExpressionHelpers.TryGetStringValue(function.Parameters[0]) == null)
-                    {
-                        // we've got a non-string param - it must be the index!
-                        // copyIndex(<index>) -> copyIndex(<name>, <index>)
-                        return new FunctionExpression(
-                            "copyIndex",
-                            [new JTokenExpression(name), function.Parameters[0]],
-                            function.Properties);
-                    }
-                }
-
-                return expression;
-            });
-
-            input = JTokenHelpers.RewriteExpressions(input, expression =>
+            input = JTokenHelpers.RewriteExpressions(input, (token, expression) =>
             {
                 if (expression is not FunctionExpression function || !function.IsNamed("copyIndex"))
                 {
                     return expression;
                 }
 
-                if (function.Parameters.Length == 1 && ExpressionHelpers.TryGetStringValue(function.Parameters[0]) == name)
+                var args = function.Parameters.AsSpan();
+                if (args.Length > 0 && ExpressionHelpers.TryGetStringValue(args[0]) is { } loopName)
                 {
-                    // copyIndex(<name>) - replace with '<index>'
-                    return new FunctionExpression(
-                        "variables",
-                        new[] { new JTokenExpression(indexIdentifier) },
-                        function.Properties);
+                    // A nested property copy shadows a same-named resource loop only inside its input.
+                    if (loopName != name || token.Ancestors().OfType<JProperty>().Any(p =>
+                        StringComparer.OrdinalIgnoreCase.Equals(p.Name, "input") &&
+                        p.Parent is JObject { Parent: JArray { Parent: JProperty copy } } entry &&
+                        StringComparer.OrdinalIgnoreCase.Equals(copy.Name, "copy") &&
+                        TemplateHelpers.GetProperty(entry, "name")?.Value.ToString() == loopName))
+                    {
+                        return expression;
+                    }
+                    args = args[1..];
                 }
-                else if (function.Parameters.Length == 2 && ExpressionHelpers.TryGetStringValue(function.Parameters[0]) == name)
+                if (args.Length == 0)
+                {
+                    return new FunctionExpression("variables", [new JTokenExpression(indexIdentifier)], function.Properties);
+                }
+                if (args.Length == 1)
                 {
                     // copyIndex(<name>, <offset>) - replace with '<index> + <offset>'
                     var varExpression = new FunctionExpression(
@@ -282,7 +262,7 @@ internal sealed class ExpressionConverter
                         "add",
                         [
                             varExpression,
-                            function.Parameters[1],
+                            args[0],
                         ],
                         function.Properties);
                 }
@@ -290,7 +270,8 @@ internal sealed class ExpressionConverter
                 return expression;
             });
 
-            return SyntaxFactory.CreateRangedForSyntax(indexIdentifier, ParseJToken(count), getSyntaxForInputFunc(input));
+            var range = CreateSysFunctionCall("range", SyntaxFactory.CreatePositiveOrNegativeInteger(0), ParseJToken(count));
+            return SyntaxFactory.CreateForSyntax(indexIdentifier, range, getSyntaxForInputFunc(input));
         }, [indexIdentifier], []);
     }
 
@@ -713,6 +694,13 @@ internal sealed class ExpressionConverter
                 if (CanInterpolate(expression))
                 {
                     baseSyntax = TryParseStringExpression(expression);
+                    if (baseSyntax is null)
+                    {
+                        // ARM permits mixed arguments, but Bicep's string concat overload needs any() for arrays.
+                        var args = expression.Parameters.Select(ParseLanguageExpression)
+                            .Select(arg => arg is ArraySyntax or ObjectSyntax ? CreateSysFunctionCall("any", arg) : arg);
+                        baseSyntax = CreateSysFunctionCall("concat", [.. args]);
+                    }
                 }
                 break;
             default:

@@ -29,7 +29,7 @@ namespace Bicep.Core.Decompiler.Rewriters
             this.semanticModel = semanticModel;
         }
 
-        private static bool IsLoopIteratorExpression(SemanticModel semanticModel, SyntaxBase syntax, [NotNullWhen(true)] out VariableAccessSyntax? arrayVariable)
+        private static bool IsLoopIteratorExpression(SemanticModel semanticModel, SyntaxBase syntax, [NotNullWhen(true)] out SyntaxBase? arrayVariable)
         {
             arrayVariable = null;
 
@@ -56,21 +56,28 @@ namespace Bicep.Core.Decompiler.Rewriters
                 return false;
             }
 
-            // first length() arg must be a variable
-            if (lengthFunction.GetArgumentByPosition(0).Expression is not VariableAccessSyntax variableAccess)
+            var source = lengthFunction.GetArgumentByPosition(0).Expression;
+            if (source is not VariableAccessSyntax && GetLiteralRange(semanticModel, source) is null)
             {
                 return false;
             }
 
-            arrayVariable = variableAccess;
+            arrayVariable = source;
             return true;
         }
+
+        private static (ulong start, ulong count)? GetLiteralRange(SemanticModel model, SyntaxBase syntax)
+            => SemanticModelHelper.TryGetFunctionInNamespace(model, "sys", syntax) is FunctionCallSyntaxBase call &&
+                LanguageConstants.IdentifierComparer.Equals(call.Name.IdentifierName, "range") &&
+                call.Arguments.ToArray() is [{ Expression: IntegerLiteralSyntax start }, { Expression: IntegerLiteralSyntax count }]
+                ? (start.Value, count.Value)
+                : null;
 
         protected override SyntaxBase ReplaceForSyntax(ForSyntax syntax)
         {
             syntax = (ForSyntax)base.ReplaceForSyntax(syntax);
 
-            // look for range(0, length(<variable>))
+            // Look for range(0, length(<variable or literal range>)).
             if (!IsLoopIteratorExpression(semanticModel, syntax.Expression, out var arrayVariable))
             {
                 return syntax;
@@ -81,22 +88,27 @@ namespace Bicep.Core.Decompiler.Rewriters
                 return syntax;
             }
 
-            var arraySymbol = semanticModel.GetSymbolInfo(arrayVariable);
+            var arraySymbol = arrayVariable is VariableAccessSyntax ? semanticModel.GetSymbolInfo(arrayVariable) : null;
+            var range = GetLiteralRange(semanticModel, arrayVariable);
             var arrayIndexSymbol = semanticModel.GetSymbolInfo(indexVariable);
 
-            if (arraySymbol is null || arrayIndexSymbol is null)
+            if ((arraySymbol is null && range is null) || arrayIndexSymbol is null)
             {
                 return syntax;
             }
+
+            bool MatchesLoopSource(SyntaxBase expression) => range is not null
+                ? GetLiteralRange(semanticModel, expression) == range
+                : semanticModel.GetSymbolInfo(expression) == arraySymbol;
 
             var arrayAccesses = new HashSet<ArrayAccessSyntax>();
             var independentIndexAccesses = new HashSet<VariableAccessSyntax>();
             CallbackVisitor.Visit(syntax, child =>
             {
-                if (child is ArrayAccessSyntax arrayAccess)
+                if (child is ArrayAccessSyntax { FromEndMarker: null, SafeAccessMarker: null } arrayAccess)
                 {
-                    if (semanticModel.GetSymbolInfo(arrayAccess.BaseExpression) == arraySymbol &&
-                        semanticModel.GetSymbolInfo(arrayAccess.IndexExpression) == arrayIndexSymbol)
+                    if (semanticModel.GetSymbolInfo(arrayAccess.IndexExpression) == arrayIndexSymbol &&
+                        MatchesLoopSource(arrayAccess.BaseExpression))
                     {
                         arrayAccesses.Add(arrayAccess);
 
@@ -148,15 +160,13 @@ namespace Bicep.Core.Decompiler.Rewriters
                 forVariableBlockSyntax = new LocalVariableSyntax(SyntaxFactory.CreateIdentifierWithTrailingSpace(itemVarName));
             }
 
-            var forExpression = new VariableAccessSyntax(SyntaxFactory.CreateIdentifier(arraySymbol.Name));
-
             return new ForSyntax(
                 syntax.OpenSquare,
                 syntax.OpenNewlines,
                 syntax.ForKeyword,
                 forVariableBlockSyntax,
                 syntax.InKeyword,
-                forExpression,
+                arrayVariable,
                 syntax.Colon,
                 forBody,
                 syntax.CloseNewlines,
@@ -172,6 +182,10 @@ namespace Bicep.Core.Decompiler.Rewriters
                 {
                     variableAccesses.Add(variableAccess.Name.IdentifierName);
                 }
+                else if (child is LocalVariableSyntax local)
+                {
+                    variableAccesses.Add(local.Name.IdentifierName);
+                }
 
                 return true;
             });
@@ -181,8 +195,7 @@ namespace Bicep.Core.Decompiler.Rewriters
                 return name;
             }
 
-            var index = 1;
-            while (true)
+            for (var index = 1; ; index++)
             {
                 var newName = $"{name}_{index}";
 

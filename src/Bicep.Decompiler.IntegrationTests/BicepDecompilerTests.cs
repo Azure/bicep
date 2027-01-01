@@ -65,7 +65,8 @@ public class BicepDecompilerTests : TestBase
         var result = RoundtripTests.Recompile(files, "{}");
         result.Should().GenerateATemplate();
         var resources = result.Template!["resources"]!;
-        resources[2]!["dependsOn"]![0]!.Should().BeEquivalentTo(resources[1]!["copy"]!["name"]);
+        resources[2]!["dependsOn"]![0]!.Should().BeEquivalentTo(resources[0]!["copy"]!["name"]);
+        resources[1]!["copy"]!["count"]!.Value<string>().Should().Be("[length(range(0, 2))]");
     }
 
     [TestMethod]
@@ -83,7 +84,7 @@ public class BicepDecompilerTests : TestBase
               }]
             }
             """);
-        result.FilesToSave[result.EntrypointUri].Should().Contain("@batchSize(1)");
+        result.FilesToSave[result.EntrypointUri].Should().Contain("@sys.batchSize(1)");
     }
 
     [TestMethod]
@@ -1644,21 +1645,109 @@ public class BicepDecompilerTests : TestBase
     }
 
     [TestMethod]
-    [DataRow(""" "asserts": {"needsFlag":false} """, "", null)]
-    [DataRow(""" "tests": {"example":{}} """, "", null)]
-    [DataRow(""" "futureSection": {"enabled":true} """, "", null)]
+    [DataRow(""" "asserts": {"needsFlag":false} """, "Unrecognized template property 'asserts'")]
+    [DataRow(""" "tests": {"example":{}} """, "Unrecognized template property 'tests'")]
+    [DataRow(""" "futureSection": {"enabled":true} """, "Unrecognized template property 'futureSection'")]
+    [DataRow(""" "outputs":{"x":{"type":"array","value":[],"copy":{"count":2,"input":"other"}}} """, "Output 'x' must specify exactly one of 'value' or 'copy'")]
+    [DataRow(""" "outputs":{"x":{"type":"string"}} """, "Output 'x' must specify exactly one of 'value' or 'copy'")]
+    [DataRow(""" "outputs":{"x":{"type":"array","copy":{"count":2,"input":"a","future":true}}} """, "Unrecognized output copy property 'future'")]
+    [DataRow(""" "variables":{"copy":[{"name":"v","count":2,"input":"a","future":true}]} """, "Unrecognized variable copy property 'future'")]
+    [DataRow(""" "outputs":{"x":{"type":"object","value":{"copy":[{"name":"v","count":2,"input":"a","future":true}]}}} """, "Unrecognized property copy property 'future'")]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","asserts":{"required":false}}] """, "Unrecognized top-level resource property 'asserts'")]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","condition":false,"resources":[{"type":"baz","apiVersion":"1","name":"b"}]}] """, "Cannot flatten an unconditional child resource")]
+    [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","properties":{"templateLink":{"relativePath":"child.json","contentVersion":"2.0.0.0"}}}] """, "Unrecognized template link property 'contentVersion'")]
+    [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","properties":{"templateLink":{"uri":"[variables('module1Url')]","contentVersion":"1.0.0.0"}}}] """, "Unrecognized template link property 'contentVersion'")]
+    [DataRow(""" "apiProfile":"2019-03-01-hybrid" """, "Bicep does not support template API profiles")]
+    [DataRow(""" "apiProfile":false """, "Expected a string")]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","copy":{"name":"parents","count":2},"resources":[{"type":"baz","apiVersion":"1","name":"b","copy":{"name":"children","count":3}}]}] """, "Cannot flatten nested resource copy loops")]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","scope":false}] """, "Expected a string")]
+    [DataRow(""" "languageVersion":"2.0","resources":{"child":{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","properties":{"templateLink":{"relativePath":"child.json"},"parameters":{"p":{"reference":{"keyVault":{"id":"[resourceId('Microsoft.KeyVault/vaults','missing')]"},"secretName":"secret"}}}}}} """, "Unable to resolve the Key Vault reference")]
+    [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","location":"westus","properties":{"template":{}}}] """, "An explicit deployment location")]
+    [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","properties":{"template":{"$schema":"https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#","unknown":true}}}] """, "Unrecognized template property 'unknown'")]
+    [DataRow(""" "variables": {"copy":{}} """, "Expected variable copy loops to be an array")]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","resources":{}}] """, "Expected child resources to be an array")]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","copy":false}] """, "Expected an object")]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","copy":{"name":"bars","count":1,"future":true}}] """, "Unrecognized resource copy property 'future'")]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","condition":true,"resources":[{"type":"baz","apiVersion":"1","name":"b","condition":false}]}] """, "Cannot flatten a child resource with its own condition")]
+    public async Task Unsupported_template_and_resource_shapes_are_not_discarded(string section, string message)
+    {
+        var act = () => DecompileAsync($$"""
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              {{section}}
+            }
+            """);
+        await act.Should().ThrowAsync<ConversionFailedException>().WithMessage($"*{message}*");
+    }
+
+    [TestMethod]
+    [DataRow(""" "future":true, "properties":{} """, "Unrecognized top-level resource property 'future'")]
+    [DataRow(""" "comments":"missing properties" """, "Missing deployment properties")]
+    [DataRow(""" "properties":[] """, "Expected an object")]
+    [DataRow(""" "properties":{"template":false} """, "Expected template object for Microsoft.Resources/deployments child")]
+    [DataRow(""" "properties":{"template":{},"expressionEvaluationOptions":{"scope":"outer"},"parameters":{"p":{"value":"lost"}}} """, "Outer-scoped nested templates cannot accept parameters")]
+    [DataRow(""" "properties":{"templateLink":false} """, "Expected an object")]
+    [DataRow(""" "properties":{"templateLink":{"uri":"child.json","relativePath":"other.json"}} """, "single template source")]
+    [DataRow(""" "scope":"Microsoft.Storage/storageAccounts/store", "properties":{"templateLink":{"relativePath":"child.json"}} """, "Unsupported deployment scope")]
+    public async Task Invalid_deployment_shapes_are_rejected(string section, string message)
+    {
+        var act = () => DecompileAsync($$"""
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              "resources": [{
+                "type": "Microsoft.Resources/deployments",
+                "apiVersion": "2022-09-01",
+                "name": "child",
+                {{section}}
+              }]
+            }
+            """);
+        await act.Should().ThrowAsync<ConversionFailedException>().WithMessage($"*{message}*");
+    }
+
+    [TestMethod]
+    [DataRow(""" "extensionConfigs": {"k8s":{"namespace":{"value":"default"}}} """, "Unrecognized deployment property 'extensionConfigs'")]
+    [DataRow(""" "extensionConfigs": {"k8s":"[extensions('k8s').config]"} """, "Unrecognized deployment property 'extensionConfigs'")]
+    [DataRow(""" "mode":"Complete" """, "Only incremental deployments")]
+    [DataRow(""" "expressionEvaluationOptions":false """, "Expected an object")]
+    [DataRow(""" "expressionEvaluationOptions":{"future":true} """, "Unrecognized expression evaluation property 'future'")]
+    [DataRow(""" "parameters":[] """, "Expected an object")]
+    [DataRow(""" "parameters":{"p":{"future":true}} """, "Unrecognized module argument property 'future'")]
+    [DataRow(""" "parameters":{"p":{"reference":false}} """, "Expected an object")]
+    [DataRow(""" "parameters":{"p":{"copy":[{"name":"other","count":2,"input":"lost"}]}} """, "exactly one entry named 'value'")]
+    [DataRow(""" "parameters":{"p":{"copy":[{"name":"value","count":2,"input":"ok"},{"name":"future","count":3,"input":"lost"}]}} """, "exactly one entry named 'value'")]
+    [DataRow(""" "parameters":{"p":{"copy":[{"name":"value","count":2,"input":"ok","future":true}]}} """, "Unrecognized module argument copy property 'future'")]
+    [DataRow(""" "onErrorDeployment":{"type":"LastSuccessful"} """, "Unrecognized deployment property 'onErrorDeployment'")]
+    [DataRow(""" "expressionEvaluationOptions":{"scope":"unknown"} """, "Expected 'inner' or 'outer'")]
+    [DataRow(""" "templateLink":{"uri":"child.json"} """, "single template source")]
+    [DataRow(""" "parameters":{"p":{"value":"a","reference":{}}} """, "Conflicting values")]
+    public async Task Unsupported_deployment_properties_are_not_discarded(string section, string message)
+    {
+        var act = () => DecompileAsync($$"""
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              "resources": [{
+                "type": "Microsoft.Resources/deployments",
+                "apiVersion": "2022-09-01",
+                "name": "child",
+                "properties": {
+                  "template": {
+                    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                    "parameters": { "p": { "type": "string" } }
+                  },
+                  {{section}}
+                }
+              }]
+            }
+            """);
+        await act.Should().ThrowAsync<ConversionFailedException>().WithMessage($"*{message}*");
+    }
+
+    [TestMethod]
     [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"test","dependsOn":["[resourceId('Microsoft.Automation/automationAccounts/', 'missing')]"]}] """, "resourceId('Microsoft.Automation/automationAccounts/', 'missing')", null)]
     [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"test","dependsOn":["[concat('Foo.Rp/bar', variables('fooName'), 'bar')]"]}] """, null, "Unable to find variable fooName")]
     [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"test","scope":"[resourceId('Foo/parent', 'missing')]"}] """, "scope: resourceId('Foo/parent', 'missing')", null)]
     [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a"},{"type":"Foo/bar","apiVersion":"1","name":"a"},{"type":"Foo/bar","apiVersion":"1","name":"b","dependsOn":["[resourceId('Foo/bar', 'a')]"]}] """, "resource Foo_bar_a 'Foo/bar@1'", null)]
-    [DataRow(""" "apiProfile":"2019-03-01-hybrid" """, "", null)]
-    [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","location":"westus","properties":{"template":{}}}] """, null, "Unable to find a template property named $schema")]
-    [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","properties":{"template":{"$schema":"https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#","unknown":true}}}] """, "module child './nested_child.bicep'", null)]
-    [DataRow(""" "variables": {"copy":{}} """, "", null)]
-    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","resources":{}}] """, "resource a 'Foo/bar@1'", null)]
-    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","copy":false}] """, "resource a 'Foo/bar@1'", null)]
-    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","copy":{"name":"bars","count":1,"future":true}}] """, "for i in range(0, 1)", null)]
-    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","condition":true,"resources":[{"type":"baz","apiVersion":"1","name":"b","condition":false}]}] """, "resource a_b 'Foo/bar/baz@1' = if (true)", null)]
     public async Task Unsupported_template_and_resource_shapes_are_currently_mishandled(string section, string? output, string? error)
     {
         var act = () => DecompileAsync($$"""
@@ -1671,14 +1760,7 @@ public class BicepDecompilerTests : TestBase
     }
 
     [TestMethod]
-    [DataRow(""" "extensionConfigs": {"k8s":{"namespace":{"value":"default"}}} """, "params: {}", null)]
-    [DataRow(""" "extensionConfigs": {"k8s":"[extensions('k8s').config]"} """, "params: {}", null)]
-    [DataRow(""" "mode":"Complete" """, "params: {}", null)]
-    [DataRow(""" "onErrorDeployment":{"type":"LastSuccessful"} """, "params: {}", null)]
-    [DataRow(""" "expressionEvaluationOptions":{"scope":"unknown"} """, null, "Outer-scoped nested templates cannot contain parameters")]
-    [DataRow(""" "templateLink":{"uri":"child.json"} """, "params: {}", null)]
-    [DataRow(""" "parameters":{"p":{"value":"a","reference":{}}} """, null, "KeyVault secret references are not currently supported")]
-    [DataRow(""" "parameters":{"p":{"reference":{"keyVault":{"id":"[extensionResourceId('/unknown', 'Microsoft.KeyVault/vaults', 'vault')]"},"secretName":"secret"}}} """, null, "KeyVault secret references are not currently supported")]
+    [DataRow(""" "parameters":{"p":{"reference":{"keyVault":{"id":"[extensionResourceId('/unknown', 'Microsoft.KeyVault/vaults', 'vault')]"},"secretName":"secret"}}} """, null, "unsupported Key Vault secret reference")]
     public async Task Unsupported_deployment_properties_are_currently_mishandled(string section, string? output, string? error)
     {
         var act = () => DecompileAsync($$"""
@@ -1712,18 +1794,7 @@ public class BicepDecompilerTests : TestBase
 
         var result = await act();
         var source = result.FilesToSave[result.EntrypointUri];
-        if (output == "")
-        {
-            source.Should().BeNullOrWhiteSpace();
-        }
-        else if (output == "params: {}")
-        {
-            RoundtripTests.Tokens(source).Should().Equal(RoundtripTests.Tokens("module child './nested_child.bicep' = { name: 'child'\n params: {} }"));
-        }
-        else
-        {
-            source.Should().Contain(output!);
-        }
+        source.Should().Contain(output!);
     }
 
     [TestMethod]

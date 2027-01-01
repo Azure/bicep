@@ -35,13 +35,9 @@ public class CompilerSampleRoundtripTests
 
         var rejection = name switch
         {
-            nameof(DataSets.Loops_LF) or nameof(DataSets.LoopsIndexed_LF) when !forcedSymbolic => "Unable to pick unique name for resource Microsoft.Resources/deployments",
-            nameof(DataSets.Resources_CRLF) when !forcedSymbolic => "Unable to pick unique name for resource Microsoft.Network/virtualNetworks",
-            nameof(DataSets.ModulesWithScopes_LF) => "The 'scope' property is not supported",
-            nameof(DataSets.Modules_CRLF) => "KeyVault secret references are not currently supported",
-            nameof(DataSets.Parameters_CRLF) => "Parameter 'myAny' is missing the required 'type' property",
-            nameof(DataSets.PrettyPrint_LF) => "Unable to pick unique name for variable w38__",
-            nameof(DataSets.Variables_LF) => "Unable to pick unique name for variable __",
+            nameof(DataSets.Extensions_CRLF) => "Unrecognized deployment property 'extensionConfigs'",
+            nameof(DataSets.Modules_CRLF) => "unsupported Key Vault secret reference",
+            nameof(DataSets.Variables_LF) => "Expected 0 properties for function true",
             _ => null,
         };
         if (rejection is not null)
@@ -65,13 +61,12 @@ public class CompilerSampleRoundtripTests
         {
             nameof(DataSets.Dependencies_LF) or nameof(DataSets.ResourcesManagementGroup_CRLF) or
                 nameof(DataSets.ResourcesSubscription_CRLF) or nameof(DataSets.ResourcesTenant_CRLF) when !forcedSymbolic => ["BCP034"],
-            nameof(DataSets.Extensions_CRLF) => ["BCP204", "BCP264", "BCP206", "BCP104", "BCP062"],
-            nameof(DataSets.Loops_LF) or nameof(DataSets.LoopsIndexed_LF) => ["BCP036"],
-            nameof(DataSets.ModulesSubscription_LF) when !forcedSymbolic => ["BCP028", "BCP034"],
-            nameof(DataSets.NewlineSensitivity_LF) => ["BCP087", "BCP004", "BCP007"],
-            nameof(DataSets.Parameters_LF) => ["BCP062", "BCP079", "BCP236", "BCP057", "BCP022"],
+            nameof(DataSets.Loops_LF) or nameof(DataSets.LoopsIndexed_LF) => forcedSymbolic ? ["BCP036"] : ["BCP028", "BCP036", "BCP034", "BCP181"],
+            nameof(DataSets.ModulesSubscription_LF) when !forcedSymbolic => ["BCP034"],
+            nameof(DataSets.ModulesWithScopes_LF) when !forcedSymbolic => ["BCP028"],
+            nameof(DataSets.Parameters_LF) or nameof(DataSets.Parameters_CRLF) => ["BCP236", "BCP057", "BCP022"],
             nameof(DataSets.Registry_LF) => forcedSymbolic ? ["BCP190"] : ["BCP034", "BCP190"],
-            nameof(DataSets.Resources_CRLF) => ["BCP053", "BCP036"],
+            nameof(DataSets.Resources_CRLF) => forcedSymbolic ? ["BCP053", "BCP036"] : ["BCP053", "BCP034", "BCP028", "BCP036"],
             _ => [],
         };
         if (expectedErrors.Length > 0)
@@ -124,10 +119,9 @@ public class CompilerSampleRoundtripTests
             or nameof(DataSets.PrettyPrint_LF) or nameof(DataSets.Unicode_LF) or nameof(DataSets.Imports_LF)
             or nameof(DataSets.ModulesSubscription_LF) or nameof(DataSets.Modules_CRLF) or nameof(DataSets.ValidDeployTimeUsages_LF)
             or nameof(DataSets.Variables_LF) or nameof(DataSets.NestedResources_LF) or nameof(DataSets.ResourcesTenant_CRLF) => [],
-        nameof(DataSets.ModulesWithScopes_LF)
+        nameof(DataSets.IntermediaryVariables_LF) or nameof(DataSets.ModulesWithScopes_LF)
             or nameof(DataSets.ResourcesManagementGroup_CRLF) or nameof(DataSets.ResourcesSubscription_CRLF) when !symbolic => [],
         nameof(DataSets.Loops_LF) or nameof(DataSets.LoopsIndexed_LF) when symbolic => [],
-        nameof(DataSets.IntermediaryVariables_LF) or nameof(DataSets.Lambdas_LF) or nameof(DataSets.Outputs_CRLF) => [],
         _ => null,
     };
 }

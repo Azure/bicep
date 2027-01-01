@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Azure.Deployments.Expression.Engines;
 using Azure.Deployments.Expression.Expressions;
 using Bicep.Core;
+using Bicep.Core.Parsing;
 using Bicep.Decompiler.ArmHelpers;
 using Microsoft.WindowsAzure.ResourceStack.Common.Extensions;
 
@@ -38,6 +39,11 @@ namespace Bicep.Decompiler
 
         public static string EscapeIdentifier(string identifier, bool isGenerated)
         {
+            if (!isGenerated && Lexer.IsValidIdentifier(identifier))
+            {
+                return identifier;
+            }
+
             var value = Regex.Replace(identifier, "[^a-zA-Z0-9\\p{Lu}\\p{Ll}\\p{Lt}\\p{Lm}\\p{Lo}\\p{Nl}\\p{Nd}\\p{Mn}\\p{Mc}\\p{Cf}]+", "_");
             if (isGenerated)
             {
@@ -272,7 +278,7 @@ namespace Bicep.Decompiler
             return ResourceNameRemoveTrailingNameRegex.Replace(escapedName, ResourceNameRemoveTrailingNameReplacement);
         }
 
-        private static string GetResourceNameKey(string typeString, LanguageExpression nameExpression)
+        internal static string GetResourceNameKey(string typeString, LanguageExpression nameExpression)
         {
             // don't escape the key: names which only differ in punctuation, such as 'a-b' and 'a_b', are different resources
             return $"{typeString}_{ExpressionsEngine.SerializeExpression(nameExpression)}";
