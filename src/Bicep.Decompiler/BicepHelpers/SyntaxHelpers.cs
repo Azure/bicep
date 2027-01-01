@@ -93,6 +93,14 @@ namespace Bicep.Decompiler.BicepHelpers
             "utcNow",
             "newGuid",
             "items",
+            "flatten",
+            "filter",
+            "map",
+            "mapValues",
+            "sort",
+            "reduce",
+            "toObject",
+            "groupBy",
         }.ToDictionary(x => x, StringComparer.OrdinalIgnoreCase);
 
         private static readonly IReadOnlyDictionary<string, TokenType> BinaryOperatorReplacements = new Dictionary<string, TokenType>(StringComparer.OrdinalIgnoreCase)

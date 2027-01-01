@@ -311,13 +311,12 @@ internal sealed class ExpressionConverter(TemplateConversionContext context, boo
             // if token is = or != check to see if they are insensitive conditions i.e =~ or !~
             if (binaryTokenType is TokenType.Equals || binaryTokenType is TokenType.NotEquals)
             {
-                if (leftParameter is FunctionExpression leftFunctionExpression &&
-                    rightParameter is FunctionExpression rightFunctionExpression &&
-                    leftFunctionExpression.Function == "toLower" &&
-                    rightFunctionExpression.Function == "toLower")
+                if (leftParameter is FunctionExpression { Parameters: [var left], Properties.Length: 0 } leftFunction &&
+                    rightParameter is FunctionExpression { Parameters: [var right], Properties.Length: 0 } rightFunction &&
+                    leftFunction.IsNamed("toLower") && rightFunction.IsNamed("toLower"))
                 {
-                    leftParameter = leftFunctionExpression.Parameters[0];
-                    rightParameter = rightFunctionExpression.Parameters[0];
+                    leftParameter = left;
+                    rightParameter = right;
                     binaryTokenType = binaryTokenType == TokenType.Equals ? TokenType.EqualsInsensitive : TokenType.NotEqualsInsensitive;
                 }
             }
@@ -627,7 +626,7 @@ internal sealed class ExpressionConverter(TemplateConversionContext context, boo
                     }
                     else if (expression.Parameters.Length == 1 && !context.ModuleIdentifiers.Contains(refsSymbolicRef.bicepName))
                     {
-                        baseSyntax = SyntaxFactory.CreateFunctionCall(
+                        baseSyntax = CreateSysFunctionCall(
                             "map",
                             new VariableAccessSyntax(SyntaxFactory.CreateIdentifier(refsSymbolicRef.bicepName)),
                             SyntaxFactory.CreateLambdaSyntax(
@@ -722,6 +721,11 @@ internal sealed class ExpressionConverter(TemplateConversionContext context, boo
             }
         }
 
+        // ARM erases the any() required to index the string returned by toLower().
+        if (expression.Properties.Length > 0 && expression.IsNamed("toLower"))
+        {
+            baseSyntax = CreateSysFunctionCall("any", baseSyntax);
+        }
         foreach (var property in expression.Properties)
         {
             baseSyntax = ParsePropertyAccess(baseSyntax, property);
@@ -1036,7 +1040,7 @@ internal sealed class ExpressionConverter(TemplateConversionContext context, boo
             JTokenType.Date => permitExpressions ?
                 ParseString(value.ToString(CultureInfo.InvariantCulture), value) :
                 SyntaxFactory.CreateStringLiteral(value.ToString(CultureInfo.InvariantCulture)),
-            JTokenType.Float => SyntaxFactory.CreateFunctionCall("json",
+            JTokenType.Float => CreateSysFunctionCall("json",
                 SyntaxFactory.CreateStringLiteral(value.ToString(CultureInfo.InvariantCulture))),
             JTokenType.Integer => ParseIntegerJToken(value),
             JTokenType.Boolean => value.Value<bool>() ?

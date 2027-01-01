@@ -50,6 +50,31 @@ public class BicepDecompilerTests : TestBase
     }
 
     [TestMethod]
+    public async Task Generated_map_and_json_calls_avoid_shadowing()
+    {
+        var files = await RoundtripTests.Decompile(JObject.Parse("""
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              "languageVersion": "2.0",
+              "parameters": { "map": { "type": "string" }, "json": { "type": "string" } },
+              "resources": {
+                "stores": {
+                  "type": "Microsoft.Storage/storageAccounts", "apiVersion": "2023-05-01",
+                  "name": "[format('store{0}',copyIndex())]", "copy": {"name":"stores","count":2},
+                  "location": "eastus", "kind": "StorageV2", "sku": { "name": "Standard_LRS" }
+                }
+              },
+              "outputs": {
+                "properties": { "type": "array", "value": "[references('stores')]" },
+                "fraction": { "type": "object", "value": { "x": 1.25 } }
+              }
+            }
+            """));
+        files["main.bicep"].Should().Contain("sys.map(stores,").And.Contain("sys.json('1.25')");
+        RoundtripTests.Recompile(files, """{"experimentalFeaturesEnabled":{"symbolicNameCodegen":true}}""").Should().GenerateATemplate();
+    }
+
+    [TestMethod]
     public async Task Local_resource_expressions_should_not_bind_to_a_remote_declaration()
     {
         var files = await RoundtripTests.Decompile(JObject.Parse("""

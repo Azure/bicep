@@ -10,6 +10,43 @@ namespace Bicep.Decompiler.IntegrationTests;
 public class RoundtripRegressionTests
 {
     [TestMethod]
+    public async Task Insensitive_equality_does_not_drop_index_or_property_access()
+    {
+        await VerifyRoundtrip("""
+            param x string
+            output first bool = any(toLower(x))[0] == any(toLower('abc'))[0]
+            output different bool = any(toLower(x)).test != toLower('abc')
+            output whole bool = x =~ 'abc'
+            """, false, "Comparison expressions are parenthesized.");
+    }
+
+    [TestMethod]
+    public async Task Shadowed_range_with_parameter_count_preserves_distinct_bounds()
+    {
+        await VerifyRoundtrip("""
+            param range int
+            param other int
+            output result array = [for (n, i) in sys.range(0, range): n + sys.range(0, other)[i]]
+            """, false, "The loop item name is inferred.");
+    }
+
+    [TestMethod]
+    public async Task Shadowed_map_and_range_in_resource_collection()
+    {
+        await VerifyRoundtrip("""
+            param map string
+            param range int
+            resource st 'Microsoft.Storage/storageAccounts@2023-05-01' = [for n in sys.range(0, 2): {
+              name: 'store${n}'
+              location: 'eastus'
+              kind: 'StorageV2'
+              sku: { name: 'Standard_LRS' }
+            }]
+            output info array = sys.map(st, s => s.properties)
+            """, true, "Loop variable names are inferred.");
+    }
+
+    [TestMethod]
     public async Task Classic_secret_references_preserve_case_sensitive_vault_ids()
     {
         await VerifyRoundtrip("""
