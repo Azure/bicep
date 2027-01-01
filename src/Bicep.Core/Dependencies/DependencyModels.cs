@@ -10,6 +10,8 @@ public static class DependencyErrorCodes
 {
     public const string InvalidInput = "invalid-input";
     public const string ConfigReadFailed = "config-read-failed";
+    public const string FileReadFailed = "file-read-failed";
+    public const string FileWriteFailed = "file-write-failed";
     public const string BicepVersionInvalid = "bicep-version-invalid";
     public const string CompilerReleaseLookupFailed = "compiler-release-lookup-failed";
     public const string RegistryAuthFailed = "registry-auth-failed";

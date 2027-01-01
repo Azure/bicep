@@ -50,6 +50,15 @@ namespace Bicep.IO.InMemory
 
         public Stream OpenAsyncWrite() => this.OpenWrite();
 
+        public async Task ReplaceContentsAsync(Func<Stream, CancellationToken, Task> write, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using var stream = new MemoryStream();
+            await write(stream, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            this.FileStore.WriteFile(this, BinaryData.FromBytes(stream.ToArray()));
+        }
+
         public string ReadAllText() => this.FileStore.ReadFile(this).ToString();
 
         public Task<string> ReadAllTextAsync(CancellationToken cancellationToken = default)

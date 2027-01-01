@@ -44,6 +44,8 @@ internal sealed class WriteFailingFileExplorer(
 
         public Stream OpenWrite() => throw exception;
 
+        public Task ReplaceContentsAsync(Func<Stream, CancellationToken, Task> write, CancellationToken cancellationToken = default) => throw exception;
+
         public void WriteAllText(string text) => throw exception;
 
         public Task WriteAllTextAsync(string text, CancellationToken cancellationToken = default) =>
