@@ -13,4 +13,8 @@ namespace Bicep.Core.Configuration;
 public sealed record ConfigurationDiagnostic(
     IOUri? File,
     IDiagnostic Diagnostic,
-    ConfigurationPropertyPath? PropertyPath = null);
+    ConfigurationPropertyPath? PropertyPath = null)
+{
+    /// <summary>True if this diagnostic caused the manager to use the built-in configuration instead of the requested one.</summary>
+    public bool CausedFallback { get; init; }
+}
