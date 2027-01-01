@@ -31,6 +31,7 @@ public static class BicepConfigurationManagerExtensions
     private sealed class ConstantChain(BicepConfiguration configuration) : IBicepConfigurationChain
     {
         public BicepConfiguration GetEffectiveConfiguration() => configuration;
+        public ImmutableArray<ConfigurationDiagnostic> Diagnostics => [];
         public IEnumerable<KeyValuePair<IOUri, ImmutableArray<IDiagnostic>>> EnumerateDiagnosticsPerFile() => [];
         public int LayerCount => 1;
     }

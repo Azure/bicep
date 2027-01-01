@@ -28,6 +28,7 @@ public class PatchingConfigurationManager : IBicepConfigurationManager
     private sealed class PatchingChain(IBicepConfigurationChain inner, Func<BicepConfiguration, BicepConfiguration> patchFunc) : IBicepConfigurationChain
     {
         public BicepConfiguration GetEffectiveConfiguration() => patchFunc(inner.GetEffectiveConfiguration());
+        public ImmutableArray<ConfigurationDiagnostic> Diagnostics => inner.Diagnostics;
         public IEnumerable<KeyValuePair<IOUri, ImmutableArray<IDiagnostic>>> EnumerateDiagnosticsPerFile() => inner.EnumerateDiagnosticsPerFile();
         public int LayerCount => inner.LayerCount;
     }

@@ -33,9 +33,6 @@ internal sealed class AcrRegistrySession : IRegistrySession
     public Task<OciArtifactPayload> PullAsync(IOciArtifactReference reference, CancellationToken cancellationToken) =>
         manager.PullArtifactAsync(cloud, reference, cancellationToken);
 
-    public async Task<(string Digest, OciManifest Manifest)> ResolveAsync(IOciArtifactReference reference, CancellationToken cancellationToken)
-    {
-        var payload = await manager.PullArtifactAsync(cloud, reference, cancellationToken);
-        return (payload.ManifestDigest, payload.Manifest);
-    }
+    public Task<(string Digest, OciManifest Manifest)> ResolveAsync(IOciArtifactReference reference, CancellationToken cancellationToken) =>
+        manager.PullManifestAsync(cloud, reference, cancellationToken);
 }
