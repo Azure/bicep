@@ -19,6 +19,7 @@ using Bicep.Decompiler.ArmHelpers;
 using Bicep.Decompiler.Exceptions;
 using Bicep.IO.Abstraction;
 using Microsoft.Extensions.DependencyInjection;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace Bicep.Decompiler;
@@ -175,6 +176,8 @@ public class BicepDecompiler
     => value.Type switch
     {
         JTokenType.Integer => SyntaxFactory.CreatePositiveOrNegativeInteger(value.Value<long>()),
+        JTokenType.Float when double.IsFinite(value.Value<double>()) => SyntaxFactory.CreateFunctionCall("json",
+            SyntaxFactory.CreateStringLiteral(value.ToString(Formatting.None))),
         JTokenType.String => SyntaxFactory.CreateStringLiteral(value.ToString()),
         JTokenType.Boolean => SyntaxFactory.CreateBooleanLiteral(value.Value<bool>()),
         JTokenType.Null => SyntaxFactory.CreateNullLiteral(),

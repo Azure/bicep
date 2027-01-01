@@ -151,6 +151,37 @@ namespace Bicep.Decompiler.IntegrationTests
             baselineFile.ShouldHaveExpectedValue();
         }
 
+        [TestMethod]
+        public void Decompiler_roundtrips_fractional_values_in_parameter_objects()
+        {
+            const string input = """
+                {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+                  "contentVersion": "1.0.0.0",
+                  "parameters": {
+                    "settings": {
+                      "value": {
+                        "ratio": 0.25,
+                        "offsets": [-1.5, 0.0, 2147483648, null, "0.25"]
+                      }
+                    }
+                  }
+                }
+                """;
+            const string template = """
+                param settings object
+                output result object = settings
+                """;
+            var paramsUri = IOUri.FromFilePath(Path.Combine(TestContext!.TestRunDirectory!, "parameters.bicepparam"));
+            var templateUri = IOUri.FromFilePath(Path.Combine(TestContext.TestRunDirectory!, "main.bicep"));
+            var (entryPointUri, filesToSave) = new TestDecompiler().DecompileParameters(input, paramsUri, templateUri);
+
+            var result = CompilationHelper.CompileParams(("parameters.bicepparam", filesToSave[entryPointUri]), ("main.bicep", template));
+
+            result.Should().NotHaveAnyDiagnostics();
+            result.Parameters.Should().DeepEqual(JToken.Parse(input));
+        }
+
         private static string ReadResourceFile(string resourcePath)
         {
             var manifestStream = typeof(DecompilationTests).Assembly.GetManifestResourceStream(resourcePath)!;
