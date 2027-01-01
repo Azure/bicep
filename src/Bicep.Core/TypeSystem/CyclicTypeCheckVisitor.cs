@@ -11,25 +11,24 @@ namespace Bicep.Core.TypeSystem;
 
 public sealed class CyclicTypeCheckVisitor : AstVisitor
 {
-    private readonly IBinder binder;
     private readonly Func<SyntaxBase, TypeSymbol?> getDeclaredType;
     private readonly List<SyntaxBase> declarationAccesses;
-    private bool enteredTypeContainer = false;
+    private readonly TypeMemberAccessSyntaxResolver memberAccessResolver;
+    private readonly HashSet<SyntaxBase> visitingMemberAccesses = new();
 
     public static ImmutableDictionary<TypeAliasSymbol, ImmutableArray<TypeAliasSymbol>> FindCycles(IBinder binder, Func<SyntaxBase, TypeSymbol?> getDeclaredType)
     {
         Dictionary<TypeAliasSymbol, IEnumerable<SyntaxBase>> declarationAccessDict = new();
         foreach (var typeAliasSymbol in binder.FileSymbol.TypeDeclarations)
         {
-            var visitor = new CyclicTypeCheckVisitor(binder, getDeclaredType);
-            visitor.VisitTypeDeclarationSyntax(typeAliasSymbol.DeclaringType);
-            // A top-level alias can close a cycle through a required member.
-            // Omit cycles already diagnosed by the binder.
-            if (typeAliasSymbol.DeclaringType.Value is TypeVariableAccessSyntax alias && binder.TryGetCycle(typeAliasSymbol) is null)
+            // Cycles detected from syntax already have diagnostics from the binder.
+            if (binder.TryGetCycle(typeAliasSymbol) is not null)
             {
-                visitor.declarationAccesses.Add(alias);
+                continue;
             }
 
+            var visitor = new CyclicTypeCheckVisitor(binder, getDeclaredType);
+            visitor.VisitTypeDeclarationSyntax(typeAliasSymbol.DeclaringType);
             declarationAccessDict[typeAliasSymbol] = visitor.DeclarationAccesses;
         }
 
@@ -48,7 +47,7 @@ public sealed class CyclicTypeCheckVisitor : AstVisitor
 
     private CyclicTypeCheckVisitor(IBinder binder, Func<SyntaxBase, TypeSymbol?> getDeclaredType)
     {
-        this.binder = binder;
+        memberAccessResolver = new(binder.GetSymbolInfo);
         this.getDeclaredType = getDeclaredType;
         declarationAccesses = new();
     }
@@ -56,51 +55,21 @@ public sealed class CyclicTypeCheckVisitor : AstVisitor
     private IEnumerable<SyntaxBase> DeclarationAccesses => declarationAccesses;
 
     public override void VisitVariableAccessSyntax(VariableAccessSyntax syntax)
-    {
-        // If this reference is not nested within a type container, it would have been detected based on syntax alone in CyclicCheckVisitor.
-        // To avoid doubling up on diagnostics, skip recording cycles on top-level accesses
-        if (enteredTypeContainer)
-        {
-            declarationAccesses.Add(syntax);
-        }
-
-        base.VisitVariableAccessSyntax(syntax);
-    }
+        => declarationAccesses.Add(syntax);
 
     public override void VisitTypeVariableAccessSyntax(TypeVariableAccessSyntax syntax)
-    {
-        // If this reference is not nested within a type container, it would have been detected based on syntax alone in CyclicCheckVisitor.
-        // To avoid doubling up on diagnostics, skip recording cycles on top-level accesses
-        if (enteredTypeContainer)
-        {
-            declarationAccesses.Add(syntax);
-        }
-
-        base.VisitTypeVariableAccessSyntax(syntax);
-    }
+        => declarationAccesses.Add(syntax);
 
     public override void VisitParameterizedTypeInstantiationSyntax(ParameterizedTypeInstantiationSyntax syntax)
     {
-        // If this reference is not nested within a type container, it would have been detected based on syntax alone in CyclicCheckVisitor.
-        // To avoid doubling up on diagnostics, skip recording cycles on top-level accesses
-        if (enteredTypeContainer)
-        {
-            declarationAccesses.Add(syntax);
-        }
-
+        declarationAccesses.Add(syntax);
         base.VisitParameterizedTypeInstantiationSyntax(syntax);
     }
-
-    public override void VisitArrayTypeSyntax(ArrayTypeSyntax syntax)
-        => WithEnteredTypeContainerState(() => base.VisitArrayTypeSyntax(syntax), enteredTypeContainer: true);
 
     public override void VisitArrayTypeMemberSyntax(ArrayTypeMemberSyntax syntax)
     {
         VisitContainedTypeSyntax(syntax, base.VisitArrayTypeMemberSyntax);
     }
-
-    public override void VisitObjectTypeSyntax(ObjectTypeSyntax syntax)
-        => WithEnteredTypeContainerState(() => base.VisitObjectTypeSyntax(syntax), enteredTypeContainer: true);
 
     public override void VisitObjectTypePropertySyntax(ObjectTypePropertySyntax syntax)
         => VisitContainedTypeSyntax(syntax, base.VisitObjectTypePropertySyntax);
@@ -109,31 +78,39 @@ public sealed class CyclicTypeCheckVisitor : AstVisitor
     // recursion is permitted here even if the specified type is non-nullable.
     public override void VisitObjectTypeAdditionalPropertiesSyntax(ObjectTypeAdditionalPropertiesSyntax syntax) { }
 
-    public override void VisitTupleTypeSyntax(TupleTypeSyntax syntax)
-        => WithEnteredTypeContainerState(() => base.VisitTupleTypeSyntax(syntax), enteredTypeContainer: true);
-
     public override void VisitTupleTypeItemSyntax(TupleTypeItemSyntax syntax)
         => VisitContainedTypeSyntax(syntax, base.VisitTupleTypeItemSyntax);
-
-    public override void VisitUnionTypeSyntax(UnionTypeSyntax syntax)
-    {
-        if (getDeclaredType(syntax) is DiscriminatedObjectType)
-        {
-            // cycle detection for unions that are not discriminated is currently handled by CyclicCheckVisitor.
-            enteredTypeContainer = true;
-        }
-        base.VisitUnionTypeSyntax(syntax);
-    }
 
     public override void VisitUnionTypeMemberSyntax(UnionTypeMemberSyntax syntax)
         => VisitContainedTypeSyntax(syntax, base.VisitUnionTypeMemberSyntax);
 
-    private void WithEnteredTypeContainerState(Action action, bool enteredTypeContainer)
+    public override void VisitTypePropertyAccessSyntax(TypePropertyAccessSyntax syntax) => VisitMemberAccess(syntax);
+
+    public override void VisitTypeArrayAccessSyntax(TypeArrayAccessSyntax syntax) => VisitMemberAccess(syntax);
+
+    public override void VisitTypeAdditionalPropertiesAccessSyntax(TypeAdditionalPropertiesAccessSyntax syntax) => VisitMemberAccess(syntax);
+
+    public override void VisitTypeItemsAccessSyntax(TypeItemsAccessSyntax syntax) => VisitMemberAccess(syntax);
+
+    private void VisitMemberAccess(SyntaxBase syntax)
     {
-        var previousEnteredTypeContainerState = this.enteredTypeContainer;
-        this.enteredTypeContainer = enteredTypeContainer;
-        action();
-        this.enteredTypeContainer = previousEnteredTypeContainerState;
+        if (!visitingMemberAccesses.Add(syntax))
+        {
+            return;
+        }
+
+        try
+        {
+            // Only the selected member is required, not the object or array that declares it.
+            if (memberAccessResolver.TryGetReferencedSyntax(syntax) is { } referenced)
+            {
+                Visit(referenced);
+            }
+        }
+        finally
+        {
+            visitingMemberAccesses.Remove(syntax);
+        }
     }
 
     private void VisitContainedTypeSyntax<TSyntax>(TSyntax syntax, Action<TSyntax> visitBaseFunc) where TSyntax : SyntaxBase

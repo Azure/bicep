@@ -217,6 +217,11 @@ param fizzBuzzPopParam 'fizz'|'buzz'|'pop'
     [TestMethod]
     [DataRow("{ x: B? }", "A.x")]
     [DataRow("{ x: B }", "A.x")]
+    [DataRow("{ x: B? }", "A['x']")]
+    [DataRow("({ x: B? })?", "A.x")]
+    [DataRow("[(B?)]", "A[0]")]
+    [DataRow("{ next: A?, x: B? }", "A.next.x")]
+    [DataRow("({ x: B? } | null)", "A.x")]
     [DataRow("B[]", "A[*]")]
     [DataRow("[B]", "A[0]")]
     [DataRow("{ *: B }", "A.*")]
@@ -229,15 +234,25 @@ param fizzBuzzPopParam 'fizz'|'buzz'|'pop'
     }
 
     [TestMethod]
-    public void Required_property_and_plain_alias_form_a_cycle()
+    [DataRow("A", "")]
+    [DataRow("(A)", "")]
+    [DataRow("C.x", "type C = { x: A }")]
+    [DataRow("C['x']", "type C = { x: A }")]
+    [DataRow("C[0]", "type C = [A]")]
+    [DataRow("C[*]", "type C = A[]")]
+    [DataRow("C.*", "type C = { *: A }")]
+    [DataRow("C.next.x", "type C = { next: C?, x: A }")]
+    public void Required_property_and_alias_form_a_cycle(string alias, string additionalDeclaration)
     {
-        var result = CompilationHelper.Compile("type A = { x: B }\ntype B = A");
+        var result = CompilationHelper.Compile($"type A = {{ x: B }}\ntype B = {alias}\n{additionalDeclaration}");
 
         result.Should().ContainDiagnostic("BCP299", DiagnosticLevel.Error, "This type definition includes itself as a required component via a cycle (\"A\" -> \"B\").");
     }
 
     [TestMethod]
     [DataRow("{ x: B? }", "A")]
+    [DataRow("{ x: B? }", "(A)")]
+    [DataRow("{ x: { y: B? } }", "A.x")]
     [DataRow("{ x: string, y: B }", "A.x")]
     public void Recursive_types_with_a_base_case_are_valid(string container, string alias)
     {

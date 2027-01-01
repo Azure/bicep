@@ -271,30 +271,7 @@ namespace Bicep.Core.TypeSystem
             return new(typeRefType, syntax);
         }
 
-        // Resolving an alias can force a deferred member of another type before
-        // the alias is cached. Only re-entry on the same thread is a cycle.
-        [ThreadStatic]
-        private static HashSet<TypeAliasSymbol>? resolvingAliases;
-
         private TypeSymbol GetUserDefinedTypeType(TypeAliasSymbol symbol)
-        {
-            resolvingAliases ??= new();
-            if (!resolvingAliases.Add(symbol))
-            {
-                return ErrorType.Create(DiagnosticBuilder.ForPosition(symbol.DeclaringType.Name).CyclicTypeSelfReference());
-            }
-
-            try
-            {
-                return ResolveTypeAlias(symbol);
-            }
-            finally
-            {
-                resolvingAliases.Remove(symbol);
-            }
-        }
-
-        private TypeSymbol ResolveTypeAlias(TypeAliasSymbol symbol)
         {
             if (binder.TryGetCycle(symbol) is { } cycle)
             {
