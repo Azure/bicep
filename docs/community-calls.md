@@ -7,6 +7,22 @@ The Bicep Community Call streams live on our YouTube channel, [Azure Bicep (@Azu
 - **Presenting at a future call:** sign up at [aka.ms/BicepCCSpeakerSignup](https://aka.ms/BicepCCSpeakerSignup) at least a week before the call you'd like to present at.
 - **Feedback:** [aka.ms/BicepCCFeedback](https://aka.ms/BicepCCFeedback) (anonymous)
 - **Past recordings:** [Bicep Community Calls playlist](https://www.youtube.com/playlist?list=PLIIBXt9cyNDmpx9p3W_5NjpXL8ttlFMVJ)
+- **LinkedIn:** join the [Azure Bicep users group](https://www.linkedin.com/groups/13004126/).
+- **Email updates:** sign up at [aka.ms/AzureBicep](https://aka.ms/AzureBicep).
+
+## Latest call
+
+**December 2026:** [watch the replay](https://www.youtube.com/watch?v=xe3PjKgPYUk), with chapters and captions. Stephanie Yen, Likhitha Kodali, Shenglong Li, Jared Holgate, Andy Jordan, and Kyle Albert covered:
+
+- v0.50 highlights
+- Config inheritance with `extends`, and the `--config` CLI option
+- Visualizer updates
+- A proposal for CLI command groups ([Azure/bicep-reps#33](https://github.com/Azure/bicep-reps/pull/33))
+- Avm.Authoring
+- `@secure()` linting across module boundaries
+- Deployment Stacks What-If property diffs
+
+Short on time? Watch the [topic videos](https://www.youtube.com/playlist?list=PLAw5eV9rqaJc) or [Shorts](https://www.youtube.com/@AzureBicep/shorts).
 
 ## Add every call to your calendar
 
@@ -23,14 +39,6 @@ https://raw.githubusercontent.com/Azure/bicep/main/docs/community-calls/bicep-co
 To add one call at a time, use the links under each date.
 
 ## Upcoming calls
-
-### Wednesday, December 2, 2026
-
-09:00 PST | 12:00 EST | 17:00 UK | 18:00 CET | 22:30 IST | 04:00 AEDT (Thu)
-
-- Watch live: [aka.ms/bicepcc](https://aka.ms/bicepcc)
-- Topics: [Azure/bicep#20551](https://github.com/Azure/bicep/issues/20551)
-- Add to calendar: [Outlook (work or school)](https://outlook.office.com/calendar/deeplink/compose?path=/calendar/action/compose&rru=addevent&startdt=2026-12-02T17:00:00Z&enddt=2026-12-02T18:00:00Z&subject=Bicep%20Community%20Call&body=Join%20us%20via%20https%3A%2F%2Faka.ms%2Fbicepcc&location=YouTube%20-%20https%3A%2F%2Faka.ms%2Fbicepcc) | [Outlook.com](https://outlook.live.com/calendar/deeplink/compose?path=/calendar/action/compose&rru=addevent&startdt=2026-12-02T17:00:00Z&enddt=2026-12-02T18:00:00Z&subject=Bicep%20Community%20Call&body=Join%20us%20via%20https%3A%2F%2Faka.ms%2Fbicepcc&location=YouTube%20-%20https%3A%2F%2Faka.ms%2Fbicepcc) | [Google Calendar](https://calendar.google.com/calendar/render?action=TEMPLATE&text=Bicep%20Community%20Call&dates=20261202T170000Z/20261202T180000Z&details=Join%20us%20via%20https%3A%2F%2Faka.ms%2Fbicepcc&location=YouTube%20-%20https%3A%2F%2Faka.ms%2Fbicepcc) | [.ics file](community-calls/bicep-community-call-2026-12.ics)
 
 ### Thursday, January 28, 2027
 
