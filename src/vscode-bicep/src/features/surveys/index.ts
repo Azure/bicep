@@ -3,4 +3,4 @@
 
 export { type GlobalState, setGlobalStateKeysToSyncBetweenMachines } from "./survey-state";
 export { checkShowSurvey, showSurveys, Survey } from "./surveys";
-export type { IPersistedSurveyState, ISurveyInfo, ISurveyState } from "./surveys";
+export type { IPersistedSurveyState, ISharedSurveyState, ISurveyInfo, ISurveyState } from "./surveys";
