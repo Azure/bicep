@@ -254,11 +254,41 @@ param fizzBuzzPopParam 'fizz'|'buzz'|'pop'
     [DataRow("{ x: B? }", "(A)")]
     [DataRow("{ x: { y: B? } }", "A.x")]
     [DataRow("{ x: string, y: B }", "A.x")]
+    [DataRow("{ x: B }", "{ y: A.x? }")]
+    [DataRow("{ x: B }", "{ name: string, y: A.x.name? }")]
     public void Recursive_types_with_a_base_case_are_valid(string container, string alias)
     {
         var result = CompilationHelper.Compile($"type A = {container}\ntype B = {alias}\nparam value B\noutput result B = value");
 
         result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+    }
+
+    [TestMethod]
+    [DataRow("{ x: B }", "{ y: A['x']? }")]
+    [DataRow("{ x: B }", "{ name: string, y: A['x']['name']? }")]
+    [DataRow("B[]", "{ y: A[*]? }")]
+    [DataRow("[B]", "{ y: A[0]? }")]
+    [DataRow("{ *: B }", "{ y: A.*? }")]
+    [DataRow("{ x: B }", "(A.x?)[]")]
+    [DataRow("{ x: B }", "[A.x?]")]
+    [DataRow("{ x: B }", "{ *: A.x }")]
+    public void Deferred_member_access_inside_a_container_is_valid(string container, string alias)
+    {
+        var result = CompilationHelper.Compile($"type A = {container}\ntype B = {alias}");
+
+        result.ExcludingLinterDiagnostics().Should().NotHaveAnyDiagnostics();
+    }
+
+    [TestMethod]
+    [DataRow("{ y: A.x }")]
+    [DataRow("{ y: A['x'] }")]
+    [DataRow("A.x[]")]
+    [DataRow("[A.x]")]
+    public void Required_member_access_inside_a_container_reports_a_cycle(string container)
+    {
+        var result = CompilationHelper.Compile($"type A = {{ x: B }}\ntype B = {container}");
+
+        result.Should().ContainDiagnostic("BCP298", DiagnosticLevel.Error, "This type definition includes itself as required component, which creates a constraint that cannot be fulfilled.");
     }
 
     [TestMethod]

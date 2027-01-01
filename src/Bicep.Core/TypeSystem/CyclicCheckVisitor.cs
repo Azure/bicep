@@ -16,6 +16,7 @@ namespace Bicep.Core.TypeSystem
         private readonly TypeMemberAccessSyntaxResolver memberAccessResolver;
         private readonly HashSet<SyntaxBase> visitingMemberAccesses = new();
         private bool selfReferencePermitted = false;
+        private bool insideDeferredMemberAccess = false;
 
         public static ImmutableDictionary<DeclaredSymbol, ImmutableArray<DeclaredSymbol>> FindCycles(ProgramSyntax programSyntax, IReadOnlyDictionary<SyntaxBase, Symbol> bindings)
         {
@@ -219,12 +220,16 @@ namespace Bicep.Core.TypeSystem
                 return;
             }
 
+            var previousInsideDeferredMemberAccess = insideDeferredMemberAccess;
+            insideDeferredMemberAccess |= selfReferencePermitted;
             try
             {
                 WithSelfReferencePermitted(() =>
                 {
+                    // Keep the base dependency, but don't eagerly follow members inside a type container.
+                    // Preserve this distinction for every access in a chain such as A.x.name.
                     visitBase();
-                    if (memberAccessResolver.TryGetReferencedSyntax(syntax) is { } referenced)
+                    if (!insideDeferredMemberAccess && memberAccessResolver.TryGetReferencedSyntax(syntax) is { } referenced)
                     {
                         Visit(referenced);
                     }
@@ -232,6 +237,7 @@ namespace Bicep.Core.TypeSystem
             }
             finally
             {
+                insideDeferredMemberAccess = previousInsideDeferredMemberAccess;
                 visitingMemberAccesses.Remove(syntax);
             }
         }
