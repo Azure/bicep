@@ -16,6 +16,8 @@ namespace Bicep.RpcClient.Helpers;
 
 internal sealed class BicepInstaller(HttpClient httpClient)
 {
+    // Keep CDN URLs and platform artifact names in sync with src/Bicep.Core/Dependencies/CdnCliReleaseProvider.cs
+    // (Bicep.RpcClient is a standalone netstandard2.0 package so these cannot be shared directly).
     private const string DownloadBaseUrl = "https://downloads.bicep.azure.com";
     private const string LatestReleaseUrl = $"{DownloadBaseUrl}/releases/latest";
     private const string ReleasesUrl = $"{DownloadBaseUrl}/releases";
@@ -138,6 +140,7 @@ internal sealed class BicepInstaller(HttpClient httpClient)
         Architecture targetOSArchitecture,
         string versionTag)
     {
+        // Keep in sync with PlatformArtifacts in src/Bicep.Core/Dependencies/CdnCliReleaseProvider.cs.
         var osPlatformArchitectureMap = new Dictionary<(OSPlatform, Architecture), string>
         {
             { (OSPlatform.Windows, Architecture.X64), "bicep-win-x64.exe" },
