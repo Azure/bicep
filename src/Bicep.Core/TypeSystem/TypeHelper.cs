@@ -134,7 +134,10 @@ namespace Bicep.Core.TypeSystem
                             property.Flags.HasFlag(TypePropertyFlags.Required)
                                 ? mergedType
                                 : CreateTypeUnion(previous.TypeReference, mergedType),
-                            previous.Flags | property.Flags);
+                            previous.Flags | property.Flags)
+                        {
+                            Declarations = [.. previous.Declarations.Union(property.Declarations)],
+                        };
                     }
                     else
                     {
@@ -856,15 +859,27 @@ namespace Bicep.Core.TypeSystem
         private static ObjectType ModifyPropertyFlagsRecursively(
             ObjectType @object,
             Func<TypePropertyFlags, TypePropertyFlags> transformFlags,
-            ConcurrentDictionary<ObjectType, ObjectType> cache) => @object.WithModifiedProperties(property => new(
-                property.Name,
-                new DeferredTypeReference(
+            ConcurrentDictionary<ObjectType, ObjectType> cache) => @object.WithModifiedProperties(property => property with
+            {
+                TypeReference = new DeferredTypeReference(
                     () => ModifyPropertyFlagsRecursively(
                     property.TypeReference.Type,
                     transformFlags,
                     cache)),
-                transformFlags(property.Flags),
-                property.Description));
+                Flags = transformFlags(property.Flags),
+            });
+
+        /// <summary>
+        /// Finds where a property of a user-defined type was declared. If the type is a union, the declarations from every member are returned.
+        /// </summary>
+        public static ImmutableArray<TypePropertyDeclaration> GetPropertyDeclarations(TypeSymbol? type, string? propertyName) => type switch
+        {
+            ObjectType @object when propertyName is not null && @object.Properties.TryGetValue(propertyName, out var property) => property.Declarations,
+            ObjectType @object => @object.AdditionalProperties?.Declarations ?? [],
+            DiscriminatedObjectType discriminated => [.. discriminated.UnionMembersByKey.Values.SelectMany(member => GetPropertyDeclarations(member, propertyName)).Distinct()],
+            UnionType union => [.. union.Members.SelectMany(member => GetPropertyDeclarations(member.Type, propertyName)).Distinct()],
+            _ => [],
+        };
 
         /// <summary>
         /// Validates that the supplied pattern is: 1) a syntactically valid regular expression, and 2) compatible with

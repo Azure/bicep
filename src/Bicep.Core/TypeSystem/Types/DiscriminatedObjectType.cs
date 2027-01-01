@@ -42,7 +42,10 @@ namespace Bicep.Core.TypeSystem.Types
             // NOTE(kylealbert): keys are bicep string literals (ex: "'a'" and not "a")
             UnionMembersByKey = unionMembersByKey.ToImmutableDictionary();
             DiscriminatorKeysUnionType = TypeHelper.CreateTypeUnion(unionKeyTypes);
-            DiscriminatorProperty = new NamedTypeProperty(discriminatorKey, DiscriminatorKeysUnionType, discriminatorPropertyFlags);
+            DiscriminatorProperty = new NamedTypeProperty(discriminatorKey, DiscriminatorKeysUnionType, discriminatorPropertyFlags)
+            {
+                Declarations = [.. unionMembersByKey.Values.SelectMany(member => member.Properties[discriminatorKey].Declarations).Distinct()],
+            };
         }
 
         private DiscriminatedObjectType(DiscriminatedObjectType other, ImmutableDictionary<string, ObjectType> unionMembersByKey)

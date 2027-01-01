@@ -1078,4 +1078,23 @@ param foo = {
             ["config"] = "foo2",
         });
     }
+
+    [TestMethod]
+    [DataRow("var v Settings = true ? { password: az.getSecret('subId', 'rg', 'kv', 'secret') } : { password: '' }")]
+    [DataRow("var v Settings = ({ password: az.getSecret('subId', 'rg', 'kv', 'secret') })")]
+    [DataRow("param settings = { password: az.getSecret('subId', 'rg', 'kv', 'secret') }")]
+    public void Key_vault_references_must_be_directly_assigned(string statement)
+    {
+        var result = CompilationHelper.CompileParams(
+            ("parameters.bicepparam", $$"""
+                using 'main.bicep'
+                type Settings = { password: string }
+                {{statement}}
+                """),
+            ("main.bicep", """
+                param settings { password: string }?
+                """));
+
+        result.Should().ContainDiagnostic("BCP351", DiagnosticLevel.Error, "Function \"getSecret\" is not valid at this location. It can only be used when directly assigning to a parameter.");
+    }
 }

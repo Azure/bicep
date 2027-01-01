@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using Bicep.Core.Extensions;
 using Bicep.Core.TypeSystem.Types;
 
@@ -428,7 +429,10 @@ internal static class TypeCollapser
                     properties.Add(new(
                         declaredPropertyName,
                         TypeCollapser.TryCollapse(propertyTypeUnion) is { } collapsed ? collapsed : propertyTypeUnion,
-                        propertyFlags));
+                        propertyFlags)
+                    {
+                        Declarations = GetDeclarations(declaredPropertyName),
+                    });
                     structuralNameBuilder.AppendProperty(declaredPropertyName, properties[^1].TypeReference.Type.Name);
                 }
 
@@ -444,7 +448,13 @@ internal static class TypeCollapser
                     flags,
                     properties,
                     additionalPropertiesType is null ? null : new(additionalPropertiesType, additionalPropertiesFlags, additionalPropertiesDescription)
+                    {
+                        Declarations = GetDeclarations(propertyName: null),
+                    }
                 );
+
+                ImmutableArray<TypePropertyDeclaration> GetDeclarations(string? propertyName)
+                    => [.. members.SelectMany(member => TypeHelper.GetPropertyDeclarations(member, propertyName)).Distinct()];
             }
 
             private static (TypeSymbol? type, TypePropertyFlags flags, string? description) GetAdditionalPropertiesType(

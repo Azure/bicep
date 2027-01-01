@@ -666,7 +666,10 @@ namespace Bicep.Core.TypeSystem
                     // A property marked with '?' (NullableTypeSyntax) is optional, even if its resolved type collapses
                     // nullability (e.g. 'any?' collapses to 'any', causing IsNullable() to return false).
                     var propertyFlags = prop.Value is NullableTypeSyntax ? TypePropertyFlags.None : TypePropertyFlags.Required;
-                    properties.Add(new(propertyName, propertyType, propertyFlags, DescriptionHelper.TryGetFromDecorator(binder, typeManager, prop)));
+                    properties.Add(new(propertyName, propertyType, propertyFlags, DescriptionHelper.TryGetFromDecorator(binder, typeManager, prop))
+                    {
+                        Declarations = [new(binder.FileSymbol.Context.SourceFile, prop.Key)],
+                    });
                     nameBuilder.AppendProperty(propertyName, GetPropertyTypeName(prop.Value, propertyType));
                 }
                 else
@@ -707,7 +710,12 @@ namespace Bicep.Core.TypeSystem
                 return ErrorType.Create(diagnostics.Concat(properties.Select(p => p.TypeReference).OfType<TypeSymbol>().SelectMany(e => e.GetDiagnostics())));
             }
 
-            return new ObjectType(nameBuilder.ToString(), default, properties, additionalPropertiesType is not null ? new(additionalPropertiesType, additionalPropertiesFlags, additionalPropertiesDescription) : null);
+            var additionalProperties = additionalPropertiesType is null ? null : new TypeProperty(additionalPropertiesType, additionalPropertiesFlags, additionalPropertiesDescription)
+            {
+                Declarations = [.. additionalPropertiesDeclarations.Select(declaration => new TypePropertyDeclaration(binder.FileSymbol.Context.SourceFile, declaration.Asterisk))],
+            };
+
+            return new ObjectType(nameBuilder.ToString(), default, properties, additionalProperties);
         }
 
         private static string GetPropertyTypeName(SyntaxBase typeSyntax, ITypeReference propertyType)
@@ -1867,7 +1875,7 @@ namespace Bicep.Core.TypeSystem
                         throw new InvalidOperationException("Expected ParameterDefaultValueSyntax to have a parent.");
                     }
 
-                    if (GetDeclaredTypeAssignment(parent) is not { } parameterAssignment)
+                    if (GetNonNullableTypeAssignment(parent) is not { } parameterAssignment)
                     {
                         return null;
                     }

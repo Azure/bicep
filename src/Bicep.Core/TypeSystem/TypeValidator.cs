@@ -1218,7 +1218,7 @@ namespace Bicep.Core.TypeSystem
                             ? GetNarrowedPropertyType()
                             : new DeferredTypeReference(GetNarrowedPropertyType);
 
-                        narrowedProperties.Add(new NamedTypeProperty(declaredProperty.Name, narrowedPropertyType, declaredProperty.Flags));
+                        narrowedProperties.Add(new NamedTypeProperty(declaredProperty.Name, narrowedPropertyType, declaredProperty.Flags) { Declarations = declaredProperty.Declarations });
                     }
                     else
                     {

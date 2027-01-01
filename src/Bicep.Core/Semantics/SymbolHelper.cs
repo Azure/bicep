@@ -45,7 +45,7 @@ namespace Bicep.Core.Semantics
                     return null;
                 }
 
-                return new PropertySymbol(property, typeProperty.Description, typeProperty.TypeReference.Type);
+                return new PropertySymbol(property, typeProperty.Description, typeProperty.TypeReference.Type, typeProperty.Declarations);
             }
 
             static PropertySymbol? GetAdditionalPropertiesSymbol(TypeSymbol? baseType)
@@ -58,7 +58,7 @@ namespace Bicep.Core.Semantics
                     return null;
                 }
 
-                return new PropertySymbol("*", objectType.AdditionalProperties.Description, objectType.AdditionalProperties.TypeReference.Type);
+                return new PropertySymbol("*", objectType.AdditionalProperties.Description, objectType.AdditionalProperties.TypeReference.Type, objectType.AdditionalProperties.Declarations);
             }
 
             switch (syntax)

@@ -76,8 +76,7 @@ namespace Bicep.LanguageServer.Features.Language.Definition
 
                 { Symbol: DeclaredSymbol declaration } => HandleDeclaredDefinitionLocation(request, result, declaration),
 
-                // Object property: currently only used for module param goto
-                { Origin: ObjectPropertySyntax } => HandleObjectPropertyLocation(request, context),
+                { Origin: ObjectPropertySyntax property } => HandleObjectPropertyLocation(request, context, property),
 
                 // Used for module (name), variable, wildcard import, or resource property access
                 { Symbol: PropertySymbol } => HandlePropertyLocation(request, result, context),
@@ -95,6 +94,15 @@ namespace Bicep.LanguageServer.Features.Language.Definition
         {
             int offset = PositionHelper.GetOffset(context.LineStarts, request.Position);
             var matchingNodes = SyntaxMatcher.FindNodesMatchingOffset(context.Compilation.SourceFileGrouping.EntryPoint.ProgramSyntax, offset);
+            // Properties of nullable types and unions, and properties accessed with a string index, aren't bound to a symbol.
+            switch (matchingNodes)
+            {
+                case [.., ObjectPropertySyntax property, var key, Token] when property.Key == key:
+                    return HandleObjectPropertyLocation(request, context, property);
+                case [.., AccessExpressionSyntax access, var name, Token] when access.IndexExpression == name:
+                    return GetPropertyDeclarationLocations(context, access, name);
+            }
+
             { // Definition handler for a non symbol bound to implement module path goto.
                 // try to resolve module path syntax from given offset using tail matching.
                 if (SyntaxMatcher.IsTailMatch<ModuleDeclarationSyntax, StringSyntax, Token>(
@@ -233,7 +241,7 @@ namespace Bicep.LanguageServer.Features.Language.Definition
             }));
         }
 
-        private LocationOrLocationLinks HandleObjectPropertyLocation(DefinitionParams request, CompilationContext context)
+        private LocationOrLocationLinks HandleObjectPropertyLocation(DefinitionParams request, CompilationContext context, ObjectPropertySyntax property)
         {
             int offset = PositionHelper.GetOffset(context.LineStarts, request.Position);
             var matchingNodes = SyntaxMatcher.FindNodesMatchingOffset(context.Compilation.SourceFileGrouping.EntryPoint.ProgramSyntax, offset);
@@ -257,7 +265,7 @@ namespace Bicep.LanguageServer.Features.Language.Definition
                 }
             }
 
-            return new();
+            return GetPropertyDeclarationLocations(context, property, property.Key);
         }
 
         private LocationOrLocationLinks HandlePropertyLocation(DefinitionParams request, SymbolResolutionResult result, CompilationContext context)
@@ -335,7 +343,35 @@ namespace Bicep.LanguageServer.Features.Language.Definition
                 }
             }
 
-            return new();
+            return result.Origin switch
+            {
+                PropertyAccessSyntax access => GetPropertyDeclarationLocations(context, access, access.PropertyName),
+                TypePropertyAccessSyntax access => GetPropertyDeclarationLocations(context, access, access.PropertyName),
+                _ => new(),
+            };
+        }
+
+        /// <summary>
+        /// Gets the locations at which a property was declared in user-defined types. There may be several if the property belongs to a union.
+        /// </summary>
+        private static LocationOrLocationLinks GetPropertyDeclarationLocations(CompilationContext context, SyntaxBase property, SyntaxBase name)
+        {
+            var model = context.Compilation.GetEntrypointSemanticModel();
+            var declarations = property switch
+            {
+                _ when model.GetSymbolInfo(property) is PropertySymbol symbol => symbol.Declarations,
+                ObjectPropertySyntax objectProperty when model.Binder.GetParent(objectProperty) is { } parent =>
+                    TypeHelper.GetPropertyDeclarations(model.GetDeclaredType(parent), objectProperty.TryGetKeyText()),
+                PropertyAccessSyntax access => TypeHelper.GetPropertyDeclarations(model.GetTypeInfo(access.BaseExpression), access.PropertyName.IdentifierName),
+                ArrayAccessSyntax { IndexExpression: StringSyntax index } access => TypeHelper.GetPropertyDeclarations(model.GetTypeInfo(access.BaseExpression), index.TryGetLiteralValue()),
+                _ => [],
+            };
+
+            return new(declarations.SelectMany(declaration => GetFileDefinitionLocation(
+                declaration.SourceFile.FileHandle.Uri.ToDocumentUri(),
+                name,
+                context,
+                declaration.Name.ToRange(declaration.SourceFile.LineStarts))));
         }
 
         private LocationOrLocationLinks HandleParameterAssignment(DefinitionParams request, SymbolResolutionResult result, CompilationContext context, ParameterAssignmentSymbol param)
