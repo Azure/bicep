@@ -7,6 +7,7 @@ using Bicep.Core.UnitTests.Utils;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Newtonsoft.Json.Linq;
 
 namespace Bicep.Cli.IntegrationTests
 {
@@ -389,6 +390,51 @@ param required string";
     }
   }
 }".ReplaceLineEndings());
+            }
+        }
+
+        [TestMethod]
+        public async Task GenerateParams_IncludeAll_PreservesExistingJsonParameterValues()
+        {
+            var tempDirectory = FileHelper.GetUniqueTestOutputPath(TestContext);
+            Directory.CreateDirectory(tempDirectory);
+
+            var bicepFilePath = Path.Combine(tempDirectory, "built.bicep");
+            File.WriteAllText(bicepFilePath, """
+                param locations array = ['eastus']
+                param tags object = { environment: 'example', owner: 'example' }
+                param newParam int = 42
+                param p string = 'd'
+                param apiKey string = 'example'
+                param nullValue string = 'example'
+                """);
+
+            var existingParamsFilePath = Path.Combine(tempDirectory, "built.parameters.json");
+            File.WriteAllText(existingParamsFilePath, """
+                {
+                  "parameters": {
+                    "locations": { "value": ["westus2", "westus2"] },
+                    "tags": { "value": { "environment": "production" } },
+                    "p": { "metadata": { "note": "n" } },
+                    "apiKey": { "reference": { "keyVault": { "id": "vaultId" }, "secretName": "apiKey" } },
+                    "nullValue": { "value": null }
+                  }
+                }
+                """);
+
+            var (_, error, result) = await Bicep("generate-params", bicepFilePath, "--include-params", "all");
+
+            result.Should().Be(0, error);
+            var parameters = JToken.Parse(File.ReadAllText(existingParamsFilePath));
+            using (new AssertionScope())
+            {
+                parameters.Should().HaveValueAtPath("parameters.locations.value", JArray.Parse("""["westus2", "westus2"]"""));
+                parameters.Should().HaveValueAtPath("parameters.tags.value", JObject.Parse("""{"environment": "production"}"""));
+                parameters.Should().HaveValueAtPath("parameters.newParam.value", 42);
+                parameters.Should().HaveValueAtPath("parameters.p.value", "d");
+                parameters.Should().HaveValueAtPath("parameters.p.metadata.note", "n");
+                parameters.Should().HaveJsonAtPath("parameters.apiKey", """{"reference": {"keyVault": {"id": "vaultId"}, "secretName": "apiKey"}}""");
+                parameters.Should().HaveJsonAtPath("parameters.nullValue", """{"value": null}""");
             }
         }
 

@@ -48,19 +48,20 @@ namespace Bicep.Core.Emit
             if (existingParamsContent != null)
             {
                 var existingParameters = existingParamsContent?.SelectToken("parameters")?.ToObject<JObject>();
-                if (existingParameters is not null)
+                if (existingParameters is not null && templateJToken["parameters"] is JObject generatedParameters)
                 {
                     var mergeSettings = new JsonMergeSettings { MergeArrayHandling = MergeArrayHandling.Union };
                     foreach (var existingParameter in existingParameters)
                     {
-                        var existingParameterName = existingParameter.Key;
-                        var existingParameterValue = existingParameter.Value;
-
-                        if (existingParameterValue is not null)
+                        if (existingParameter.Value is JObject savedParameter && generatedParameters[existingParameter.Key] is JObject generatedParameter)
                         {
-                            if (templateJToken.SelectToken($"parameters.{existingParameterName}") is JObject existingParameterObject)
+                            if (savedParameter.ContainsKey("value") || savedParameter.ContainsKey("reference"))
                             {
-                                existingParameterObject.Merge(existingParameterValue, mergeSettings);
+                                generatedParameters[existingParameter.Key] = savedParameter;
+                            }
+                            else
+                            {
+                                generatedParameter.Merge(savedParameter, mergeSettings);
                             }
                         }
                     }
