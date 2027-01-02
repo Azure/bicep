@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Bicep.Core.Diagnostics;
+using Bicep.Core.Emit;
 using Bicep.Core.Parsing;
 using Bicep.Core.Syntax;
 using Bicep.Core.Text;
@@ -274,6 +275,48 @@ public class RoundtripTests
               }
             }
             """, symbolic, "The module path is inferred.", additionalFiles: [("child.bicep", "param id string")]);
+    }
+
+    [TestMethod]
+    public async Task Classic_module_outputs_recover_the_reference_and_implicit_dependency()
+    {
+        var template = CompileOriginal("""
+            module producer 'producer.bicep' = {
+              name: 'producer'
+            }
+            module consumer 'consumer.bicep' = {
+              name: 'consumer'
+              params: {
+                id: producer.outputs.info.id
+              }
+            }
+            output result string = consumer.outputs.result
+            """, "{}", ("producer.bicep", "output info object = { id: 'abc' }"),
+            ("consumer.bicep", "param id string\noutput result string = id"));
+
+        var files = await Decompile(template);
+        files["main.bicep"].Should().Contain("id: producer.outputs.info.id")
+            .And.Contain("output result string = consumer.outputs.result")
+            .And.NotContain("dependsOn:");
+        VerifyRecompilation(template, files, "{}");
+    }
+
+    [TestMethod]
+    public async Task Classic_module_references_keep_unmatched_versions_and_independent_calls()
+    {
+        await VerifyRoundtrip($$"""
+            module producer 'producer.bicep' = {
+              name: 'producer'
+            }
+            module consumer 'consumer.bicep' = {
+              name: 'consumer'
+              params: {
+                id: reference(resourceId('Microsoft.Resources/deployments', 'producer'), '{{EmitConstants.NestedDeploymentResourceApiVersion}}').outputs.id.value
+              }
+            }
+            output result string = reference(resourceId('Microsoft.Resources/deployments', 'producer'), '2022-09-01').outputs.id.value
+            """, false, "Module paths are inferred.",
+            additionalFiles: [("producer.bicep", "output id string = 'abc'"), ("consumer.bicep", "param id string")]);
     }
 
     [TestMethod]

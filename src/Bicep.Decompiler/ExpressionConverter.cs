@@ -580,9 +580,9 @@ internal sealed class ExpressionConverter(TemplateConversionContext context, boo
 
     private SyntaxBase ParseFunctionExpression(FunctionExpression expression)
     {
-        if (TryParseSymbolicAccessChain(expression) is { } symbolicChainSyntax)
+        if (TryParseResourceAccessChain(expression) is { } chainSyntax)
         {
-            return symbolicChainSyntax;
+            return chainSyntax;
         }
 
         SyntaxBase? baseSyntax = null;
@@ -654,9 +654,8 @@ internal sealed class ExpressionConverter(TemplateConversionContext context, boo
                 }
                 break;
             case "resourceid":
-                // Outside outputs, even an indirect .id access through a variable can introduce a dependency.
                 if (context.TryLookupResource(expression) is { } idResourceName && !context.ModuleIdentifiers.Contains(idResourceName) &&
-                    (isOutput || dependsOn?.Items.Any(item => item.Value is VariableAccessSyntax access && access.Name.IdentifierName == idResourceName) == true))
+                    CanReferenceWithoutAddingDependency(idResourceName))
                 {
                     baseSyntax = new PropertyAccessSyntax(
                         SyntaxFactory.CreateVariableAccess(idResourceName),
@@ -813,7 +812,36 @@ internal sealed class ExpressionConverter(TemplateConversionContext context, boo
         reference.Parameters.Length >= 2 && !(reference.Parameters.Length == 2 &&
             StringComparer.OrdinalIgnoreCase.Equals(ExpressionHelpers.TryGetStringValue(reference.Parameters[1]), "full"));
 
-    private SyntaxBase? TryParseSymbolicAccessChain(FunctionExpression expression)
+    private bool CanReferenceWithoutAddingDependency(string identifier) =>
+        isOutput || dependsOn?.Items.Any(item => item.Value is VariableAccessSyntax access && access.Name.IdentifierName == identifier) == true;
+
+    private (string bicepName, LanguageExpression? indexExpression)? TryLookupAccessTarget(FunctionExpression root)
+    {
+        if (root.Parameters.Length == 0)
+        {
+            return null;
+        }
+
+        if (context.TryLookupSymbolicResource(root.Parameters[0]) is { } symbolic)
+        {
+            return context.ModuleIdentifiers.Contains(symbolic.bicepName) && root.IsNamed("reference") && HasExplicitApiVersion(root)
+                ? null : symbolic;
+        }
+
+        // Classic module outputs use reference(deploymentId, apiVersion).outputs.<name>.value.
+        if (root.IsNamed("reference") && root.Parameters is [FunctionExpression id, var version] &&
+            (id.IsNamed("resourceId") || id.IsNamed("extensionResourceId")) &&
+            context.TryLookupResource(id) is { } module && context.ModuleIdentifiers.Contains(module) &&
+            context.ResourceApiVersions.TryGetValue(module, out var declaredVersion) &&
+            ExpressionHelpers.TryGetStringValue(version) == declaredVersion && CanReferenceWithoutAddingDependency(module))
+        {
+            return (module, null);
+        }
+
+        return null;
+    }
+
+    private SyntaxBase? TryParseResourceAccessChain(FunctionExpression expression)
     {
         if (!expression.IsNamed("tryGet") &&
             !expression.IsNamed("listOutputsWithSecureValues") &&
@@ -836,9 +864,7 @@ internal sealed class ExpressionConverter(TemplateConversionContext context, boo
             root = ifExpr.Parameters[1];
         }
 
-        if (root is not FunctionExpression rootFunc ||
-            rootFunc.Parameters.Length < 1 ||
-            context.TryLookupSymbolicResource(rootFunc.Parameters[0]) is not { } symbolicRef)
+        if (root is not FunctionExpression rootFunc || TryLookupAccessTarget(rootFunc) is not { } symbolicRef)
         {
             return null;
         }
@@ -856,7 +882,7 @@ internal sealed class ExpressionConverter(TemplateConversionContext context, boo
         var nextSegment = 0;
         var isModule = context.ModuleIdentifiers.Contains(symbolicRef.bicepName);
 
-        if (isModule && rootFunc.IsNamed("reference") && !HasExplicitApiVersion(rootFunc))
+        if (isModule && rootFunc.IsNamed("reference"))
         {
             if (segments.Count >= 3 &&
                 string.Equals(ExpressionHelpers.TryGetStringValue(segments[0].Key), "outputs", StringComparison.OrdinalIgnoreCase) &&

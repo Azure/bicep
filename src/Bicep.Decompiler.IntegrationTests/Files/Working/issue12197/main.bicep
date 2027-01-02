@@ -62,13 +62,13 @@ module appServiceModule './nested_appServiceModule.bicep' = {
   name: 'appServiceModule'
   params: {
     location: location
-    appServicePlanID: reference(resourceId('Microsoft.Resources/deployments', 'appServicePlanModule'), '2022-09-01').outputs.appServicePlanID.value
+    appServicePlanID: appServicePlanModule.outputs.appServicePlanID
     appServiceName: nameSuffix
-    principalId: reference(resourceId('Microsoft.Resources/deployments', 'userAssignedIdentityModule'), '2022-09-01').outputs.userIdentityResourceId.value
+    principalId: userAssignedIdentityModule.outputs.userIdentityResourceId
     appSettingsArray: [
       {
         name: 'APPINSIGHTS_INSTRUMENTATIONKEY'
-        value: reference(resourceId('Microsoft.Resources/deployments', 'appInsightsModule'), '2022-09-01').outputs.appInsightsInstrumentationKey.value
+        value: appInsightsModule.outputs.appInsightsInstrumentationKey
       }
       {
         name: 'CosmosDb:Account'
@@ -96,11 +96,6 @@ module appServiceModule './nested_appServiceModule.bicep' = {
       }
     ]
   }
-  dependsOn: [
-    appInsightsModule
-    appServicePlanModule
-    userAssignedIdentityModule
-  ]
 }
 
 module appInsightsModule './nested_appInsightsModule.bicep' = {
@@ -123,10 +118,7 @@ module cosmosRBACModule './nested_cosmosRBACModule.bicep' = {
   params: {
     databaseAccountName: cosmosDBName
     databaseAccountResourceGroup: cosmosDBResourceGroup
-    principalId: reference(resourceId('Microsoft.Resources/deployments', 'appServiceModule'), '2022-09-01').outputs.appServiceManagedIdentity.value
+    principalId: appServiceModule.outputs.appServiceManagedIdentity
   }
-  dependsOn: [
-    appServiceModule
-  ]
 }
 
