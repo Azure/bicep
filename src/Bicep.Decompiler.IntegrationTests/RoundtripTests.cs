@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Bicep.Core.Diagnostics;
+using Bicep.Core.Emit;
 using Bicep.Core.Parsing;
 using Bicep.Core.Syntax;
 using Bicep.Core.Text;
@@ -226,6 +227,109 @@ public class RoundtripTests
             """, "{}"));
         files["main.bicep"].Should().Contain("for i in sys.range(0, length(names))");
         Recompile(files, "{}").Should().GenerateATemplate();
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Explicit_ids_do_not_introduce_self_or_cross_resource_dependencies(bool symbolic)
+    {
+        await VerifyRoundtrip("""
+            var firstId = resourceId('Microsoft.Storage/storageAccounts', 'first')
+            resource first 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+              name: 'first'
+              location: 'eastus'
+              kind: 'StorageV2'
+              sku: { name: 'Standard_LRS' }
+              tags: {
+                self: resourceId('Microsoft.Storage/storageAccounts', 'first')
+                other: resourceId('Microsoft.Storage/storageAccounts', 'second')
+              }
+            }
+            resource second 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+              name: 'second'
+              location: 'eastus'
+              kind: 'StorageV2'
+              sku: { name: 'Standard_LRS' }
+              tags: { other: firstId }
+            }
+            """, symbolic);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Explicit_id_passed_to_module_does_not_add_a_dependency(bool symbolic)
+    {
+        await VerifyRoundtrip("""
+            resource first 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+              name: 'first'
+              location: 'eastus'
+              kind: 'StorageV2'
+              sku: { name: 'Standard_LRS' }
+            }
+            module child 'child.bicep' = {
+              name: 'child'
+              params: {
+                id: resourceId('Microsoft.Storage/storageAccounts', 'first')
+              }
+            }
+            """, symbolic, "The module path is inferred.", additionalFiles: [("child.bicep", "param id string")]);
+    }
+
+    [TestMethod]
+    public async Task Classic_module_outputs_recover_the_reference_and_implicit_dependency()
+    {
+        var template = CompileOriginal("""
+            module producer 'producer.bicep' = {
+              name: 'producer'
+            }
+            module consumer 'consumer.bicep' = {
+              name: 'consumer'
+              params: {
+                id: producer.outputs.info.id
+              }
+            }
+            output result string = consumer.outputs.result
+            """, "{}", ("producer.bicep", "output info object = { id: 'abc' }"),
+            ("consumer.bicep", "param id string\noutput result string = id"));
+
+        var files = await Decompile(template);
+        files["main.bicep"].Should().Contain("id: producer.outputs.info.id")
+            .And.Contain("output result string = consumer.outputs.result")
+            .And.NotContain("dependsOn:");
+        VerifyRecompilation(template, files, "{}");
+    }
+
+    [TestMethod]
+    public async Task Classic_module_references_keep_unmatched_versions_and_independent_calls()
+    {
+        await VerifyRoundtrip($$"""
+            module producer 'producer.bicep' = {
+              name: 'producer'
+            }
+            module consumer 'consumer.bicep' = {
+              name: 'consumer'
+              params: {
+                id: reference(resourceId('Microsoft.Resources/deployments', 'producer'), '{{EmitConstants.NestedDeploymentResourceApiVersion}}').outputs.id.value
+              }
+            }
+            output result string = reference(resourceId('Microsoft.Resources/deployments', 'producer'), '2022-09-01').outputs.id.value
+            """, false, "Module paths are inferred.",
+            additionalFiles: [("producer.bicep", "output id string = 'abc'"), ("consumer.bicep", "param id string")]);
+    }
+
+    [TestMethod]
+    public async Task Symbolic_references_preserve_explicit_api_versions()
+    {
+        await VerifyRoundtrip("""
+            resource st 'Microsoft.Storage/storageAccounts@2023-05-01' existing = {
+              name: 'store'
+            }
+            output props object = reference('st', '2021-04-01')
+            output full object = reference('st', '2021-04-01', 'Full')
+            output location string = reference('st', '2021-04-01', 'full').location
+            """);
     }
 
     [TestMethod]

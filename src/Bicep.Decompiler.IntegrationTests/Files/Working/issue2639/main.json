@@ -24,6 +24,12 @@
     },
     "resources": [
         {
+            "apiVersion": "2015-10-31",
+            "type": "Microsoft.Automation/automationAccounts",
+            "name": "[parameters('automationAccountName')]",
+            "location": "[parameters('location')]"
+        },
+        {
             "condition": "[equals(parameters('deployAutomationModules'),'true')]",
             "apiVersion": "2015-10-31",
             "type": "Microsoft.Automation/automationAccounts/modules",

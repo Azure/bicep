@@ -13,11 +13,28 @@ using Newtonsoft.Json.Linq;
 
 namespace Bicep.Decompiler;
 
-internal readonly record struct ResourceEntry(string? SymbolicName, JObject Resource)
+internal sealed record ResourceEntry
 {
-    public bool InheritedCopy { get; init; }
+    public ResourceEntry(string? symbolicName, JObject resource, bool isExtensible, bool inheritedCopy = false)
+    {
+        SymbolicName = symbolicName;
+        Resource = resource;
+        IsExtensible = isExtensible;
+        (Type, Name, ApiVersion) = symbolicName is null
+            ? TemplateHelpers.ParseResource(resource)
+            : TemplateHelpers.ParseSymbolicResource(resource, isExtensible);
+        NameExpression = Name is null ? null : ExpressionHelpers.ParseExpression(Name);
+        CopyName = inheritedCopy ? null : TemplateHelpers.GetNestedProperty(resource, LanguageConstants.CopyLoopIdentifier, "name")?.ToString();
+    }
 
-    public string? CopyName => InheritedCopy ? null : TemplateHelpers.GetNestedProperty(Resource, LanguageConstants.CopyLoopIdentifier, "name")?.ToString();
+    public string? SymbolicName { get; init; }
+    public JObject Resource { get; }
+    public bool IsExtensible { get; }
+    public string Type { get; }
+    public string? Name { get; }
+    public string? ApiVersion { get; }
+    public LanguageExpression? NameExpression { get; }
+    public string? CopyName { get; }
 }
 
 internal sealed class TemplateConversionContext
@@ -60,7 +77,9 @@ internal sealed class TemplateConversionContext
     public HashSet<IOUri> ReservedFileUris { get; }
     public DecompileOptions Options { get; }
     public INamingResolver NameResolver { get; private set; }
+    public ResourceReferenceResolver References { get; } = new();
     public HashSet<string> ModuleIdentifiers { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, ResourceEntry> Resources { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, LanguageExpression> ResourceConditions { get; } = new(StringComparer.OrdinalIgnoreCase);
     public HashSet<string> ExtensibleResourceIdentifiers { get; } = new(StringComparer.OrdinalIgnoreCase);
     public HashSet<string> AzExtensionAliases { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -92,21 +111,6 @@ internal sealed class TemplateConversionContext
             TryLookupSymbol(NameType.Function, name) is { WildcardAlias: null } ||
             TryLookupSymbol(NameType.Extension, name) is { WildcardAlias: null } ||
             NameResolver.TryLookupSymbolicName(name) is not null;
-
-    public string LookupResourceIdentifier(string? symbolicName, string typeString, string? nameString)
-    {
-        var identifier = symbolicName is not null
-            ? NameResolver.TryLookupSymbolicName(symbolicName)
-            : nameString is not null
-                ? NameResolver.TryLookupResourceName(typeString, ExpressionHelpers.ParseExpression(nameString))
-                : null;
-
-        return identifier ?? throw new ArgumentException(symbolicName is not null
-            ? $"Unable to find resource {symbolicName}"
-            : nameString is not null
-                ? $"Unable to find resource {typeString} {nameString}"
-                : $"Unable to find resource {typeString}");
-    }
 
     public (string bicepName, LanguageExpression? indexExpression)? TryLookupSymbolicResource(LanguageExpression expression)
     {
@@ -153,22 +157,14 @@ internal sealed class TemplateConversionContext
         return null;
     }
 
-    public string? TryLookupResource(LanguageExpression expression)
+    public string? TryLookupResource(LanguageExpression expression, bool isReference = false)
     {
         if (!allowResourceReferences)
         {
             return null;
         }
 
-        var normalizedForm = ExpressionHelpers.TryGetResourceNormalizedForm(expression);
-        if (normalizedForm is null)
-        {
-            // try to look it up without the type string, using the expression as-is as the name
-            // it's fairly common to refer to another resource by name only
-            return NameResolver.TryLookupResourceName(null, expression);
-        }
-
-        return NameResolver.TryLookupResourceName(normalizedForm.Value.typeString, normalizedForm.Value.nameExpression);
+        return References.TryResolveSingleton(expression, isReference && !UsesSymbolicNames);
     }
 
     public T PerformScopedAction<T>(Func<T> action, IEnumerable<string> scopeVariables, IEnumerable<string> scopeParameters)

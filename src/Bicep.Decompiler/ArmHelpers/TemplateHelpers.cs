@@ -114,7 +114,7 @@ namespace Bicep.Decompiler.ArmHelpers
         public static IEnumerable<JObject> FlattenAndNormalizeResource(JToken resourceJtoken)
             => FlattenResources(resourceJtoken).Select(entry => entry.Resource);
 
-        internal static IEnumerable<ResourceEntry> FlattenResources(JToken resourceJtoken, bool inheritedCopy = false)
+        internal static IEnumerable<(JObject Resource, bool InheritedCopy)> FlattenResources(JToken resourceJtoken, bool inheritedCopy = false)
         {
             var resource = resourceJtoken as JObject ?? throw new ConversionFailedException($"Unable to read resource", resourceJtoken);
 
@@ -130,7 +130,7 @@ namespace Bicep.Decompiler.ArmHelpers
                 childResources.Remove();
             }
 
-            yield return new ResourceEntry(null, resource) { InheritedCopy = inheritedCopy };
+            yield return (resource, inheritedCopy);
 
             var childResourcesArray = childResources?.Value as JArray;
             if (childResourcesArray is null)

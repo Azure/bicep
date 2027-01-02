@@ -1038,7 +1038,7 @@ name: 'Premium_LRS'
             await TestDecompileForPaste(
                     json: json,
                     expectedPasteType: PasteType.ResourceList,
-                    expectedErrorMessage: "[21:1]: Unable to pick unique name for resource Microsoft.Storage/storageAccounts name1",
+                    expectedErrorMessage: "[11:1]: Ambiguous resource reference: multiple declarations of 'Microsoft.Storage/storageAccounts' named 'name1' have the same scope and condition.",
                     expectedBicep: null);
         }
 

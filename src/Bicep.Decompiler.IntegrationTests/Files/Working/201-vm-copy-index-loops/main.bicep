@@ -194,8 +194,7 @@ resource myvm 'Microsoft.Compute/virtualMachines@2020-06-01' = [
       }
     }
     dependsOn: [
-      resourceId('Microsoft.Network/networkInterfaces', 'nic${i}')
-//@[06:66) [BCP034 (Error)] The enclosing array expected an item of type "module[] | (resource | module) | resource[]", but the provided item was of type "string". (bicep https://aka.ms/bicep/core-diagnostics#BCP034) |resourceId('Microsoft.Network/networkInterfaces', 'nic${i}')|
+      nic[i]
       availabilitySet
     ]
   }

@@ -62,16 +62,13 @@ module appServiceModule './nested_appServiceModule.bicep' = {
   name: 'appServiceModule'
   params: {
     location: location
-    appServicePlanID: reference(appServicePlanModule.id, '2022-09-01').outputs.appServicePlanID.value
-//@[53:55) [BCP053 (Error)] The type "module" does not contain property "id". Available properties include "name", "outputs". (bicep https://aka.ms/bicep/core-diagnostics#BCP053) |id|
+    appServicePlanID: appServicePlanModule.outputs.appServicePlanID
     appServiceName: nameSuffix
-    principalId: reference(userAssignedIdentityModule.id, '2022-09-01').outputs.userIdentityResourceId.value
-//@[54:56) [BCP053 (Error)] The type "module" does not contain property "id". Available properties include "name", "outputs". (bicep https://aka.ms/bicep/core-diagnostics#BCP053) |id|
+    principalId: userAssignedIdentityModule.outputs.userIdentityResourceId
     appSettingsArray: [
       {
         name: 'APPINSIGHTS_INSTRUMENTATIONKEY'
-        value: reference(appInsightsModule.id, '2022-09-01').outputs.appInsightsInstrumentationKey.value
-//@[43:45) [BCP053 (Error)] The type "module" does not contain property "id". Available properties include "name", "outputs". (bicep https://aka.ms/bicep/core-diagnostics#BCP053) |id|
+        value: appInsightsModule.outputs.appInsightsInstrumentationKey
       }
       {
         name: 'CosmosDb:Account'
@@ -121,8 +118,7 @@ module cosmosRBACModule './nested_cosmosRBACModule.bicep' = {
   params: {
     databaseAccountName: cosmosDBName
     databaseAccountResourceGroup: cosmosDBResourceGroup
-    principalId: reference(appServiceModule.id, '2022-09-01').outputs.appServiceManagedIdentity.value
-//@[44:46) [BCP053 (Error)] The type "module" does not contain property "id". Available properties include "name", "outputs". (bicep https://aka.ms/bicep/core-diagnostics#BCP053) |id|
+    principalId: appServiceModule.outputs.appServiceManagedIdentity
   }
 }
 

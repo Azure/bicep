@@ -12,6 +12,26 @@ namespace Bicep.Decompiler.IntegrationTests;
 [TestClass]
 public class RoundtripRegressionTests
 {
+    [TestMethod]
+    public async Task Classic_declarations_distinguish_case_sensitive_name_operands()
+    {
+        await VerifyRoundtrip("""
+            param prefix string
+            resource first 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+              name: uniqueString(prefix, 'Foo')
+              location: 'eastus'
+              kind: 'StorageV2'
+              sku: { name: 'Standard_LRS' }
+            }
+            resource second 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+              name: uniqueString(prefix, 'foo')
+              location: 'eastus'
+              kind: 'StorageV2'
+              sku: { name: 'Standard_LRS' }
+            }
+            """, false, "Classic resource identifiers are inferred.");
+    }
+
     private static string Config(bool symbolic) => symbolic ? """{"experimentalFeaturesEnabled":{"symbolicNameCodegen":true}}""" : "{}";
 
     private static async Task VerifyRejection(string message, string source, bool symbolic = true, params (string path, string contents)[] additionalFiles)
@@ -19,16 +39,6 @@ public class RoundtripRegressionTests
         var template = CompileOriginal(source, Config(symbolic), additionalFiles);
         var error = await Assert.ThrowsExactlyAsync<ConversionFailedException>(() => Decompile(template));
         error.Message.Should().Contain(message);
-    }
-
-    private static async Task VerifyErrors(string[] codes, string source, bool symbolic = true, params (string path, string contents)[] additionalFiles)
-    {
-        var config = Config(symbolic);
-        var template = CompileOriginal(source, config, additionalFiles);
-        var files = await Decompile(template);
-        var result = Recompile(files, config);
-        result.Template.Should().BeNull();
-        result.Diagnostics.Where(d => d.Level == DiagnosticLevel.Error).Select(d => d.Code).Distinct().Should().BeEquivalentTo(codes);
     }
 
     [TestMethod]
@@ -88,7 +98,7 @@ public class RoundtripRegressionTests
     [TestMethod]
     public async Task Indexed_scopes_do_not_duplicate_implicit_dependencies()
     {
-        await VerifyErrors(["BCP036"], """
+        await VerifyRoundtrip("""
             param names array
             param index int
             resource stores 'Microsoft.Storage/storageAccounts@2022-09-01' = [for item in names: {
@@ -112,7 +122,7 @@ public class RoundtripRegressionTests
     [TestMethod]
     public async Task Cascading_extension_scopes_use_the_parent_resource()
     {
-        await VerifyErrors(["BCP036"], """
+        await VerifyRoundtrip("""
             resource store 'Microsoft.Storage/storageAccounts@2022-09-01' = {
               name: 'store'
               location: 'westus'
@@ -141,7 +151,7 @@ public class RoundtripRegressionTests
     [TestMethod]
     public async Task Classic_same_name_modules_resolve_dependencies_by_resource_group()
     {
-        await VerifyErrors(["BCP028", "BCP034", "BCP053"], """
+        await VerifyRoundtrip("""
             module first 'child.bicep' = {
               name: 'shared'
               scope: resourceGroup('one')
@@ -154,13 +164,13 @@ public class RoundtripRegressionTests
               ]
             }
             output deploymentId string = resourceId('Microsoft.Resources/deployments', 'shared')
-            """, false, additionalFiles: [("child.bicep", "")]);
+            """, false, "Classic deployments omit source identifiers and paths.", additionalFiles: [("child.bicep", "")]);
     }
 
     [TestMethod]
     public async Task Classic_indexed_dependencies_preserve_the_index_expression()
     {
-        await VerifyErrors(["BCP034"], """
+        await VerifyRoundtrip("""
             param names array
             param index int
             resource names_resource 'Microsoft.Network/virtualNetworks@2020-06-01' = [for item in names: {
@@ -174,13 +184,13 @@ public class RoundtripRegressionTests
                 names_resource[index + 1]
               ]
             }
-            """, false);
+            """, false, "Classic declarations are named from their name expressions.");
     }
 
     [TestMethod]
     public async Task Metadata_preserves_separators_after_description_extraction()
     {
-        await VerifyErrors(["BCP236"], """
+        await VerifyRoundtrip("""
             @description('about')
             @metadata({
               first: 1

@@ -55,7 +55,7 @@
                 "foobarResIdLocation": "[reference(resourceId('Foo.Rp/bar', concat(variables('fooName'), 'bar')), '2019-06-01', 'Full').location]",
             },
             "dependsOn": [
-                "[concat('Foo.Rp/bar', variables('fooName'), 'bar')]"
+                "[concat('Foo.Rp/bar/', variables('fooName'), 'bar')]"
             ]
         }
     ],

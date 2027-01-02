@@ -15,7 +15,7 @@ namespace Bicep.Decompiler
     {
         private readonly Dictionary<string, Dictionary<NameType, string>> assignedNames = new(StringComparer.OrdinalIgnoreCase);
 
-        private readonly Dictionary<string, string> assignedResourceNames = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> assignedResourceNames = new(StringComparer.Ordinal);
 
         private readonly Dictionary<string, string> assignedSymbolicNames = new(StringComparer.OrdinalIgnoreCase);
 
@@ -150,9 +150,10 @@ namespace Bicep.Decompiler
                 var matchingResources = assignedResourceNames
                     .Where(kvp => IsNameOrLastSegment(kvp.Key[(kvp.Key.IndexOf('_') + 1)..]))
                     .Select(x => x.Value)
-                    .SingleOrDefault();
+                    .Take(2)
+                    .ToArray();
 
-                return matchingResources;
+                return matchingResources.Length == 1 ? matchingResources[0] : null;
 
                 bool IsNameOrLastSegment(string assignedName) =>
                     assignedName.Equals($"[{nameString}]", StringComparison.OrdinalIgnoreCase) ||
@@ -281,7 +282,7 @@ namespace Bicep.Decompiler
         internal static string GetResourceNameKey(string typeString, LanguageExpression nameExpression)
         {
             // don't escape the key: names which only differ in punctuation, such as 'a-b' and 'a_b', are different resources
-            return $"{typeString}_{ExpressionsEngine.SerializeExpression(nameExpression)}";
+            return $"{typeString.ToUpperInvariant()}_{ExpressionsEngine.SerializeExpression(nameExpression)}";
         }
 
         private static string GetNameRecursive(LanguageExpression expression)

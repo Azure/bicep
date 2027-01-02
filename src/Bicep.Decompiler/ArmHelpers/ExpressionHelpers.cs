@@ -239,6 +239,12 @@ namespace Bicep.Decompiler.ArmHelpers
 
                 // text without a '/' between two expressions isn't a type, so concat(parameters('a'), '-', parameters('b')) is a single segment
                 var parameters = functionExpression.Parameters.ToList();
+                if (parameters.Count > 2 && TryGetStringValue(parameters[0]) is { } prefix &&
+                    prefix.EndsWith('/') && prefix.Count(c => c == '/') == 2 &&
+                    parameters.Skip(1).All(p => TryGetStringValue(p)?.Contains('/') != true))
+                {
+                    return (prefix.TrimEnd('/'), Concat([.. parameters.Skip(1)]));
+                }
                 for (var i = 2; i < parameters.Count - 1;)
                 {
                     if (TryGetStringValue(parameters[i])?.Contains('/') == false)
@@ -300,9 +306,34 @@ namespace Bicep.Decompiler.ArmHelpers
                 return null;
             }
 
-            var nameExpression = FormatNameExpression(functionExpression.Parameters.Skip(1));
+            var nameSegments = functionExpression.Parameters[1..];
+            var nameExpression = nameSegments.Length == 1 ? nameSegments[0]
+                : TryCollapseSplitNameSegments(typeString, nameSegments) ?? FormatNameExpression(nameSegments);
 
             return (typeString, nameExpression);
+        }
+
+        private static LanguageExpression? TryCollapseSplitNameSegments(string type, LanguageExpression[] segments)
+        {
+            // The compiler expands a full child name into split(name, '/')[0], ..., split(name, '/')[n].
+            if (type.TrimEnd('/').Count(c => c == '/') != segments.Length ||
+                segments[0] is not FunctionExpression { Parameters: [var fullName, _] })
+            {
+                return null;
+            }
+
+            var serialized = ExpressionsEngine.SerializeExpression(fullName);
+            foreach (var (i, segment) in segments.Index())
+            {
+                if (segment is not FunctionExpression
+                    { Parameters: [var name, var separator], Properties: [JTokenExpression { Value.Type: JTokenType.Integer } index] } split ||
+                    !split.IsNamed("split") || TryGetStringValue(separator) != "/" || index.Value.Value<long>() != i ||
+                    ExpressionsEngine.SerializeExpression(name) != serialized)
+                {
+                    return null;
+                }
+            }
+            return fullName;
         }
 
         public static string? TryGetLocalFilePathForTemplateLink(LanguageExpression templateLinkExpression)
