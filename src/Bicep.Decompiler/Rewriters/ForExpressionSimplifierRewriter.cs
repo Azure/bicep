@@ -57,7 +57,7 @@ namespace Bicep.Core.Decompiler.Rewriters
             }
 
             var source = lengthFunction.GetArgumentByPosition(0).Expression;
-            if (source is not VariableAccessSyntax && GetLiteralRange(semanticModel, source) is null)
+            if (source is not VariableAccessSyntax && GetRange(semanticModel, source) is null)
             {
                 return false;
             }
@@ -66,18 +66,25 @@ namespace Bicep.Core.Decompiler.Rewriters
             return true;
         }
 
-        private static (ulong start, ulong count)? GetLiteralRange(SemanticModel model, SyntaxBase syntax)
+        private static (SyntaxBase start, SyntaxBase count)? GetRange(SemanticModel model, SyntaxBase syntax)
             => SemanticModelHelper.TryGetFunctionInNamespace(model, "sys", syntax) is FunctionCallSyntaxBase call &&
                 LanguageConstants.IdentifierComparer.Equals(call.Name.IdentifierName, "range") &&
-                call.Arguments.ToArray() is [{ Expression: IntegerLiteralSyntax start }, { Expression: IntegerLiteralSyntax count }]
-                ? (start.Value, count.Value)
+                call.Arguments.ToArray() is [{ Expression: var start }, { Expression: var count }]
+                ? (start, count)
                 : null;
+
+        private bool MatchesArgument(SyntaxBase left, SyntaxBase right) => (left, right) switch
+        {
+            (IntegerLiteralSyntax a, IntegerLiteralSyntax b) => a.Value == b.Value,
+            (VariableAccessSyntax a, VariableAccessSyntax b) => semanticModel.GetSymbolInfo(a) is { } symbol && symbol == semanticModel.GetSymbolInfo(b),
+            _ => false,
+        };
 
         protected override SyntaxBase ReplaceForSyntax(ForSyntax syntax)
         {
             syntax = (ForSyntax)base.ReplaceForSyntax(syntax);
 
-            // Look for range(0, length(<variable or literal range>)).
+            // Look for range(0, length(<variable or range>)).
             if (!IsLoopIteratorExpression(semanticModel, syntax.Expression, out var arrayVariable))
             {
                 return syntax;
@@ -88,18 +95,18 @@ namespace Bicep.Core.Decompiler.Rewriters
                 return syntax;
             }
 
-            var arraySymbol = arrayVariable is VariableAccessSyntax ? semanticModel.GetSymbolInfo(arrayVariable) : null;
-            var range = GetLiteralRange(semanticModel, arrayVariable);
+            var range = GetRange(semanticModel, arrayVariable);
             var arrayIndexSymbol = semanticModel.GetSymbolInfo(indexVariable);
 
-            if ((arraySymbol is null && range is null) || arrayIndexSymbol is null)
+            if (arrayIndexSymbol is null)
             {
                 return syntax;
             }
 
-            bool MatchesLoopSource(SyntaxBase expression) => range is not null
-                ? GetLiteralRange(semanticModel, expression) == range
-                : semanticModel.GetSymbolInfo(expression) == arraySymbol;
+            bool MatchesLoopSource(SyntaxBase expression) => range is { } source
+                ? GetRange(semanticModel, expression) is { } candidate &&
+                    MatchesArgument(source.start, candidate.start) && MatchesArgument(source.count, candidate.count)
+                : MatchesArgument(arrayVariable, expression);
 
             var arrayAccesses = new HashSet<ArrayAccessSyntax>();
             var independentIndexAccesses = new HashSet<VariableAccessSyntax>();

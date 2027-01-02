@@ -361,12 +361,6 @@ namespace Bicep.Decompiler
                 {
                     context.ModuleIdentifiers.Add(identifier);
                 }
-                else if (StringComparer.OrdinalIgnoreCase.Equals(typeString, "Microsoft.KeyVault/vaults") &&
-                    !TemplateHelpers.HasProperty(resource, "scope") && !TemplateHelpers.HasProperty(resource, "resourceGroup") &&
-                    !TemplateHelpers.HasProperty(resource, "subscriptionId") && !TemplateHelpers.HasProperty(resource, "copy"))
-                {
-                    context.LocalVaultIdentifiers.Add(identifier);
-                }
                 else if (entry.IsExtensible)
                 {
                     context.ExtensibleResourceIdentifiers.Add(identifier);

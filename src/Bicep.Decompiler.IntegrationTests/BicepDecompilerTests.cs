@@ -50,6 +50,31 @@ public class BicepDecompilerTests : TestBase
     }
 
     [TestMethod]
+    public async Task Generated_map_and_json_calls_avoid_shadowing()
+    {
+        var files = await RoundtripTests.Decompile(JObject.Parse("""
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              "languageVersion": "2.0",
+              "parameters": { "map": { "type": "string" }, "json": { "type": "string" } },
+              "resources": {
+                "stores": {
+                  "type": "Microsoft.Storage/storageAccounts", "apiVersion": "2023-05-01",
+                  "name": "[format('store{0}',copyIndex())]", "copy": {"name":"stores","count":2},
+                  "location": "eastus", "kind": "StorageV2", "sku": { "name": "Standard_LRS" }
+                }
+              },
+              "outputs": {
+                "properties": { "type": "array", "value": "[references('stores')]" },
+                "fraction": { "type": "object", "value": { "x": 1.25 } }
+              }
+            }
+            """));
+        files["main.bicep"].Should().Contain("sys.map(stores,").And.Contain("sys.json('1.25')");
+        RoundtripTests.Recompile(files, """{"experimentalFeaturesEnabled":{"symbolicNameCodegen":true}}""").Should().GenerateATemplate();
+    }
+
+    [TestMethod]
     public async Task Local_resource_expressions_should_not_bind_to_a_remote_declaration()
     {
         var files = await RoundtripTests.Decompile(JObject.Parse("""
@@ -370,7 +395,7 @@ public class BicepDecompilerTests : TestBase
 
         result.FilesToSave[result.EntrypointUri].Should().Contain("extension az with")
             .And.Contain("'Microsoft.Storage'").And.Contain("as cloud")
-            .And.Contain("resource storage 'Microsoft.Storage/storageAccounts@2023-01-01'");
+            .And.Contain("resource storage 'cloud:Microsoft.Storage/storageAccounts@2023-01-01'");
     }
 
     [TestMethod]
@@ -1101,7 +1126,7 @@ public class BicepDecompilerTests : TestBase
 
         var mainBicep = result.FilesToSave[result.EntrypointUri];
         mainBicep.Should().Contain("module child './nested_child.bicep'");
-        mainBicep.Should().Contain("val: (useDefault ? 'default' : (a ?? b).name)");
+        mainBicep.Should().Contain("val: useDefault ? 'default' : (a ?? b).name");
 
         var outerChildUri = result.EntrypointUri.Resolve("./nested_child.bicep");
         var innerChildUri = result.EntrypointUri.Resolve("./nested_child_1.bicep");
@@ -1825,7 +1850,14 @@ public class BicepDecompilerTests : TestBase
     [DataRow(""" "expressionEvaluationOptions":{"scope":"unknown"} """, "Expected 'inner' or 'outer'")]
     [DataRow(""" "templateLink":{"uri":"child.json"} """, "single template source")]
     [DataRow(""" "parameters":{"p":{"value":"a","reference":{}}} """, "Conflicting values")]
-    [DataRow(""" "parameters":{"p":{"reference":{"keyVault":{"id":"[extensionResourceId('/unknown', 'Microsoft.KeyVault/vaults', 'vault')]"},"secretName":"secret"}}} """, "unsupported Key Vault secret reference")]
+    [DataRow(""" "parameters":{"p":{"reference":{"keyVault":{"id":"[resourceId('Microsoft.KeyVault/vaults','v')]"},"secretName":"name","future":"value"}}} """, "Unrecognized secret reference property 'future'")]
+    [DataRow(""" "parameters":{"p":"[createObject('reference',createObject('keyVault',createObject('id',resourceId('Microsoft.KeyVault/vaults','v')),'secretName','name','future','value'))]"} """, "Unrecognized secret reference property 'future'")]
+    [DataRow(""" "parameters":{"p":{"reference":{"keyVault":{"id":"[extensionResourceId('/unknown', 'Microsoft.KeyVault/vaults', 'vault')]"},"secretName":"secret"}}} """, "Expected a resource group scope")]
+    [DataRow(""" "parameters":{"p":{"reference":{"keyVault":false,"secretName":"secret"}}} """, "Expected an object")]
+    [DataRow(""" "parameters":{"p":{"reference":{"keyVault":{"id":"[resourceId('Microsoft.KeyVault/vaults','v')]"},"secretName":42}}} """, "Expected a string")]
+    [DataRow(""" "parameters":{"p":"[createObject('reference','invalid')]"} """, "Expected a Key Vault reference object")]
+    [DataRow(""" "parameters":{"p":"[createObject('reference',createObject('secretName','first','SecretName','second'))]"} """, "Expected unique literal Key Vault reference keys")]
+    [DataRow(""" "parameters":{"p":"[createObject('reference',createObject(parameters('key'),'secret'))]"} """, "Expected unique literal Key Vault reference keys")]
     public async Task Unsupported_deployment_properties_are_not_discarded(string section, string message)
     {
         var act = () => DecompileAsync($$"""
@@ -1846,5 +1878,41 @@ public class BicepDecompilerTests : TestBase
             }
             """);
         await act.Should().ThrowAsync<ConversionFailedException>().WithMessage($"*{message}*");
+    }
+
+    [TestMethod]
+    public async Task Synthesized_vault_cannot_reuse_a_classic_collection_identity()
+    {
+        // Classic collections with identical name expressions are registered by their copy names.
+        var act = () => DecompileAsync("""
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              "resources": [
+                {
+                  "type": "Foo/bar", "apiVersion": "1", "name": "[format('item{0}', copyIndex())]",
+                  "copy": { "name": "vault0", "count": 2 }, "condition": true
+                },
+                {
+                  "type": "Foo/bar", "apiVersion": "1", "name": "[format('item{0}', copyIndex())]",
+                  "copy": { "name": "other", "count": 2 }, "condition": false
+                },
+                {
+                  "type": "Microsoft.Resources/deployments", "apiVersion": "2022-09-01", "name": "child",
+                  "properties": {
+                    "templateLink": { "relativePath": "child.json" },
+                    "parameters": {
+                      "p": {
+                        "reference": {
+                          "keyVault": { "id": "[resourceId('Microsoft.KeyVault/vaults', 'v')]" },
+                          "secretName": "secret"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+            """);
+        await act.Should().ThrowAsync<ConversionFailedException>().WithMessage("*Unable to name the referenced Key Vault*");
     }
 }

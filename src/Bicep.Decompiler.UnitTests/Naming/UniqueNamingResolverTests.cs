@@ -12,6 +12,30 @@ namespace Bicep.Decompiler.UnitTests.Naming
     public class UniqueNamingResolverTests
     {
         [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void Generated_suffixes_are_reserved_in_either_registration_order(bool parameterFirst)
+        {
+            var resolver = new UniqueNamingResolver();
+            resolver.TryRequestName(NameType.Parameter, "vault0").Should().Be("vault0");
+            if (parameterFirst)
+            {
+                resolver.TryRequestName(NameType.Parameter, "vault0_resource").Should().Be("vault0_resource");
+            }
+            var vault = resolver.TryRequestResourceName("vault0", "Microsoft.KeyVault/vaults", null);
+            if (!parameterFirst)
+            {
+                resolver.TryRequestName(NameType.Parameter, "vault0_resource").Should().NotBeNull();
+            }
+
+            var parameter = resolver.TryLookupName(NameType.Parameter, "vault0_resource");
+            parameter.Should().NotBeNull().And.NotBe(vault);
+            resolver.TryLookupSymbolicName("vault0").Should().Be(vault);
+            resolver.IsResourceIdentifier(vault!).Should().BeTrue();
+            resolver.TryRequestName(NameType.Output, vault!).Should().Be(vault);
+        }
+
+        [TestMethod]
         [DataRow("testName", "test")]
         [DataRow("testRename", "testRename")]
         [DataRow("testName2", "test2")]

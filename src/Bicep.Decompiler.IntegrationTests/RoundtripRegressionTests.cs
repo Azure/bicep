@@ -1,9 +1,6 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-using Bicep.Core.Diagnostics;
-using Bicep.Decompiler.Exceptions;
-using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static Bicep.Decompiler.IntegrationTests.RoundtripTests;
 
@@ -12,6 +9,85 @@ namespace Bicep.Decompiler.IntegrationTests;
 [TestClass]
 public class RoundtripRegressionTests
 {
+    [TestMethod]
+    public async Task Insensitive_equality_does_not_drop_index_or_property_access()
+    {
+        await VerifyRoundtrip("""
+            param x string
+            output first bool = any(toLower(x))[0] == any(toLower('abc'))[0]
+            output different bool = any(toLower(x)).test != toLower('abc')
+            output whole bool = x =~ 'abc'
+            """, false, "Comparison expressions are parenthesized.");
+    }
+
+    [TestMethod]
+    public async Task Shadowed_range_with_parameter_count_preserves_distinct_bounds()
+    {
+        await VerifyRoundtrip("""
+            param range int
+            param other int
+            output result array = [for (n, i) in sys.range(0, range): n + sys.range(0, other)[i]]
+            """, false, "The loop item name is inferred.");
+    }
+
+    [TestMethod]
+    public async Task Shadowed_map_and_range_in_resource_collection()
+    {
+        await VerifyRoundtrip("""
+            param map string
+            param range int
+            resource st 'Microsoft.Storage/storageAccounts@2023-05-01' = [for n in sys.range(0, 2): {
+              name: 'store${n}'
+              location: 'eastus'
+              kind: 'StorageV2'
+              sku: { name: 'Standard_LRS' }
+            }]
+            output info array = sys.map(st, s => s.properties)
+            """, true, "Loop variable names are inferred.");
+    }
+
+    [TestMethod]
+    public async Task Classic_secret_references_preserve_case_sensitive_vault_ids()
+    {
+        await VerifyRoundtrip("""
+            param prefix string
+            resource first 'Microsoft.KeyVault/vaults@2022-07-01' existing = {
+              name: 'kv-${uniqueString(prefix, 'Foo')}'
+            }
+            resource second 'Microsoft.KeyVault/vaults@2022-07-01' existing = {
+              name: 'kv-${uniqueString(prefix, 'foo')}'
+            }
+            module child 'child.bicep' = {
+              name: 'child'
+              params: {
+                a: first.getSecret('secret')
+                b: second.getSecret('secret')
+              }
+            }
+            """, false, "Classic templates erase both existing vault declarations.",
+            additionalFiles: [("child.bicep", "@secure()\nparam a string\n@secure()\nparam b string")]);
+    }
+
+    [TestMethod]
+    public async Task Synthesized_vault_avoids_both_parameter_names()
+    {
+        await VerifyRoundtrip("""
+            param vaultName string
+            param vault0 string
+            param vault0_resource string
+            resource existingVault 'Microsoft.KeyVault/vaults@2022-07-01' existing = {
+              name: vaultName
+            }
+            module child 'child.bicep' = {
+              name: vault0
+              params: {
+                secret: existingVault.getSecret(vault0_resource)
+              }
+            }
+            """, false, "The vault identifier and module path are inferred.",
+            additionalFiles: [("child.bicep", "@secure()\nparam secret string")]);
+    }
+
     [TestMethod]
     public async Task Classic_declarations_distinguish_case_sensitive_name_operands()
     {
@@ -32,19 +108,21 @@ public class RoundtripRegressionTests
             """, false, "Classic resource identifiers are inferred.");
     }
 
-    private static string Config(bool symbolic) => symbolic ? """{"experimentalFeaturesEnabled":{"symbolicNameCodegen":true}}""" : "{}";
-
-    private static async Task VerifyRejection(string message, string source, bool symbolic = true, params (string path, string contents)[] additionalFiles)
+    [TestMethod]
+    public async Task Shadowed_built_ins_retain_their_namespace()
     {
-        var template = CompileOriginal(source, Config(symbolic), additionalFiles);
-        var error = await Assert.ThrowsExactlyAsync<ConversionFailedException>(() => Decompile(template));
-        error.Message.Should().Contain(message);
+        await VerifyRoundtrip("""
+            param environment string
+            param toLower string
+
+            output cloud string = sys.toLower(az.environment().name)
+            """, false);
     }
 
     [TestMethod]
     public async Task Erased_any_casts_on_literal_access_should_roundtrip()
     {
-        await VerifyRejection("Expected 0 properties for function true", """
+        await VerifyRoundtrip("""
             var resourceGroup = 'shadowed'
             var dynamicIndex = any(true)[any(false)]
             var emptyObject = any({})[az.resourceGroup().location]
@@ -56,7 +134,7 @@ public class RoundtripRegressionTests
     [DataRow(true)]
     public async Task Conditional_secret_uses_the_correct_scope_for_same_named_vaults(bool symbolic)
     {
-        await VerifyRejection("Expected to find an object, but found an expression", """
+        await VerifyRoundtrip("""
             param enabled bool
             param subscriptionId string
             resource local 'Microsoft.KeyVault/vaults@2022-07-01' existing = {
@@ -72,14 +150,14 @@ public class RoundtripRegressionTests
                 secret: enabled ? remote.getSecret('secret', 'v1') : local.getSecret('secret')
               }
             }
-            """, symbolic,
+            """, symbolic, "The child path and classic vault identifiers are inferred.",
             additionalFiles: [("child.bicep", "@secure()\nparam secret string")]);
     }
 
     [TestMethod]
     public async Task Looped_secret_uses_the_selected_vault_and_version()
     {
-        await VerifyRejection("unsupported Key Vault secret reference", """
+        await VerifyRoundtrip("""
             param vaults array
             resource remote 'Microsoft.KeyVault/vaults@2022-07-01' existing = [for item in vaults: {
               name: item.name
@@ -91,7 +169,7 @@ public class RoundtripRegressionTests
                 secret: remote[i].getSecret(item.secret, item.version)
               }
             }]
-            """,
+            """, equivalentBecause: "The generated module has an inferred path.",
             additionalFiles: [("child.bicep", "@secure()\nparam secret string")]);
     }
 

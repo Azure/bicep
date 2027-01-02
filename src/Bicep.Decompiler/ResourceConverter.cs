@@ -118,6 +118,12 @@ internal sealed class ResourceConverter
         decoratorsAndNewLines.AddRange(resourceCopyDecorators);
 
         var fullTypeString = apiVersionString is not null ? $"{typeString}@{apiVersionString}" : typeString;
+        if (TemplateHelpers.GetProperty(resource, "extension")?.Value is { } extension &&
+            context.AzExtensionAliases.Contains(extension.ToString()) &&
+            context.NameResolver.TryLookupName(NameType.Extension, extension.ToString()) is { } alias)
+        {
+            fullTypeString = $"{alias}:{fullTypeString}";
+        }
 
         return new ResourceDeclarationSyntax(
             decoratorsAndNewLines,
@@ -319,47 +325,75 @@ internal sealed class ResourceConverter
         }
     }
 
-    private SyntaxBase ParseSecretReference(string parameterName, JToken referenceValue)
+    private const string VaultType = "Microsoft.KeyVault/vaults";
+
+    private SyntaxBase ParseSecretReference(string parameterName, JToken source, LanguageExpression expression)
     {
-        var reference = TemplateHelpers.AssertObject(referenceValue);
-        TemplateHelpers.ValidateProperties(reference, "secret reference", "keyVault", "secretName", "secretVersion");
-        const string vaultType = "Microsoft.KeyVault/vaults";
-        if (TemplateHelpers.GetProperty(reference, "keyVault")?.Value is not JObject { Count: 1 } vault ||
-            TemplateHelpers.GetProperty(vault, "id")?.Value is not JValue { Type: JTokenType.String } id ||
-            ExpressionHelpers.ParseExpression(id.ToString()) is not FunctionExpression { Properties.Length: 0, Parameters: [var type, var name] } resourceId ||
-            !resourceId.IsNamed("resourceId") || !StringComparer.OrdinalIgnoreCase.Equals(ExpressionHelpers.TryGetStringValue(type), vaultType) ||
-            TemplateHelpers.GetProperty(reference, "secretName")?.Value is not JValue { Type: JTokenType.String } secretName ||
-            context.NameResolver is ScopedNamingResolver)
+        var reference = ParseReferenceObject(expression, source);
+        if (!reference.Remove("keyVault", out var vault) ||
+            !reference.Remove("secretName", out var secretName) ||
+            ParseReferenceObject(vault, source) is not { Count: 1 } vaultProperties ||
+            vaultProperties.GetValueOrDefault("id") is not FunctionExpression { Properties.Length: 0 } resourceId ||
+            !(resourceId.IsNamed("resourceId") && resourceId.Parameters.Length == 2 ||
+              resourceId.IsNamed("extensionResourceId") && resourceId.Parameters.Length == 3) ||
+            !StringComparer.OrdinalIgnoreCase.Equals(ExpressionHelpers.TryGetStringValue(resourceId.Parameters[^2]), VaultType))
         {
-            throw new ConversionFailedException($"Failed to convert parameter \"{parameterName}\": unsupported Key Vault secret reference.", referenceValue);
+            throw new ConversionFailedException($"Failed to convert parameter \"{parameterName}\": unsupported Key Vault secret reference.", source);
         }
 
-        var identifier = context.NameResolver.TryLookupResourceName(vaultType, name);
-        if (identifier is null ? context.UsesSymbolicNames : !context.LocalVaultIdentifiers.Contains(identifier))
+        reference.Remove("secretVersion", out var version);
+        if (reference.Count > 0)
         {
-            throw new ConversionFailedException("Unable to resolve the Key Vault reference to a vault in the current scope.", id);
+            throw new ConversionFailedException($"Unrecognized secret reference property '{reference.Keys.First()}'.", source);
         }
 
-        if (identifier is null)
+        var receiver = ResolveOrCreateVault(resourceId, source);
+        var arguments = new List<SyntaxBase> { expressionConverter.ParseLanguageExpression(secretName) };
+        if (version is not null)
         {
-            // Classic templates omit existing resources. Reintroduce the vault so getSecret has a receiver.
-            identifier = context.NameResolver.TryRequestResourceName(vaultType, name)
-                ?? throw new ConversionFailedException("Unable to name the referenced Key Vault.", id);
-            context.LocalVaultIdentifiers.Add(identifier);
-            referencedVaults.Add(new ResourceDeclarationSyntax(
-                [], SyntaxFactory.ResourceKeywordToken, SyntaxFactory.CreateIdentifierWithTrailingSpace(identifier),
-                SyntaxFactory.CreateStringLiteral($"{vaultType}@2022-07-01"), SyntaxFactory.ExistingKeywordToken,
-                SyntaxFactory.AssignmentToken, [], SyntaxFactory.CreateObject([
-                    SyntaxFactory.CreateObjectProperty("name", expressionConverter.ParseLanguageExpression(name))
-                ])));
+            arguments.Add(expressionConverter.ParseLanguageExpression(version));
         }
-        var arguments = new List<SyntaxBase> { expressionConverter.ParseJToken(secretName) };
-        if (TemplateHelpers.GetProperty(reference, "secretVersion") is { } version)
+        return SyntaxFactory.CreateInstanceFunctionCall(receiver, "getSecret", [.. arguments]);
+    }
+
+    private SyntaxBase ResolveOrCreateVault(FunctionExpression resourceId, JToken source)
+    {
+        if (context.References.Resolve(resourceId, source) is { } declared)
         {
-            TemplateHelpers.AssertString(version.Value);
-            arguments.Add(expressionConverter.ParseJToken(version.Value));
+            return expressionConverter.CreateResourceReferenceSyntax(declared.name, declared.index);
         }
-        return SyntaxFactory.CreateInstanceFunctionCall(SyntaxFactory.CreateVariableAccess(identifier), "getSecret", [.. arguments]);
+        if (context.UsesSymbolicNames || context.NameResolver is ScopedNamingResolver)
+        {
+            throw new ConversionFailedException("Unable to resolve the Key Vault reference. Declare a vault with the matching name and scope.", source);
+        }
+
+        // Classic templates omit existing resources. Reintroduce the vault so getSecret has a receiver.
+        var name = resourceId.Parameters[^1];
+        var properties = new List<ObjectPropertySyntax> { SyntaxFactory.CreateObjectProperty("name", expressionConverter.ParseLanguageExpression(name)) };
+        LanguageExpression? vaultScope = null;
+        if (resourceId.IsNamed("extensionResourceId"))
+        {
+            if (resourceId.Parameters[0] is not FunctionExpression { Properties.Length: 0, Parameters: [var format, var subscription, var group] } scope ||
+                !scope.IsNamed("format") || !StringComparer.OrdinalIgnoreCase.Equals(ExpressionHelpers.TryGetStringValue(format), "/subscriptions/{0}/resourceGroups/{1}"))
+            {
+                throw new ConversionFailedException("Expected a resource group scope for the referenced Key Vault.", source);
+            }
+            vaultScope = scope;
+            var groupSyntax = expressionConverter.ParseLanguageExpression(group);
+            var groupScope = subscription is FunctionExpression { Parameters.Length: 0, Properties: [var property] } current &&
+                current.IsNamed("subscription") && ExpressionHelpers.TryGetStringValue(property) == "subscriptionId"
+                ? expressionConverter.CreateAzFunctionCall("resourceGroup", groupSyntax)
+                : expressionConverter.CreateAzFunctionCall("resourceGroup", expressionConverter.ParseLanguageExpression(subscription), groupSyntax);
+            properties.Add(SyntaxFactory.CreateObjectProperty("scope", groupScope));
+        }
+        var identifier = context.NameResolver.TryRequestResourceName($"vault{referencedVaults.Count}", VaultType, null)
+            ?? throw new ConversionFailedException("Unable to name the referenced Key Vault.", source);
+        context.References.Register(identifier, VaultType, name, vaultScope, collection: false);
+        referencedVaults.Add(new ResourceDeclarationSyntax(
+            [], SyntaxFactory.ResourceKeywordToken, SyntaxFactory.CreateIdentifierWithTrailingSpace(identifier),
+            SyntaxFactory.CreateStringLiteral($"{VaultType}@2022-07-01"), SyntaxFactory.ExistingKeywordToken,
+            SyntaxFactory.AssignmentToken, [], SyntaxFactory.CreateObject(properties)));
+        return SyntaxFactory.CreateVariableAccess(identifier);
     }
 
     private ObjectSyntax ParseModuleArguments(JObject arguments, ArraySyntax? dependsOn)
@@ -370,9 +404,9 @@ internal sealed class ResourceConverter
         {
             if (param.Value is JValue { Type: JTokenType.String } paramValueStr &&
                 ExpressionsEngine.IsLanguageExpression(paramValueStr.ToString()) &&
-                TryUnwrapParameterValueExpression(ExpressionHelpers.ParseExpression(paramValueStr.ToString())) is { } unwrappedValueExpr)
+                TryParseArgument(ExpressionHelpers.ParseExpression(paramValueStr.ToString()), param) is { } argument)
             {
-                paramProperties.Add(SyntaxFactory.CreateObjectProperty(param.Name, expressionConverter.ParseLanguageExpression(unwrappedValueExpr)));
+                paramProperties.Add(SyntaxFactory.CreateObjectProperty(param.Name, argument));
                 continue;
             }
 
@@ -384,7 +418,8 @@ internal sealed class ResourceConverter
             }
             if (TemplateHelpers.GetProperty(paramObj, "reference")?.Value is { } referenceValue)
             {
-                paramProperties.Add(SyntaxFactory.CreateObjectProperty(param.Name, ParseSecretReference(param.Name, referenceValue)));
+                var reference = ConvertReferenceObject(TemplateHelpers.AssertObject(referenceValue));
+                paramProperties.Add(SyntaxFactory.CreateObjectProperty(param.Name, ParseSecretReference(param.Name, referenceValue, reference)));
                 continue;
             }
 
@@ -864,9 +899,9 @@ internal sealed class ResourceConverter
 
         return (subscriptionId, resourceGroup) switch
         {
-            (JProperty subId, JProperty rgName) => SyntaxFactory.CreateFunctionCall("resourceGroup", expressionConverter.ParseJToken(subId.Value), expressionConverter.ParseJToken(rgName.Value)),
-            (null, JProperty rgName) => SyntaxFactory.CreateFunctionCall("resourceGroup", expressionConverter.ParseJToken(rgName.Value)),
-            (JProperty subId, null) => SyntaxFactory.CreateFunctionCall("subscription", expressionConverter.ParseJToken(subId.Value)),
+            (JProperty subId, JProperty rgName) => expressionConverter.CreateAzFunctionCall("resourceGroup", expressionConverter.ParseJToken(subId.Value), expressionConverter.ParseJToken(rgName.Value)),
+            (null, JProperty rgName) => expressionConverter.CreateAzFunctionCall("resourceGroup", expressionConverter.ParseJToken(rgName.Value)),
+            (JProperty subId, null) => expressionConverter.CreateAzFunctionCall("subscription", expressionConverter.ParseJToken(subId.Value)),
             _ => null,
         };
     }
@@ -887,7 +922,7 @@ internal sealed class ResourceConverter
         var scopeExpression = ExpressionHelpers.ParseExpression(TemplateHelpers.AssertString(scopeProperty.Value));
         if (ExpressionHelpers.TryGetStringValue(scopeExpression) == "/")
         {
-            return SyntaxFactory.CreateFunctionCall("tenant");
+            return expressionConverter.CreateAzFunctionCall("tenant");
         }
 
         if (isModule)
@@ -895,7 +930,7 @@ internal sealed class ResourceConverter
             if (ExpressionHelpers.TryGetResourceNormalizedForm(scopeExpression) is { } normalized &&
                 StringComparer.OrdinalIgnoreCase.Equals(normalized.typeString, "Microsoft.Management/managementGroups"))
             {
-                return SyntaxFactory.CreateFunctionCall("managementGroup", expressionConverter.ParseLanguageExpression(normalized.nameExpression));
+                return expressionConverter.CreateAzFunctionCall("managementGroup", expressionConverter.ParseLanguageExpression(normalized.nameExpression));
             }
             throw new ConversionFailedException("Unsupported deployment scope.", scopeProperty);
         }
@@ -910,27 +945,63 @@ internal sealed class ResourceConverter
             dependencies?.Select(entry => context.TryLookupSymbolicResource(ExpressionHelpers.ParseExpression(entry.ToString()))?.bicepName).OfType<string>());
     }
 
-    private static LanguageExpression? TryUnwrapParameterValueExpression(LanguageExpression expression)
+    private SyntaxBase? TryParseArgument(LanguageExpression expression, JProperty param)
     {
-        if (expression is FunctionExpression fn && fn.Properties.Length == 0)
+        if (expression is not FunctionExpression { Properties.Length: 0 } fn)
         {
-            if (fn.IsNamed("createObject") &&
-                fn.Parameters.Length == 2 &&
-                string.Equals(ExpressionHelpers.TryGetStringValue(fn.Parameters[0]), "value", StringComparison.OrdinalIgnoreCase))
+            return null;
+        }
+        if (fn.IsNamed("createObject") && fn.Parameters is [var key, var value])
+        {
+            if (StringComparer.OrdinalIgnoreCase.Equals(ExpressionHelpers.TryGetStringValue(key), "value"))
             {
-                return fn.Parameters[1];
+                return expressionConverter.ParseLanguageExpression(value);
             }
-
-            if (fn.IsNamed("if") &&
-                fn.Parameters.Length == 3 &&
-                TryUnwrapParameterValueExpression(fn.Parameters[1]) is { } trueBranch &&
-                TryUnwrapParameterValueExpression(fn.Parameters[2]) is { } falseBranch)
+            if (StringComparer.OrdinalIgnoreCase.Equals(ExpressionHelpers.TryGetStringValue(key), "reference"))
             {
-                return new FunctionExpression("if", [fn.Parameters[0], trueBranch, falseBranch], []);
+                return ParseSecretReference(param.Name, param, value);
             }
         }
-
+        if (fn.IsNamed("if") && fn.Parameters is [var condition, var yes, var no] &&
+            TryParseArgument(yes, param) is { } trueBranch &&
+            TryParseArgument(no, param) is { } falseBranch)
+        {
+            // Parentheses between getSecret() and its module argument prevent secure argument validation.
+            return new TernaryOperationSyntax(expressionConverter.ParseLanguageExpression(condition), [], SyntaxFactory.QuestionToken,
+                trueBranch, [], SyntaxFactory.ColonToken, falseBranch);
+        }
         return null;
+    }
+
+    // Conditional arguments already use createObject(). Give literal references the same shape.
+    private static FunctionExpression ConvertReferenceObject(JObject obj)
+    {
+        var arguments = new List<LanguageExpression>();
+        foreach (var property in obj.Properties())
+        {
+            arguments.Add(new JTokenExpression(property.Name));
+            arguments.Add(StringComparer.OrdinalIgnoreCase.Equals(property.Name, "keyVault")
+                ? ConvertReferenceObject(TemplateHelpers.AssertObject(property.Value))
+                : ExpressionHelpers.ParseExpression(TemplateHelpers.AssertString(property.Value)));
+        }
+        return new FunctionExpression("createObject", [.. arguments], []);
+    }
+
+    private static Dictionary<string, LanguageExpression> ParseReferenceObject(LanguageExpression expression, JToken source)
+    {
+        var result = new Dictionary<string, LanguageExpression>(StringComparer.OrdinalIgnoreCase);
+        if (expression is not FunctionExpression { Properties.Length: 0 } fn || !fn.IsNamed("createObject") || fn.Parameters.Length % 2 != 0)
+        {
+            throw new ConversionFailedException("Expected a Key Vault reference object.", source);
+        }
+        foreach (var pair in fn.Parameters.Chunk(2))
+        {
+            if (ExpressionHelpers.TryGetStringValue(pair[0]) is not { } key || !result.TryAdd(key, pair[1]))
+            {
+                throw new ConversionFailedException("Expected unique literal Key Vault reference keys.", source);
+            }
+        }
+        return result;
     }
 
     private static JObject ExpectObject(JToken jToken)

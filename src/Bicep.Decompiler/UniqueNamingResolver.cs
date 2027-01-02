@@ -14,6 +14,7 @@ namespace Bicep.Decompiler
     public class UniqueNamingResolver : INamingResolver
     {
         private readonly Dictionary<string, Dictionary<NameType, string>> assignedNames = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, NameType> allocatedIdentifiers = new(StringComparer.OrdinalIgnoreCase);
 
         private readonly Dictionary<string, string> assignedResourceNames = new(StringComparer.Ordinal);
 
@@ -108,32 +109,28 @@ namespace Bicep.Decompiler
 
             if (!assignedNames.TryGetValue(desiredName, out var nameByType))
             {
-                nameByType = new Dictionary<NameType, string>
-                {
-                    [nameType] = desiredName,
-                };
-                assignedNames[desiredName] = nameByType;
+                assignedNames[desiredName] = nameByType = [];
             }
-            else
+            if (nameByType.ContainsKey(nameType))
             {
-                if (nameByType.ContainsKey(nameType))
-                {
-                    return null;
-                }
+                return null;
+            }
 
-                if (nameType == NameType.Output || nameByType.Keys.All(k => k == NameType.Output))
+            // Outputs have their own namespace. All other declarations must reserve their final spelling.
+            var identifier = desiredName;
+            if (nameType != NameType.Output && !allocatedIdentifiers.TryAdd(identifier, nameType))
+            {
+                var prefix = TruncateGeneratedIdentifier(desiredName);
+                var suffix = GetNamingSuffix(nameType);
+                identifier = $"{prefix}_{suffix}";
+                for (var i = 1; !allocatedIdentifiers.TryAdd(identifier, nameType); i++)
                 {
-                    // output names can't clash with other symbol names
-                    nameByType[nameType] = desiredName;
-                }
-                else
-                {
-                    // TODO technically a naming clash is still possible here but unlikely
-                    nameByType[nameType] = $"{desiredName}_{GetNamingSuffix(nameType)}";
+                    identifier = $"{prefix}_{suffix}_{i}";
                 }
             }
 
-            return nameByType[nameType];
+            nameByType[nameType] = identifier;
+            return identifier;
         }
 
         public string? TryLookupResourceName(string? typeString, LanguageExpression nameExpression)
@@ -230,9 +227,7 @@ namespace Bicep.Decompiler
             => assignedSymbolicNames.TryGetValue(symbolicName, out var name) ? name : null;
 
         public bool IsResourceIdentifier(string identifier)
-            => assignedNames.TryGetValue(identifier, out var nameByType) &&
-                nameByType.TryGetValue(NameType.Resource, out var name) &&
-                LanguageConstants.IdentifierComparer.Equals(name, identifier);
+            => allocatedIdentifiers.TryGetValue(identifier, out var type) && type == NameType.Resource;
 
         public string? TryRequestResourceName(string symbolicName, string typeString, LanguageExpression? nameExpression)
         {
