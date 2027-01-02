@@ -350,10 +350,7 @@ namespace Bicep.Decompiler
                 }
                 declarations.Add((entry, identifier));
                 context.References.Register(identifier, entry);
-                if (entry.ApiVersion is { } apiVersion)
-                {
-                    context.ResourceApiVersions.Add(identifier, apiVersion);
-                }
+                context.Resources.Add(identifier, entry);
 
                 if (TemplateHelpers.GetProperty(resource, "condition")?.Value is { } condVal)
                 {

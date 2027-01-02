@@ -79,7 +79,7 @@ internal sealed class TemplateConversionContext
     public INamingResolver NameResolver { get; private set; }
     public ResourceReferenceResolver References { get; } = new();
     public HashSet<string> ModuleIdentifiers { get; } = new(StringComparer.OrdinalIgnoreCase);
-    public Dictionary<string, string> ResourceApiVersions { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, ResourceEntry> Resources { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, LanguageExpression> ResourceConditions { get; } = new(StringComparer.OrdinalIgnoreCase);
     public HashSet<string> ExtensibleResourceIdentifiers { get; } = new(StringComparer.OrdinalIgnoreCase);
     public HashSet<string> AzExtensionAliases { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -157,14 +157,14 @@ internal sealed class TemplateConversionContext
         return null;
     }
 
-    public string? TryLookupResource(LanguageExpression expression)
+    public string? TryLookupResource(LanguageExpression expression, bool isReference = false)
     {
         if (!allowResourceReferences)
         {
             return null;
         }
 
-        return References.TryResolveSingleton(expression);
+        return References.TryResolveSingleton(expression, isReference && !UsesSymbolicNames);
     }
 
     public T PerformScopedAction<T>(Func<T> action, IEnumerable<string> scopeVariables, IEnumerable<string> scopeParameters)

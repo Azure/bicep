@@ -19,6 +19,37 @@ namespace Bicep.Decompiler.IntegrationTests;
 public class BicepDecompilerTests : TestBase
 {
     [TestMethod]
+    [DataRow("", true)]
+    [DataRow("\"condition\":\"[parameters('enabled')]\",", false)]
+    public async Task Resource_ids_only_follow_unconditional_dependencies(string condition, bool simplify)
+    {
+        var files = await RoundtripTests.Decompile(JObject.Parse($$"""
+            {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+              "parameters": { "enabled": { "type": "bool" } },
+              "resources": [
+                {
+                  "type":"Microsoft.ManagedIdentity/userAssignedIdentities", "apiVersion":"2023-01-31", "name":"consumer",
+                  "location":"eastus", "dependsOn":["middle"],
+                  "tags": { "targetId":"[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', 'target')]" }
+                },
+                {
+                  {{condition}}
+                  "type":"Microsoft.ManagedIdentity/userAssignedIdentities", "apiVersion":"2023-01-31", "name":"middle",
+                  "location":"eastus", "dependsOn":["target"]
+                },
+                {
+                  "type":"Microsoft.ManagedIdentity/userAssignedIdentities", "apiVersion":"2023-01-31", "name":"target",
+                  "location":"eastus"
+                }
+              ]
+            }
+            """));
+        files["main.bicep"].Should().Contain(simplify ? "targetId: target.id" : "targetId: resourceId(");
+        RoundtripTests.Recompile(files, "{}").Should().GenerateATemplate();
+    }
+
+    [TestMethod]
     public async Task Local_resource_expressions_should_not_bind_to_a_remote_declaration()
     {
         var files = await RoundtripTests.Decompile(JObject.Parse("""
@@ -1719,8 +1750,9 @@ public class BicepDecompilerTests : TestBase
     [DataRow(""" "resources":[{"type":"Foo/bar","apiVersion":"1","name":"a","copy":{"name":"loop","count":2}},{"type":"Foo/bar","apiVersion":"1","name":"b","copy":{"name":"loop","count":2}}] """, "Ambiguous copy loop name 'loop'")]
     [DataRow(""" "resources":[{"type":"Foo/bar","apiVersion":"1","name":"a","copy":{"name":"loop","count":2}},{"type":"Foo/bar","apiVersion":"1","name":"b","dependsOn":["[resourceId('Foo/bar','a')]"]}] """, "Cannot determine which item in collection")]
     [DataRow(""" "resources":[{"type":"Foo/bar","apiVersion":"1","name":"a","condition":true},{"type":"Foo/bar","apiVersion":"1","name":"a","condition":false},{"type":"Foo/bar","apiVersion":"1","name":"b","dependsOn":["[resourceId('Foo/bar','a')]"]}] """, "Use a symbolic name or a unique resource name and scope")]
-    [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"mod","resourceGroup":"other","properties":{"templateLink":{"relativePath":"child.json"}}},{"type":"Foo/bar","name":"test","apiVersion":"1","dependsOn":["mod"]}] """, "Unable to resolve dependency")]
-    [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"mod","resourceGroup":"other","properties":{"templateLink":{"relativePath":"child.json"}}},{"type":"Foo/bar","name":"test","apiVersion":"1","dependsOn":["Microsoft.Resources/deployments/mod"]}] """, "Unable to resolve dependency")]
+    [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"mod","resourceGroup":"other","properties":{"templateLink":{"relativePath":"child.json"}}},{"type":"Foo/bar","name":"test","apiVersion":"1","dependsOn":["[resourceId('Microsoft.Resources/deployments','mod')]"]}] """, "Unable to resolve dependency")]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"mod","resourceGroup":"other"},{"type":"Foo/bar","apiVersion":"1","name":"mod"},{"type":"Foo/bar","name":"test","apiVersion":"1","dependsOn":["mod"]}] """, "Ambiguous resource reference")]
+    [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"mod","resourceGroup":"other"},{"type":"Foo/bar","apiVersion":"1","name":"mod"},{"type":"Foo/bar","name":"test","apiVersion":"1","dependsOn":["Foo/bar/mod"]}] """, "Ambiguous resource reference")]
     [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","asserts":{"required":false}}] """, "Unrecognized top-level resource property 'asserts'")]
     [DataRow(""" "resources": [{"type":"Foo/bar","apiVersion":"1","name":"a","condition":false,"resources":[{"type":"baz","apiVersion":"1","name":"b"}]}] """, "Cannot flatten an unconditional child resource")]
     [DataRow(""" "resources": [{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"child","properties":{"templateLink":{"relativePath":"child.json","contentVersion":"2.0.0.0"}}}] """, "Unrecognized template link property 'contentVersion'")]

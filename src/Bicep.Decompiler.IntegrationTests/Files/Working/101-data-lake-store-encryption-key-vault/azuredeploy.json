@@ -104,7 +104,7 @@
             "apiVersion": "2019-09-01",
             "name": "updateAdlsAccount",
             "dependsOn": [
-                "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('keyVaultResourceGroupName')), 'Microsoft.Resources/deployments', 'addAccessPolicy')]"
+                "addAccessPolicy"
             ],
             "properties": {
                 "mode": "Incremental",

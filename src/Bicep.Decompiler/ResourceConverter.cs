@@ -364,7 +364,7 @@ internal sealed class ResourceConverter
 
     private ObjectSyntax ParseModuleArguments(JObject arguments, ArraySyntax? dependsOn)
     {
-        var expressionConverter = new ExpressionConverter(context, dependsOn: dependsOn);
+        var expressionConverter = new ExpressionConverter(context, dependencies: GetDependencies(dependsOn));
         var paramProperties = new List<ObjectPropertySyntax>();
         foreach (var param in arguments.Properties())
         {
@@ -531,7 +531,7 @@ internal sealed class ResourceConverter
         var topLevelProperties = new List<ObjectPropertySyntax>();
         var scope = TryGetScope(resource, isModule: false);
         var dependsOn = ProcessDependsOn(resource, scope);
-        var bodyConverter = new ExpressionConverter(context, dependsOn: dependsOn);
+        var bodyConverter = new ExpressionConverter(context, dependencies: GetDependencies(dependsOn));
         if (scope is not null)
         {
             topLevelProperties.Add(SyntaxFactory.CreateObjectProperty("scope", scope));
@@ -736,6 +736,46 @@ internal sealed class ResourceConverter
             body);
     }
 
+    private IEnumerable<string> GetDependencies(ArraySyntax? dependsOn)
+    {
+        if (dependsOn is null)
+        {
+            yield break;
+        }
+
+        var visited = new HashSet<string>();
+        var pending = new Queue<ArraySyntax>();
+        pending.Enqueue(dependsOn);
+        while (pending.TryDequeue(out var dependencies))
+        {
+            foreach (var item in dependencies.Items)
+            {
+                if (item.Value is not VariableAccessSyntax access || !visited.Add(access.Name.IdentifierName))
+                {
+                    continue;
+                }
+
+                var name = access.Name.IdentifierName;
+                // A skipped intermediary cannot guarantee ordering, nor can an empty collection.
+                if (!context.Resources.TryGetValue(name, out var entry) || context.ResourceConditions.ContainsKey(name) ||
+                    TemplateHelpers.HasProperty(entry.Resource, "copy") || TemplateHelpers.HasProperty(entry.Resource, "existing"))
+                {
+                    if (dependencies == dependsOn)
+                    {
+                        yield return name;
+                    }
+                    continue;
+                }
+
+                yield return name;
+                if (ProcessDependsOn(entry.Resource) is { } next)
+                {
+                    pending.Enqueue(next);
+                }
+            }
+        }
+    }
+
     private ArraySyntax? ProcessDependsOn(JObject resource, SyntaxBase? scope = null)
     {
         if (TemplateHelpers.GetProperty(resource, "dependsOn") is not { } dependsOnProp)
@@ -770,7 +810,7 @@ internal sealed class ResourceConverter
             }
             else
             {
-                syntaxEntry = ResolveResourceReference(entryExpression, entry, "dependency");
+                syntaxEntry = ResolveResourceReference(entryExpression, entry, "dependency", templateReference: !context.UsesSymbolicNames);
             }
 
             // The scope already emits a dependency on this exact item, not on the whole collection.
@@ -784,10 +824,10 @@ internal sealed class ResourceConverter
         return syntaxItems.Count == 0 && dependsOn.Count > 0 ? null : SyntaxFactory.CreateArray(syntaxItems);
     }
 
-    private SyntaxBase ResolveResourceReference(LanguageExpression expression, JToken source, string kind, IEnumerable<string>? dependencies = null)
+    private SyntaxBase ResolveResourceReference(LanguageExpression expression, JToken source, string kind, IEnumerable<string>? dependencies = null, bool templateReference = false)
     {
         var normalized = NormalizeDependency(expression);
-        if (context.References.Resolve(normalized, source, dependencies) is { } reference)
+        if (context.References.Resolve(normalized, source, dependencies, templateReference) is { } reference)
         {
             return expressionConverter.CreateResourceReferenceSyntax(reference.name, reference.index);
         }

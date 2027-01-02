@@ -61,12 +61,12 @@ internal sealed class ResourceReferenceResolver
     }
 
     // Ordinary expressions can retain their ARM call if a rewrite would be ambiguous or add a dependency.
-    public string? TryResolveSingleton(LanguageExpression expression) =>
-        FindMatches(expression, null).Take(2).ToArray() is [(var name, null, false)] ? name : null;
+    public string? TryResolveSingleton(LanguageExpression expression, bool templateReference) =>
+        FindMatches(expression, null, templateReference).Take(2).ToArray() is [(var name, null, false)] ? name : null;
 
-    public (string name, LanguageExpression? index)? Resolve(LanguageExpression expression, JToken source, IEnumerable<string>? dependencies = null)
+    public (string name, LanguageExpression? index)? Resolve(LanguageExpression expression, JToken source, IEnumerable<string>? dependencies = null, bool templateReference = false)
     {
-        var matches = FindMatches(expression, dependencies).ToArray();
+        var matches = FindMatches(expression, dependencies, templateReference).ToArray();
         if (matches.Length > 1)
         {
             var candidates = matches.Where(m => dependencies?.Contains(m.name) == true).ToArray();
@@ -88,7 +88,7 @@ internal sealed class ResourceReferenceResolver
         return (name, index);
     }
 
-    private IEnumerable<(string name, LanguageExpression? index, bool collection)> FindMatches(LanguageExpression expression, IEnumerable<string>? dependencies)
+    private IEnumerable<(string name, LanguageExpression? index, bool collection)> FindMatches(LanguageExpression expression, IEnumerable<string>? dependencies, bool templateReference)
     {
         LanguageExpression? scope = null;
         if (expression is FunctionExpression { Parameters: [var parent, ..], Properties.Length: 0 } extension && extension.IsNamed("extensionResourceId"))
@@ -101,14 +101,16 @@ internal sealed class ResourceReferenceResolver
         var declarations = id is { } typed
             ? byType.GetValueOrDefault(typed.typeString.TrimEnd('/')) ?? []
             : byType.Values.SelectMany(group => group);
-        var relativeScope = id is not null && !(expression is FunctionExpression fn && fn.IsNamed("resourceId"));
+        // Classic dependsOn and reference(name) can identify a deployment in this template
+        // by name, even across scopes. A resourceId() still specifies the current scope.
+        var byName = expression is not FunctionExpression fn || !fn.IsNamed("resourceId");
         foreach (var declaration in declarations)
         {
             var matcher = new NameMatcher(declaration.Collection);
-            // A relative extension scope can identify a scoped parent via a symbolic dependsOn.
-            if ((scope is null && declaration.Scope is not null && !(relativeScope && dependencies?.Contains(declaration.Identifier) == true)) ||
+            var scopedByName = byName && (templateReference || (id is not null && dependencies?.Contains(declaration.Identifier) == true));
+            if ((scope is null && declaration.Scope is not null && !scopedByName) ||
                 (scope is not null && (declaration.Scope is null || !matcher.Matches(declaration.Scope, scope))) ||
-                !matcher.Matches(declaration.Name, id?.nameExpression ?? expression))
+                !matcher.MatchesName(declaration.Name, id?.nameExpression ?? expression, templateReference))
             {
                 continue;
             }
@@ -122,6 +124,12 @@ internal sealed class ResourceReferenceResolver
     private sealed class NameMatcher(bool collection)
     {
         public LanguageExpression? Index { get; private set; }
+
+        // Only the complete resource name is case-insensitive, not literals inside expressions.
+        public bool MatchesName(LanguageExpression pattern, LanguageExpression value, bool templateReference) =>
+            templateReference && ExpressionHelpers.TryGetStringValue(pattern) is { } name && ExpressionHelpers.TryGetStringValue(value) is { } other
+                ? StringComparer.OrdinalIgnoreCase.Equals(name, other)
+                : Matches(pattern, value);
 
         public bool Matches(LanguageExpression pattern, LanguageExpression value)
         {
